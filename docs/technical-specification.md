@@ -1,16 +1,11 @@
 # Техническое задание: SMS Gateway CMS (MVP)
-
-**Дата:** 11.03.2026
-
----
-
 ## 1. Общее описание
 
 Платформа для отправки и получения SMS-сообщений через подключённые Android-смартфоны. Пользователь регистрируется в веб-панели, подключает устройство через мобильное приложение (по коду привязки), и управляет SMS как вручную через панель, так и программно через REST API.
 
 **Стек технологий:**
 
-- **Сервер (Backend):** Nest.js + TypeScript + Prisma + PostgreSQL
+- **Сервер (Backend):** Go + Gin + sqlc + PostgreSQL
 - **Веб-панель (Frontend):** Vue.js
 - **Мобильное приложение:** React Native (Android)
 
@@ -42,13 +37,22 @@
 
 ## 3. Модуль устройств
 
-### 3.1 Подключение устройства
+### 3.1 Подключение устройства (привязка)
 
-- Генерация уникального кода привязки в веб-панели
-- Ввод кода в мобильном приложении
-- Автоматическая регистрация устройства (real-time через WebSocket)
+1. Пользователь нажимает "Подключить устройство" в веб-панели → сервер генерирует код привязки
+2. Пользователь вводит код в мобильном приложении
+3. Приложение подключается к WebSocket и отправляет код (`device:bind`)
+4. Сервер валидирует код → создаёт запись устройства в БД → возвращает `device_token` (`device:bind_success`)
+5. Приложение сохраняет `device_token` локально (AsyncStorage)
 
-### 3.2 Карточка устройства
+### 3.2 Аутентификация устройства
+
+- **device_token** — бессрочный токен, выдаётся при привязке, хранится в БД как хеш (`token_hash` в таблице `devices`)
+- При каждом WebSocket-подключении устройство передаёт `device_token` в query param
+- Сервер ищет устройство по хешу токена → идентифицирует `device_id` и `user_id`
+- Инвалидация: только при удалении устройства из панели
+
+### 3.3 Карточка устройства
 
 - Модель устройства
 - UUID устройства
@@ -57,10 +61,11 @@
 - Уровень заряда батареи + статус зарядки
 - Количество активных SIM-карт
 
-### 3.3 Настройки устройства
+### 3.4 Настройки устройства
 
 - **SIM:** выбор дефолтной SIM-карты для отправки
 - **Отправка SMS:** вкл/выкл (switch)
+- **Задержка между SMS:** минимальная пауза между исходящими сообщениями с данного устройства (в секундах) — соблюдение лимитов оператора
 - **Удаление** устройства из системы
 
 ---
@@ -201,8 +206,7 @@
 | `message` | string | Текст сообщения |
 | `phone_number` | string | Номер телефона |
 | `direction` | string | Направление: `outgoing` / `incoming` |
-| `status` | number | Код статуса (0–5) |
-| `message_status` | string | Текстовое описание статуса |
+| `status` | string | Статус SMS: `pending` / `processing` / `sent` / `send_error` / `delivered` / `delivery_error` |
 | `time_create` | number | Unix timestamp создания |
 | `device_id` | string | ID устройства-отправителя (указанного при запросе) |
 | `device_took_id` | string | ID устройства, фактически обработавшего SMS |
@@ -255,8 +259,7 @@
 | `id` | string | ID SMS |
 | `message` | string | Текст сообщения |
 | `phone_number` | string | Номер телефона |
-| `status` | number | Код статуса (0–5) |
-| `message_status` | string | Текстовое описание статуса |
+| `status` | string | Статус SMS: `pending` / `processing` / `sent` / `send_error` / `delivered` / `delivery_error` |
 | `time_create` | number | Unix timestamp создания |
 | `device_id` | string | ID устройства-отправителя (указанного при запросе) |
 | `device_took_id` | string | ID устройства, фактически обработавшего SMS |
@@ -289,6 +292,7 @@
 | `is_charging` | boolean | Статус зарядки |
 | `last_online_date` | number | Unix timestamp последнего подключения |
 | `to_sim` | number | Дефолтный слот SIM: `-2` дефолтная, `-1` случайная, `0+` конкретный слот |
+| `sms_delay` | number | Задержка между исходящими SMS (в секундах) |
 | `sim_list` | array | Список SIM: `slot` (номер слота), `operator` (название оператора) |
 
 ---
@@ -300,12 +304,19 @@
 | `device_id` | string | да | ID устройства |
 | `is_active` | boolean | нет | Вкл/выкл отправку SMS |
 | `to_sim` | number | нет | Дефолтный слот SIM |
+| `sms_delay` | number | нет | Задержка между исходящими SMS (в секундах) |
 
 Ответ `HTTP 204 No Content`
 
 ---
 
 #### POST /devices/del — Удаление устройства `API-ключ | JWT`
+
+| Поле | Тип | Обязательный | Описание |
+| --- | --- | --- | --- |
+| `device_id` | string | да | ID устройства |
+
+Ответ `HTTP 204 No Content`
 
 ---
 
@@ -358,12 +369,6 @@
 
 Ответ `HTTP 204 No Content`
 
-| Поле | Тип | Обязательный | Описание |
-| --- | --- | --- | --- |
-| `device_id` | string | да | ID устройства |
-
-Ответ `HTTP 204 No Content`
-
 ---
 
 ## 7. Мобильное приложение (React Native / Android)
@@ -395,25 +400,28 @@
 
 ### 7.2 Подключение к аккаунту
 
-- Ввод кода привязки из веб-панели
-- Привязка устройства к аккаунту пользователя через WebSocket
+1. Ввод кода привязки из веб-панели
+2. Приложение подключается к WebSocket → отправляет `device:bind` с кодом и информацией об устройстве
+3. Сервер валидирует код → создаёт устройство → возвращает `device:bind_success` с `device_token`
+4. Приложение сохраняет `device_token` в AsyncStorage
+5. При повторных подключениях `device_token` передаётся в query param WebSocket handshake
 
-### 7.2 Отправка SMS
+### 7.3 Отправка SMS
 
 - Получение задачи от сервера (`task:send_sms`) через WebSocket
 - Отправка через нативный Android API (SmsManager) с учётом параметра `to_sim` из задачи
 - Отчёт о результате обратно на сервер (`sms:status`)
 
-### 7.3 Приём входящих SMS
+### 7.4 Приём входящих SMS
 
 - Перехват входящих SMS через Android BroadcastReceiver
 - Пересылка на сервер (`sms:incoming`) через WebSocket
 
-### 7.4 Heartbeat
+### 7.5 Heartbeat
 
 - Каждые 30 секунд отправляет на сервер (`device:heartbeat`): уровень заряда, статус зарядки, список активных SIM
 
-### 7.5 WebSocket контракт (сервер ↔ устройство)
+### 7.6 WebSocket контракт (сервер ↔ устройство)
 
 Сервер распределяет задачи по устройствам на основе свойств SMS (`device_id`, `to_sim`, доступность). При появлении устройства онлайн сервер отправляет pending SMS **по одному** — следующая задача отправляется только после подтверждения (`sms:status`) предыдущей.
 
@@ -422,11 +430,14 @@
 | Событие | Данные | Описание |
 | --- | --- | --- |
 | `task:send_sms` | `{ sms_id, message, phone_number, to_sim }` | Задача на отправку SMS |
+| `device:bind_success` | `{ device_token, device_id }` | Успешная привязка — токен для последующих подключений |
+| `device:bind_error` | `{ error }` | Ошибка привязки (неверный/истёкший код) |
 
 **Устройство → Сервер:**
 
 | Событие | Данные | Описание |
 | --- | --- | --- |
+| `device:bind` | `{ code, name }` | Запрос привязки по коду (name — модель устройства) |
 | `device:heartbeat` | `{ battery, is_charging, sim_list }` | Статус устройства каждые 30 секунд |
 | `sms:status` | `{ sms_id, status }` | Результат отправки исходящего SMS |
 | `sms:incoming` | `{ phone_number, message, time_receive }` | Входящее SMS |
@@ -469,27 +480,29 @@
 
 ---
 
-## 9. Технические требования (Nest.js)
+## 9. Технические требования (Go)
 
-- **Фреймворк:** NestJS — модульная архитектура с DI
-- **ORM:** Prisma — типобезопасный ORM с миграциями
+- **Фреймворк:** Gin — HTTP-роутер и middleware
 - **БД:** PostgreSQL
-- **WebSocket:** Socket.IO через `@nestjs/websockets`
-- **Авторизация:** JWT (access + refresh) через `@nestjs/jwt`
-- **Email (OTP):** `@nestjs-modules/mailer` + nodemailer
-- **Валидация:** `class-validator` + `class-transformer`
-- **Конфигурация:** `@nestjs/config`
+- **SQL:** sqlc — генерация типобезопасного Go-кода из SQL-запросов
+- **Миграции:** golang-migrate
+- **WebSocket:** gorilla/websocket
+- **JWT:** golang-jwt/jwt
+- **Email (OTP):** gopkg.in/gomail.v2
+- **Хеширование:** bcrypt (golang.org/x/crypto)
+- **Конфигурация:** godotenv / viper
+- **Cron:** robfig/cron
 
 | Пакет | Назначение |
 | --- | --- |
-| `@nestjs/core`, `@nestjs/common` | Ядро фреймворка |
-| `@nestjs/websockets`, `@nestjs/platform-socket.io` | WebSocket |
-| `@nestjs/jwt` | JWT токены |
-| `@nestjs/schedule` | Cron-задачи |
-| `@nestjs/config` | Конфигурация |
-| `@nestjs/swagger` | OpenAPI документация |
-| `@prisma/client`, `prisma` | ORM и миграции |
-| `class-validator`, `class-transformer` | Валидация DTO |
-| `@nestjs-modules/mailer`, `nodemailer` | Отправка email |
-| `bcrypt` | Хеширование OTP |
-| `uuid` | Генерация UUID |
+| `github.com/gin-gonic/gin` | HTTP-роутер |
+| `github.com/gorilla/websocket` | WebSocket |
+| `github.com/golang-jwt/jwt/v5` | JWT токены |
+| `github.com/robfig/cron/v3` | Cron-задачи |
+| `github.com/golang-migrate/migrate/v4` | Миграции БД |
+| `github.com/sqlc-dev/sqlc` | Генерация кода из SQL |
+| `github.com/lib/pq` | PostgreSQL драйвер |
+| `gopkg.in/gomail.v2` | Отправка email |
+| `golang.org/x/crypto` | bcrypt хеширование |
+| `github.com/google/uuid` | Генерация UUID |
+| `github.com/joho/godotenv` | Конфигурация из .env |
