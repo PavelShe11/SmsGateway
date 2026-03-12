@@ -30,14 +30,14 @@
 
 ---
 
-### refresh_tokens — Refresh токены
+### sessions — Сессии пользователей
 
 | Поле | Тип | Описание |
 | --- | --- | --- |
-| `id` | uuid (PK) | Идентификатор (используется как `refresh_token_id` в payload access token) |
+| `id` | uuid (PK) | Идентификатор |
 | `user_id` | uuid (FK → users) | Пользователь |
-| `token_hash` | varchar | Хеш refresh токена (bcrypt) |
-| `expires_at` | timestamp | Время истечения (30 дней) |
+| `token_hash` | varchar | Хеш session token (bcrypt) |
+| `expires_at` | timestamp | Время истечения (sliding window, +30 дней при каждом запросе) |
 | `created_at` | timestamp | Дата создания |
 
 ---
@@ -121,7 +121,7 @@
 
 ```
 users ──< otp_codes
-users ──< refresh_tokens
+users ──< sessions
 users ──< device_binding_codes
 users ──< devices
 users ──< sms
@@ -137,7 +137,8 @@ devices ──< sms (device_took_id)
 | Таблица | Поле | Причина |
 | --- | --- | --- |
 | `otp_codes` | `user_id`, `expires_at` | Поиск актуального кода пользователя |
-| `refresh_tokens` | `id`, `expires_at` | Поиск при logout и cron-очистке |
+| `sessions` | `token_hash` | Аутентификация по session token |
+| `sessions` | `expires_at` | Cron-очистка истёкших сессий |
 | `device_binding_codes` | `code` | Поиск при привязке устройства |
 | `devices` | `token_hash` | Аутентификация устройства при WebSocket handshake |
 | `devices` | `user_id` | Список устройств пользователя |
