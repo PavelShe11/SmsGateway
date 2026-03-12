@@ -117,17 +117,88 @@
 
 ---
 
-## Связи
+## ER-диаграмма
 
-```
-users ──< otp_codes
-users ──< sessions
-users ──< device_binding_codes
-users ──< devices
-users ──< sms
-users ──< api_keys
-devices ──< sms (device_id)
-devices ──< sms (device_took_id)
+```mermaid
+erDiagram
+    users {
+        uuid id PK
+        varchar email UK
+        timestamp created_at
+    }
+
+    otp_codes {
+        uuid id PK
+        uuid user_id FK
+        varchar code_hash
+        timestamp expires_at
+        timestamp created_at
+    }
+
+    sessions {
+        uuid id PK
+        uuid user_id FK
+        varchar token_hash
+        timestamp expires_at
+        timestamp created_at
+    }
+
+    device_binding_codes {
+        uuid id PK
+        uuid user_id FK
+        varchar code UK
+        timestamp expires_at
+        timestamp used_at
+        timestamp created_at
+    }
+
+    devices {
+        uuid id PK
+        uuid user_id FK
+        varchar token_hash
+        varchar name
+        boolean is_active
+        integer to_sim
+        integer sms_delay
+        integer battery
+        boolean is_charging
+        boolean is_online
+        timestamp last_online_at
+        jsonb sim_list
+        timestamp created_at
+    }
+
+    sms {
+        uuid id PK
+        uuid user_id FK
+        text message
+        varchar phone_number
+        enum direction
+        enum status
+        uuid device_id FK
+        uuid device_took_id FK
+        integer to_sim
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    api_keys {
+        uuid id PK
+        uuid user_id FK
+        varchar name
+        varchar key_hash
+        boolean is_active
+        timestamp created_at
+    }
+
+    users ||--o{ otp_codes : ""
+    users ||--o{ sessions : ""
+    users ||--o{ device_binding_codes : ""
+    users ||--o{ devices : ""
+    users ||--o{ sms : ""
+    users ||--o{ api_keys : ""
+    devices ||--o{ sms : "device_id"
+    devices ||--o{ sms : "device_took_id"
 ```
 
 ---
