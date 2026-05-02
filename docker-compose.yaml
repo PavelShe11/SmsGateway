@@ -1,0 +1,75 @@
+services:
+  traefik:
+    image: traefik:v3.6.15
+    security_opt:
+      - no-new-privileges:true
+    env_file:
+      - .env
+    ports:
+      - "80:80"
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.middlewares.dashboard.basicauth.users=${BASIC_AUTH_USER_PASS}"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./config/static/traefik.yml:/etc/traefik/traefik.yml:ro
+      - ./config/dynamic:/dynamic:ro
+    restart: unless-stopped
+    networks:
+      - shared-network
+
+  sms-gateway-service:
+    build:
+      context: ./backend/
+      dockerfile: Dockerfile
+      target: final
+    container_name: sms-gateway-service
+    environment:
+      SERVER_PORT: ${SERVER_PORT}
+      DB_HOST: sms-gateway-db
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_PORT: ${DB_PORT}
+      SMTP_HOST: ${SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT}
+      SMTP_USER: ${SMTP_USER}
+      SMTP_PASS: ${SMTP_PASS}
+      SMTP_FROM: ${SMTP_FROM}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DEBUG: ${DEBUG:-false}
+    depends_on:
+      sms-gateway-db:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - shared-network
+
+  sms-gateway-db:
+    build:
+      context: ./backend/postgres
+    container_name: auth-db-postgres
+    environment:
+      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      PGSSLMODE: ${DB_DISABLE:-disable}
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U ${DB_USER}" ]
+      interval: ${HEALTHCHECK_INTERVAL:-1s}
+      timeout: ${HEALTHCHECK_TIMEOUT:-5s}
+      retries: ${HEALTHCHECK_RETRIES:-10}
+    ports:
+      - "5433:5432"
+    restart: unless-stopped
+    volumes:
+      - sms-gateway-db:/var/lib/postgresql/data
+    networks:
+      - shared-network
+
+volumes:
+  sms-gateway-db:
+
+networks:
+  shared-network:
+    driver: bridge

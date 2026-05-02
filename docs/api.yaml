@@ -1,0 +1,570 @@
+openapi: 3.1.0
+info:
+  title: SMS Gateway API
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:80
+    description: Local development
+
+components:
+  securitySchemes:
+    sessionAuth:
+      type: apiKey
+      in: cookie
+      name: session
+      description: httpOnly cookie, TTL 30 дней (sliding window)
+    apiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-Api-Key
+
+  schemas:
+    SmsStatus:
+      type: string
+      enum: [pending, processing, sent, send_error, delivered, delivery_error]
+
+    SmsDirection:
+      type: string
+      enum: [outgoing, incoming]
+
+    SmsItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        message:
+          type: string
+        phone_number:
+          type: string
+        direction:
+          $ref: '#/components/schemas/SmsDirection'
+        status:
+          $ref: '#/components/schemas/SmsStatus'
+        time_create:
+          type: integer
+          description: Unix timestamp создания
+        device_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: ID устройства-отправителя (указанного при запросе)
+        device_took_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: ID устройства, фактически обработавшего SMS
+        device_took_name:
+          type: string
+          nullable: true
+          description: Название устройства, фактически обработавшего SMS
+
+    SimSlot:
+      type: object
+      properties:
+        slot:
+          type: integer
+        operator:
+          type: string
+
+    DeviceItem:
+      type: object
+      properties:
+        device_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: Модель устройства
+        is_active:
+          type: boolean
+          description: Включена ли отправка SMS
+        battery:
+          type: integer
+          description: Уровень заряда (%)
+        is_charging:
+          type: boolean
+        last_online_date:
+          type: integer
+          description: Unix timestamp последнего подключения
+        to_sim:
+          type: integer
+          description: "Дефолтный слот SIM: -2 дефолтная, -1 случайная, 0+ конкретный слот"
+        sms_delay:
+          type: integer
+          description: Задержка между исходящими SMS (секунды)
+        sim_list:
+          type: array
+          items:
+            $ref: '#/components/schemas/SimSlot'
+
+    ApiKeyItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        is_active:
+          type: boolean
+        created_at:
+          type: integer
+          description: Unix timestamp создания
+
+paths:
+
+  # ─── Auth ────────────────────────────────────────────────────────────────────
+
+  /auth/send-code:
+    post:
+      operationId: authSendCode
+      tags: [Auth]
+      summary: Запрос OTP-кода
+      description: Отправляет 6-значный OTP-код на sender. Если аккаунт не существует — создаётся автоматически.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  format: sender
+      responses:
+        '200':
+          description: Код отправлен
+
+  /auth/verify-code:
+    post:
+      operationId: authVerifyCode
+      tags: [Auth]
+      summary: Подтверждение OTP-кода
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, code]
+              properties:
+                email:
+                  type: string
+                  format: sender
+                code:
+                  type: string
+                  minLength: 6
+                  maxLength: 6
+                  description: 6-значный OTP-код из письма
+      responses:
+        '200':
+          description: Авторизация успешна
+          headers:
+            Set-Cookie:
+              description: "session=<token>; HttpOnly; Secure; SameSite=Strict — TTL 30 дней, sliding window"
+              schema:
+                type: string
+
+  /auth/logout:
+    post:
+      operationId: authLogout
+      tags: [Auth]
+      summary: Выход
+      description: Удаляет сессию из БД.
+      security:
+        - sessionAuth: []
+      responses:
+        '204':
+          description: Сессия удалена
+
+  # ─── SMS ─────────────────────────────────────────────────────────────────────
+
+  /sms/send:
+    post:
+      operationId: smsSend
+      tags: [SMS]
+      summary: Отправка SMS
+      security:
+        - sessionAuth: []
+        - apiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message, phone_number]
+              properties:
+                message:
+                  type: string
+                  maxLength: 300
+                phone_number:
+                  type: string
+                device_id:
+                  type: string
+                  format: uuid
+                  description: Если не указан — выбирается любое доступное устройство
+                to_sim:
+                  type: integer
+                  description: "Слот SIM: -2 дефолтная, -1 случайная, 0+ конкретный слот"
+      responses:
+        '200':
+          description: SMS принята в очередь
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                    description: ID созданной SMS
+
+  /sms/get:
+    post:
+      operationId: smsGet
+      tags: [SMS]
+      summary: Информация об SMS
+      security:
+        - sessionAuth: []
+        - apiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: Данные SMS
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SmsItem'
+
+  /sms/{id}/status:
+    patch:
+      operationId: smsUpdateStatus
+      tags: [SMS]
+      summary: Изменение статуса входящего SMS
+      security:
+        - sessionAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [processing, delivered]
+      responses:
+        '204':
+          description: Статус обновлён
+
+  /sms/del:
+    delete:
+      operationId: smsDel
+      tags: [SMS]
+      summary: Удаление SMS
+      security:
+        - sessionAuth: []
+        - apiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: string
+                  format: uuid
+      responses:
+        '204':
+          description: SMS удалена
+
+  /sms:
+    post:
+      operationId: smsList
+      tags: [SMS]
+      summary: Список SMS
+      security:
+        - sessionAuth: []
+        - apiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [page, page_size]
+              properties:
+                page:
+                  type: integer
+                  minimum: 1
+                page_size:
+                  type: integer
+                  minimum: 1
+                search:
+                  type: string
+                  description: Поиск по тексту сообщения и номеру телефона
+                filter:
+                  type: object
+                  properties:
+                    status:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/SmsStatus'
+                    dates:
+                      type: array
+                      description: Диапазон дат [from, to] в виде Unix timestamp
+                      items:
+                        type: integer
+                      minItems: 2
+                      maxItems: 2
+                    phone_number:
+                      type: string
+                    device:
+                      type: string
+                      format: uuid
+                      nullable: true
+                    sort_desc:
+                      type: boolean
+      responses:
+        '200':
+          description: Список SMS с пагинацией
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  pagination:
+                    type: object
+                    properties:
+                      total_records:
+                        type: integer
+                      page:
+                        type: integer
+                      page_size:
+                        type: integer
+                  sms_list:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SmsItem'
+
+  # ─── Devices ─────────────────────────────────────────────────────────────────
+
+  /devices:
+    get:
+      operationId: devicesList
+      tags: [Devices]
+      summary: Список устройств
+      security:
+        - sessionAuth: []
+        - apiKeyAuth: []
+      responses:
+        '200':
+          description: Список устройств пользователя
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DeviceItem'
+
+  /devices/get:
+    post:
+      operationId: devicesGet
+      tags: [Devices]
+      summary: Информация об устройстве
+      security:
+        - sessionAuth: []
+        - apiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [device_id]
+              properties:
+                device_id:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: Данные устройства
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceItem'
+
+  /devices/edit:
+    post:
+      operationId: devicesEdit
+      tags: [Devices]
+      summary: Изменение настроек устройства
+      security:
+        - sessionAuth: []
+        - apiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [device_id]
+              properties:
+                device_id:
+                  type: string
+                  format: uuid
+                is_active:
+                  type: boolean
+                to_sim:
+                  type: integer
+                  description: "Дефолтный слот SIM: -2 дефолтная, -1 случайная, 0+ конкретный слот"
+                sms_delay:
+                  type: integer
+                  minimum: 0
+                  description: Задержка между исходящими SMS (секунды)
+      responses:
+        '204':
+          description: Настройки обновлены
+
+  /devices/del:
+    post:
+      operationId: devicesDel
+      tags: [Devices]
+      summary: Удаление устройства
+      security:
+        - sessionAuth: []
+        - apiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [device_id]
+              properties:
+                device_id:
+                  type: string
+                  format: uuid
+      responses:
+        '204':
+          description: Устройство удалено
+
+  # ─── API Keys ─────────────────────────────────────────────────────────────────
+
+  /api-keys:
+    get:
+      operationId: apiKeysList
+      tags: [API Keys]
+      summary: Список API-ключей
+      description: Значение ключа не возвращается — только при создании.
+      security:
+        - sessionAuth: []
+      responses:
+        '200':
+          description: Список ключей
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ApiKeyItem'
+
+    post:
+      operationId: apiKeysCreate
+      tags: [API Keys]
+      summary: Создание API-ключа
+      security:
+        - sessionAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+      responses:
+        '200':
+          description: Ключ создан. Поле `key` возвращается единожды.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiKeyItem'
+                  - type: object
+                    properties:
+                      key:
+                        type: string
+                        description: Значение ключа (показывается единожды)
+
+  /api-keys/{id}:
+    patch:
+      operationId: apiKeysToggle
+      tags: [API Keys]
+      summary: Переключить статус ключа
+      security:
+        - sessionAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [is_active]
+              properties:
+                is_active:
+                  type: boolean
+      responses:
+        '204':
+          description: Статус обновлён
+
+    delete:
+      operationId: apiKeysDelete
+      tags: [API Keys]
+      summary: Удалить API-ключ
+      security:
+        - sessionAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Ключ удалён

@@ -1,0 +1,195 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="AutoImportSettings">
+    <option name="autoReloadType" value="ALL" />
+  </component>
+  <component name="ChangeListManager">
+    <list default="true" id="59357221-8500-44ca-8223-78db674171d6" name="Changes" comment="">
+      <change afterPath="$PROJECT_DIR$/.env" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Makefile" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/.dockerignore" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/Dockerfile" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/README.Docker.md" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/cmd/app/main.go" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/db/migrations/000001_auth_schema.down.sql" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/db/migrations/000001_auth_schema.up.sql" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/db/migrations/000002_pg_cron.down.sql" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/db/migrations/000002_pg_cron.up.sql" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/go.mod" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/go.sum" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/internal/apperr/errors.go" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/internal/config/config.go" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/internal/entity/auth.go" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/internal/infra/inbound/http/handler/auth.go" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/internal/infra/inbound/http/middleware/session.go" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/internal/infra/outbound/postgres/db.go" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/internal/infra/outbound/postgres/queries/otp_codes.sql" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/internal/infra/outbound/postgres/queries/sessions.sql" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/internal/infra/outbound/postgres/queries/users.sql" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/internal/infra/outbound/postgres/repo/otp_repo.go" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/internal/infra/outbound/postgres/repo/session_repo.go" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/internal/infra/outbound/postgres/repo/user_repo.go" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/internal/infra/outbound/postgres/sqlcdb/db.go" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/internal/infra/outbound/postgres/sqlcdb/models.go" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/internal/infra/outbound/postgres/sqlcdb/otp_codes.sql.go" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/internal/infra/outbound/postgres/sqlcdb/sessions.sql.go" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/internal/infra/outbound/postgres/sqlcdb/users.sql.go" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/internal/infra/outbound/sender/sender.go" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/internal/infra/shared/response.go" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/internal/service/auth.go" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/postgres/Dockerfile" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/postgres/pg_cron.sh" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/sqlc.yaml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/config/dynamic/dashboard.yml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/config/dynamic/middlewares.yml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/config/dynamic/routers.yml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/config/dynamic/services.yml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/config/static/traefik.yml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/docker-compose.yaml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/docs/api.yaml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/docs/technical-specification.md" beforeDir="false" afterPath="$PROJECT_DIR$/docs/technical-specification.md" afterDir="false" />
+    </list>
+    <option name="SHOW_DIALOG" value="false" />
+    <option name="HIGHLIGHT_CONFLICTS" value="true" />
+    <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
+    <option name="LAST_RESOLUTION" value="IGNORE" />
+  </component>
+  <component name="ChangesViewManager">
+    <option name="groupingKeys">
+      <option value="directory" />
+      <option value="repository" />
+    </option>
+  </component>
+  <component name="GOROOT" url="file://$USER_HOME$/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.25.0.darwin-arm64" />
+  <component name="Git.Settings">
+    <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
+  </component>
+  <component name="GitHubPullRequestSearchHistory">{
+  &quot;lastFilter&quot;: {
+    &quot;state&quot;: &quot;OPEN&quot;,
+    &quot;assignee&quot;: &quot;PavelShe11&quot;
+  }
+}</component>
+  <component name="GithubPullRequestsUISettings">{
+  &quot;selectedUrlAndAccountId&quot;: {
+    &quot;url&quot;: &quot;git@github.com:PavelShe11/cmssms.git&quot;,
+    &quot;accountId&quot;: &quot;79f45a5d-9765-4e0f-aa04-5c33cb4f8ab4&quot;
+  }
+}</component>
+  <component name="KubernetesApiPersistence">{}</component>
+  <component name="KubernetesApiProvider">{
+  &quot;isMigrated&quot;: true
+}</component>
+  <component name="ProjectColorInfo">{
+  &quot;associatedIndex&quot;: 4,
+  &quot;fromUser&quot;: false
+}</component>
+  <component name="ProjectId" id="3Cr3FI4KQQxJlBR6pot1XV3J1TT" />
+  <component name="ProjectViewState">
+    <option name="hideEmptyMiddlePackages" value="true" />
+    <option name="showLibraryContents" value="true" />
+  </component>
+  <component name="PropertiesComponent"><![CDATA[{
+  "keyToString": {
+    "Docker.docker-compose.yaml.traefik: Compose Deployment.executor": "Run",
+    "Makefile Target.up.executor": "Run",
+    "ModuleVcsDetector.initialDetectionPerformed": "true",
+    "RunOnceActivity.GoLinterPluginOnboardingV2": "true",
+    "RunOnceActivity.GoLinterPluginStorageMigration": "true",
+    "RunOnceActivity.ShowReadmeOnStart": "true",
+    "RunOnceActivity.TerminalTabsStorage.copyFrom.TerminalArrangementManager.252": "true",
+    "RunOnceActivity.git.unshallow": "true",
+    "RunOnceActivity.go.analysis.ui.options.defaults": "true",
+    "RunOnceActivity.go.formatter.settings.were.checked": "true",
+    "RunOnceActivity.go.modules.go.list.on.any.changes.was.set": "true",
+    "RunOnceActivity.typescript.service.memoryLimit.init": "true",
+    "codeWithMe.voiceChat.enabledByDefault": "false",
+    "git-widget-placeholder": "master",
+    "go.sdk.automatically.set": "true",
+    "last_opened_file_path": "/Users/pavel/GolandProjects/SmsGateway",
+    "nodejs_package_manager_path": "npm",
+    "settings.editor.selected.configurable": "goland.project.structure"
+  },
+  "keyToStringList": {
+    "DatabaseDriversLRU": [
+      "postgresql"
+    ]
+  }
+}]]></component>
+  <component name="RecentsManager">
+    <key name="CopyFile.RECENT_KEYS">
+      <recent name="$PROJECT_DIR$/config/static" />
+      <recent name="$PROJECT_DIR$/config/dynamic" />
+      <recent name="$PROJECT_DIR$/backend" />
+      <recent name="$PROJECT_DIR$/backend/internal/infra/outbound/postgres/migrations" />
+    </key>
+    <key name="MoveFile.RECENT_KEYS">
+      <recent name="$PROJECT_DIR$/backend/internal/infra/outbound/postgres/repo" />
+      <recent name="$PROJECT_DIR$/backend/db" />
+      <recent name="$PROJECT_DIR$" />
+    </key>
+  </component>
+  <component name="RunManager" selected="Docker.docker-compose.yaml.traefik: Compose Deployment">
+    <configuration name="up" type="MAKEFILE_TARGET_RUN_CONFIGURATION" factoryName="Makefile" temporary="true">
+      <makefile filename="$PROJECT_DIR$/Makefile" target="up" workingDirectory="" arguments="">
+        <envs />
+      </makefile>
+      <method v="2" />
+    </configuration>
+    <configuration default="true" type="docker-deploy" factoryName="docker-compose.yml" temporary="true">
+      <deployment type="docker-compose.yml" />
+      <method v="2" />
+    </configuration>
+    <configuration name="docker-compose.yaml.traefik: Compose Deployment" type="docker-deploy" factoryName="docker-compose.yml" temporary="true" server-name="Docker">
+      <deployment type="docker-compose.yml">
+        <settings>
+          <option name="services">
+            <list>
+              <option value="traefik" />
+            </list>
+          </option>
+          <option name="sourceFilePath" value="docker-compose.yaml" />
+        </settings>
+      </deployment>
+      <method v="2" />
+    </configuration>
+    <recent_temporary>
+      <list>
+        <item itemvalue="Docker.docker-compose.yaml.traefik: Compose Deployment" />
+        <item itemvalue="Makefile Target.up" />
+      </list>
+    </recent_temporary>
+  </component>
+  <component name="SharedIndexes">
+    <attachedChunks>
+      <set>
+        <option value="bundled-gosdk-72a9cf600ed8-3dd3895e5e08-org.jetbrains.plugins.go.sharedIndexes.bundled-GO-261.23567.143" />
+        <option value="bundled-js-predefined-d6986cc7102b-31caf2ab9e3c-JavaScript-GO-261.23567.143" />
+      </set>
+    </attachedChunks>
+  </component>
+  <component name="TaskManager">
+    <task active="true" id="Default" summary="Default task">
+      <changelist id="59357221-8500-44ca-8223-78db674171d6" name="Changes" comment="" />
+      <created>1777129757052</created>
+      <option name="number" value="Default" />
+      <option name="presentableId" value="Default" />
+      <updated>1777129757052</updated>
+    </task>
+    <servers />
+  </component>
+  <component name="TypeScriptGeneratedFilesManager">
+    <option name="version" value="3" />
+  </component>
+  <component name="Vcs.Log.Tabs.Properties">
+    <option name="TAB_STATES">
+      <map>
+        <entry key="MAIN">
+          <value>
+            <State />
+          </value>
+        </entry>
+      </map>
+    </option>
+  </component>
+</project>

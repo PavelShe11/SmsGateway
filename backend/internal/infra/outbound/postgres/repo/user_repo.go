@@ -1,0 +1,39 @@
+package repo
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+
+	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
+	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres/sqlcdb"
+	"github.com/jmoiron/sqlx"
+)
+
+type UserRepo struct {
+	q *sqlcdb.Queries
+}
+
+func NewUserRepo(db *sqlx.DB) *UserRepo {
+	return &UserRepo{q: sqlcdb.New(db)}
+}
+
+func (r *UserRepo) FindByEmail(ctx context.Context, email string) (*entity.User, error) {
+	row, err := r.q.FindUserByEmail(ctx, email)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, apperr.ErrNotFound
+		}
+		return nil, err
+	}
+	return &entity.User{ID: row.ID, Email: row.Email, CreatedAt: row.CreatedAt}, nil
+}
+
+func (r *UserRepo) Create(ctx context.Context, email string) (*entity.User, error) {
+	row, err := r.q.CreateUser(ctx, email)
+	if err != nil {
+		return nil, err
+	}
+	return &entity.User{ID: row.ID, Email: row.Email, CreatedAt: row.CreatedAt}, nil
+}

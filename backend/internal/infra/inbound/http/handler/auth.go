@@ -1,0 +1,80 @@
+package handler
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/shared"
+	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
+)
+
+// AuthService — интерфейс, нужный обработчикам авторизации.
+// *service.AuthService удовлетворяет ему неявно.
+type AuthService interface {
+	SendCode(ctx context.Context, email string) error
+	VerifyCode(ctx context.Context, email, code string) (sessionToken string, err error)
+	Logout(ctx context.Context, sessionToken string) error
+}
+
+type AuthHandler struct {
+	svc AuthService
+	log *zap.Logger
+}
+
+func NewAuthHandler(svc AuthService, log *zap.Logger) *AuthHandler {
+	return &AuthHandler{svc: svc, log: log.Named("auth-handler")}
+}
+
+func (h *AuthHandler) SendCode(c *gin.Context) {
+	var req struct {
+		Email string `json:"email" binding:"required,email"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		h.log.Warn("invalid send-code request", zap.Error(err))
+		shared.RespondInvalidRequest(c, "email is required")
+		return
+	}
+	if err := h.svc.SendCode(c.Request.Context(), req.Email); err != nil {
+		h.log.Error("send-code failed", zap.String("email", req.Email), zap.Error(err))
+		shared.RespondInternalError(c)
+		return
+	}
+	c.Status(http.StatusOK)
+}
+
+func (h *AuthHandler) VerifyCode(c *gin.Context) {
+	var req struct {
+		Email string `json:"email" binding:"required,email"`
+		Code  string `json:"code"  binding:"required,len=6"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		h.log.Warn("invalid verify-code request", zap.Error(err))
+		shared.RespondInvalidRequest(c, "email and 6-digit code are required")
+		return
+	}
+
+	token, err := h.svc.VerifyCode(c.Request.Context(), req.Email, req.Code)
+	if err != nil {
+		if errors.Is(err, apperr.ErrOTPExpired) || errors.Is(err, apperr.ErrOTPInvalid) {
+			shared.RespondUnauthorized(c)
+			return
+		}
+		h.log.Error("verify-code failed", zap.String("email", req.Email), zap.Error(err))
+		shared.RespondInternalError(c)
+		return
+	}
+
+	c.SetCookie("session", token, int((30 * 24 * time.Hour).Seconds()), "/", "", true, true)
+	c.Status(http.StatusOK)
+}
+
+func (h *AuthHandler) Logout(c *gin.Context) {
+	token, _ := c.Cookie("session")
+	_ = h.svc.Logout(c.Request.Context(), token)
+	c.SetCookie("session", "", -1, "/", "", true, true)
+	c.Status(http.StatusNoContent)
+}

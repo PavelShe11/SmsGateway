@@ -1,4 +1,4 @@
-# Техническое задание: SMS Gateway CMS
+# Техническое задание: SMS Gateway
 
 ## 1. Общее описание
 
@@ -130,9 +130,11 @@
   - `API-ключ` — для внешних интеграций (заголовок `X-Api-Key`)
   - `Сессия` — для веб-панели (httpOnly cookie)
 
+> Машиночитаемая спецификация: [openapi.yaml](api.yaml)
+
 ### Авторизация
 
-#### POST /auth/send-code — Запрос OTP-кода
+#### POST /auth/send-code — Запрос OTP-кода <sup>[OpenAPI](api.yaml#/paths/~1auth~1send-code/post)</sup>
 
 | Поле | Тип | Обязательный | Описание |
 | --- | --- | --- | --- |
@@ -142,24 +144,20 @@
 
 ---
 
-#### POST /auth/verify-code — Подтверждение OTP-кода
+#### POST /auth/verify-code — Подтверждение OTP-кода <sup>[OpenAPI](api.yaml#/paths/~1auth~1verify-code/post)</sup>
 
 | Поле | Тип | Обязательный | Описание |
 | --- | --- | --- | --- |
 | `email` | string | да | Email пользователя |
 | `code` | string | да | 6-значный OTP-код из письма |
 
-Ответ `HTTP 200`:
-
-| Поле | Тип | Описание |
-| --- | --- | --- |
-| `session_token` | string | Токен сессии (TTL 30 дней, sliding window) |
+Ответ `HTTP 200`: сессия создаётся, токен передаётся в httpOnly cookie.
 
 ---
 
-#### POST /auth/logout — Выход `Сессия`
+#### POST /auth/logout — Выход `Сессия` <sup>[OpenAPI](api.yaml#/paths/~1auth~1logout/post)</sup>
 
-Тело запроса не требуется. Сервер извлекает токен из заголовка и удаляет сессию из БД.
+Тело запроса не требуется. Сервер извлекает токен из cookie и удаляет сессию из БД.
 
 Ответ `HTTP 204 No Content`
 
@@ -167,7 +165,7 @@
 
 ### SMS
 
-#### POST /sms/send — Отправка SMS `API-ключ | Сессия`
+#### POST /sms/send — Отправка SMS `API-ключ | Сессия` <sup>[OpenAPI](api.yaml#/paths/~1sms~1send/post)</sup>
 
 | Поле | Тип | Обязательный | Описание |
 | --- | --- | --- | --- |
@@ -184,7 +182,7 @@
 
 ---
 
-#### POST /sms/get — Информация об SMS `API-ключ | Сессия`
+#### POST /sms/get — Информация об SMS `API-ключ | Сессия` <sup>[OpenAPI](api.yaml#/paths/~1sms~1get/post)</sup>
 
 | Поле | Тип | Обязательный | Описание |
 | --- | --- | --- | --- |
@@ -206,7 +204,7 @@
 
 ---
 
-#### PATCH /sms/:id/status — Изменение статуса входящего SMS `API-ключ | Сессия`
+#### PATCH /sms/:id/status — Изменение статуса входящего SMS `API-ключ | Сессия` <sup>[OpenAPI](api.yaml#/paths/~1sms~1{id}~1status/patch)</sup>
 
 | Поле | Тип | Обязательный | Описание |
 | --- | --- | --- | --- |
@@ -216,7 +214,7 @@
 
 ---
 
-#### DELETE /sms/del — Удаление SMS `API-ключ | Сессия`
+#### DELETE /sms/del — Удаление SMS `API-ключ | Сессия` <sup>[OpenAPI](api.yaml#/paths/~1sms~1del/delete)</sup>
 
 | Поле | Тип | Обязательный | Описание |
 | --- | --- | --- | --- |
@@ -226,7 +224,7 @@
 
 ---
 
-#### POST /sms — Список SMS `API-ключ | Сессия`
+#### POST /sms — Список SMS `API-ключ | Сессия` <sup>[OpenAPI](api.yaml#/paths/~1sms/post)</sup>
 
 | Поле | Тип | Обязательный | Описание |
 | --- | --- | --- | --- |
@@ -261,13 +259,13 @@
 
 ### Устройства
 
-#### GET /devices — Список устройств `API-ключ | Сессия`
+#### GET /devices — Список устройств `API-ключ | Сессия` <sup>[OpenAPI](api.yaml#/paths/~1devices/get)</sup>
 
 Ответ `HTTP 200`: массив объектов устройств (поля аналогичны `/devices/get`)
 
 ---
 
-#### POST /devices/get — Информация об устройстве `API-ключ | Сессия`
+#### POST /devices/get — Информация об устройстве `API-ключ | Сессия` <sup>[OpenAPI](api.yaml#/paths/~1devices~1get/post)</sup>
 
 | Поле | Тип | Обязательный | Описание |
 | --- | --- | --- | --- |
@@ -289,7 +287,7 @@
 
 ---
 
-#### POST /devices/edit — Изменение настроек устройства `API-ключ | Сессия`
+#### POST /devices/edit — Изменение настроек устройства `API-ключ | Сессия` <sup>[OpenAPI](api.yaml#/paths/~1devices~1edit/post)</sup>
 
 | Поле | Тип | Обязательный | Описание |
 | --- | --- | --- | --- |
@@ -302,7 +300,7 @@
 
 ---
 
-#### POST /devices/del — Удаление устройства `API-ключ | Сессия`
+#### POST /devices/del — Удаление устройства `API-ключ | Сессия` <sup>[OpenAPI](api.yaml#/paths/~1devices~1del/post)</sup>
 
 | Поле | Тип | Обязательный | Описание |
 | --- | --- | --- | --- |
@@ -314,7 +312,7 @@
 
 ### API-ключи
 
-#### GET /api-keys — Список ключей `Сессия`
+#### GET /api-keys — Список ключей `Сессия` <sup>[OpenAPI](api.yaml#/paths/~1api-keys/get)</sup>
 
 Ответ `HTTP 200`:
 
@@ -322,13 +320,12 @@
 | --- | --- | --- |
 | `id` | string | ID ключа |
 | `name` | string | Название ключа |
-| `key` | string | Значение ключа (показывается только при создании) |
 | `is_active` | boolean | Статус ключа |
 | `created_at` | number | Unix timestamp создания |
 
 ---
 
-#### POST /api-keys — Создать ключ `Сессия`
+#### POST /api-keys — Создать ключ `Сессия` <sup>[OpenAPI](api.yaml#/paths/~1api-keys/post)</sup>
 
 | Поле | Тип | Обязательный | Описание |
 | --- | --- | --- | --- |
@@ -345,7 +342,7 @@
 
 ---
 
-#### PATCH /api-keys/:id — Переключить статус `Сессия`
+#### PATCH /api-keys/:id — Переключить статус `Сессия` <sup>[OpenAPI](api.yaml#/paths/~1api-keys~1{id}/patch)</sup>
 
 | Поле | Тип | Обязательный | Описание |
 | --- | --- | --- | --- |
@@ -355,7 +352,7 @@
 
 ---
 
-#### DELETE /api-keys/:id — Удалить ключ `Сессия`
+#### DELETE /api-keys/:id — Удалить ключ `Сессия` <sup>[OpenAPI](api.yaml#/paths/~1api-keys~1{id}/delete)</sup>
 
 Тело запроса не требуется.
 

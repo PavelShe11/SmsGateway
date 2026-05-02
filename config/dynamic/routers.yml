@@ -1,0 +1,13 @@
+http:
+  routers:
+    sms-gateway-service:
+      rule: "PathPrefix(`/`)"
+      service: sms-gateway-service
+      entryPoints:
+        - web
+
+#    user-accountGrpcService:
+#      rule: "PathPrefix(`/user`)"
+#      accountGrpcService: user-accountGrpcService
+#      entryPoints:
+#        - web
