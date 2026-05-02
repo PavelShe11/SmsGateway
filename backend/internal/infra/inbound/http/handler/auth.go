@@ -21,12 +21,17 @@ type AuthService interface {
 }
 
 type AuthHandler struct {
-	svc AuthService
-	log *zap.Logger
+	svc          AuthService
+	log          *zap.Logger
+	secureCookie bool
 }
 
-func NewAuthHandler(svc AuthService, log *zap.Logger) *AuthHandler {
-	return &AuthHandler{svc: svc, log: log.Named("auth-handler")}
+func NewAuthHandler(svc AuthService, log *zap.Logger, debug bool) *AuthHandler {
+	return &AuthHandler{
+		svc:          svc,
+		log:          log.Named("auth-handler"),
+		secureCookie: !debug,
+	}
 }
 
 func (h *AuthHandler) SendCode(c *gin.Context) {
@@ -68,13 +73,13 @@ func (h *AuthHandler) VerifyCode(c *gin.Context) {
 		return
 	}
 
-	c.SetCookie("session", token, int((30 * 24 * time.Hour).Seconds()), "/", "", true, true)
+	c.SetCookie("session", token, int((30 * 24 * time.Hour).Seconds()), "/", "", h.secureCookie, true)
 	c.Status(http.StatusOK)
 }
 
 func (h *AuthHandler) Logout(c *gin.Context) {
 	token, _ := c.Cookie("session")
 	_ = h.svc.Logout(c.Request.Context(), token)
-	c.SetCookie("session", "", -1, "/", "", true, true)
+	c.SetCookie("session", "", -1, "/", "", h.secureCookie, true)
 	c.Status(http.StatusNoContent)
 }

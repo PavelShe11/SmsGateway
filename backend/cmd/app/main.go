@@ -9,8 +9,8 @@ import (
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres/repo"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/sender"
-	"github.com/PavelShe11/SmsGateway/backend/internal/logger"
 	"github.com/PavelShe11/SmsGateway/backend/internal/service"
+	"github.com/PavelShe11/SmsGateway/backend/utils/logger"
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 )
@@ -47,7 +47,7 @@ func main() {
 	)
 
 	r := gin.Default()
-	authHandler := handler.NewAuthHandler(authSvc, log)
+	authHandler := handler.NewAuthHandler(authSvc, log, cfg.App.Debug)
 
 	r.GET("/health", func(c *gin.Context) {
 		c.JSON(200, gin.H{"status": "ok"})

@@ -12,6 +12,7 @@ RUN --mount=type=cache,target=/go/pkg/mod/ \
     --mount=type=bind,source=go.mod,target=go.mod \
     --mount=type=bind,source=./internal/,target=./internal/ \
     --mount=type=bind,source=./cmd/app/,target=./cmd/app/ \
+    --mount=type=bind,source=./utils/,target=./utils/ \
     CGO_ENABLED=0 GOARCH=$TARGETARCH go build -o /bin/server ./cmd/app/main.go
 
 FROM alpine:latest AS final

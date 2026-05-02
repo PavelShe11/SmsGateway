@@ -84,6 +84,12 @@ func (s *AuthService) SendCode(ctx context.Context, email string) error {
 		}
 	}
 
+	existing, err := s.otpRepo.FindLatestByUserID(ctx, user.ID)
+	if err == nil && time.Now().Before(existing.ExpiresAt) {
+		s.log.Info("OTP still valid, skipping resend", zap.String("email", email))
+		return nil
+	}
+
 	code, err := generateOTP()
 	if err != nil {
 		return fmt.Errorf("generate otp: %w", err)
@@ -151,6 +157,7 @@ func (s *AuthService) VerifyCode(ctx context.Context, email, code string) (strin
 		return "", fmt.Errorf("create session: %w", err)
 	}
 
+	s.log.Debug("OTP code verified successfully", zap.String("token", token))
 	s.log.Info("session created successfully", zap.String("email", email), zap.String("user_id", user.ID.String()))
 	return token, nil
 }
