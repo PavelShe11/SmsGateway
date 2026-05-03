@@ -1,0 +1,131 @@
+package app
+
+import (
+	"context"
+
+	"github.com/PavelShe11/SmsGateway/backend/internal/config"
+	inboundhttp "github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/http"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/http/handler"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres/repo"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/sender"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/shared/closer"
+	"github.com/PavelShe11/SmsGateway/backend/internal/service"
+	"github.com/PavelShe11/SmsGateway/backend/utils/logger"
+	"github.com/jmoiron/sqlx"
+	"go.uber.org/zap"
+)
+
+type diContainer struct {
+	cfg *config.Config
+	log *zap.Logger
+	db  *sqlx.DB
+
+	userRepo    service.UserRepository
+	otpRepo     service.OtpRepository
+	sessionRepo service.SessionRepository
+	emailSender service.EmailSender
+
+	authService *service.AuthService
+	authHandler *handler.AuthHandler
+	router      *inboundhttp.Router
+}
+
+func (d *diContainer) Config() *config.Config {
+	if d.cfg == nil {
+		d.cfg = config.Load()
+	}
+	return d.cfg
+}
+
+func (d *diContainer) Logger() *zap.Logger {
+	if d.log == nil {
+		log, err := logger.New(d.Config().App.LogLevel)
+		if err != nil {
+			panic("init logger: " + err.Error())
+		}
+		zap.ReplaceGlobals(log)
+		closer.Add("logger", func(_ context.Context) error {
+			return log.Sync()
+		})
+		d.log = log
+	}
+	return d.log
+}
+
+func (d *diContainer) DB() *sqlx.DB {
+	if d.db == nil {
+		db, err := postgres.NewDB(d.Config().DB, d.Logger())
+		if err != nil {
+			d.Logger().Fatal("failed to connect to db", zap.Error(err))
+		}
+		closer.Add("база данных", func(_ context.Context) error {
+			return db.Close()
+		})
+		if err := postgres.RunMigrations(db, d.Logger()); err != nil {
+			d.Logger().Fatal("failed to run migrations", zap.Error(err))
+		}
+		if err := postgres.InitPgCron(context.Background(), db); err != nil {
+			d.Logger().Warn("pg_cron init failed", zap.Error(err))
+		}
+		d.db = db
+	}
+	return d.db
+}
+
+func (d *diContainer) UserRepo() service.UserRepository {
+	if d.userRepo == nil {
+		d.userRepo = repo.NewUserRepo(d.DB())
+	}
+	return d.userRepo
+}
+
+func (d *diContainer) OtpRepo() service.OtpRepository {
+	if d.otpRepo == nil {
+		d.otpRepo = repo.NewOtpRepo(d.DB())
+	}
+	return d.otpRepo
+}
+
+func (d *diContainer) SessionRepo() service.SessionRepository {
+	if d.sessionRepo == nil {
+		d.sessionRepo = repo.NewSessionRepo(d.DB())
+	}
+	return d.sessionRepo
+}
+
+func (d *diContainer) EmailSender() service.EmailSender {
+	if d.emailSender == nil {
+		d.emailSender = sender.NewEmail(d.Config().SMTP, d.Logger(), d.Config().App.Debug)
+	}
+	return d.emailSender
+}
+
+func (d *diContainer) AuthService() *service.AuthService {
+	if d.authService == nil {
+		d.authService = service.NewAuthService(
+			d.UserRepo(),
+			d.OtpRepo(),
+			d.SessionRepo(),
+			d.EmailSender(),
+			d.Logger(),
+		)
+	}
+	return d.authService
+}
+
+func (d *diContainer) AuthHandler() *handler.AuthHandler {
+	if d.authHandler == nil {
+		d.authHandler = handler.NewAuthHandler(d.AuthService(), d.Logger(), d.Config().App.Debug)
+	}
+	return d.authHandler
+}
+
+func (d *diContainer) Router() *inboundhttp.Router {
+	if d.router == nil {
+		r := inboundhttp.NewRouter(d.AuthService(), d.AuthHandler(), d.Logger())
+		closer.Add("http-server", r.Stop)
+		d.router = r
+	}
+	return d.router
+}
