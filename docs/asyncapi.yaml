@@ -1,0 +1,267 @@
+asyncapi: 3.0.0
+
+info:
+  title: SMS Gateway WebSocket API
+  version: 1.0.0
+  description: |
+    WebSocket-контракт между сервером и Android-устройством.
+
+    Устройство подключается по WebSocket, передавая `device_token` в query param:
+    `ws://host/ws?token=<device_token>`
+
+    Сервер распределяет задачи по одной — следующая задача отправляется только
+    после подтверждения (`sms:status`) предыдущей.
+
+servers:
+  production:
+    host: localhost:80
+    protocol: ws
+    description: Local development
+    security:
+      - $ref: '#/components/securitySchemes/deviceTokenAuth'
+
+channels:
+  taskSendSms:
+    address: task:send_sms
+    description: Задача на отправку исходящего SMS (Сервер → Устройство)
+    messages:
+      taskSendSms:
+        $ref: '#/components/messages/TaskSendSms'
+
+  deviceBindSuccess:
+    address: device:bind_success
+    description: Успешная привязка устройства (Сервер → Устройство)
+    messages:
+      deviceBindSuccess:
+        $ref: '#/components/messages/DeviceBindSuccess'
+
+  deviceBindError:
+    address: device:bind_error
+    description: Ошибка привязки устройства (Сервер → Устройство)
+    messages:
+      deviceBindError:
+        $ref: '#/components/messages/DeviceBindError'
+
+  deviceBind:
+    address: device:bind
+    description: Запрос привязки устройства по коду (Устройство → Сервер)
+    messages:
+      deviceBind:
+        $ref: '#/components/messages/DeviceBind'
+
+  deviceHeartbeat:
+    address: device:heartbeat
+    description: Статус устройства каждые 30 секунд (Устройство → Сервер)
+    messages:
+      deviceHeartbeat:
+        $ref: '#/components/messages/DeviceHeartbeat'
+
+  smsStatus:
+    address: sms:status
+    description: Результат отправки исходящего SMS (Устройство → Сервер)
+    messages:
+      smsStatus:
+        $ref: '#/components/messages/SmsStatus'
+
+  smsIncoming:
+    address: sms:incoming
+    description: Входящее SMS, перехваченное устройством (Устройство → Сервер)
+    messages:
+      smsIncoming:
+        $ref: '#/components/messages/SmsIncoming'
+
+operations:
+  sendSmsTask:
+    action: send
+    channel:
+      $ref: '#/channels/taskSendSms'
+    summary: Сервер отправляет устройству задачу на отправку SMS
+    description: |
+      Отправляется по одному. Следующая задача — только после получения `sms:status`.
+      При появлении устройства онлайн сервер немедленно отправляет все pending SMS этого пользователя.
+
+  sendBindSuccess:
+    action: send
+    channel:
+      $ref: '#/channels/deviceBindSuccess'
+    summary: Сервер подтверждает успешную привязку и возвращает device_token
+
+  sendBindError:
+    action: send
+    channel:
+      $ref: '#/channels/deviceBindError'
+    summary: Сервер сообщает об ошибке привязки
+
+  receiveBind:
+    action: receive
+    channel:
+      $ref: '#/channels/deviceBind'
+    summary: Устройство запрашивает привязку к аккаунту
+
+  receiveHeartbeat:
+    action: receive
+    channel:
+      $ref: '#/channels/deviceHeartbeat'
+    summary: Устройство отправляет статус каждые 30 секунд
+
+  receiveSmsStatus:
+    action: receive
+    channel:
+      $ref: '#/channels/smsStatus'
+    summary: Устройство сообщает результат отправки SMS
+
+  receiveSmsIncoming:
+    action: receive
+    channel:
+      $ref: '#/channels/smsIncoming'
+    summary: Устройство пересылает входящее SMS
+
+components:
+  securitySchemes:
+    deviceTokenAuth:
+      type: httpApiKey
+      in: query
+      name: token
+      description: |
+        Бессрочный device_token, выданный при привязке (`device:bind_success`).
+        Инвалидируется только при удалении устройства из панели.
+
+  schemas:
+    SmsStatusValue:
+      type: string
+      enum: [pending, processing, sent, send_error, delivered, delivery_error]
+      description: Статус SMS
+
+    SimCard:
+      type: object
+      required: [slot, operator]
+      properties:
+        slot:
+          type: integer
+          description: Номер слота SIM
+        operator:
+          type: string
+          description: Название оператора
+
+  messages:
+    TaskSendSms:
+      name: task:send_sms
+      title: Задача на отправку SMS
+      summary: Сервер передаёт устройству SMS для отправки через SmsManager
+      payload:
+        type: object
+        required: [sms_id, message, phone_number, to_sim]
+        properties:
+          sms_id:
+            type: string
+            format: uuid
+            description: ID SMS в базе данных
+          message:
+            type: string
+            description: Текст сообщения
+          phone_number:
+            type: string
+            description: Номер телефона получателя
+          to_sim:
+            type: integer
+            description: |
+              Слот SIM-карты для отправки:
+              `-2` — дефолтная, `-1` — случайная, `0+` — конкретный слот
+
+    DeviceBindSuccess:
+      name: device:bind_success
+      title: Успешная привязка
+      summary: Возвращает device_token для последующих WebSocket-подключений
+      payload:
+        type: object
+        required: [device_token, device_id]
+        properties:
+          device_token:
+            type: string
+            description: Бессрочный токен устройства (сохранить в AsyncStorage)
+          device_id:
+            type: string
+            format: uuid
+            description: ID устройства в базе данных
+
+    DeviceBindError:
+      name: device:bind_error
+      title: Ошибка привязки
+      summary: Неверный или истёкший код привязки
+      payload:
+        type: object
+        required: [error]
+        properties:
+          error:
+            type: string
+            description: Описание ошибки
+
+    DeviceBind:
+      name: device:bind
+      title: Запрос привязки
+      summary: Устройство передаёт код привязки из веб-панели и модель устройства
+      payload:
+        type: object
+        required: [code, name]
+        properties:
+          code:
+            type: string
+            description: Код привязки из веб-панели
+          name:
+            type: string
+            description: Модель устройства (например, "Samsung Galaxy A52")
+
+    DeviceHeartbeat:
+      name: device:heartbeat
+      title: Heartbeat
+      summary: Периодический статус устройства — каждые 30 секунд
+      payload:
+        type: object
+        required: [battery, is_charging, sim_list]
+        properties:
+          battery:
+            type: integer
+            minimum: 0
+            maximum: 100
+            description: Уровень заряда батареи (%)
+          is_charging:
+            type: boolean
+            description: Устройство заряжается
+          sim_list:
+            type: array
+            description: Список активных SIM-карт
+            items:
+              $ref: '#/components/schemas/SimCard'
+
+    SmsStatus:
+      name: sms:status
+      title: Результат отправки SMS
+      summary: Устройство сообщает итог отправки исходящего SMS
+      payload:
+        type: object
+        required: [sms_id, status]
+        properties:
+          sms_id:
+            type: string
+            format: uuid
+            description: ID SMS в базе данных
+          status:
+            $ref: '#/components/schemas/SmsStatusValue'
+
+    SmsIncoming:
+      name: sms:incoming
+      title: Входящее SMS
+      summary: Устройство пересылает SMS, перехваченный через BroadcastReceiver
+      payload:
+        type: object
+        required: [phone_number, message, time_receive]
+        properties:
+          phone_number:
+            type: string
+            description: Номер телефона отправителя
+          message:
+            type: string
+            description: Текст входящего SMS
+          time_receive:
+            type: integer
+            description: Unix timestamp получения SMS на устройстве
