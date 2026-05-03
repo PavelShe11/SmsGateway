@@ -23,19 +23,15 @@ import (
 	"syscall"
 	"time"
 
-	_ "github.com/PavelShe11/SmsGateway/backend/docs"
 	"github.com/PavelShe11/SmsGateway/backend/internal/config"
+	inboundhttp "github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/http"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/http/handler"
-	"github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/http/middleware"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres/repo"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/sender"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/shared/closer"
 	"github.com/PavelShe11/SmsGateway/backend/internal/service"
 	"github.com/PavelShe11/SmsGateway/backend/utils/logger"
-	"github.com/gin-gonic/gin"
-	swaggerFiles "github.com/swaggo/files"
-	ginSwagger "github.com/swaggo/gin-swagger"
 	"go.uber.org/zap"
 )
 
@@ -75,26 +71,9 @@ func main() {
 		log,
 	)
 
-	r := gin.Default()
 	authHandler := handler.NewAuthHandler(authSvc, log, cfg.App.Debug)
-
-	r.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
-
-	r.GET("/health", func(c *gin.Context) {
-		c.JSON(200, gin.H{"status": "ok"})
-	})
-
-	auth := r.Group("/auth")
-	{
-		auth.POST("/send-code", authHandler.SendCode)
-		auth.POST("/verify-code", authHandler.VerifyCode)
-		auth.POST("/logout", middleware.SessionAuth(authSvc, log), authHandler.Logout)
-	}
-
-	httpServer := &http.Server{
-		Addr:    ":" + cfg.HTTP.Port,
-		Handler: r,
-	}
+	router := inboundhttp.NewRouter(authSvc, authHandler, log)
+	closer.Add("http-server", router.Stop)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -102,7 +81,7 @@ func main() {
 	log.Info("starting server", zap.String("port", cfg.HTTP.Port))
 
 	go func() {
-		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		if err := router.Start(":" + cfg.HTTP.Port); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Error("server error", zap.Error(err))
 		}
 	}()
@@ -111,16 +90,7 @@ func main() {
 	log.Info("signal received, shutting down...")
 	stop()
 
-	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer shutdownCancel()
-
-	if err := httpServer.Shutdown(shutdownCtx); err != nil {
-		log.Error("server shutdown error", zap.Error(err))
-	}
-
-	log.Info("server stopped")
-
-	closerCtx, closerCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	closerCtx, closerCancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer closerCancel()
 
 	if err := closer.CloseAll(closerCtx); err != nil {
