@@ -327,6 +327,219 @@
                 }
             }
         },
+        "/devices": {
+            "get": {
+                "security": [
+                    {
+                        "sessionAuth": []
+                    },
+                    {
+                        "apiKeyAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "devices"
+                ],
+                "summary": "Список устройств",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/internal_infra_inbound_http_handler.deviceResponse"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/devices/del": {
+            "post": {
+                "security": [
+                    {
+                        "sessionAuth": []
+                    },
+                    {
+                        "apiKeyAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "devices"
+                ],
+                "summary": "Удалить устройство",
+                "parameters": [
+                    {
+                        "description": "ID устройства",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_infra_inbound_http_handler.deleteDeviceRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/devices/edit": {
+            "post": {
+                "security": [
+                    {
+                        "sessionAuth": []
+                    },
+                    {
+                        "apiKeyAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "devices"
+                ],
+                "summary": "Изменить настройки устройства",
+                "parameters": [
+                    {
+                        "description": "Настройки",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_infra_inbound_http_handler.editDeviceRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/devices/get": {
+            "post": {
+                "security": [
+                    {
+                        "sessionAuth": []
+                    },
+                    {
+                        "apiKeyAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "devices"
+                ],
+                "summary": "Информация об устройстве",
+                "parameters": [
+                    {
+                        "description": "ID устройства",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_infra_inbound_http_handler.getDeviceRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_infra_inbound_http_handler.deviceResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/sms": {
             "post": {
                 "security": [
@@ -698,6 +911,17 @@
                 }
             }
         },
+        "internal_infra_inbound_http_handler.deleteDeviceRequest": {
+            "type": "object",
+            "required": [
+                "device_id"
+            ],
+            "properties": {
+                "device_id": {
+                    "type": "string"
+                }
+            }
+        },
         "internal_infra_inbound_http_handler.deleteSmsRequest": {
             "type": "object",
             "required": [
@@ -705,6 +929,75 @@
             ],
             "properties": {
                 "id": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_infra_inbound_http_handler.deviceResponse": {
+            "type": "object",
+            "properties": {
+                "battery": {
+                    "type": "integer"
+                },
+                "device_id": {
+                    "type": "string"
+                },
+                "is_active": {
+                    "type": "boolean"
+                },
+                "is_charging": {
+                    "type": "boolean"
+                },
+                "is_online": {
+                    "type": "boolean"
+                },
+                "last_online_date": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "sim_list": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_infra_inbound_http_handler.simResponse"
+                    }
+                },
+                "sms_delay": {
+                    "type": "integer"
+                },
+                "to_sim": {
+                    "type": "integer"
+                }
+            }
+        },
+        "internal_infra_inbound_http_handler.editDeviceRequest": {
+            "type": "object",
+            "required": [
+                "device_id"
+            ],
+            "properties": {
+                "device_id": {
+                    "type": "string"
+                },
+                "is_active": {
+                    "type": "boolean"
+                },
+                "sms_delay": {
+                    "type": "integer"
+                },
+                "to_sim": {
+                    "type": "integer"
+                }
+            }
+        },
+        "internal_infra_inbound_http_handler.getDeviceRequest": {
+            "type": "object",
+            "required": [
+                "device_id"
+            ],
+            "properties": {
+                "device_id": {
                     "type": "string"
                 }
             }
@@ -812,6 +1105,17 @@
                     "type": "string"
                 },
                 "to_sim": {
+                    "type": "integer"
+                }
+            }
+        },
+        "internal_infra_inbound_http_handler.simResponse": {
+            "type": "object",
+            "properties": {
+                "operator": {
+                    "type": "string"
+                },
+                "slot": {
                     "type": "integer"
                 }
             }

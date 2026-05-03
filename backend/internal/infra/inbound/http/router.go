@@ -21,6 +21,7 @@ func NewRouter(
 	authHandler *handler.AuthHandler,
 	smsHandler *handler.SmsHandler,
 	apiKeyHandler *handler.ApiKeyHandler,
+	devicesHandler *handler.DevicesHandler,
 ) *Router {
 	g := gin.Default()
 
@@ -52,6 +53,15 @@ func NewRouter(
 		apiKeysGroup.POST("", apiKeyHandler.Create)
 		apiKeysGroup.PATCH("/:id", apiKeyHandler.ToggleStatus)
 		apiKeysGroup.DELETE("/:id", apiKeyHandler.Delete)
+	}
+
+	deviceGroup := g.Group("/devices")
+	deviceGroup.Use(authMiddleware)
+	{
+		deviceGroup.GET("", devicesHandler.GetAllDevices)
+		deviceGroup.POST("/get", devicesHandler.GetDevice)
+		deviceGroup.POST("/edit", devicesHandler.EditDevice)
+		deviceGroup.POST("/del", devicesHandler.DeleteDevice)
 	}
 
 	return &Router{

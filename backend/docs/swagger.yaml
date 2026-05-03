@@ -35,12 +35,64 @@ definitions:
       name:
         type: string
     type: object
+  internal_infra_inbound_http_handler.deleteDeviceRequest:
+    properties:
+      device_id:
+        type: string
+    required:
+    - device_id
+    type: object
   internal_infra_inbound_http_handler.deleteSmsRequest:
     properties:
       id:
         type: string
     required:
     - id
+    type: object
+  internal_infra_inbound_http_handler.deviceResponse:
+    properties:
+      battery:
+        type: integer
+      device_id:
+        type: string
+      is_active:
+        type: boolean
+      is_charging:
+        type: boolean
+      is_online:
+        type: boolean
+      last_online_date:
+        type: integer
+      name:
+        type: string
+      sim_list:
+        items:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.simResponse'
+        type: array
+      sms_delay:
+        type: integer
+      to_sim:
+        type: integer
+    type: object
+  internal_infra_inbound_http_handler.editDeviceRequest:
+    properties:
+      device_id:
+        type: string
+      is_active:
+        type: boolean
+      sms_delay:
+        type: integer
+      to_sim:
+        type: integer
+    required:
+    - device_id
+    type: object
+  internal_infra_inbound_http_handler.getDeviceRequest:
+    properties:
+      device_id:
+        type: string
+    required:
+    - device_id
     type: object
   internal_infra_inbound_http_handler.getSmsRequest:
     properties:
@@ -111,6 +163,13 @@ definitions:
     required:
     - message
     - phone_number
+    type: object
+  internal_infra_inbound_http_handler.simResponse:
+    properties:
+      operator:
+        type: string
+      slot:
+        type: integer
     type: object
   internal_infra_inbound_http_handler.smsResponse:
     properties:
@@ -371,6 +430,135 @@ paths:
       summary: Подтверждение OTP-кода
       tags:
       - Auth
+  /devices:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/internal_infra_inbound_http_handler.deviceResponse'
+            type: array
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+      security:
+      - sessionAuth: []
+      - apiKeyAuth: []
+      summary: Список устройств
+      tags:
+      - devices
+  /devices/del:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: ID устройства
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.deleteDeviceRequest'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+      security:
+      - sessionAuth: []
+      - apiKeyAuth: []
+      summary: Удалить устройство
+      tags:
+      - devices
+  /devices/edit:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Настройки
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.editDeviceRequest'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+      security:
+      - sessionAuth: []
+      - apiKeyAuth: []
+      summary: Изменить настройки устройства
+      tags:
+      - devices
+  /devices/get:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: ID устройства
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.getDeviceRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_infra_inbound_http_handler.deviceResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+      security:
+      - sessionAuth: []
+      - apiKeyAuth: []
+      summary: Информация об устройстве
+      tags:
+      - devices
   /sms:
     post:
       consumes:

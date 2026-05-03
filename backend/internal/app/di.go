@@ -27,16 +27,19 @@ type diContainer struct {
 	sessionRepo *repo.SessionRepo
 	smsRepo     *repo.SmsRepo
 	apiKeyRepo  *repo.ApiKeyRepo
+	deviceRepo  *repo.DeviceRepo
 
 	authService   *service.AuthService
 	smsService    *service.SmsService
 	apiKeyService *service.ApiKeyService
+	deviceService *service.DeviceService
 
 	router *inboundhttp.Router
 
 	authHandler   *handler.AuthHandler
 	smsHandler    *handler.SmsHandler
 	apiKeyHandler *handler.ApiKeyHandler
+	deviceHandler *handler.DevicesHandler
 
 	emailSender *sender.Email
 }
@@ -173,21 +176,43 @@ func (d *diContainer) ApiKeyHandler() *handler.ApiKeyHandler {
 	return d.apiKeyHandler
 }
 
+func (d *diContainer) DeviceRepo() *repo.DeviceRepo {
+	if d.deviceRepo == nil {
+		d.deviceRepo = repo.NewDeviceRepo(d.DB())
+	}
+	return d.deviceRepo
+}
+
+func (d *diContainer) DeviceService() *service.DeviceService {
+	if d.deviceService == nil {
+		d.deviceService = service.NewDeviceService(d.DeviceRepo(), d.Logger())
+	}
+	return d.deviceService
+}
+
+func (d *diContainer) DeviceHandler() *handler.DevicesHandler {
+	if d.deviceHandler == nil {
+		d.deviceHandler = handler.NewDevicesHandler(d.DeviceService(), d.Logger())
+	}
+	return d.deviceHandler
+}
+
 func (d *diContainer) Router() *inboundhttp.Router {
 	if d.router == nil {
 		r := inboundhttp.NewRouter(
 			middleware.Auth(
-				d.authService,
-				d.apiKeyService,
-				d.log,
+				d.AuthService(),
+				d.ApiKeyService(),
+				d.Logger(),
 			),
 			middleware.SessionAuth(
-				d.authService,
-				d.log,
+				d.AuthService(),
+				d.Logger(),
 			),
-			d.authHandler,
-			d.smsHandler,
-			d.apiKeyHandler,
+			d.AuthHandler(),
+			d.SmsHandler(),
+			d.ApiKeyHandler(),
+			d.DeviceHandler(),
 		)
 		closer.Add("http-server", r.Stop)
 		d.router = r
