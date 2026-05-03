@@ -6,29 +6,21 @@ import (
 
 	_ "github.com/PavelShe11/SmsGateway/backend/docs"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/http/handler"
-	"github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/http/middleware"
 	"github.com/gin-gonic/gin"
 	swaggerFiles "github.com/swaggo/files"
 	ginSwagger "github.com/swaggo/gin-swagger"
-	"go.uber.org/zap"
 )
 
 type Router struct {
 	srv *http.Server
 }
 
-/*
-TODO: 1. Вынести сервисы
-TODO: 2. В конструктор передавать только то что имеет отньшение к http роутингу
-*/
-
 func NewRouter(
-	authSvc middleware.SessionValidator,
-	apiKeySvc middleware.ApiKeyValidator,
+	authMiddleware gin.HandlerFunc,
+	sessionAuthMiddleware gin.HandlerFunc,
 	authHandler *handler.AuthHandler,
 	smsHandler *handler.SmsHandler,
 	apiKeyHandler *handler.ApiKeyHandler,
-	log *zap.Logger,
 ) *Router {
 	g := gin.Default()
 
@@ -41,10 +33,10 @@ func NewRouter(
 	auth := g.Group("/auth")
 	auth.POST("/send-code", authHandler.SendCode)
 	auth.POST("/verify-code", authHandler.VerifyCode)
-	auth.POST("/logout", middleware.SessionAuth(authSvc, log), authHandler.Logout)
+	auth.POST("/logout", sessionAuthMiddleware, authHandler.Logout)
 
 	smsGroup := g.Group("/sms")
-	smsGroup.Use(middleware.Auth(authSvc, apiKeySvc, log))
+	smsGroup.Use(authMiddleware)
 	{
 		smsGroup.POST("/send", smsHandler.Send)
 		smsGroup.POST("/get", smsHandler.Get)
@@ -54,7 +46,7 @@ func NewRouter(
 	}
 
 	apiKeysGroup := g.Group("/api-keys")
-	apiKeysGroup.Use(middleware.SessionAuth(authSvc, log))
+	apiKeysGroup.Use(sessionAuthMiddleware)
 	{
 		apiKeysGroup.GET("", apiKeyHandler.List)
 		apiKeysGroup.POST("", apiKeyHandler.Create)

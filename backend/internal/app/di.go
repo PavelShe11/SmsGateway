@@ -6,6 +6,7 @@ import (
 	"github.com/PavelShe11/SmsGateway/backend/internal/config"
 	inboundhttp "github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/http"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/http/handler"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/http/middleware"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres/repo"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/sender"
@@ -175,12 +176,18 @@ func (d *diContainer) ApiKeyHandler() *handler.ApiKeyHandler {
 func (d *diContainer) Router() *inboundhttp.Router {
 	if d.router == nil {
 		r := inboundhttp.NewRouter(
-			d.AuthService(),
-			d.ApiKeyService(),
-			d.AuthHandler(),
-			d.SmsHandler(),
-			d.ApiKeyHandler(),
-			d.Logger(),
+			middleware.Auth(
+				d.authService,
+				d.apiKeyService,
+				d.log,
+			),
+			middleware.SessionAuth(
+				d.authService,
+				d.log,
+			),
+			d.authHandler,
+			d.smsHandler,
+			d.apiKeyHandler,
 		)
 		closer.Add("http-server", r.Stop)
 		d.router = r
