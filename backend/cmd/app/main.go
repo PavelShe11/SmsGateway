@@ -17,6 +17,11 @@ package main
 
 import (
 	"context"
+	"errors"
+	"net/http"
+	"os/signal"
+	"syscall"
+	"time"
 
 	_ "github.com/PavelShe11/SmsGateway/backend/docs"
 	"github.com/PavelShe11/SmsGateway/backend/internal/config"
@@ -25,6 +30,7 @@ import (
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres/repo"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/sender"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/shared/closer"
 	"github.com/PavelShe11/SmsGateway/backend/internal/service"
 	"github.com/PavelShe11/SmsGateway/backend/utils/logger"
 	"github.com/gin-gonic/gin"
@@ -35,24 +41,28 @@ import (
 
 func main() {
 	cfg := config.Load()
+
 	log, err := logger.New(cfg.App.LogLevel)
 	if err != nil {
 		panic("init logger: " + err.Error())
 	}
-	defer log.Sync()
+	closer.Add("logger", func(_ context.Context) error {
+		return log.Sync()
+	})
 
 	db, err := postgres.NewDB(cfg.DB, log)
 	if err != nil {
 		log.Fatal("failed to connect to db", zap.Error(err))
 	}
-	defer db.Close()
+	closer.Add("база данных", func(_ context.Context) error {
+		return db.Close()
+	})
 
 	if err := postgres.RunMigrations(db, log); err != nil {
 		log.Fatal("failed to run migrations", zap.Error(err))
 	}
 
-	ctx := context.Background()
-	if err := postgres.InitPgCron(ctx, db); err != nil {
+	if err := postgres.InitPgCron(context.Background(), db); err != nil {
 		log.Warn("pg_cron init failed", zap.Error(err))
 	}
 
@@ -80,8 +90,39 @@ func main() {
 		auth.POST("/logout", middleware.SessionAuth(authSvc, log), authHandler.Logout)
 	}
 
+	httpServer := &http.Server{
+		Addr:    ":" + cfg.HTTP.Port,
+		Handler: r,
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
 	log.Info("starting server", zap.String("port", cfg.HTTP.Port))
-	if err := r.Run(":" + cfg.HTTP.Port); err != nil {
-		log.Fatal("server failed", zap.Error(err))
+
+	go func() {
+		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Error("server error", zap.Error(err))
+		}
+	}()
+
+	<-ctx.Done()
+	log.Info("signal received, shutting down...")
+	stop()
+
+	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer shutdownCancel()
+
+	if err := httpServer.Shutdown(shutdownCtx); err != nil {
+		log.Error("server shutdown error", zap.Error(err))
+	}
+
+	log.Info("server stopped")
+
+	closerCtx, closerCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer closerCancel()
+
+	if err := closer.CloseAll(closerCtx); err != nil {
+		log.Error("closer errors", zap.Error(err))
 	}
 }
