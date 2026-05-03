@@ -1,0 +1,4 @@
+DROP TABLE IF EXISTS sms;
+DROP TYPE IF EXISTS sms_status;
+DROP TYPE IF EXISTS sms_direction;
+DROP TABLE IF EXISTS devices;

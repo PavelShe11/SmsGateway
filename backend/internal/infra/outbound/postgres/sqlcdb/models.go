@@ -5,10 +5,127 @@
 package sqlcdb
 
 import (
+	"database/sql"
+	"database/sql/driver"
+	"encoding/json"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
 )
+
+type SmsDirection string
+
+const (
+	SmsDirectionOutgoing SmsDirection = "outgoing"
+	SmsDirectionIncoming SmsDirection = "incoming"
+)
+
+func (e *SmsDirection) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = SmsDirection(s)
+	case string:
+		*e = SmsDirection(s)
+	default:
+		return fmt.Errorf("unsupported scan type for SmsDirection: %T", src)
+	}
+	return nil
+}
+
+type NullSmsDirection struct {
+	SmsDirection SmsDirection `json:"sms_direction"`
+	Valid        bool         `json:"valid"` // Valid is true if SmsDirection is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullSmsDirection) Scan(value interface{}) error {
+	if value == nil {
+		ns.SmsDirection, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.SmsDirection.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullSmsDirection) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.SmsDirection), nil
+}
+
+type SmsStatus string
+
+const (
+	SmsStatusPending       SmsStatus = "pending"
+	SmsStatusProcessing    SmsStatus = "processing"
+	SmsStatusSent          SmsStatus = "sent"
+	SmsStatusSendError     SmsStatus = "send_error"
+	SmsStatusDelivered     SmsStatus = "delivered"
+	SmsStatusDeliveryError SmsStatus = "delivery_error"
+)
+
+func (e *SmsStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = SmsStatus(s)
+	case string:
+		*e = SmsStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for SmsStatus: %T", src)
+	}
+	return nil
+}
+
+type NullSmsStatus struct {
+	SmsStatus SmsStatus `json:"sms_status"`
+	Valid     bool      `json:"valid"` // Valid is true if SmsStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullSmsStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.SmsStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.SmsStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullSmsStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.SmsStatus), nil
+}
+
+type ApiKey struct {
+	ID        uuid.UUID `json:"id"`
+	UserID    uuid.UUID `json:"user_id"`
+	Name      string    `json:"name"`
+	KeyHash   string    `json:"key_hash"`
+	IsActive  bool      `json:"is_active"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type Device struct {
+	ID           uuid.UUID       `json:"id"`
+	UserID       uuid.UUID       `json:"user_id"`
+	TokenHash    string          `json:"token_hash"`
+	Name         string          `json:"name"`
+	IsActive     bool            `json:"is_active"`
+	ToSim        int32           `json:"to_sim"`
+	SmsDelay     int32           `json:"sms_delay"`
+	Battery      int32           `json:"battery"`
+	IsCharging   bool            `json:"is_charging"`
+	IsOnline     bool            `json:"is_online"`
+	LastOnlineAt sql.NullTime    `json:"last_online_at"`
+	SimList      json.RawMessage `json:"sim_list"`
+	CreatedAt    time.Time       `json:"created_at"`
+}
 
 type OtpCode struct {
 	ID        uuid.UUID `json:"id"`
@@ -24,6 +141,20 @@ type Session struct {
 	TokenHash string    `json:"token_hash"`
 	ExpiresAt time.Time `json:"expires_at"`
 	CreatedAt time.Time `json:"created_at"`
+}
+
+type Sm struct {
+	ID           uuid.UUID     `json:"id"`
+	UserID       uuid.UUID     `json:"user_id"`
+	Message      string        `json:"message"`
+	PhoneNumber  string        `json:"phone_number"`
+	Direction    SmsDirection  `json:"direction"`
+	Status       SmsStatus     `json:"status"`
+	DeviceID     uuid.NullUUID `json:"device_id"`
+	DeviceTookID uuid.NullUUID `json:"device_took_id"`
+	ToSim        sql.NullInt32 `json:"to_sim"`
+	CreatedAt    time.Time     `json:"created_at"`
+	UpdatedAt    time.Time     `json:"updated_at"`
 }
 
 type User struct {

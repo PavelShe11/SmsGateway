@@ -17,9 +17,16 @@ type Router struct {
 	srv *http.Server
 }
 
+/*
+TODO: 1. Вынести сервисы
+TODO: 2. В конструктор передавать только то что имеет отньшение к http роутингу
+*/
+
 func NewRouter(
 	authSvc middleware.SessionValidator,
+	apiKeySvc middleware.ApiKeyValidator,
 	authHandler *handler.AuthHandler,
+	smsHandler *handler.SmsHandler,
 	log *zap.Logger,
 ) *Router {
 	g := gin.Default()
@@ -34,6 +41,16 @@ func NewRouter(
 	auth.POST("/send-code", authHandler.SendCode)
 	auth.POST("/verify-code", authHandler.VerifyCode)
 	auth.POST("/logout", middleware.SessionAuth(authSvc, log), authHandler.Logout)
+
+	smsGroup := g.Group("/sms")
+	smsGroup.Use(middleware.Auth(authSvc, apiKeySvc, log))
+	{
+		smsGroup.POST("/send", smsHandler.Send)
+		smsGroup.POST("/get", smsHandler.Get)
+		smsGroup.POST("", smsHandler.List)
+		smsGroup.PATCH("/:id/status", smsHandler.UpdateStatus)
+		smsGroup.DELETE("/del", smsHandler.Delete)
+	}
 
 	return &Router{
 		srv: &http.Server{Handler: g},

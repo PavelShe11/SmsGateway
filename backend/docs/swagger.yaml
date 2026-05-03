@@ -6,6 +6,61 @@ definitions:
         example: unauthorized
         type: string
     type: object
+  internal_infra_inbound_http_handler.deleteSmsRequest:
+    properties:
+      id:
+        type: string
+    required:
+    - id
+    type: object
+  internal_infra_inbound_http_handler.getSmsRequest:
+    properties:
+      id:
+        type: string
+    required:
+    - id
+    type: object
+  internal_infra_inbound_http_handler.listSmsRequest:
+    properties:
+      date_from:
+        type: string
+      date_to:
+        type: string
+      filter_device:
+        type: string
+      filter_phone:
+        type: string
+      filter_status:
+        items:
+          type: string
+        type: array
+      page:
+        type: integer
+      page_size:
+        type: integer
+      search:
+        type: string
+      sort_desc:
+        type: boolean
+    type: object
+  internal_infra_inbound_http_handler.listSmsResponse:
+    properties:
+      pagination:
+        $ref: '#/definitions/internal_infra_inbound_http_handler.paginationResponse'
+      sms_list:
+        items:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.smsResponse'
+        type: array
+    type: object
+  internal_infra_inbound_http_handler.paginationResponse:
+    properties:
+      page:
+        type: integer
+      page_size:
+        type: integer
+      total:
+        type: integer
+    type: object
   internal_infra_inbound_http_handler.sendCodeRequest:
     properties:
       email:
@@ -13,6 +68,52 @@ definitions:
         type: string
     required:
     - email
+    type: object
+  internal_infra_inbound_http_handler.sendSmsRequest:
+    properties:
+      device_id:
+        type: string
+      message:
+        type: string
+      phone_number:
+        type: string
+      to_sim:
+        type: integer
+    required:
+    - message
+    - phone_number
+    type: object
+  internal_infra_inbound_http_handler.smsResponse:
+    properties:
+      created_at:
+        type: string
+      device_id:
+        type: string
+      device_took_id:
+        type: string
+      device_took_name:
+        type: string
+      direction:
+        type: string
+      id:
+        type: string
+      message:
+        type: string
+      phone_number:
+        type: string
+      status:
+        type: string
+      to_sim:
+        type: integer
+      updated_at:
+        type: string
+    type: object
+  internal_infra_inbound_http_handler.updateSmsStatusRequest:
+    properties:
+      status:
+        type: string
+    required:
+    - status
     type: object
   internal_infra_inbound_http_handler.verifyCodeRequest:
     properties:
@@ -115,6 +216,202 @@ paths:
       summary: Подтверждение OTP-кода
       tags:
       - Auth
+  /sms:
+    post:
+      consumes:
+      - application/json
+      description: Возвращает постраничный список SMS с фильтрацией и сортировкой.
+      parameters:
+      - description: Параметры фильтрации и пагинации
+        in: body
+        name: request
+        schema:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.listSmsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_infra_inbound_http_handler.listSmsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+      security:
+      - sessionAuth: []
+      - apiKeyAuth: []
+      summary: Список SMS
+      tags:
+      - sms
+  /sms/{id}/status:
+    patch:
+      consumes:
+      - application/json
+      description: Изменяет статус SMS по ID из URL-параметра.
+      parameters:
+      - description: UUID сообщения
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Новый статус
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.updateSmsStatusRequest'
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+      security:
+      - sessionAuth: []
+      - apiKeyAuth: []
+      summary: Обновить статус SMS
+      tags:
+      - sms
+  /sms/del:
+    delete:
+      consumes:
+      - application/json
+      description: Удаляет SMS по идентификатору (только для владельца).
+      parameters:
+      - description: ID сообщения
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.deleteSmsRequest'
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+      security:
+      - sessionAuth: []
+      - apiKeyAuth: []
+      summary: Удалить SMS
+      tags:
+      - sms
+  /sms/get:
+    post:
+      consumes:
+      - application/json
+      description: Возвращает SMS по его идентификатору (только для владельца).
+      parameters:
+      - description: ID сообщения
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.getSmsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_infra_inbound_http_handler.smsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+      security:
+      - sessionAuth: []
+      - apiKeyAuth: []
+      summary: Получить SMS по ID
+      tags:
+      - sms
+  /sms/send:
+    post:
+      consumes:
+      - application/json
+      description: Создаёт исходящее SMS со статусом pending и ставит его в очередь
+        на отправку.
+      parameters:
+      - description: Параметры отправки
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.sendSmsRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+      security:
+      - sessionAuth: []
+      - apiKeyAuth: []
+      summary: Отправить SMS
+      tags:
+      - sms
 securityDefinitions:
   sessionAuth:
     description: httpOnly cookie, TTL 30 дней (sliding window)

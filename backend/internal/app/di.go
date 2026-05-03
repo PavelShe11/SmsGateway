@@ -25,10 +25,16 @@ type diContainer struct {
 	otpRepo     service.OtpRepository
 	sessionRepo service.SessionRepository
 	emailSender service.EmailSender
-
 	authService *service.AuthService
+
 	authHandler *handler.AuthHandler
 	router      *inboundhttp.Router
+
+	smsRepo       service.SmsRepository
+	apiKeyRepo    service.ApiKeyRepository
+	smsService    *service.SmsService
+	apiKeyService *service.ApiKeyService
+	smsHandler    *handler.SmsHandler
 }
 
 func (d *diContainer) Config() *config.Config {
@@ -121,9 +127,50 @@ func (d *diContainer) AuthHandler() *handler.AuthHandler {
 	return d.authHandler
 }
 
+func (d *diContainer) SmsRepo() service.SmsRepository {
+	if d.smsRepo == nil {
+		d.smsRepo = repo.NewSmsRepo(d.DB())
+	}
+	return d.smsRepo
+}
+
+func (d *diContainer) ApiKeyRepo() service.ApiKeyRepository {
+	if d.apiKeyRepo == nil {
+		d.apiKeyRepo = repo.NewApiKeyRepo(d.DB())
+	}
+	return d.apiKeyRepo
+}
+
+func (d *diContainer) SmsService() *service.SmsService {
+	if d.smsService == nil {
+		d.smsService = service.NewSmsService(d.SmsRepo(), d.Logger())
+	}
+	return d.smsService
+}
+
+func (d *diContainer) ApiKeyService() *service.ApiKeyService {
+	if d.apiKeyService == nil {
+		d.apiKeyService = service.NewApiKeyService(d.ApiKeyRepo(), d.Logger())
+	}
+	return d.apiKeyService
+}
+
+func (d *diContainer) SmsHandler() *handler.SmsHandler {
+	if d.smsHandler == nil {
+		d.smsHandler = handler.NewSmsHandler(d.SmsService(), d.Logger())
+	}
+	return d.smsHandler
+}
+
 func (d *diContainer) Router() *inboundhttp.Router {
 	if d.router == nil {
-		r := inboundhttp.NewRouter(d.AuthService(), d.AuthHandler(), d.Logger())
+		r := inboundhttp.NewRouter(
+			d.AuthService(),
+			d.ApiKeyService(),
+			d.AuthHandler(),
+			d.SmsHandler(),
+			d.Logger(),
+		)
 		closer.Add("http-server", r.Stop)
 		d.router = r
 	}
