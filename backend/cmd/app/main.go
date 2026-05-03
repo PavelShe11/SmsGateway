@@ -46,6 +46,7 @@ func main() {
 	if err != nil {
 		panic("init logger: " + err.Error())
 	}
+	zap.ReplaceGlobals(log)
 	closer.Add("logger", func(_ context.Context) error {
 		return log.Sync()
 	})

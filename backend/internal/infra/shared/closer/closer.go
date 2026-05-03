@@ -3,9 +3,10 @@ package closer
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"sync"
 	"time"
+
+	"go.uber.org/zap"
 )
 
 // closeFn — одна функция закрытия с именем ресурса.
@@ -95,7 +96,7 @@ func (c *closer) closeAll(ctx context.Context) error {
 			return
 		}
 
-		slog.Info("начинаем плавное завершение", "count", len(funcs))
+		zap.L().Info("начинаем плавное завершение", zap.Int("count", len(funcs)))
 
 		var errs []error
 
@@ -104,23 +105,23 @@ func (c *closer) closeAll(ctx context.Context) error {
 			f := funcs[i]
 
 			start := time.Now()
-			slog.Info("закрываем ресурс", "name", f.name)
+			zap.L().Info("закрываем ресурс", zap.String("name", f.name))
 
 			if err := f.fn(ctx); err != nil {
 				// Логируем ошибку, но продолжаем закрывать остальные ресурсы.
-				slog.Error("ошибка при закрытии ресурса",
-					"name", f.name,
-					"error", err,
-					"duration", time.Since(start),
+				zap.L().Error("ошибка при закрытии ресурса",
+					zap.String("name", f.name),
+					zap.Error(err),
+					zap.Duration("duration", time.Since(start)),
 				)
 
 				errs = append(errs, err)
 			} else {
-				slog.Info("ресурс закрыт", "name", f.name, "duration", time.Since(start))
+				zap.L().Info("ресурс закрыт", zap.String("name", f.name), zap.Duration("duration", time.Since(start)))
 			}
 		}
 
-		slog.Info("все ресурсы закрыты")
+		zap.L().Info("все ресурсы закрыты")
 
 		result = errors.Join(errs...)
 	})
