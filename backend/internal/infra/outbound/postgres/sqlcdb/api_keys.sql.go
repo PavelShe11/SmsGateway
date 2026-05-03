@@ -11,6 +11,52 @@ import (
 	"github.com/google/uuid"
 )
 
+const createApiKey = `-- name: CreateApiKey :one
+INSERT INTO api_keys (id, user_id, name, key_hash)
+VALUES ($1, $2, $3, $4)
+RETURNING id, user_id, name, key_hash, is_active, created_at
+`
+
+type CreateApiKeyParams struct {
+	ID      uuid.UUID `json:"id"`
+	UserID  uuid.UUID `json:"user_id"`
+	Name    string    `json:"name"`
+	KeyHash string    `json:"key_hash"`
+}
+
+func (q *Queries) CreateApiKey(ctx context.Context, arg CreateApiKeyParams) (ApiKey, error) {
+	row := q.db.QueryRowContext(ctx, createApiKey,
+		arg.ID,
+		arg.UserID,
+		arg.Name,
+		arg.KeyHash,
+	)
+	var i ApiKey
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Name,
+		&i.KeyHash,
+		&i.IsActive,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const deleteApiKey = `-- name: DeleteApiKey :exec
+DELETE FROM api_keys WHERE id = $1 AND user_id = $2
+`
+
+type DeleteApiKeyParams struct {
+	ID     uuid.UUID `json:"id"`
+	UserID uuid.UUID `json:"user_id"`
+}
+
+func (q *Queries) DeleteApiKey(ctx context.Context, arg DeleteApiKeyParams) error {
+	_, err := q.db.ExecContext(ctx, deleteApiKey, arg.ID, arg.UserID)
+	return err
+}
+
 const findAllApiKeysByUserID = `-- name: FindAllApiKeysByUserID :many
 SELECT id, user_id, name, key_hash, is_active, created_at FROM api_keys WHERE user_id = $1 ORDER BY created_at DESC
 `
@@ -61,4 +107,19 @@ func (q *Queries) FindApiKeyByKeyHash(ctx context.Context, keyHash string) (ApiK
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const updateApiKeyIsActive = `-- name: UpdateApiKeyIsActive :exec
+UPDATE api_keys SET is_active = $1 WHERE id = $2 AND user_id = $3
+`
+
+type UpdateApiKeyIsActiveParams struct {
+	IsActive bool      `json:"is_active"`
+	ID       uuid.UUID `json:"id"`
+	UserID   uuid.UUID `json:"user_id"`
+}
+
+func (q *Queries) UpdateApiKeyIsActive(ctx context.Context, arg UpdateApiKeyIsActiveParams) error {
+	_, err := q.db.ExecContext(ctx, updateApiKeyIsActive, arg.IsActive, arg.ID, arg.UserID)
+	return err
 }

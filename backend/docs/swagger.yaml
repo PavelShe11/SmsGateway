@@ -6,6 +6,35 @@ definitions:
         example: unauthorized
         type: string
     type: object
+  internal_infra_inbound_http_handler.apiKeyResponse:
+    properties:
+      created_at:
+        type: integer
+      id:
+        type: string
+      is_active:
+        type: boolean
+      name:
+        type: string
+    type: object
+  internal_infra_inbound_http_handler.createApiKeyRequest:
+    properties:
+      name:
+        type: string
+    required:
+    - name
+    type: object
+  internal_infra_inbound_http_handler.createApiKeyResponse:
+    properties:
+      created_at:
+        type: integer
+      id:
+        type: string
+      key:
+        type: string
+      name:
+        type: string
+    type: object
   internal_infra_inbound_http_handler.deleteSmsRequest:
     properties:
       id:
@@ -108,6 +137,11 @@ definitions:
       updated_at:
         type: string
     type: object
+  internal_infra_inbound_http_handler.toggleApiKeyStatusRequest:
+    properties:
+      is_active:
+        type: boolean
+    type: object
   internal_infra_inbound_http_handler.updateSmsStatusRequest:
     properties:
       status:
@@ -135,6 +169,127 @@ info:
   title: SMS Gateway API
   version: 1.0.0
 paths:
+  /api-keys:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/internal_infra_inbound_http_handler.apiKeyResponse'
+            type: array
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+      security:
+      - sessionAuth: []
+      summary: Список API-ключей
+      tags:
+      - api-keys
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Название ключа
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.createApiKeyRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/internal_infra_inbound_http_handler.createApiKeyResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+      security:
+      - sessionAuth: []
+      summary: Создать API-ключ
+      tags:
+      - api-keys
+  /api-keys/{id}:
+    delete:
+      parameters:
+      - description: UUID ключа
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+      security:
+      - sessionAuth: []
+      summary: Удалить API-ключ
+      tags:
+      - api-keys
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: UUID ключа
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Новый статус
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.toggleApiKeyStatusRequest'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+      security:
+      - sessionAuth: []
+      summary: Переключить статус API-ключа
+      tags:
+      - api-keys
   /auth/logout:
     post:
       description: Удаляет сессию из БД и очищает cookie session.

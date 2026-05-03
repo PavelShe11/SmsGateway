@@ -27,6 +27,7 @@ func NewRouter(
 	apiKeySvc middleware.ApiKeyValidator,
 	authHandler *handler.AuthHandler,
 	smsHandler *handler.SmsHandler,
+	apiKeyHandler *handler.ApiKeyHandler,
 	log *zap.Logger,
 ) *Router {
 	g := gin.Default()
@@ -50,6 +51,15 @@ func NewRouter(
 		smsGroup.POST("", smsHandler.List)
 		smsGroup.PATCH("/:id/status", smsHandler.UpdateStatus)
 		smsGroup.DELETE("/del", smsHandler.Delete)
+	}
+
+	apiKeysGroup := g.Group("/api-keys")
+	apiKeysGroup.Use(middleware.SessionAuth(authSvc, log))
+	{
+		apiKeysGroup.GET("", apiKeyHandler.List)
+		apiKeysGroup.POST("", apiKeyHandler.Create)
+		apiKeysGroup.PATCH("/:id", apiKeyHandler.ToggleStatus)
+		apiKeysGroup.DELETE("/:id", apiKeyHandler.Delete)
 	}
 
 	return &Router{

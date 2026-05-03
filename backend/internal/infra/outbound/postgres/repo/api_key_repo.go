@@ -53,3 +53,31 @@ func (r *ApiKeyRepo) FindAllByUserID(ctx context.Context, userID uuid.UUID) ([]*
 	}
 	return keys, nil
 }
+
+func (r *ApiKeyRepo) Create(ctx context.Context, id, userID uuid.UUID, name, keyHash string) (*entity.ApiKey, error) {
+	row, err := r.q.CreateApiKey(ctx, sqlcdb.CreateApiKeyParams{
+		ID:      id,
+		UserID:  userID,
+		Name:    name,
+		KeyHash: keyHash,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return mapApiKey(row), nil
+}
+
+func (r *ApiKeyRepo) SetActive(ctx context.Context, id, userID uuid.UUID, isActive bool) error {
+	return r.q.UpdateApiKeyIsActive(ctx, sqlcdb.UpdateApiKeyIsActiveParams{
+		IsActive: isActive,
+		ID:       id,
+		UserID:   userID,
+	})
+}
+
+func (r *ApiKeyRepo) Delete(ctx context.Context, id, userID uuid.UUID) error {
+	return r.q.DeleteApiKey(ctx, sqlcdb.DeleteApiKeyParams{
+		ID:     id,
+		UserID: userID,
+	})
+}

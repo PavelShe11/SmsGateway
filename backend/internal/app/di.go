@@ -35,6 +35,7 @@ type diContainer struct {
 	smsService    *service.SmsService
 	apiKeyService *service.ApiKeyService
 	smsHandler    *handler.SmsHandler
+	apiKeyHandler *handler.ApiKeyHandler
 }
 
 func (d *diContainer) Config() *config.Config {
@@ -162,6 +163,13 @@ func (d *diContainer) SmsHandler() *handler.SmsHandler {
 	return d.smsHandler
 }
 
+func (d *diContainer) ApiKeyHandler() *handler.ApiKeyHandler {
+	if d.apiKeyHandler == nil {
+		d.apiKeyHandler = handler.NewApiKeyHandler(d.ApiKeyService(), d.Logger())
+	}
+	return d.apiKeyHandler
+}
+
 func (d *diContainer) Router() *inboundhttp.Router {
 	if d.router == nil {
 		r := inboundhttp.NewRouter(
@@ -169,6 +177,7 @@ func (d *diContainer) Router() *inboundhttp.Router {
 			d.ApiKeyService(),
 			d.AuthHandler(),
 			d.SmsHandler(),
+			d.ApiKeyHandler(),
 			d.Logger(),
 		)
 		closer.Add("http-server", r.Stop)
