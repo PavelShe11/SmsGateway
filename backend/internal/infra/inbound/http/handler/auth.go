@@ -34,16 +34,44 @@ func NewAuthHandler(svc AuthService, log *zap.Logger, debug bool) *AuthHandler {
 	}
 }
 
+// ── Request / Response structs ────────────────────────────────────────────────
+
+type sendCodeRequest struct {
+	Email string `json:"email" binding:"required,email" example:"user@example.com"`
+}
+
+type verifyCodeRequest struct {
+	Email string `json:"email" binding:"required,email" example:"user@example.com"`
+	Code  string `json:"code" binding:"required,len=6" example:"123456"`
+}
+
+// ── Handlers ──────────────────────────────────────────────────────────────────
+
+// SendCode godoc
+//
+//	@Summary		Запрос OTP-кода
+//	@Description	Отправляет 6-значный OTP-код на email. Если аккаунт не существует — создаётся автоматически.
+//	@Tags			Auth
+//	@Accept			json
+//	@Produce		json
+//	@Param			request	body		sendCodeRequest	true	"Email пользователя"
+//	@Success		200
+//	@Failure		400	{object}	shared.ErrorResponse
+//	@Failure		429	{object}	shared.ErrorResponse	"OTP ещё не истёк"
+//	@Failure		500	{object}	shared.ErrorResponse
+//	@Router			/auth/send-code [post]
 func (h *AuthHandler) SendCode(c *gin.Context) {
-	var req struct {
-		Email string `json:"email" binding:"required,email"`
-	}
+	var req sendCodeRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		h.log.Warn("invalid send-code request", zap.Error(err))
 		shared.RespondInvalidRequest(c, "email is required")
 		return
 	}
 	if err := h.svc.SendCode(c.Request.Context(), req.Email); err != nil {
+		if errors.Is(err, apperr.ErrOTPNotExpired) {
+			c.JSON(http.StatusTooManyRequests, gin.H{"error": "OTP code already sent, please wait until it expires"})
+			return
+		}
 		h.log.Error("send-code failed", zap.String("email", req.Email), zap.Error(err))
 		shared.RespondInternalError(c)
 		return
@@ -51,11 +79,21 @@ func (h *AuthHandler) SendCode(c *gin.Context) {
 	c.Status(http.StatusOK)
 }
 
+// VerifyCode godoc
+//
+//	@Summary		Подтверждение OTP-кода
+//	@Description	Проверяет OTP-код и создаёт сессию. Cookie session устанавливается автоматически.
+//	@Tags			Auth
+//	@Accept			json
+//	@Produce		json
+//	@Param			request	body	verifyCodeRequest	true	"Email и OTP-код"
+//	@Success		200		"Сессия создана, cookie session установлен"
+//	@Failure		400		{object}	shared.ErrorResponse
+//	@Failure		401		{object}	shared.ErrorResponse	"Неверный или истёкший код"
+//	@Failure		500		{object}	shared.ErrorResponse
+//	@Router			/auth/verify-code [post]
 func (h *AuthHandler) VerifyCode(c *gin.Context) {
-	var req struct {
-		Email string `json:"email" binding:"required,email"`
-		Code  string `json:"code"  binding:"required,len=6"`
-	}
+	var req verifyCodeRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		h.log.Warn("invalid verify-code request", zap.Error(err))
 		shared.RespondInvalidRequest(c, "email and 6-digit code are required")
@@ -77,6 +115,15 @@ func (h *AuthHandler) VerifyCode(c *gin.Context) {
 	c.Status(http.StatusOK)
 }
 
+// Logout godoc
+//
+//	@Summary		Выход
+//	@Description	Удаляет сессию из БД и очищает cookie session.
+//	@Tags			Auth
+//	@Success		204
+//	@Failure		401	{object}	shared.ErrorResponse
+//	@Security		sessionAuth
+//	@Router			/auth/logout [post]
 func (h *AuthHandler) Logout(c *gin.Context) {
 	token, _ := c.Cookie("session")
 	_ = h.svc.Logout(c.Request.Context(), token)

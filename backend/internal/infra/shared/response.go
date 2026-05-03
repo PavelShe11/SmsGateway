@@ -6,6 +6,11 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// ErrorResponse используется в Swagger-аннотациях для описания ошибок.
+type ErrorResponse struct {
+	Error string `json:"error" example:"unauthorized"`
+}
+
 func RespondUnauthorized(c *gin.Context) {
 	c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
 }

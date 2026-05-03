@@ -1,0 +1,124 @@
+basePath: /
+definitions:
+  github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse:
+    properties:
+      error:
+        example: unauthorized
+        type: string
+    type: object
+  internal_infra_inbound_http_handler.sendCodeRequest:
+    properties:
+      email:
+        example: user@example.com
+        type: string
+    required:
+    - email
+    type: object
+  internal_infra_inbound_http_handler.verifyCodeRequest:
+    properties:
+      code:
+        example: "123456"
+        type: string
+      email:
+        example: user@example.com
+        type: string
+    required:
+    - code
+    - email
+    type: object
+host: localhost:80
+info:
+  contact:
+    name: SMS Gateway Support
+  description: Платформа для отправки и получения SMS через Android-смартфоны.
+  title: SMS Gateway API
+  version: 1.0.0
+paths:
+  /auth/logout:
+    post:
+      description: Удаляет сессию из БД и очищает cookie session.
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+      security:
+      - sessionAuth: []
+      summary: Выход
+      tags:
+      - Auth
+  /auth/send-code:
+    post:
+      consumes:
+      - application/json
+      description: Отправляет 6-значный OTP-код на email. Если аккаунт не существует
+        — создаётся автоматически.
+      parameters:
+      - description: Email пользователя
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.sendCodeRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+        "429":
+          description: OTP ещё не истёк
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+      summary: Запрос OTP-кода
+      tags:
+      - Auth
+  /auth/verify-code:
+    post:
+      consumes:
+      - application/json
+      description: Проверяет OTP-код и создаёт сессию. Cookie session устанавливается
+        автоматически.
+      parameters:
+      - description: Email и OTP-код
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.verifyCodeRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Сессия создана, cookie session установлен
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+        "401":
+          description: Неверный или истёкший код
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+      summary: Подтверждение OTP-кода
+      tags:
+      - Auth
+securityDefinitions:
+  sessionAuth:
+    description: httpOnly cookie, TTL 30 дней (sliding window)
+    in: cookie
+    name: session
+    type: apiKey
+swagger: "2.0"
