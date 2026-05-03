@@ -21,21 +21,23 @@ type diContainer struct {
 	log *zap.Logger
 	db  *sqlx.DB
 
-	userRepo    service.UserRepository
-	otpRepo     service.OtpRepository
-	sessionRepo service.SessionRepository
-	emailSender service.EmailSender
-	authService *service.AuthService
+	userRepo    *repo.UserRepo
+	otpRepo     *repo.OtpRepo
+	sessionRepo *repo.SessionRepo
+	smsRepo     *repo.SmsRepo
+	apiKeyRepo  *repo.ApiKeyRepo
 
-	authHandler *handler.AuthHandler
-	router      *inboundhttp.Router
-
-	smsRepo       service.SmsRepository
-	apiKeyRepo    service.ApiKeyRepository
+	authService   *service.AuthService
 	smsService    *service.SmsService
 	apiKeyService *service.ApiKeyService
+
+	router *inboundhttp.Router
+
+	authHandler   *handler.AuthHandler
 	smsHandler    *handler.SmsHandler
 	apiKeyHandler *handler.ApiKeyHandler
+
+	emailSender *sender.Email
 }
 
 func (d *diContainer) Config() *config.Config {
@@ -80,28 +82,28 @@ func (d *diContainer) DB() *sqlx.DB {
 	return d.db
 }
 
-func (d *diContainer) UserRepo() service.UserRepository {
+func (d *diContainer) UserRepo() *repo.UserRepo {
 	if d.userRepo == nil {
 		d.userRepo = repo.NewUserRepo(d.DB())
 	}
 	return d.userRepo
 }
 
-func (d *diContainer) OtpRepo() service.OtpRepository {
+func (d *diContainer) OtpRepo() *repo.OtpRepo {
 	if d.otpRepo == nil {
 		d.otpRepo = repo.NewOtpRepo(d.DB())
 	}
 	return d.otpRepo
 }
 
-func (d *diContainer) SessionRepo() service.SessionRepository {
+func (d *diContainer) SessionRepo() *repo.SessionRepo {
 	if d.sessionRepo == nil {
 		d.sessionRepo = repo.NewSessionRepo(d.DB())
 	}
 	return d.sessionRepo
 }
 
-func (d *diContainer) EmailSender() service.EmailSender {
+func (d *diContainer) EmailSender() *sender.Email {
 	if d.emailSender == nil {
 		d.emailSender = sender.NewEmail(d.Config().SMTP, d.Logger(), d.Config().App.Debug)
 	}
@@ -128,14 +130,14 @@ func (d *diContainer) AuthHandler() *handler.AuthHandler {
 	return d.authHandler
 }
 
-func (d *diContainer) SmsRepo() service.SmsRepository {
+func (d *diContainer) SmsRepo() *repo.SmsRepo {
 	if d.smsRepo == nil {
 		d.smsRepo = repo.NewSmsRepo(d.DB())
 	}
 	return d.smsRepo
 }
 
-func (d *diContainer) ApiKeyRepo() service.ApiKeyRepository {
+func (d *diContainer) ApiKeyRepo() *repo.ApiKeyRepo {
 	if d.apiKeyRepo == nil {
 		d.apiKeyRepo = repo.NewApiKeyRepo(d.DB())
 	}

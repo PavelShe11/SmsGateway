@@ -9,9 +9,3 @@ up:
 .PHONY: down
 down:
 	docker compose down
-
-.PHONY: downAndUp
-downAndUp: down up
-
-.PHONY: restart
-restart: swagger down up
