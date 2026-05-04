@@ -18,6 +18,7 @@ type DeviceServiceInterface interface {
 	GetByID(ctx context.Context, id, userID uuid.UUID) (*entity.Device, error)
 	EditDevice(ctx context.Context, id, userID uuid.UUID, isActive *bool, toSim *int32, smsDelay *int32) error
 	DeleteDevice(ctx context.Context, id, userID uuid.UUID) error
+	GenerateBindingCode(ctx context.Context, userID uuid.UUID) (*entity.DeviceBindingCode, error)
 }
 
 type DevicesHandler struct {
@@ -44,6 +45,11 @@ type editDeviceRequest struct {
 
 type deleteDeviceRequest struct {
 	DeviceID string `json:"device_id" binding:"required"`
+}
+
+type bindingCodeResponse struct {
+	Code      string `json:"code"`
+	ExpiresAt int64  `json:"expires_at"`
 }
 
 type simResponse struct {
@@ -89,6 +95,32 @@ func deviceToResponse(d *entity.Device) deviceResponse {
 }
 
 // ── Handlers ──────────────────────────────────────────────────────────
+
+// GenerateBindingCode godoc
+//
+//	@Summary		Генерация кода привязки устройства
+//	@Tags			devices
+//	@Produce		json
+//	@Success		200	{object}	bindingCodeResponse
+//	@Failure		401	{object}	shared.ErrorResponse
+//	@Failure		500	{object}	shared.ErrorResponse
+//	@Security		sessionAuth
+//	@Router			/devices/binding-code [post]
+func (h *DevicesHandler) GenerateBindingCode(c *gin.Context) {
+	userID := c.MustGet("user_id").(uuid.UUID)
+
+	bc, err := h.svc.GenerateBindingCode(c.Request.Context(), userID)
+	if err != nil {
+		h.log.Error("generate binding code failed", zap.Error(err))
+		shared.RespondInternalError(c)
+		return
+	}
+
+	c.JSON(http.StatusOK, bindingCodeResponse{
+		Code:      bc.Code,
+		ExpiresAt: bc.ExpiresAt.Unix(),
+	})
+}
 
 // GetAllDevices godoc
 //

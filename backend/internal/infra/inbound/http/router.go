@@ -6,6 +6,7 @@ import (
 
 	_ "github.com/PavelShe11/SmsGateway/backend/docs"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/http/handler"
+	ws "github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/ws"
 	"github.com/gin-gonic/gin"
 	swaggerFiles "github.com/swaggo/files"
 	ginSwagger "github.com/swaggo/gin-swagger"
@@ -22,6 +23,7 @@ func NewRouter(
 	smsHandler *handler.SmsHandler,
 	apiKeyHandler *handler.ApiKeyHandler,
 	devicesHandler *handler.DevicesHandler,
+	wsHandler *ws.Handler,
 ) *Router {
 	g := gin.Default()
 
@@ -32,9 +34,11 @@ func NewRouter(
 	})
 
 	auth := g.Group("/auth")
-	auth.POST("/send-code", authHandler.SendCode)
-	auth.POST("/verify-code", authHandler.VerifyCode)
-	auth.POST("/logout", sessionAuthMiddleware, authHandler.Logout)
+	{
+		auth.POST("/send-code", authHandler.SendCode)
+		auth.POST("/verify-code", authHandler.VerifyCode)
+		auth.POST("/logout", sessionAuthMiddleware, authHandler.Logout)
+	}
 
 	smsGroup := g.Group("/sms")
 	smsGroup.Use(authMiddleware)
@@ -63,6 +67,12 @@ func NewRouter(
 		deviceGroup.POST("/edit", devicesHandler.EditDevice)
 		deviceGroup.POST("/del", devicesHandler.DeleteDevice)
 	}
+
+	bindingGroup := g.Group("/devices")
+	bindingGroup.Use(sessionAuthMiddleware)
+	bindingGroup.POST("/binding-code", devicesHandler.GenerateBindingCode)
+
+	g.GET("/ws", wsHandler.ServeWS)
 
 	return &Router{
 		srv: &http.Server{Handler: g},

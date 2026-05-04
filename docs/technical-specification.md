@@ -259,6 +259,21 @@
 
 ### Устройства
 
+#### POST /devices/binding-code — Генерация кода привязки `Сессия` <sup>[OpenAPI](api.yaml#/paths/~1devices~1binding-code/post)</sup>
+
+Создаёт одноразовый код привязки для подключения Android-устройства. Код вводится в мобильном приложении, которое затем отправляет `device:bind` через WebSocket.
+
+Тело запроса не требуется.
+
+Ответ `HTTP 200`:
+
+| Поле | Тип | Описание |
+| --- | --- | --- |
+| `code` | string | Код привязки для ввода в мобильном приложении |
+| `expires_at` | number | Unix timestamp истечения кода |
+
+---
+
 #### GET /devices — Список устройств `API-ключ | Сессия` <sup>[OpenAPI](api.yaml#/paths/~1devices/get)</sup>
 
 Ответ `HTTP 200`: массив объектов устройств (поля аналогичны `/devices/get`)

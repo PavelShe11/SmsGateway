@@ -17,6 +17,13 @@ definitions:
       name:
         type: string
     type: object
+  internal_infra_inbound_http_handler.bindingCodeResponse:
+    properties:
+      code:
+        type: string
+      expires_at:
+        type: integer
+    type: object
   internal_infra_inbound_http_handler.createApiKeyRequest:
     properties:
       name:
@@ -453,6 +460,28 @@ paths:
       - sessionAuth: []
       - apiKeyAuth: []
       summary: Список устройств
+      tags:
+      - devices
+  /devices/binding-code:
+    post:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_infra_inbound_http_handler.bindingCodeResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+      security:
+      - sessionAuth: []
+      summary: Генерация кода привязки устройства
       tags:
       - devices
   /devices/del:

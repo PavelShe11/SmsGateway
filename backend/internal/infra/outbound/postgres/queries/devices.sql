@@ -13,3 +13,23 @@ WHERE id = $1 AND user_id = $2;
 
 -- name: DeleteDevice :exec
 DELETE FROM devices WHERE id = $1 AND user_id = $2;
+
+-- name: CreateDevice :one
+INSERT INTO devices (user_id, token_hash, name)
+VALUES ($1, $2, $3)
+RETURNING *;
+
+-- name: FindDeviceByTokenHash :one
+SELECT * FROM devices WHERE token_hash = $1 LIMIT 1;
+
+-- name: UpdateDeviceHeartbeat :exec
+UPDATE devices
+SET battery        = $2,
+    is_charging    = $3,
+    sim_list       = $4,
+    is_online      = true,
+    last_online_at = NOW()
+WHERE id = $1;
+
+-- name: SetDeviceOnline :exec
+UPDATE devices SET is_online = $2, last_online_at = NOW() WHERE id = $1;

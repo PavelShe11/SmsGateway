@@ -8,9 +8,43 @@ package sqlcdb
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 
 	"github.com/google/uuid"
 )
+
+const createDevice = `-- name: CreateDevice :one
+INSERT INTO devices (user_id, token_hash, name)
+VALUES ($1, $2, $3)
+RETURNING id, user_id, token_hash, name, is_active, to_sim, sms_delay, battery, is_charging, is_online, last_online_at, sim_list, created_at
+`
+
+type CreateDeviceParams struct {
+	UserID    uuid.UUID `json:"user_id"`
+	TokenHash string    `json:"token_hash"`
+	Name      string    `json:"name"`
+}
+
+func (q *Queries) CreateDevice(ctx context.Context, arg CreateDeviceParams) (Device, error) {
+	row := q.db.QueryRowContext(ctx, createDevice, arg.UserID, arg.TokenHash, arg.Name)
+	var i Device
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.TokenHash,
+		&i.Name,
+		&i.IsActive,
+		&i.ToSim,
+		&i.SmsDelay,
+		&i.Battery,
+		&i.IsCharging,
+		&i.IsOnline,
+		&i.LastOnlineAt,
+		&i.SimList,
+		&i.CreatedAt,
+	)
+	return i, err
+}
 
 const deleteDevice = `-- name: DeleteDevice :exec
 DELETE FROM devices WHERE id = $1 AND user_id = $2
@@ -95,6 +129,72 @@ func (q *Queries) FindDeviceByID(ctx context.Context, arg FindDeviceByIDParams) 
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const findDeviceByTokenHash = `-- name: FindDeviceByTokenHash :one
+SELECT id, user_id, token_hash, name, is_active, to_sim, sms_delay, battery, is_charging, is_online, last_online_at, sim_list, created_at FROM devices WHERE token_hash = $1 LIMIT 1
+`
+
+func (q *Queries) FindDeviceByTokenHash(ctx context.Context, tokenHash string) (Device, error) {
+	row := q.db.QueryRowContext(ctx, findDeviceByTokenHash, tokenHash)
+	var i Device
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.TokenHash,
+		&i.Name,
+		&i.IsActive,
+		&i.ToSim,
+		&i.SmsDelay,
+		&i.Battery,
+		&i.IsCharging,
+		&i.IsOnline,
+		&i.LastOnlineAt,
+		&i.SimList,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const setDeviceOnline = `-- name: SetDeviceOnline :exec
+UPDATE devices SET is_online = $2, last_online_at = NOW() WHERE id = $1
+`
+
+type SetDeviceOnlineParams struct {
+	ID       uuid.UUID `json:"id"`
+	IsOnline bool      `json:"is_online"`
+}
+
+func (q *Queries) SetDeviceOnline(ctx context.Context, arg SetDeviceOnlineParams) error {
+	_, err := q.db.ExecContext(ctx, setDeviceOnline, arg.ID, arg.IsOnline)
+	return err
+}
+
+const updateDeviceHeartbeat = `-- name: UpdateDeviceHeartbeat :exec
+UPDATE devices
+SET battery        = $2,
+    is_charging    = $3,
+    sim_list       = $4,
+    is_online      = true,
+    last_online_at = NOW()
+WHERE id = $1
+`
+
+type UpdateDeviceHeartbeatParams struct {
+	ID         uuid.UUID       `json:"id"`
+	Battery    int32           `json:"battery"`
+	IsCharging bool            `json:"is_charging"`
+	SimList    json.RawMessage `json:"sim_list"`
+}
+
+func (q *Queries) UpdateDeviceHeartbeat(ctx context.Context, arg UpdateDeviceHeartbeatParams) error {
+	_, err := q.db.ExecContext(ctx, updateDeviceHeartbeat,
+		arg.ID,
+		arg.Battery,
+		arg.IsCharging,
+		arg.SimList,
+	)
+	return err
 }
 
 const updateDeviceSettings = `-- name: UpdateDeviceSettings :exec

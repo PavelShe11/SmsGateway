@@ -374,6 +374,29 @@ paths:
 
   # ─── Devices ─────────────────────────────────────────────────────────────────
 
+  /devices/binding-code:
+    post:
+      operationId: devicesBindingCode
+      tags: [Devices]
+      summary: Генерация кода привязки устройства
+      description: Создаёт одноразовый код привязки для подключения Android-устройства через мобильное приложение.
+      security:
+        - sessionAuth: []
+      responses:
+        '200':
+          description: Код привязки создан
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    description: Код привязки для ввода в мобильном приложении
+                  expires_at:
+                    type: integer
+                    description: Unix timestamp истечения кода
+
   /devices:
     get:
       operationId: devicesList

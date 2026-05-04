@@ -2,7 +2,12 @@ package service
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"time"
 
+	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
 	"github.com/google/uuid"
 	"go.uber.org/zap"
@@ -13,15 +18,26 @@ type DeviceRepository interface {
 	FindByID(ctx context.Context, id, userID uuid.UUID) (*entity.Device, error)
 	UpdateSettings(ctx context.Context, id, userID uuid.UUID, isActive *bool, toSim *int32, smsDelay *int32) error
 	Delete(ctx context.Context, id, userID uuid.UUID) error
+	Create(ctx context.Context, userID uuid.UUID, name, tokenHash string) (*entity.Device, error)
+	FindByTokenHash(ctx context.Context, tokenHash string) (*entity.Device, error)
+	UpdateHeartbeat(ctx context.Context, id uuid.UUID, battery int32, isCharging bool, simList []entity.SimInfo) error
+	SetOnline(ctx context.Context, id uuid.UUID, isOnline bool) error
+}
+
+type BindingCodeRepository interface {
+	Create(ctx context.Context, userID uuid.UUID, code string, expiresAt time.Time) (*entity.DeviceBindingCode, error)
+	FindByCode(ctx context.Context, code string) (*entity.DeviceBindingCode, error)
+	Delete(ctx context.Context, id uuid.UUID) error
 }
 
 type DeviceService struct {
-	deviceRepo DeviceRepository
-	log        *zap.Logger
+	deviceRepo      DeviceRepository
+	bindingCodeRepo BindingCodeRepository
+	log             *zap.Logger
 }
 
-func NewDeviceService(deviceRepo DeviceRepository, log *zap.Logger) *DeviceService {
-	return &DeviceService{deviceRepo: deviceRepo, log: log.Named("device-service")}
+func NewDeviceService(deviceRepo DeviceRepository, bindingCodeRepo BindingCodeRepository, log *zap.Logger) *DeviceService {
+	return &DeviceService{deviceRepo: deviceRepo, bindingCodeRepo: bindingCodeRepo, log: log.Named("device-service")}
 }
 
 func (s *DeviceService) ListDevices(ctx context.Context, userID uuid.UUID) ([]*entity.Device, error) {
@@ -38,4 +54,67 @@ func (s *DeviceService) EditDevice(ctx context.Context, id, userID uuid.UUID, is
 
 func (s *DeviceService) DeleteDevice(ctx context.Context, id, userID uuid.UUID) error {
 	return s.deviceRepo.Delete(ctx, id, userID)
+}
+
+// GenerateBindingCode генерирует 8-символьный код привязки (A-Z0-9), действует 10 минут.
+func (s *DeviceService) GenerateBindingCode(ctx context.Context, userID uuid.UUID) (*entity.DeviceBindingCode, error) {
+	const charset = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+	const length = 8
+	b := make([]byte, length)
+	if _, err := rand.Read(b); err != nil {
+		return nil, err
+	}
+	code := make([]byte, length)
+	for i := range b {
+		code[i] = charset[int(b[i])%len(charset)]
+	}
+	expiresAt := time.Now().Add(10 * time.Minute)
+	return s.bindingCodeRepo.Create(ctx, userID, string(code), expiresAt)
+}
+
+// BindDevice валидирует код привязки, создаёт устройство, возвращает plaintext device_token.
+func (s *DeviceService) BindDevice(ctx context.Context, code, name string) (*entity.Device, string, error) {
+	binding, err := s.bindingCodeRepo.FindByCode(ctx, code)
+	if err != nil {
+		return nil, "", apperr.ErrNotFound
+	}
+	if time.Now().After(binding.ExpiresAt) {
+		_ = s.bindingCodeRepo.Delete(ctx, binding.ID)
+		return nil, "", apperr.ErrNotFound
+	}
+
+	tokenBytes := make([]byte, 32)
+	if _, err := rand.Read(tokenBytes); err != nil {
+		return nil, "", err
+	}
+	plainToken := hex.EncodeToString(tokenBytes)
+
+	hash := sha256.Sum256([]byte(plainToken))
+	tokenHash := hex.EncodeToString(hash[:])
+
+	device, err := s.deviceRepo.Create(ctx, binding.UserID, name, tokenHash)
+	if err != nil {
+		return nil, "", err
+	}
+
+	_ = s.bindingCodeRepo.Delete(ctx, binding.ID)
+
+	return device, plainToken, nil
+}
+
+// FindByToken аутентифицирует устройство по plaintext device_token.
+func (s *DeviceService) FindByToken(ctx context.Context, token string) (*entity.Device, error) {
+	hash := sha256.Sum256([]byte(token))
+	tokenHash := hex.EncodeToString(hash[:])
+	return s.deviceRepo.FindByTokenHash(ctx, tokenHash)
+}
+
+// UpdateHeartbeat обновляет статус устройства.
+func (s *DeviceService) UpdateHeartbeat(ctx context.Context, deviceID uuid.UUID, battery int32, isCharging bool, simList []entity.SimInfo) error {
+	return s.deviceRepo.UpdateHeartbeat(ctx, deviceID, battery, isCharging, simList)
+}
+
+// SetOnline обновляет статус онлайн.
+func (s *DeviceService) SetOnline(ctx context.Context, deviceID uuid.UUID, isOnline bool) error {
+	return s.deviceRepo.SetOnline(ctx, deviceID, isOnline)
 }

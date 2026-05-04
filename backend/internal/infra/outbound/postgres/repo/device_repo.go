@@ -3,6 +3,7 @@ package repo
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
@@ -88,5 +89,48 @@ func (r *DeviceRepo) Delete(ctx context.Context, id, userID uuid.UUID) error {
 	return r.q.DeleteDevice(ctx, sqlcdb.DeleteDeviceParams{
 		ID:     id,
 		UserID: userID,
+	})
+}
+
+func (r *DeviceRepo) Create(ctx context.Context, userID uuid.UUID, name, tokenHash string) (*entity.Device, error) {
+	row, err := r.q.CreateDevice(ctx, sqlcdb.CreateDeviceParams{
+		UserID:    userID,
+		TokenHash: tokenHash,
+		Name:      name,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return mapDevice(row), nil
+}
+
+func (r *DeviceRepo) FindByTokenHash(ctx context.Context, tokenHash string) (*entity.Device, error) {
+	row, err := r.q.FindDeviceByTokenHash(ctx, tokenHash)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, apperr.ErrNotFound
+		}
+		return nil, err
+	}
+	return mapDevice(row), nil
+}
+
+func (r *DeviceRepo) UpdateHeartbeat(ctx context.Context, id uuid.UUID, battery int32, isCharging bool, simList []entity.SimInfo) error {
+	simListJSON, err := json.Marshal(simList)
+	if err != nil {
+		return err
+	}
+	return r.q.UpdateDeviceHeartbeat(ctx, sqlcdb.UpdateDeviceHeartbeatParams{
+		ID:         id,
+		Battery:    battery,
+		IsCharging: isCharging,
+		SimList:    simListJSON,
+	})
+}
+
+func (r *DeviceRepo) SetOnline(ctx context.Context, id uuid.UUID, isOnline bool) error {
+	return r.q.SetDeviceOnline(ctx, sqlcdb.SetDeviceOnlineParams{
+		ID:       id,
+		IsOnline: isOnline,
 	})
 }

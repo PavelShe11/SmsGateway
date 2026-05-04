@@ -28,6 +28,14 @@ type Device struct {
 	CreatedAt    time.Time
 }
 
+type DeviceBindingCode struct {
+	ID        uuid.UUID
+	UserID    uuid.UUID
+	Code      string
+	ExpiresAt time.Time
+	CreatedAt time.Time
+}
+
 func ParseSimList(raw json.RawMessage) []SimInfo {
 	var sims []SimInfo
 	if err := json.Unmarshal(raw, &sims); err != nil {
