@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
+	"github.com/PavelShe11/SmsGateway/backend/internal/config"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/shared"
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -26,11 +27,11 @@ type AuthHandler struct {
 	secureCookie bool
 }
 
-func NewAuthHandler(svc AuthService, log *zap.Logger, debug bool) *AuthHandler {
+func NewAuthHandler(svc AuthService, log *zap.Logger, cfg config.HTTPConfig) *AuthHandler {
 	return &AuthHandler{
 		svc:          svc,
 		log:          log.Named("auth-handler"),
-		secureCookie: !debug,
+		secureCookie: cfg.CookieSecure,
 	}
 }
 

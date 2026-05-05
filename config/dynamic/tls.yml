@@ -1,0 +1,9 @@
+tls:
+  certificates:
+    - certFile: /certs/panel.localhost+1.pem
+      keyFile: /certs/panel.localhost+1-key.pem
+  stores:
+    default:
+      defaultCertificate:
+        certFile: /certs/panel.localhost+1.pem
+        keyFile: /certs/panel.localhost+1-key.pem

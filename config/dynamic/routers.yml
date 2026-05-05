@@ -4,10 +4,12 @@ http:
       rule: "Host(`api.localhost`)"
       service: sms-gateway-service
       entryPoints:
-        - web
+        - websecure
+      tls: {}
 
     sms-gateway-panel:
       rule: "Host(`panel.localhost`)"
       service: sms-gateway-panel
       entryPoints:
-        - web
+        - websecure
+      tls: {}
