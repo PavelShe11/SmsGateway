@@ -3,10 +3,13 @@ package http
 import (
 	"context"
 	"net/http"
+	"strings"
 
 	_ "github.com/PavelShe11/SmsGateway/backend/docs"
+	"github.com/PavelShe11/SmsGateway/backend/internal/config"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/http/handler"
 	ws "github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/ws"
+	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 	swaggerFiles "github.com/swaggo/files"
 	ginSwagger "github.com/swaggo/gin-swagger"
@@ -17,6 +20,7 @@ type Router struct {
 }
 
 func NewRouter(
+	cfg config.HTTPConfig,
 	authMiddleware gin.HandlerFunc,
 	sessionAuthMiddleware gin.HandlerFunc,
 	authHandler *handler.AuthHandler,
@@ -26,6 +30,16 @@ func NewRouter(
 	wsHandler *ws.Handler,
 ) *Router {
 	g := gin.Default()
+
+	if cfg.CORSOrigins != "" {
+		origins := strings.Split(cfg.CORSOrigins, ",")
+		g.Use(cors.New(cors.Config{
+			AllowOrigins:     origins,
+			AllowMethods:     []string{"GET", "POST", "PATCH", "DELETE", "OPTIONS"},
+			AllowHeaders:     []string{"Content-Type", "X-Api-Key"},
+			AllowCredentials: true,
+		}))
+	}
 
 	g.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 

@@ -111,7 +111,15 @@ func (h *AuthHandler) VerifyCode(c *gin.Context) {
 		return
 	}
 
-	c.SetCookie("session", token, int((30 * 24 * time.Hour).Seconds()), "/", "", h.secureCookie, true)
+	http.SetCookie(c.Writer, &http.Cookie{
+		Name:     "session",
+		Value:    token,
+		MaxAge:   int((30 * 24 * time.Hour).Seconds()),
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   h.secureCookie,
+		SameSite: http.SameSiteNoneMode,
+	})
 	c.Status(http.StatusOK)
 }
 
@@ -127,6 +135,14 @@ func (h *AuthHandler) VerifyCode(c *gin.Context) {
 func (h *AuthHandler) Logout(c *gin.Context) {
 	token, _ := c.Cookie("session")
 	_ = h.svc.Logout(c.Request.Context(), token)
-	c.SetCookie("session", "", -1, "/", "", h.secureCookie, true)
+	http.SetCookie(c.Writer, &http.Cookie{
+		Name:     "session",
+		Value:    "",
+		MaxAge:   -1,
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   h.secureCookie,
+		SameSite: http.SameSiteNoneMode,
+	})
 	c.Status(http.StatusNoContent)
 }

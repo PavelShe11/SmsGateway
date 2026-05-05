@@ -9,11 +9,11 @@ http:
           interval: "10s"
           timeout: "3s"
 
-#    user-accountGrpcService:
-#      loadBalancer:
-#        servers:
-#          - url: "http://user-service:80"
-#        healthCheck:
-#          path: "/health"
-#          interval: "10s"
-#          timeout: "3s"
+    sms-gateway-panel:
+      loadBalancer:
+        servers:
+          - url: "http://sms-gateway-panel:80"
+        healthCheck:
+          path: "/"
+          interval: "10s"
+          timeout: "3s"

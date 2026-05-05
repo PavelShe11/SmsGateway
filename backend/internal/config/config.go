@@ -34,7 +34,8 @@ type SMTPConfig struct {
 }
 
 type HTTPConfig struct {
-	Port string
+	Port        string
+	CORSOrigins string
 }
 
 func Load() *Config {
@@ -55,7 +56,8 @@ func Load() *Config {
 			From:     requireEnv("SMTP_FROM"),
 		},
 		HTTP: HTTPConfig{
-			Port: getEnv("SERVER_PORT", "8080"),
+			Port:        getEnv("SERVER_PORT", "8080"),
+			CORSOrigins: getEnv("CORS_ORIGINS", ""),
 		},
 	}
 }

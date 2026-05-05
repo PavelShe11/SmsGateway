@@ -218,6 +218,7 @@ func (d *diContainer) WsHandler() *ws.Handler {
 func (d *diContainer) Router() *inboundhttp.Router {
 	if d.router == nil {
 		r := inboundhttp.NewRouter(
+			d.Config().HTTP,
 			middleware.Auth(
 				d.AuthService(),
 				d.ApiKeyService(),
