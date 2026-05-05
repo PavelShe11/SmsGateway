@@ -5,6 +5,7 @@ import { checkSession as apiCheckSession } from '../api/user'
 
 export const useAuthStore = defineStore('auth', () => {
   const isAuthenticated = ref(false)
+  const sessionReady = ref(false)
   const email = ref('')
   const loading = ref(false)
   const error = ref(null)
@@ -48,17 +49,24 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  let sessionPromise = null
+
   async function initSession() {
-    loading.value = true
-    try {
-      await apiCheckSession()
-      isAuthenticated.value = true
-    } catch {
-      isAuthenticated.value = false
-    } finally {
-      loading.value = false
-    }
+    if (sessionPromise) return sessionPromise
+    sessionPromise = (async () => {
+      loading.value = true
+      try {
+        await apiCheckSession()
+        isAuthenticated.value = true
+      } catch {
+        isAuthenticated.value = false
+      } finally {
+        loading.value = false
+        sessionReady.value = true
+      }
+    })()
+    return sessionPromise
   }
 
-  return { isAuthenticated, email, loading, error, requestCode, confirmCode, signOut, initSession }
+  return { isAuthenticated, sessionReady, email, loading, error, requestCode, confirmCode, signOut, initSession }
 })
