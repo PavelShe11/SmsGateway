@@ -28,27 +28,6 @@ channels:
       taskSendSms:
         $ref: '#/components/messages/TaskSendSms'
 
-  deviceBindSuccess:
-    address: device:bind_success
-    description: Успешная привязка устройства (Сервер → Устройство)
-    messages:
-      deviceBindSuccess:
-        $ref: '#/components/messages/DeviceBindSuccess'
-
-  deviceBindError:
-    address: device:bind_error
-    description: Ошибка привязки устройства (Сервер → Устройство)
-    messages:
-      deviceBindError:
-        $ref: '#/components/messages/DeviceBindError'
-
-  deviceBind:
-    address: device:bind
-    description: Запрос привязки устройства по коду (Устройство → Сервер)
-    messages:
-      deviceBind:
-        $ref: '#/components/messages/DeviceBind'
-
   deviceHeartbeat:
     address: device:heartbeat
     description: Статус устройства каждые 30 секунд (Устройство → Сервер)
@@ -79,24 +58,6 @@ operations:
     description: |
       Отправляется по одному. Следующая задача — только после получения `sms:status`.
       При появлении устройства онлайн сервер немедленно отправляет все pending SMS этого пользователя.
-
-  sendBindSuccess:
-    action: send
-    channel:
-      $ref: '#/channels/deviceBindSuccess'
-    summary: Сервер подтверждает успешную привязку и возвращает device_token
-
-  sendBindError:
-    action: send
-    channel:
-      $ref: '#/channels/deviceBindError'
-    summary: Сервер сообщает об ошибке привязки
-
-  receiveBind:
-    action: receive
-    channel:
-      $ref: '#/channels/deviceBind'
-    summary: Устройство запрашивает привязку к аккаунту
 
   receiveHeartbeat:
     action: receive
@@ -167,49 +128,6 @@ components:
             description: |
               Слот SIM-карты для отправки:
               `-2` — дефолтная, `-1` — случайная, `0+` — конкретный слот
-
-    DeviceBindSuccess:
-      name: device:bind_success
-      title: Успешная привязка
-      summary: Возвращает device_token для последующих WebSocket-подключений
-      payload:
-        type: object
-        required: [device_token, device_id]
-        properties:
-          device_token:
-            type: string
-            description: Бессрочный токен устройства (сохранить в AsyncStorage)
-          device_id:
-            type: string
-            format: uuid
-            description: ID устройства в базе данных
-
-    DeviceBindError:
-      name: device:bind_error
-      title: Ошибка привязки
-      summary: Неверный или истёкший код привязки
-      payload:
-        type: object
-        required: [error]
-        properties:
-          error:
-            type: string
-            description: Описание ошибки
-
-    DeviceBind:
-      name: device:bind
-      title: Запрос привязки
-      summary: Устройство передаёт код привязки из веб-панели и модель устройства
-      payload:
-        type: object
-        required: [code, name]
-        properties:
-          code:
-            type: string
-            description: Код привязки из веб-панели
-          name:
-            type: string
-            description: Модель устройства (например, "Samsung Galaxy A52")
 
     DeviceHeartbeat:
       name: device:heartbeat
