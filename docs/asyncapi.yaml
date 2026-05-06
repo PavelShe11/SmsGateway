@@ -35,19 +35,6 @@ channels:
       deviceHeartbeat:
         $ref: '#/components/messages/DeviceHeartbeat'
 
-  smsStatus:
-    address: sms:status
-    description: Результат отправки исходящего SMS (Устройство → Сервер)
-    messages:
-      smsStatus:
-        $ref: '#/components/messages/SmsStatus'
-
-  smsIncoming:
-    address: sms:incoming
-    description: Входящее SMS, перехваченное устройством (Устройство → Сервер)
-    messages:
-      smsIncoming:
-        $ref: '#/components/messages/SmsIncoming'
 
 operations:
   sendSmsTask:
@@ -64,18 +51,6 @@ operations:
     channel:
       $ref: '#/channels/deviceHeartbeat'
     summary: Устройство отправляет статус каждые 30 секунд
-
-  receiveSmsStatus:
-    action: receive
-    channel:
-      $ref: '#/channels/smsStatus'
-    summary: Устройство сообщает результат отправки SMS
-
-  receiveSmsIncoming:
-    action: receive
-    channel:
-      $ref: '#/channels/smsIncoming'
-    summary: Устройство пересылает входящее SMS
 
 components:
   securitySchemes:
@@ -150,36 +125,3 @@ components:
             description: Список активных SIM-карт
             items:
               $ref: '#/components/schemas/SimCard'
-
-    SmsStatus:
-      name: sms:status
-      title: Результат отправки SMS
-      summary: Устройство сообщает итог отправки исходящего SMS
-      payload:
-        type: object
-        required: [sms_id, status]
-        properties:
-          sms_id:
-            type: string
-            format: uuid
-            description: ID SMS в базе данных
-          status:
-            $ref: '#/components/schemas/SmsStatusValue'
-
-    SmsIncoming:
-      name: sms:incoming
-      title: Входящее SMS
-      summary: Устройство пересылает SMS, перехваченный через BroadcastReceiver
-      payload:
-        type: object
-        required: [phone_number, message, time_receive]
-        properties:
-          phone_number:
-            type: string
-            description: Номер телефона отправителя
-          message:
-            type: string
-            description: Текст входящего SMS
-          time_receive:
-            type: integer
-            description: Unix timestamp получения SMS на устройстве

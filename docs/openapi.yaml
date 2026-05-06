@@ -18,6 +18,11 @@ components:
       type: apiKey
       in: header
       name: X-Api-Key
+    deviceToken:
+      type: apiKey
+      in: header
+      name: X-Device-Token
+      description: Токен устройства, выдаётся при привязке через /devices/bind
 
   schemas:
     SmsStatus:
@@ -42,9 +47,6 @@ components:
           $ref: '#/components/schemas/SmsDirection'
         status:
           $ref: '#/components/schemas/SmsStatus'
-        time_create:
-          type: integer
-          description: Unix timestamp создания
         device_id:
           type: string
           format: uuid
@@ -196,19 +198,22 @@ paths:
           application/json:
             schema:
               type: object
-              required: [ message, phone_number ]
+              required: true
               properties:
                 message:
                   type: string
                   maxLength: 300
+                  required: true
                 phone_number:
                   type: string
+                  required: true
                 device_id:
                   type: string
                   format: uuid
                   description: Если не указан — выбирается любое доступное устройство
-                to_sim:
-                  type: integer
+                to_sim_id:
+                  type: string
+                  format: uuid
                   description: "Слот SIM: -2 дефолтная, -1 случайная, 0+ конкретный слот"
       responses:
         '200':
@@ -223,7 +228,47 @@ paths:
                     format: uuid
                     description: ID созданной SMS
 
-  /sms/get:
+  /sms/receive:
+    post:
+      operationId: smsReceive
+      tags: [ SMS ]
+      summary: Получение SMS
+      security:
+        - deviceToken: [ ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: true
+              properties:
+                message:
+                  type: string
+                  maxLength: 300
+                  required: true
+                phone_number:
+                  type: string
+                  required: true
+                device_id:
+                  type: string
+                  format: uuid
+                  required: true
+                  description: Устройство, на которое пришло сообщение
+                sim_id:
+                  type: string
+                  format: uuid
+                  required: true
+                  description: Симкарта, на которую пришло сообщение
+      responses:
+        '200':
+          description: Сообщение успешно принято
+        '400':
+          description: deviceToken не валиден или отсутствует
+        '500':
+          description: Ошибка сервера
+
+  /sms/{id}/get:
     get:
       operationId: smsGet
       tags: [ SMS ]
@@ -233,7 +278,7 @@ paths:
         - apiKeyAuth: [ ]
       parameters:
         - name: id
-          in: query
+          in: path
           required: true
           schema:
             type: string
@@ -250,10 +295,15 @@ paths:
     patch:
       operationId: smsUpdateStatus
       tags: [ SMS ]
-      summary: Изменение статуса входящего SMS
+      summary: Изменение статуса SMS и отмена отправки
+      description: |
+        Позволяет обновить статус SMS.
+        - Устройство (`deviceToken`) может устанавливать статусы, связанные с процессом отправки (`processing`, `sent`, `delivered` и ошибки).
+        - Пользователь (`sessionAuth`, `apiKeyAuth`) может отменить отправку, установив статус `canceled` (только для SMS в статусе `pending`).
       security:
         - sessionAuth: [ ]
         - apiKeyAuth: [ ]
+        - deviceToken: [ ]
       parameters:
         - name: id
           in: path
@@ -271,12 +321,15 @@ paths:
               properties:
                 status:
                   type: string
-                  enum: [ processing, delivered ]
+                  description: Новый статус. Отмена возможна установкой статуса 'canceled'.
+                  enum: [ processing, sent, send_error, delivered, delivery_error, canceled ]
       responses:
         '204':
           description: Статус обновлён
+        '409':
+          description: "Конфликт. Невозможно обновить статус. Например, при попытке отменить уже отправленное сообщение."
 
-  /sms/del:
+  /sms/{id}/del:
     delete:
       operationId: smsDel
       tags: [ SMS ]
@@ -284,17 +337,13 @@ paths:
       security:
         - sessionAuth: [ ]
         - apiKeyAuth: [ ]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [ id ]
-              properties:
-                id:
-                  type: string
-                  format: uuid
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
       responses:
         '204':
           description: SMS удалена
