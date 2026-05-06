@@ -221,3 +221,49 @@ func (r *SmsRepo) CountByStatus(ctx context.Context, userID uuid.UUID) (map[stri
 
 	return result, nil
 }
+
+func (r *SmsRepo) FindPendingForDevice(ctx context.Context, userID, deviceID uuid.UUID) (*entity.Sms, error) {
+	row, err := r.q.FindPendingSmsForDevice(ctx, sqlcdb.FindPendingSmsForDeviceParams{
+		UserID:   userID,
+		DeviceID: uuid.NullUUID{UUID: deviceID, Valid: true},
+	})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, apperr.ErrSmsNotFound
+		}
+		return nil, err
+	}
+	return mapSmToEntity(row), nil
+}
+
+func (r *SmsRepo) UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, status entity.SmsStatus) error {
+	return r.q.UpdateSmsDeviceTook(ctx, sqlcdb.UpdateSmsDeviceTookParams{
+		ID:           smsID,
+		DeviceTookID: uuid.NullUUID{UUID: deviceID, Valid: true},
+		Status:       sqlcdb.SmsStatus(status),
+	})
+}
+
+func (r *SmsRepo) CreateIncoming(ctx context.Context, userID, deviceID uuid.UUID, phone, message string) (*entity.Sms, error) {
+	row, err := r.q.CreateSms(ctx, sqlcdb.CreateSmsParams{
+		UserID:      userID,
+		Message:     message,
+		PhoneNumber: phone,
+		Direction:   sqlcdb.SmsDirectionIncoming,
+		Status:      sqlcdb.SmsStatusPending,
+	})
+	if err != nil {
+		return nil, err
+	}
+	// Записываем device_took_id отдельным запросом, так как CREATE не включает это поле
+	if err := r.q.UpdateSmsDeviceTook(ctx, sqlcdb.UpdateSmsDeviceTookParams{
+		ID:           row.ID,
+		DeviceTookID: uuid.NullUUID{UUID: deviceID, Valid: true},
+		Status:       sqlcdb.SmsStatusPending,
+	}); err != nil {
+		return nil, err
+	}
+	result := mapSmToEntity(row)
+	result.DeviceTookID = &deviceID
+	return result, nil
+}

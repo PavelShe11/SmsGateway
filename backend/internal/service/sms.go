@@ -30,6 +30,9 @@ type SmsRepository interface {
 	Delete(ctx context.Context, id, userID uuid.UUID) error
 	List(ctx context.Context, params ListSmsParams) ([]*entity.Sms, int64, error)
 	CountByStatus(ctx context.Context, userID uuid.UUID) (map[string]int64, error)
+	FindPendingForDevice(ctx context.Context, userID, deviceID uuid.UUID) (*entity.Sms, error)
+	UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, status entity.SmsStatus) error
+	CreateIncoming(ctx context.Context, userID, deviceID uuid.UUID, phone, message string) (*entity.Sms, error)
 }
 
 type SmsService struct {
@@ -105,4 +108,19 @@ func (s *SmsService) List(ctx context.Context, params ListSmsParams) ([]*entity.
 // CountByStatus возвращает счётчики SMS по статусам.
 func (s *SmsService) CountByStatus(ctx context.Context, userID uuid.UUID) (map[string]int64, error) {
 	return s.smsRepo.CountByStatus(ctx, userID)
+}
+
+// FindPendingForDevice возвращает первый pending исходящий SMS для устройства.
+func (s *SmsService) FindPendingForDevice(ctx context.Context, userID, deviceID uuid.UUID) (*entity.Sms, error) {
+	return s.smsRepo.FindPendingForDevice(ctx, userID, deviceID)
+}
+
+// UpdateDeviceTook обновляет device_took_id и статус SMS (без проверки user_id — вызывается сервером).
+func (s *SmsService) UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, status entity.SmsStatus) error {
+	return s.smsRepo.UpdateDeviceTook(ctx, smsID, deviceID, status)
+}
+
+// CreateIncoming создаёт запись входящего SMS.
+func (s *SmsService) CreateIncoming(ctx context.Context, userID, deviceID uuid.UUID, phone, message string) (*entity.Sms, error) {
+	return s.smsRepo.CreateIncoming(ctx, userID, deviceID, phone, message)
 }

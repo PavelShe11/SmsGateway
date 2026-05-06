@@ -20,6 +20,13 @@ type DeviceService interface {
 	SetOnline(ctx context.Context, deviceID uuid.UUID, isOnline bool) error
 }
 
+// SmsService — минимальный интерфейс нужный WS-хендлеру.
+type SmsService interface {
+	FindPendingForDevice(ctx context.Context, userID, deviceID uuid.UUID) (*entity.Sms, error)
+	UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, status entity.SmsStatus) error
+	CreateIncoming(ctx context.Context, userID, deviceID uuid.UUID, phone, message string) (*entity.Sms, error)
+}
+
 var upgrader = websocket.Upgrader{
 	CheckOrigin: func(r *http.Request) bool { return true },
 }
@@ -33,11 +40,12 @@ type wsMessage struct {
 // Handler обрабатывает WebSocket-соединения от Android-устройств.
 type Handler struct {
 	deviceSvc DeviceService
+	smsSvc    SmsService
 	log       *zap.Logger
 }
 
-func NewHandler(deviceSvc DeviceService, log *zap.Logger) *Handler {
-	return &Handler{deviceSvc: deviceSvc, log: log.Named("ws-handler")}
+func NewHandler(deviceSvc DeviceService, smsSvc SmsService, log *zap.Logger) *Handler {
+	return &Handler{deviceSvc: deviceSvc, smsSvc: smsSvc, log: log.Named("ws-handler")}
 }
 
 func (h *Handler) ServeWS(c *gin.Context) {
@@ -56,6 +64,7 @@ func (h *Handler) ServeWS(c *gin.Context) {
 			device = d
 			_ = h.deviceSvc.SetOnline(ctx, d.ID, true)
 			h.log.Info("device connected", zap.String("device_id", d.ID.String()))
+			h.sendNextPendingSms(ctx, conn, d)
 		}
 	}
 
@@ -86,6 +95,10 @@ func (h *Handler) ServeWS(c *gin.Context) {
 			switch msg.Event {
 			case "device:heartbeat":
 				h.handleHeartbeat(ctx, device.ID, msg.Data)
+			case "sms:status":
+				h.handleSmsStatus(ctx, conn, device, msg.Data)
+			case "sms:incoming":
+				h.handleSmsIncoming(ctx, device, msg.Data)
 			default:
 				h.log.Warn("unknown ws event", zap.String("event", msg.Event))
 			}
@@ -142,4 +155,77 @@ func (h *Handler) sendEvent(conn *websocket.Conn, event string, data any) {
 
 func (h *Handler) sendError(conn *websocket.Conn, event, errMsg string) {
 	h.sendEvent(conn, event, map[string]string{"error": errMsg})
+}
+
+func (h *Handler) handleSmsStatus(ctx context.Context, conn *websocket.Conn, device *entity.Device, data json.RawMessage) {
+	var req struct {
+		SmsID  string `json:"sms_id"`
+		Status string `json:"status"`
+	}
+	if err := json.Unmarshal(data, &req); err != nil || req.SmsID == "" || req.Status == "" {
+		h.log.Warn("invalid sms:status payload", zap.Error(err))
+		return
+	}
+
+	smsID, err := uuid.Parse(req.SmsID)
+	if err != nil {
+		h.log.Warn("invalid sms_id in sms:status", zap.String("sms_id", req.SmsID))
+		return
+	}
+
+	status := entity.SmsStatus(req.Status)
+	if err := h.smsSvc.UpdateDeviceTook(ctx, smsID, device.ID, status); err != nil {
+		h.log.Error("UpdateDeviceTook failed", zap.Error(err))
+	}
+
+	h.log.Info("sms status updated", zap.String("sms_id", req.SmsID), zap.String("status", req.Status))
+
+	// Отправить следующий pending SMS
+	h.sendNextPendingSms(ctx, conn, device)
+}
+
+func (h *Handler) handleSmsIncoming(ctx context.Context, device *entity.Device, data json.RawMessage) {
+	var req struct {
+		PhoneNumber string `json:"phone_number"`
+		Message     string `json:"message"`
+		TimeReceive int64  `json:"time_receive"`
+	}
+	if err := json.Unmarshal(data, &req); err != nil || req.PhoneNumber == "" || req.Message == "" {
+		h.log.Warn("invalid sms:incoming payload", zap.Error(err))
+		return
+	}
+
+	sms, err := h.smsSvc.CreateIncoming(ctx, device.UserID, device.ID, req.PhoneNumber, req.Message)
+	if err != nil {
+		h.log.Error("CreateIncoming failed", zap.Error(err))
+		return
+	}
+
+	h.log.Info("incoming sms saved", zap.String("sms_id", sms.ID.String()), zap.String("phone", req.PhoneNumber))
+}
+
+func (h *Handler) sendNextPendingSms(ctx context.Context, conn *websocket.Conn, device *entity.Device) {
+	if !device.IsActive {
+		return
+	}
+
+	sms, err := h.smsSvc.FindPendingForDevice(ctx, device.UserID, device.ID)
+	if err != nil {
+		// ErrSmsNotFound — очередь пуста, это нормально
+		return
+	}
+
+	toSim := int32(-2) // дефолтная SIM
+	if sms.ToSim != nil {
+		toSim = *sms.ToSim
+	}
+
+	h.sendEvent(conn, "task:send_sms", map[string]any{
+		"sms_id":       sms.ID.String(),
+		"message":      sms.Message,
+		"phone_number": sms.PhoneNumber,
+		"to_sim":       toSim,
+	})
+
+	h.log.Info("task:send_sms sent", zap.String("sms_id", sms.ID.String()), zap.String("device_id", device.ID.String()))
 }

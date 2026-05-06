@@ -56,3 +56,13 @@ SELECT status::text, COUNT(*) AS count
 FROM sms
 WHERE user_id = $1
 GROUP BY status;
+
+-- name: FindPendingSmsForDevice :one
+SELECT id, user_id, message, phone_number, direction, status, device_id, device_took_id, to_sim, created_at, updated_at
+FROM sms
+WHERE user_id = $1
+  AND direction = 'outgoing'
+  AND status = 'pending'
+  AND (device_id IS NULL OR device_id = $2)
+ORDER BY created_at ASC
+LIMIT 1;

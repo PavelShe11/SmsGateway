@@ -142,6 +142,41 @@ func (q *Queries) DeleteSms(ctx context.Context, arg DeleteSmsParams) error {
 	return err
 }
 
+const findPendingSmsForDevice = `-- name: FindPendingSmsForDevice :one
+SELECT id, user_id, message, phone_number, direction, status, device_id, device_took_id, to_sim, created_at, updated_at
+FROM sms
+WHERE user_id = $1
+  AND direction = 'outgoing'
+  AND status = 'pending'
+  AND (device_id IS NULL OR device_id = $2)
+ORDER BY created_at ASC
+LIMIT 1
+`
+
+type FindPendingSmsForDeviceParams struct {
+	UserID   uuid.UUID     `json:"user_id"`
+	DeviceID uuid.NullUUID `json:"device_id"`
+}
+
+func (q *Queries) FindPendingSmsForDevice(ctx context.Context, arg FindPendingSmsForDeviceParams) (Sm, error) {
+	row := q.db.QueryRowContext(ctx, findPendingSmsForDevice, arg.UserID, arg.DeviceID)
+	var i Sm
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Message,
+		&i.PhoneNumber,
+		&i.Direction,
+		&i.Status,
+		&i.DeviceID,
+		&i.DeviceTookID,
+		&i.ToSim,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const findSmsByID = `-- name: FindSmsByID :one
 SELECT
     s.id, s.user_id, s.message, s.phone_number, s.direction, s.status, s.device_id, s.device_took_id, s.to_sim, s.created_at, s.updated_at,

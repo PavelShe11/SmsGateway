@@ -210,7 +210,7 @@ func (d *diContainer) DeviceHandler() *handler.DevicesHandler {
 
 func (d *diContainer) WsHandler() *ws.Handler {
 	if d.wsHandler == nil {
-		d.wsHandler = ws.NewHandler(d.DeviceService(), d.Logger())
+		d.wsHandler = ws.NewHandler(d.DeviceService(), d.SmsService(), d.Logger())
 	}
 	return d.wsHandler
 }
