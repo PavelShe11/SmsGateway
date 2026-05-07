@@ -47,6 +47,13 @@ components:
           $ref: '#/components/schemas/SmsDirection'
         status:
           $ref: '#/components/schemas/SmsStatus'
+        created_at:
+          type: integer
+          description: Unix timestamp создания
+        error:
+          type: string
+          nullable: true
+          description: Текст ошибки (для статусов send_error, delivery_error)
         device_id:
           type: string
           format: uuid
@@ -102,9 +109,15 @@ components:
         device_id:
           type: string
           format: uuid
+        short_id:
+          type: string
+          description: Короткий идентификатор для отображения в UI
         name:
           type: string
           description: Модель устройства
+        is_online:
+          type: boolean
+          description: Подключено ли устройство прямо сейчас
         is_active:
           type: boolean
           description: Включена ли отправка SMS
@@ -113,6 +126,9 @@ components:
           description: Уровень заряда (%)
         is_charging:
           type: boolean
+        queue:
+          type: integer
+          description: Количество SMS в очереди на отправку
         last_online_date:
           type: integer
           description: Unix timestamp последнего подключения
@@ -140,6 +156,10 @@ components:
         created_at:
           type: integer
           description: Unix timestamp создания
+        last_used_at:
+          type: integer
+          nullable: true
+          description: Unix timestamp последнего использования, null если не использовался
 
 paths:
 
@@ -413,6 +433,11 @@ paths:
             type: string
             format: date-time
             description: Конец диапазона дат (RFC3339)
+        - name: direction
+          in: query
+          schema:
+            $ref: '#/components/schemas/SmsDirection'
+          description: Фильтр по направлению (incoming / outgoing)
         - name: phone_number
           in: query
           schema:
@@ -694,3 +719,101 @@ paths:
       responses:
         '204':
           description: Ключ удалён
+
+  # ─── Stats ────────────────────────────────────────────────────────────────────
+
+  /stats:
+    get:
+      operationId: statsGet
+      tags: [ Stats ]
+      summary: Статистика для дашборда
+      security:
+        - sessionAuth: [ ]
+        - apiKeyAuth: [ ]
+      parameters:
+        - name: period
+          in: query
+          schema:
+            type: string
+            enum: [ 24h, 7d, 30d, all ]
+            default: 24h
+          description: Период для подсчёта статистики
+      responses:
+        '200':
+          description: Агрегированная статистика
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  outgoing:
+                    type: object
+                    description: Количество исходящих SMS по каждому статусу
+                    properties:
+                      pending:
+                        type: integer
+                      canceled:
+                        type: integer
+                      processing:
+                        type: integer
+                      sent:
+                        type: integer
+                      delivered:
+                        type: integer
+                      send_error:
+                        type: integer
+                      delivery_error:
+                        type: integer
+                  incoming:
+                    type: object
+                    properties:
+                      count:
+                        type: integer
+                        description: Количество входящих SMS за период
+                  devices:
+                    type: object
+                    properties:
+                      total:
+                        type: integer
+                      online:
+                        type: integer
+                      total_queue:
+                        type: integer
+                        description: Суммарная очередь по всем устройствам
+                      min_battery:
+                        type: object
+                        nullable: true
+                        description: Устройство с наименьшим зарядом
+                        properties:
+                          device_id:
+                            type: string
+                            format: uuid
+                          name:
+                            type: string
+                          battery:
+                            type: integer
+
+  # ─── Device actions ───────────────────────────────────────────────────────────
+
+  /devices/{device_id}/restart:
+    post:
+      operationId: devicesRestart
+      tags: [ Devices ]
+      summary: Перезапуск агента на устройстве
+      description: Отправляет команду перезапуска приложению-агенту на указанном устройстве.
+      security:
+        - sessionAuth: [ ]
+      parameters:
+        - name: device_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Команда перезапуска отправлена
+        '404':
+          description: Устройство не найдено
+        '409':
+          description: Устройство не в сети
