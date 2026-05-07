@@ -27,6 +27,7 @@ type diContainer struct {
 	otpRepo         *repo.OtpRepo
 	sessionRepo     *repo.SessionRepo
 	smsRepo         *repo.SmsRepo
+	simRepo         *repo.SimRepo
 	apiKeyRepo      *repo.ApiKeyRepo
 	deviceRepo      *repo.DeviceRepo
 	bindingCodeRepo *repo.BindingCodeRepo
@@ -36,9 +37,10 @@ type diContainer struct {
 	apiKeyService *service.ApiKeyService
 	deviceService *service.DeviceService
 
-	router *inboundhttp.Router
-
+	wsHub     *ws.Hub
 	wsHandler *ws.Handler
+
+	router *inboundhttp.Router
 
 	authHandler   *handler.AuthHandler
 	smsHandler    *handler.SmsHandler
@@ -145,6 +147,13 @@ func (d *diContainer) SmsRepo() *repo.SmsRepo {
 	return d.smsRepo
 }
 
+func (d *diContainer) SimRepo() *repo.SimRepo {
+	if d.simRepo == nil {
+		d.simRepo = repo.NewSimRepo(d.DB())
+	}
+	return d.simRepo
+}
+
 func (d *diContainer) ApiKeyRepo() *repo.ApiKeyRepo {
 	if d.apiKeyRepo == nil {
 		d.apiKeyRepo = repo.NewApiKeyRepo(d.DB())
@@ -166,9 +175,16 @@ func (d *diContainer) ApiKeyService() *service.ApiKeyService {
 	return d.apiKeyService
 }
 
+func (d *diContainer) WsHub() *ws.Hub {
+	if d.wsHub == nil {
+		d.wsHub = ws.NewHub(d.SmsService(), d.Logger())
+	}
+	return d.wsHub
+}
+
 func (d *diContainer) SmsHandler() *handler.SmsHandler {
 	if d.smsHandler == nil {
-		d.smsHandler = handler.NewSmsHandler(d.SmsService(), d.Logger())
+		d.smsHandler = handler.NewSmsHandler(d.SmsService(), d.WsHub(), d.Logger())
 	}
 	return d.smsHandler
 }
@@ -196,7 +212,7 @@ func (d *diContainer) BindingCodeRepo() *repo.BindingCodeRepo {
 
 func (d *diContainer) DeviceService() *service.DeviceService {
 	if d.deviceService == nil {
-		d.deviceService = service.NewDeviceService(d.DeviceRepo(), d.BindingCodeRepo(), d.Logger())
+		d.deviceService = service.NewDeviceService(d.DeviceRepo(), d.BindingCodeRepo(), d.SimRepo(), d.Logger())
 	}
 	return d.deviceService
 }
@@ -210,7 +226,7 @@ func (d *diContainer) DeviceHandler() *handler.DevicesHandler {
 
 func (d *diContainer) WsHandler() *ws.Handler {
 	if d.wsHandler == nil {
-		d.wsHandler = ws.NewHandler(d.DeviceService(), d.SmsService(), d.Logger())
+		d.wsHandler = ws.NewHandler(d.DeviceService(), d.WsHub(), d.Logger())
 	}
 	return d.wsHandler
 }
@@ -226,6 +242,10 @@ func (d *diContainer) Router() *inboundhttp.Router {
 			),
 			middleware.SessionAuth(
 				d.AuthService(),
+				d.Logger(),
+			),
+			middleware.DeviceTokenAuth(
+				d.DeviceService(),
 				d.Logger(),
 			),
 			d.AuthHandler(),

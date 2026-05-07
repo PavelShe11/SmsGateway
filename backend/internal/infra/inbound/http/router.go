@@ -23,6 +23,7 @@ func NewRouter(
 	cfg config.HTTPConfig,
 	authMiddleware gin.HandlerFunc,
 	sessionAuthMiddleware gin.HandlerFunc,
+	deviceTokenMiddleware gin.HandlerFunc,
 	authHandler *handler.AuthHandler,
 	smsHandler *handler.SmsHandler,
 	apiKeyHandler *handler.ApiKeyHandler,
@@ -36,7 +37,7 @@ func NewRouter(
 		g.Use(cors.New(cors.Config{
 			AllowOrigins:     origins,
 			AllowMethods:     []string{"GET", "POST", "PATCH", "DELETE", "OPTIONS"},
-			AllowHeaders:     []string{"Content-Type", "X-Api-Key"},
+			AllowHeaders:     []string{"Content-Type", "X-Api-Key", "X-Device-Token"},
 			AllowCredentials: true,
 		}))
 	}
@@ -58,11 +59,15 @@ func NewRouter(
 	smsGroup.Use(authMiddleware)
 	{
 		smsGroup.POST("/send", smsHandler.Send)
-		smsGroup.POST("/get", smsHandler.Get)
-		smsGroup.POST("", smsHandler.List)
-		smsGroup.PATCH("/:id/status", smsHandler.UpdateStatus)
-		smsGroup.DELETE("/del", smsHandler.Delete)
+		smsGroup.GET("/:id/get", smsHandler.Get)
+		smsGroup.GET("", smsHandler.List)
+		smsGroup.DELETE("/:id/del", smsHandler.Delete)
 	}
+
+	g.PATCH("/sms/:id/status", deviceOrUserAuth(deviceTokenMiddleware, authMiddleware), smsHandler.UpdateStatus)
+
+	// POST /sms/receive — только device token
+	g.POST("/sms/receive", deviceTokenMiddleware, smsHandler.Receive)
 
 	apiKeysGroup := g.Group("/api-keys")
 	apiKeysGroup.Use(sessionAuthMiddleware)
@@ -77,19 +82,32 @@ func NewRouter(
 	deviceGroup.Use(authMiddleware)
 	{
 		deviceGroup.GET("", devicesHandler.GetAllDevices)
-		deviceGroup.POST("/get", devicesHandler.GetDevice)
-		deviceGroup.POST("/edit", devicesHandler.EditDevice)
-		deviceGroup.POST("/del", devicesHandler.DeleteDevice)
+		deviceGroup.GET("/get", devicesHandler.GetDevice)
+		deviceGroup.PATCH("/edit", devicesHandler.EditDevice)
+		deviceGroup.DELETE("/del", devicesHandler.DeleteDevice)
 	}
+
+	g.POST("/devices/bind", devicesHandler.Bind)
 
 	bindingGroup := g.Group("/devices")
 	bindingGroup.Use(sessionAuthMiddleware)
-	bindingGroup.POST("/binding-code", devicesHandler.GenerateBindingCode)
+	bindingGroup.POST("/generate-binding-code", devicesHandler.GenerateBindingCode)
 
 	g.GET("/ws", wsHandler.ServeWS)
 
 	return &Router{
 		srv: &http.Server{Handler: g},
+	}
+}
+
+// deviceOrUserAuth пробует device token auth, затем fallback на user auth.
+func deviceOrUserAuth(deviceTokenMW, userMW gin.HandlerFunc) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if c.GetHeader("X-Device-Token") != "" {
+			deviceTokenMW(c)
+		} else {
+			userMW(c)
+		}
 	}
 }
 

@@ -10,7 +10,7 @@ info:
     `ws://host/ws?token=<device_token>`
 
     Сервер распределяет задачи по одной — следующая задача отправляется только
-    после подтверждения (`sms:status`) предыдущей.
+    после подтверждения статуса через REST `PATCH /sms/{id}/status`.
 
 servers:
   production:
@@ -43,8 +43,8 @@ operations:
       $ref: '#/channels/taskSendSms'
     summary: Сервер отправляет устройству задачу на отправку SMS
     description: |
-      Отправляется по одному. Следующая задача — только после получения `sms:status`.
-      При появлении устройства онлайн сервер немедленно отправляет все pending SMS этого пользователя.
+      Отправляется по одному. Следующая задача — только после получения подтверждения
+      через REST `PATCH /sms/{id}/status`.
 
   receiveHeartbeat:
     action: receive
@@ -59,15 +59,10 @@ components:
       in: query
       name: token
       description: |
-        Бессрочный device_token, выданный при привязке (`device:bind_success`).
+        Бессрочный device_token, выданный при привязке через REST `POST /devices/bind`.
         Инвалидируется только при удалении устройства из панели.
 
   schemas:
-    SmsStatusValue:
-      type: string
-      enum: [pending, processing, sent, send_error, delivered, delivery_error]
-      description: Статус SMS
-
     SimCard:
       type: object
       required: [slot, operator]
@@ -102,7 +97,7 @@ components:
             type: integer
             description: |
               Слот SIM-карты для отправки:
-              `-2` — дефолтная, `-1` — случайная, `0+` — конкретный слот
+              `-2` — дефолтная (устройство выбирает), `0+` — конкретный слот
 
     DeviceHeartbeat:
       name: device:heartbeat

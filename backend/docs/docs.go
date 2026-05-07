@@ -375,12 +375,10 @@ const docTemplate = `{
                 }
             }
         },
-        "/devices/binding-code": {
+        "/devices/bind": {
             "post": {
-                "security": [
-                    {
-                        "sessionAuth": []
-                    }
+                "consumes": [
+                    "application/json"
                 ],
                 "produces": [
                     "application/json"
@@ -388,16 +386,27 @@ const docTemplate = `{
                 "tags": [
                     "devices"
                 ],
-                "summary": "Генерация кода привязки устройства",
+                "summary": "Привязка устройства к аккаунту",
+                "parameters": [
+                    {
+                        "description": "Код привязки и название",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_infra_inbound_http_handler.bindDeviceRequest"
+                        }
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/internal_infra_inbound_http_handler.bindingCodeResponse"
+                            "$ref": "#/definitions/internal_infra_inbound_http_handler.bindDeviceResponse"
                         }
                     },
-                    "401": {
-                        "description": "Unauthorized",
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
                         }
@@ -412,7 +421,7 @@ const docTemplate = `{
             }
         },
         "/devices/del": {
-            "post": {
+            "delete": {
                 "security": [
                     {
                         "sessionAuth": []
@@ -421,22 +430,17 @@ const docTemplate = `{
                         "apiKeyAuth": []
                     }
                 ],
-                "consumes": [
-                    "application/json"
-                ],
                 "tags": [
                     "devices"
                 ],
                 "summary": "Удалить устройство",
                 "parameters": [
                     {
-                        "description": "ID устройства",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/internal_infra_inbound_http_handler.deleteDeviceRequest"
-                        }
+                        "type": "string",
+                        "description": "UUID устройства",
+                        "name": "device_id",
+                        "in": "query",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -465,7 +469,7 @@ const docTemplate = `{
             }
         },
         "/devices/edit": {
-            "post": {
+            "patch": {
                 "security": [
                     {
                         "sessionAuth": []
@@ -517,8 +521,44 @@ const docTemplate = `{
                 }
             }
         },
-        "/devices/get": {
+        "/devices/generate-binding-code": {
             "post": {
+                "security": [
+                    {
+                        "sessionAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "devices"
+                ],
+                "summary": "Генерация кода привязки устройства",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_infra_inbound_http_handler.bindingCodeResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/devices/get": {
+            "get": {
                 "security": [
                     {
                         "sessionAuth": []
@@ -526,9 +566,6 @@ const docTemplate = `{
                     {
                         "apiKeyAuth": []
                     }
-                ],
-                "consumes": [
-                    "application/json"
                 ],
                 "produces": [
                     "application/json"
@@ -539,13 +576,11 @@ const docTemplate = `{
                 "summary": "Информация об устройстве",
                 "parameters": [
                     {
-                        "description": "ID устройства",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/internal_infra_inbound_http_handler.getDeviceRequest"
-                        }
+                        "type": "string",
+                        "description": "UUID устройства",
+                        "name": "device_id",
+                        "in": "query",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -583,7 +618,7 @@ const docTemplate = `{
             }
         },
         "/sms": {
-            "post": {
+            "get": {
                 "security": [
                     {
                         "sessionAuth": []
@@ -591,10 +626,6 @@ const docTemplate = `{
                     {
                         "apiKeyAuth": []
                     }
-                ],
-                "description": "Возвращает постраничный список SMS с фильтрацией и сортировкой.",
-                "consumes": [
-                    "application/json"
                 ],
                 "produces": [
                     "application/json"
@@ -605,12 +636,24 @@ const docTemplate = `{
                 "summary": "Список SMS",
                 "parameters": [
                     {
-                        "description": "Параметры фильтрации и пагинации",
-                        "name": "request",
-                        "in": "body",
-                        "schema": {
-                            "$ref": "#/definitions/internal_infra_inbound_http_handler.listSmsRequest"
-                        }
+                        "type": "integer",
+                        "description": "Номер страницы",
+                        "name": "page",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Размер страницы",
+                        "name": "page_size",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Поиск по тексту и номеру",
+                        "name": "search",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -618,6 +661,115 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/internal_infra_inbound_http_handler.listSmsResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/sms/receive": {
+            "post": {
+                "security": [
+                    {
+                        "deviceToken": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "sms"
+                ],
+                "summary": "Получение входящего SMS от устройства",
+                "parameters": [
+                    {
+                        "description": "Данные входящего SMS",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_infra_inbound_http_handler.receiveSmsRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/sms/send": {
+            "post": {
+                "security": [
+                    {
+                        "sessionAuth": []
+                    },
+                    {
+                        "apiKeyAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "sms"
+                ],
+                "summary": "Отправить SMS",
+                "parameters": [
+                    {
+                        "description": "Параметры отправки",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_infra_inbound_http_handler.sendSmsRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
                         }
                     },
                     "400": {
@@ -641,7 +793,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/sms/del": {
+        "/sms/{id}/del": {
             "delete": {
                 "security": [
                     {
@@ -651,26 +803,17 @@ const docTemplate = `{
                         "apiKeyAuth": []
                     }
                 ],
-                "description": "Удаляет SMS по идентификатору (только для владельца).",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
                 "tags": [
                     "sms"
                 ],
                 "summary": "Удалить SMS",
                 "parameters": [
                     {
-                        "description": "ID сообщения",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/internal_infra_inbound_http_handler.deleteSmsRequest"
-                        }
+                        "type": "string",
+                        "description": "UUID сообщения",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -698,8 +841,8 @@ const docTemplate = `{
                 }
             }
         },
-        "/sms/get": {
-            "post": {
+        "/sms/{id}/get": {
+            "get": {
                 "security": [
                     {
                         "sessionAuth": []
@@ -707,10 +850,6 @@ const docTemplate = `{
                     {
                         "apiKeyAuth": []
                     }
-                ],
-                "description": "Возвращает SMS по его идентификатору (только для владельца).",
-                "consumes": [
-                    "application/json"
                 ],
                 "produces": [
                     "application/json"
@@ -721,13 +860,11 @@ const docTemplate = `{
                 "summary": "Получить SMS по ID",
                 "parameters": [
                     {
-                        "description": "ID сообщения",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/internal_infra_inbound_http_handler.getSmsRequest"
-                        }
+                        "type": "string",
+                        "description": "UUID сообщения",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -764,69 +901,6 @@ const docTemplate = `{
                 }
             }
         },
-        "/sms/send": {
-            "post": {
-                "security": [
-                    {
-                        "sessionAuth": []
-                    },
-                    {
-                        "apiKeyAuth": []
-                    }
-                ],
-                "description": "Создаёт исходящее SMS со статусом pending и ставит его в очередь на отправку.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "sms"
-                ],
-                "summary": "Отправить SMS",
-                "parameters": [
-                    {
-                        "description": "Параметры отправки",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/internal_infra_inbound_http_handler.sendSmsRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "201": {
-                        "description": "Created",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
         "/sms/{id}/status": {
             "patch": {
                 "security": [
@@ -835,9 +909,12 @@ const docTemplate = `{
                     },
                     {
                         "apiKeyAuth": []
+                    },
+                    {
+                        "deviceToken": []
                     }
                 ],
-                "description": "Изменяет статус SMS по ID из URL-параметра.",
+                "description": "Устройство устанавливает статусы processing/sent/delivered и ошибки. Пользователь может отменить (canceled) только pending SMS.",
                 "consumes": [
                     "application/json"
                 ],
@@ -882,8 +959,8 @@ const docTemplate = `{
                             "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
                         }
                     },
-                    "422": {
-                        "description": "Unprocessable Entity",
+                    "409": {
+                        "description": "Conflict",
                         "schema": {
                             "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
                         }
@@ -925,6 +1002,32 @@ const docTemplate = `{
                 }
             }
         },
+        "internal_infra_inbound_http_handler.bindDeviceRequest": {
+            "type": "object",
+            "required": [
+                "code",
+                "name"
+            ],
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_infra_inbound_http_handler.bindDeviceResponse": {
+            "type": "object",
+            "properties": {
+                "device_id": {
+                    "type": "string"
+                },
+                "device_token": {
+                    "type": "string"
+                }
+            }
+        },
         "internal_infra_inbound_http_handler.bindingCodeResponse": {
             "type": "object",
             "properties": {
@@ -960,28 +1063,6 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "name": {
-                    "type": "string"
-                }
-            }
-        },
-        "internal_infra_inbound_http_handler.deleteDeviceRequest": {
-            "type": "object",
-            "required": [
-                "device_id"
-            ],
-            "properties": {
-                "device_id": {
-                    "type": "string"
-                }
-            }
-        },
-        "internal_infra_inbound_http_handler.deleteSmsRequest": {
-            "type": "object",
-            "required": [
-                "id"
-            ],
-            "properties": {
-                "id": {
                     "type": "string"
                 }
             }
@@ -1044,63 +1125,6 @@ const docTemplate = `{
                 }
             }
         },
-        "internal_infra_inbound_http_handler.getDeviceRequest": {
-            "type": "object",
-            "required": [
-                "device_id"
-            ],
-            "properties": {
-                "device_id": {
-                    "type": "string"
-                }
-            }
-        },
-        "internal_infra_inbound_http_handler.getSmsRequest": {
-            "type": "object",
-            "required": [
-                "id"
-            ],
-            "properties": {
-                "id": {
-                    "type": "string"
-                }
-            }
-        },
-        "internal_infra_inbound_http_handler.listSmsRequest": {
-            "type": "object",
-            "properties": {
-                "date_from": {
-                    "type": "string"
-                },
-                "date_to": {
-                    "type": "string"
-                },
-                "filter_device": {
-                    "type": "string"
-                },
-                "filter_phone": {
-                    "type": "string"
-                },
-                "filter_status": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
-                "page": {
-                    "type": "integer"
-                },
-                "page_size": {
-                    "type": "integer"
-                },
-                "search": {
-                    "type": "string"
-                },
-                "sort_desc": {
-                    "type": "boolean"
-                }
-            }
-        },
         "internal_infra_inbound_http_handler.listSmsResponse": {
             "type": "object",
             "properties": {
@@ -1126,6 +1150,28 @@ const docTemplate = `{
                 },
                 "total": {
                     "type": "integer"
+                }
+            }
+        },
+        "internal_infra_inbound_http_handler.receiveSmsRequest": {
+            "type": "object",
+            "required": [
+                "device_id",
+                "message",
+                "phone_number"
+            ],
+            "properties": {
+                "device_id": {
+                    "type": "string"
+                },
+                "message": {
+                    "type": "string"
+                },
+                "phone_number": {
+                    "type": "string"
+                },
+                "sim_id": {
+                    "type": "string"
                 }
             }
         },
@@ -1157,8 +1203,8 @@ const docTemplate = `{
                 "phone_number": {
                     "type": "string"
                 },
-                "to_sim": {
-                    "type": "integer"
+                "sim_id": {
+                    "type": "string"
                 }
             }
         },
@@ -1200,11 +1246,14 @@ const docTemplate = `{
                 "phone_number": {
                     "type": "string"
                 },
-                "status": {
+                "sim_id": {
                     "type": "string"
                 },
-                "to_sim": {
-                    "type": "integer"
+                "sim_took_id": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
                 },
                 "updated_at": {
                     "type": "string"
@@ -1261,7 +1310,7 @@ const docTemplate = `{
 // SwaggerInfo holds exported Swagger Info so clients can modify it
 var SwaggerInfo = &swag.Spec{
 	Version:          "1.0.0",
-	Host:             "localhost:80",
+	Host:             "api.localhost",
 	BasePath:         "/",
 	Schemes:          []string{},
 	Title:            "SMS Gateway API",

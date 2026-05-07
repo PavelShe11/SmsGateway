@@ -30,14 +30,24 @@ type BindingCodeRepository interface {
 	Delete(ctx context.Context, id uuid.UUID) error
 }
 
+type SimRepository interface {
+	Upsert(ctx context.Context, deviceID uuid.UUID, slot int32, operator string) (entity.Sim, error)
+}
+
 type DeviceService struct {
 	deviceRepo      DeviceRepository
 	bindingCodeRepo BindingCodeRepository
+	simRepo         SimRepository
 	log             *zap.Logger
 }
 
-func NewDeviceService(deviceRepo DeviceRepository, bindingCodeRepo BindingCodeRepository, log *zap.Logger) *DeviceService {
-	return &DeviceService{deviceRepo: deviceRepo, bindingCodeRepo: bindingCodeRepo, log: log.Named("device-service")}
+func NewDeviceService(deviceRepo DeviceRepository, bindingCodeRepo BindingCodeRepository, simRepo SimRepository, log *zap.Logger) *DeviceService {
+	return &DeviceService{
+		deviceRepo:      deviceRepo,
+		bindingCodeRepo: bindingCodeRepo,
+		simRepo:         simRepo,
+		log:             log.Named("device-service"),
+	}
 }
 
 func (s *DeviceService) ListDevices(ctx context.Context, userID uuid.UUID) ([]*entity.Device, error) {
@@ -109,9 +119,17 @@ func (s *DeviceService) FindByToken(ctx context.Context, token string) (*entity.
 	return s.deviceRepo.FindByTokenHash(ctx, tokenHash)
 }
 
-// UpdateHeartbeat обновляет статус устройства.
+// UpdateHeartbeat обновляет статус устройства и upsert SIM-карты в таблицу sims.
 func (s *DeviceService) UpdateHeartbeat(ctx context.Context, deviceID uuid.UUID, battery int32, isCharging bool, simList []entity.SimInfo) error {
-	return s.deviceRepo.UpdateHeartbeat(ctx, deviceID, battery, isCharging, simList)
+	if err := s.deviceRepo.UpdateHeartbeat(ctx, deviceID, battery, isCharging, simList); err != nil {
+		return err
+	}
+	for _, sim := range simList {
+		if _, err := s.simRepo.Upsert(ctx, deviceID, int32(sim.Slot), sim.Operator); err != nil {
+			s.log.Warn("upsert sim failed", zap.Int("slot", sim.Slot), zap.Error(err))
+		}
+	}
+	return nil
 }
 
 // SetOnline обновляет статус онлайн.

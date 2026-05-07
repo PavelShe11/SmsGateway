@@ -75,21 +75,37 @@
 
 ---
 
+### sims — SIM-карты устройств
+
+| Поле        | Тип                     | Описание                              |
+|-------------|-------------------------|---------------------------------------|
+| `id`        | uuid (PK)               | Идентификатор SIM-карты               |
+| `device_id` | uuid (FK → devices)     | Устройство, в котором установлена SIM |
+| `slot`      | integer                 | Номер слота SIM-карты (0-based)       |
+| `operator`  | text                    | Название оператора                    |
+|             | UNIQUE(device_id, slot) |                                       |
+
+Таблица заполняется автоматически при каждом heartbeat от устройства (upsert).
+SIM-карты идентифицируются по UUID, что позволяет при отправке SMS точно адресовать конкретную SIM.
+
+---
+
 ### sms — SMS сообщения
 
-| Поле             | Тип                           | Описание                                                                                                                                              |
-|------------------|-------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `id`             | uuid (PK)                     | Идентификатор                                                                                                                                         |
-| `user_id`        | uuid (FK → users)             | Владелец                                                                                                                                              |
-| `message`        | text                          | Текст сообщения                                                                                                                                       |
-| `phone_number`   | varchar                       | Номер телефона                                                                                                                                        |
-| `direction`      | enum                          | Направление: `outgoing` / `incoming`                                                                                                                  |
-| `status`         | enum                          | Статус (см. ниже)                                                                                                                                     |
-| `device_id`      | uuid (FK → devices, nullable) | Запрошенное устройство-отправитель. Устройство которое было указано при создании sms. То устройство, через которое отправитель хотел бы отправить sms |
-| `device_took_id` | uuid (FK → devices, nullable) | Устройство, фактически обработавшее SMS                                                                                                               |
-| `to_sim`         | integer (nullable)            | Слот SIM для отправки                                                                                                                                 |
-| `created_at`     | timestamp                     | Дата создания                                                                                                                                         |
-| `updated_at`     | timestamp                     | Дата последнего обновления статуса                                                                                                                    |
+| Поле             | Тип                         | Описание                                                                                                                                             |
+|------------------|-----------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `id`             | uuid (PK)                   | Идентификатор                                                                                                                                        |
+| `user_id`        | uuid (FK → users)           | Владелец                                                                                                                                             |
+| `message`        | text                        | Текст сообщения                                                                                                                                      |
+| `phone_number`   | varchar                     | Номер телефона                                                                                                                                       |
+| `direction`      | enum                        | Направление: `outgoing` / `incoming`                                                                                                                 |
+| `status`         | varchar (FK → sms_statuses) | Статус (см. ниже)                                                                                                                                    |
+| `device_id`      | uuid (FK → devices, null)   | Запрошенное устройство. Устройство, через которое отправитель хотел отправить SMS. Если не указано — любое доступное.                                |
+| `device_took_id` | uuid (FK → devices, null)   | Устройство, фактически обработавшее SMS                                                                                                              |
+| `sim_id`         | uuid (FK → sims, null)      | Запрошенная SIM-карта при отправке. Если указана — отправка через конкретную SIM (и соответствующее устройство). Если не указана — SIM по умолчанию. |
+| `sim_took_id`    | uuid (FK → sims, null)      | SIM-карта, фактически выполнившая операцию (отправку или получение SMS)                                                                              |
+| `created_at`     | timestamp                   | Дата создания                                                                                                                                        |
+| `updated_at`     | timestamp                   | Дата последнего обновления статуса                                                                                                                   |
 
 **Enum SmsStatus:**
 
@@ -169,16 +185,24 @@ erDiagram
         timestamp created_at
     }
 
+    sims {
+        uuid id PK
+        uuid device_id FK
+        integer slot
+        text operator
+    }
+
     sms {
         uuid id PK
         uuid user_id FK
         text message
         varchar phone_number
         enum direction
-        enum status
+        varchar status
         uuid device_id FK
         uuid device_took_id FK
-        integer to_sim
+        uuid sim_id FK
+        uuid sim_took_id FK
         timestamp created_at
         timestamp updated_at
     }
@@ -198,8 +222,11 @@ erDiagram
     users ||--o{ devices : ""
     users ||--o{ sms : ""
     users ||--o{ api_keys : ""
+    devices ||--o{ sims : ""
     devices ||--o{ sms : "device_id"
     devices ||--o{ sms : "device_took_id"
+    sims ||--o{ sms : "sim_id"
+    sims ||--o{ sms : "sim_took_id"
 ```
 
 ---
@@ -214,6 +241,7 @@ erDiagram
 | `device_binding_codes` | `code`                  | Поиск при привязке устройства                     |
 | `devices`              | `token_hash`            | Аутентификация устройства при WebSocket handshake |
 | `devices`              | `user_id`               | Список устройств пользователя                     |
+| `sims`                 | `device_id`             | Список SIM-карт устройства                        |
 | `sms`                  | `user_id`, `created_at` | Список SMS с сортировкой                          |
 | `sms`                  | `status`, `device_id`   | Выборка pending SMS для очереди                   |
 | `api_keys`             | `key_hash`              | Аутентификация по API-ключу                       |

@@ -8,6 +8,7 @@ import (
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
+	ws "github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/ws"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/shared"
 	"github.com/PavelShe11/SmsGateway/backend/internal/service"
 	"github.com/gin-gonic/gin"
@@ -15,23 +16,24 @@ import (
 	"go.uber.org/zap"
 )
 
-// SmsServiceInterface — интерфейс, нужный SMS-обработчикам.
-// *service.SmsService удовлетворяет ему неявно.
 type SmsServiceInterface interface {
-	Send(ctx context.Context, userID uuid.UUID, message, phoneNumber string, deviceID *uuid.UUID, toSim *int32) (uuid.UUID, error)
+	Send(ctx context.Context, userID uuid.UUID, message, phoneNumber string, deviceID *uuid.UUID, simID *uuid.UUID) (uuid.UUID, error)
 	GetByID(ctx context.Context, id, userID uuid.UUID) (*entity.Sms, error)
 	UpdateStatus(ctx context.Context, id, userID uuid.UUID, status string) error
+	UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, simTookID *uuid.UUID, status string) error
+	CreateIncoming(ctx context.Context, userID, deviceID uuid.UUID, simID *uuid.UUID, phone, message string) (*entity.Sms, error)
 	Delete(ctx context.Context, id, userID uuid.UUID) error
 	List(ctx context.Context, params service.ListSmsParams) ([]*entity.Sms, int64, error)
 }
 
 type SmsHandler struct {
 	svc SmsServiceInterface
+	hub *ws.Hub
 	log *zap.Logger
 }
 
-func NewSmsHandler(svc SmsServiceInterface, log *zap.Logger) *SmsHandler {
-	return &SmsHandler{svc: svc, log: log.Named("sms-handler")}
+func NewSmsHandler(svc SmsServiceInterface, hub *ws.Hub, log *zap.Logger) *SmsHandler {
+	return &SmsHandler{svc: svc, hub: hub, log: log.Named("sms-handler")}
 }
 
 // ── Request / Response structs ────────────────────────────────────────────────
@@ -40,31 +42,30 @@ type sendSmsRequest struct {
 	Message     string  `json:"message" binding:"required"`
 	PhoneNumber string  `json:"phone_number" binding:"required"`
 	DeviceID    *string `json:"device_id"`
-	ToSim       *int32  `json:"to_sim"`
-}
-
-type getSmsRequest struct {
-	ID string `json:"id" binding:"required"`
+	SimID       *string `json:"sim_id"`
 }
 
 type updateSmsStatusRequest struct {
 	Status string `json:"status" binding:"required"`
 }
 
-type deleteSmsRequest struct {
-	ID string `json:"id" binding:"required"`
+type receiveSmsRequest struct {
+	Message     string  `json:"message" binding:"required"`
+	PhoneNumber string  `json:"phone_number" binding:"required"`
+	DeviceID    string  `json:"device_id" binding:"required"`
+	SimID       *string `json:"sim_id"`
 }
 
 type listSmsRequest struct {
-	Page         int32    `json:"page"`
-	PageSize     int32    `json:"page_size"`
-	Search       string   `json:"search"`
-	FilterStatus []string `json:"filter_status"`
-	FilterPhone  string   `json:"filter_phone"`
-	FilterDevice string   `json:"filter_device"`
-	DateFrom     *string  `json:"date_from"`
-	DateTo       *string  `json:"date_to"`
-	SortDesc     bool     `json:"sort_desc"`
+	Page         int32    `form:"page"`
+	PageSize     int32    `form:"page_size"`
+	Search       string   `form:"search"`
+	FilterStatus []string `form:"status"`
+	FilterPhone  string   `form:"phone_number"`
+	FilterDevice string   `form:"device"`
+	DateFrom     *string  `form:"date_from"`
+	DateTo       *string  `form:"date_to"`
+	SortDesc     bool     `form:"sort_desc"`
 }
 
 type smsResponse struct {
@@ -76,7 +77,8 @@ type smsResponse struct {
 	DeviceID       *string `json:"device_id,omitempty"`
 	DeviceTookID   *string `json:"device_took_id,omitempty"`
 	DeviceTookName *string `json:"device_took_name,omitempty"`
-	ToSim          *int32  `json:"to_sim,omitempty"`
+	SimID          *string `json:"sim_id,omitempty"`
+	SimTookID      *string `json:"sim_took_id,omitempty"`
 	CreatedAt      string  `json:"created_at"`
 	UpdatedAt      string  `json:"updated_at"`
 }
@@ -99,7 +101,6 @@ func smsToResponse(s *entity.Sms) smsResponse {
 		PhoneNumber:    s.PhoneNumber,
 		Direction:      string(s.Direction),
 		Status:         s.Status,
-		ToSim:          s.ToSim,
 		DeviceTookName: s.DeviceTookName,
 		CreatedAt:      s.CreatedAt.Format(time.RFC3339),
 		UpdatedAt:      s.UpdatedAt.Format(time.RFC3339),
@@ -112,6 +113,14 @@ func smsToResponse(s *entity.Sms) smsResponse {
 		v := s.DeviceTookID.String()
 		r.DeviceTookID = &v
 	}
+	if s.SimID != nil {
+		v := s.SimID.String()
+		r.SimID = &v
+	}
+	if s.SimTookID != nil {
+		v := s.SimTookID.String()
+		r.SimTookID = &v
+	}
 	return r
 }
 
@@ -120,12 +129,11 @@ func smsToResponse(s *entity.Sms) smsResponse {
 // Send godoc
 //
 //	@Summary		Отправить SMS
-//	@Description	Создаёт исходящее SMS со статусом pending и ставит его в очередь на отправку.
 //	@Tags			sms
 //	@Accept			json
 //	@Produce		json
 //	@Param			request	body		sendSmsRequest	true	"Параметры отправки"
-//	@Success		201		{object}	map[string]string
+//	@Success		200		{object}	map[string]string
 //	@Failure		400		{object}	shared.ErrorResponse
 //	@Failure		401		{object}	shared.ErrorResponse
 //	@Failure		500		{object}	shared.ErrorResponse
@@ -135,7 +143,6 @@ func smsToResponse(s *entity.Sms) smsResponse {
 func (h *SmsHandler) Send(c *gin.Context) {
 	var req sendSmsRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		h.log.Warn("invalid send-sms request", zap.Error(err))
 		shared.RespondInvalidRequest(c, err.Error())
 		return
 	}
@@ -152,41 +159,90 @@ func (h *SmsHandler) Send(c *gin.Context) {
 		deviceID = &parsed
 	}
 
-	id, err := h.svc.Send(c.Request.Context(), userID, req.Message, req.PhoneNumber, deviceID, req.ToSim)
+	var simID *uuid.UUID
+	if req.SimID != nil {
+		parsed, err := uuid.Parse(*req.SimID)
+		if err != nil {
+			shared.RespondInvalidRequest(c, "invalid sim_id format")
+			return
+		}
+		simID = &parsed
+	}
+
+	id, err := h.svc.Send(c.Request.Context(), userID, req.Message, req.PhoneNumber, deviceID, simID)
 	if err != nil {
 		h.log.Error("send sms failed", zap.Error(err))
 		shared.RespondInternalError(c)
 		return
 	}
 
-	c.JSON(http.StatusCreated, gin.H{"id": id.String()})
+	c.JSON(http.StatusOK, gin.H{"id": id.String()})
+}
+
+// Receive godoc
+//
+//	@Summary		Получение входящего SMS от устройства
+//	@Tags			sms
+//	@Accept			json
+//	@Produce		json
+//	@Param			request	body	receiveSmsRequest	true	"Данные входящего SMS"
+//	@Success		200
+//	@Failure		400	{object}	shared.ErrorResponse
+//	@Failure		401	{object}	shared.ErrorResponse
+//	@Failure		500	{object}	shared.ErrorResponse
+//	@Security		deviceToken
+//	@Router			/sms/receive [post]
+func (h *SmsHandler) Receive(c *gin.Context) {
+	var req receiveSmsRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		shared.RespondInvalidRequest(c, err.Error())
+		return
+	}
+
+	device := c.MustGet("device").(*entity.Device)
+	userID := device.UserID
+
+	bodyDeviceID, err := uuid.Parse(req.DeviceID)
+	if err != nil || bodyDeviceID != device.ID {
+		shared.RespondInvalidRequest(c, "device_id does not match authenticated device")
+		return
+	}
+
+	var simID *uuid.UUID
+	if req.SimID != nil {
+		parsed, err := uuid.Parse(*req.SimID)
+		if err != nil {
+			shared.RespondInvalidRequest(c, "invalid sim_id format")
+			return
+		}
+		simID = &parsed
+	}
+
+	if _, err := h.svc.CreateIncoming(c.Request.Context(), userID, device.ID, simID, req.PhoneNumber, req.Message); err != nil {
+		h.log.Error("create incoming sms failed", zap.Error(err))
+		shared.RespondInternalError(c)
+		return
+	}
+
+	c.Status(http.StatusOK)
 }
 
 // Get godoc
 //
 //	@Summary		Получить SMS по ID
-//	@Description	Возвращает SMS по его идентификатору (только для владельца).
 //	@Tags			sms
-//	@Accept			json
 //	@Produce		json
-//	@Param			request	body		getSmsRequest	true	"ID сообщения"
-//	@Success		200		{object}	smsResponse
-//	@Failure		400		{object}	shared.ErrorResponse
-//	@Failure		401		{object}	shared.ErrorResponse
-//	@Failure		404		{object}	shared.ErrorResponse
-//	@Failure		500		{object}	shared.ErrorResponse
+//	@Param			id	path		string	true	"UUID сообщения"
+//	@Success		200	{object}	smsResponse
+//	@Failure		400	{object}	shared.ErrorResponse
+//	@Failure		401	{object}	shared.ErrorResponse
+//	@Failure		404	{object}	shared.ErrorResponse
+//	@Failure		500	{object}	shared.ErrorResponse
 //	@Security		sessionAuth
 //	@Security		apiKeyAuth
-//	@Router			/sms/get [post]
+//	@Router			/sms/{id}/get [get]
 func (h *SmsHandler) Get(c *gin.Context) {
-	var req getSmsRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		h.log.Warn("invalid get-sms request", zap.Error(err))
-		shared.RespondInvalidRequest(c, err.Error())
-		return
-	}
-
-	id, err := uuid.Parse(req.ID)
+	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
 		shared.RespondInvalidRequest(c, "invalid id format")
 		return
@@ -200,7 +256,7 @@ func (h *SmsHandler) Get(c *gin.Context) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "sms not found"})
 			return
 		}
-		h.log.Error("get sms failed", zap.String("id", req.ID), zap.Error(err))
+		h.log.Error("get sms failed", zap.String("id", c.Param("id")), zap.Error(err))
 		shared.RespondInternalError(c)
 		return
 	}
@@ -211,19 +267,20 @@ func (h *SmsHandler) Get(c *gin.Context) {
 // UpdateStatus godoc
 //
 //	@Summary		Обновить статус SMS
-//	@Description	Изменяет статус SMS по ID из URL-параметра.
+//	@Description	Устройство устанавливает статусы processing/sent/delivered и ошибки. Пользователь может отменить (canceled) только pending SMS.
 //	@Tags			sms
 //	@Accept			json
 //	@Produce		json
-//	@Param			id		path		string					true	"UUID сообщения"
-//	@Param			request	body		updateSmsStatusRequest	true	"Новый статус"
+//	@Param			id		path	string					true	"UUID сообщения"
+//	@Param			request	body	updateSmsStatusRequest	true	"Новый статус"
 //	@Success		204
-//	@Failure		400		{object}	shared.ErrorResponse
-//	@Failure		401		{object}	shared.ErrorResponse
-//	@Failure		422		{object}	shared.ErrorResponse
-//	@Failure		500		{object}	shared.ErrorResponse
+//	@Failure		400	{object}	shared.ErrorResponse
+//	@Failure		401	{object}	shared.ErrorResponse
+//	@Failure		409	{object}	shared.ErrorResponse
+//	@Failure		500	{object}	shared.ErrorResponse
 //	@Security		sessionAuth
 //	@Security		apiKeyAuth
+//	@Security		deviceToken
 //	@Router			/sms/{id}/status [patch]
 func (h *SmsHandler) UpdateStatus(c *gin.Context) {
 	rawID := c.Param("id")
@@ -235,16 +292,35 @@ func (h *SmsHandler) UpdateStatus(c *gin.Context) {
 
 	var req updateSmsStatusRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		h.log.Warn("invalid update-status request", zap.Error(err))
 		shared.RespondInvalidRequest(c, err.Error())
 		return
 	}
 
-	userID := c.MustGet("user_id").(uuid.UUID)
+	if deviceVal, exists := c.Get("device"); exists {
+		device := deviceVal.(*entity.Device)
+		sms, err := h.svc.GetByID(c.Request.Context(), id, device.UserID)
+		if err != nil {
+			if errors.Is(err, apperr.ErrSmsNotFound) {
+				c.JSON(http.StatusNotFound, gin.H{"error": "sms not found"})
+				return
+			}
+			shared.RespondInternalError(c)
+			return
+		}
+		if err := h.svc.UpdateDeviceTook(c.Request.Context(), id, device.ID, sms.SimID, req.Status); err != nil {
+			h.log.Error("update device took failed", zap.String("id", rawID), zap.Error(err))
+			shared.RespondInternalError(c)
+			return
+		}
+		h.hub.SendNextSms(c.Request.Context(), device)
+		c.Status(http.StatusNoContent)
+		return
+	}
 
+	userID := c.MustGet("user_id").(uuid.UUID)
 	if err := h.svc.UpdateStatus(c.Request.Context(), id, userID, req.Status); err != nil {
 		if errors.Is(err, apperr.ErrInvalidSmsStatus) {
-			c.JSON(http.StatusUnprocessableEntity, gin.H{"error": "invalid sms status transition"})
+			c.JSON(http.StatusConflict, gin.H{"error": "invalid sms status transition"})
 			return
 		}
 		h.log.Error("update sms status failed", zap.String("id", rawID), zap.Error(err))
@@ -258,27 +334,17 @@ func (h *SmsHandler) UpdateStatus(c *gin.Context) {
 // Delete godoc
 //
 //	@Summary		Удалить SMS
-//	@Description	Удаляет SMS по идентификатору (только для владельца).
 //	@Tags			sms
-//	@Accept			json
-//	@Produce		json
-//	@Param			request	body	deleteSmsRequest	true	"ID сообщения"
+//	@Param			id	path	string	true	"UUID сообщения"
 //	@Success		204
 //	@Failure		400	{object}	shared.ErrorResponse
 //	@Failure		401	{object}	shared.ErrorResponse
 //	@Failure		500	{object}	shared.ErrorResponse
 //	@Security		sessionAuth
 //	@Security		apiKeyAuth
-//	@Router			/sms/del [delete]
+//	@Router			/sms/{id}/del [delete]
 func (h *SmsHandler) Delete(c *gin.Context) {
-	var req deleteSmsRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		h.log.Warn("invalid delete-sms request", zap.Error(err))
-		shared.RespondInvalidRequest(c, err.Error())
-		return
-	}
-
-	id, err := uuid.Parse(req.ID)
+	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
 		shared.RespondInvalidRequest(c, "invalid id format")
 		return
@@ -287,7 +353,7 @@ func (h *SmsHandler) Delete(c *gin.Context) {
 	userID := c.MustGet("user_id").(uuid.UUID)
 
 	if err := h.svc.Delete(c.Request.Context(), id, userID); err != nil {
-		h.log.Error("delete sms failed", zap.String("id", req.ID), zap.Error(err))
+		h.log.Error("delete sms failed", zap.String("id", c.Param("id")), zap.Error(err))
 		shared.RespondInternalError(c)
 		return
 	}
@@ -298,22 +364,20 @@ func (h *SmsHandler) Delete(c *gin.Context) {
 // List godoc
 //
 //	@Summary		Список SMS
-//	@Description	Возвращает постраничный список SMS с фильтрацией и сортировкой.
 //	@Tags			sms
-//	@Accept			json
 //	@Produce		json
-//	@Param			request	body		listSmsRequest	false	"Параметры фильтрации и пагинации"
-//	@Success		200		{object}	listSmsResponse
-//	@Failure		400		{object}	shared.ErrorResponse
-//	@Failure		401		{object}	shared.ErrorResponse
-//	@Failure		500		{object}	shared.ErrorResponse
+//	@Param			page		query		int		true	"Номер страницы"
+//	@Param			page_size	query		int		true	"Размер страницы"
+//	@Param			search		query		string	false	"Поиск по тексту и номеру"
+//	@Success		200			{object}	listSmsResponse
+//	@Failure		401			{object}	shared.ErrorResponse
+//	@Failure		500			{object}	shared.ErrorResponse
 //	@Security		sessionAuth
 //	@Security		apiKeyAuth
-//	@Router			/sms [post]
+//	@Router			/sms [get]
 func (h *SmsHandler) List(c *gin.Context) {
 	var req listSmsRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		h.log.Warn("invalid list-sms request", zap.Error(err))
+	if err := c.ShouldBindQuery(&req); err != nil {
 		shared.RespondInvalidRequest(c, err.Error())
 		return
 	}

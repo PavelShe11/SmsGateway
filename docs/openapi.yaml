@@ -4,7 +4,7 @@ info:
   version: 1.0.0
 
 servers:
-  - url: http://localhost:80
+  - url: https://api.localhost
     description: Local development
 
 components:
@@ -27,7 +27,7 @@ components:
   schemas:
     SmsStatus:
       type: string
-      enum: [ pending, processing, sent, send_error, delivered, delivery_error ]
+      enum: [ pending, canceled, processing, sent, send_error, delivered, delivery_error ]
 
     SmsDirection:
       type: string
@@ -61,6 +61,32 @@ components:
           type: string
           nullable: true
           description: Название устройства, фактически обработавшего SMS
+        sim_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: ID запрошенной SIM-карты при отправке
+        sim_took_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: ID SIM-карты, фактически выполнившей операцию
+
+    SimItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        device_id:
+          type: string
+          format: uuid
+        slot:
+          type: integer
+          description: Номер слота SIM-карты
+        operator:
+          type: string
+          description: Название оператора
 
     SimSlot:
       type: object
@@ -124,7 +150,7 @@ paths:
       operationId: authSendCode
       tags: [ Auth ]
       summary: Запрос OTP-кода
-      description: Отправляет 6-значный OTP-код на sender. Если аккаунт не существует — создаётся автоматически.
+      description: Отправляет 6-значный OTP-код на email. Если аккаунт не существует — создаётся автоматически.
       requestBody:
         required: true
         content:
@@ -135,7 +161,7 @@ paths:
               properties:
                 email:
                   type: string
-                  format: sender
+                  format: email
       responses:
         '200':
           description: Код отправлен
@@ -155,7 +181,7 @@ paths:
               properties:
                 email:
                   type: string
-                  format: sender
+                  format: email
                 code:
                   type: string
                   minLength: 6
@@ -198,23 +224,21 @@ paths:
           application/json:
             schema:
               type: object
-              required: true
+              required: [ message, phone_number ]
               properties:
                 message:
                   type: string
                   maxLength: 300
-                  required: true
                 phone_number:
                   type: string
-                  required: true
                 device_id:
                   type: string
                   format: uuid
                   description: Если не указан — выбирается любое доступное устройство
-                to_sim_id:
+                sim_id:
                   type: string
                   format: uuid
-                  description: "Слот SIM: -2 дефолтная, -1 случайная, 0+ конкретный слот"
+                  description: UUID SIM-карты. Если указан — отправка через конкретную SIM (и соответствующее устройство). Если не указан — устройство использует SIM по умолчанию.
       responses:
         '200':
           description: SMS принята в очередь
@@ -232,7 +256,7 @@ paths:
     post:
       operationId: smsReceive
       tags: [ SMS ]
-      summary: Получение SMS
+      summary: Получение входящего SMS от устройства
       security:
         - deviceToken: [ ]
       requestBody:
@@ -241,32 +265,28 @@ paths:
           application/json:
             schema:
               type: object
-              required: true
+              required: [ message, phone_number, device_id ]
               properties:
                 message:
                   type: string
                   maxLength: 300
-                  required: true
                 phone_number:
                   type: string
-                  required: true
                 device_id:
                   type: string
                   format: uuid
-                  required: true
-                  description: Устройство, на которое пришло сообщение
+                  description: UUID устройства, на которое пришло сообщение
                 sim_id:
                   type: string
                   format: uuid
-                  required: true
-                  description: Симкарта, на которую пришло сообщение
+                  description: UUID SIM-карты, на которую пришло сообщение
       responses:
         '200':
           description: Сообщение успешно принято
         '400':
-          description: deviceToken не валиден или отсутствует
-        '500':
-          description: Ошибка сервера
+          description: Неверный device_id или отсутствует токен
+        '401':
+          description: deviceToken не валиден
 
   /sms/{id}/get:
     get:
@@ -295,7 +315,7 @@ paths:
     patch:
       operationId: smsUpdateStatus
       tags: [ SMS ]
-      summary: Изменение статуса SMS и отмена отправки
+      summary: Изменение статуса SMS
       description: |
         Позволяет обновить статус SMS.
         - Устройство (`deviceToken`) может устанавливать статусы, связанные с процессом отправки (`processing`, `sent`, `delivered` и ошибки).
@@ -386,13 +406,15 @@ paths:
         - name: date_from
           in: query
           schema:
-            type: integer
-            description: Начало диапазона дат (Unix timestamp)
+            type: string
+            format: date-time
+            description: Начало диапазона дат (RFC3339)
         - name: date_to
           in: query
           schema:
-            type: integer
-            description: Конец диапазона дат (Unix timestamp)
+            type: string
+            format: date-time
+            description: Конец диапазона дат (RFC3339)
         - name: phone_number
           in: query
           schema:
@@ -417,7 +439,7 @@ paths:
                   pagination:
                     type: object
                     properties:
-                      total_records:
+                      total:
                         type: integer
                       page:
                         type: integer
@@ -458,13 +480,14 @@ paths:
       operationId: devicesBind
       tags: [ Devices ]
       summary: Привязка устройства к аккаунту
-      description: Позволяет привязать устройство к аккаунту. Endpoint для вызов устройством.
+      description: Endpoint для вызова устройством. Не требует аутентификации.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
+              required: [ code, name ]
               properties:
                 code:
                   type: string
@@ -480,6 +503,7 @@ paths:
                 properties:
                   device_id:
                     type: string
+                    format: uuid
                   device_token:
                     type: string
         '400':

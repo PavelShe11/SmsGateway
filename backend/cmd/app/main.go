@@ -6,7 +6,7 @@
 //
 //	@contact.name	SMS Gateway Support
 //
-//	@host		localhost:80
+//	@host		api.localhost
 //	@BasePath	/
 //
 //	@securityDefinitions.apikey	sessionAuth

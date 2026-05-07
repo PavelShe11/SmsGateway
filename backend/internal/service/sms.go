@@ -31,8 +31,8 @@ type SmsRepository interface {
 	List(ctx context.Context, params ListSmsParams) ([]*entity.Sms, int64, error)
 	CountByStatus(ctx context.Context, userID uuid.UUID) (map[string]int64, error)
 	FindPendingForDevice(ctx context.Context, userID, deviceID uuid.UUID) (*entity.Sms, error)
-	UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, status string) error
-	CreateIncoming(ctx context.Context, userID, deviceID uuid.UUID, phone, message string) (*entity.Sms, error)
+	UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, simTookID *uuid.UUID, status string) error
+	CreateIncoming(ctx context.Context, userID, deviceID uuid.UUID, simID *uuid.UUID, phone, message string) (*entity.Sms, error)
 }
 
 type SmsService struct {
@@ -45,7 +45,7 @@ func NewSmsService(smsRepo SmsRepository, log *zap.Logger) *SmsService {
 }
 
 // Send создаёт новое исходящее SMS со статусом pending.
-func (s *SmsService) Send(ctx context.Context, userID uuid.UUID, message, phoneNumber string, deviceID *uuid.UUID, toSim *int32) (uuid.UUID, error) {
+func (s *SmsService) Send(ctx context.Context, userID uuid.UUID, message, phoneNumber string, deviceID *uuid.UUID, simID *uuid.UUID) (uuid.UUID, error) {
 	sms := &entity.Sms{
 		UserID:      userID,
 		Message:     message,
@@ -53,7 +53,7 @@ func (s *SmsService) Send(ctx context.Context, userID uuid.UUID, message, phoneN
 		Direction:   entity.SmsDirectionOutgoing,
 		Status:      "pending",
 		DeviceID:    deviceID,
-		ToSim:       toSim,
+		SimID:       simID,
 	}
 	created, err := s.smsRepo.Create(ctx, sms)
 	if err != nil {
@@ -113,12 +113,12 @@ func (s *SmsService) FindPendingForDevice(ctx context.Context, userID, deviceID 
 	return s.smsRepo.FindPendingForDevice(ctx, userID, deviceID)
 }
 
-// UpdateDeviceTook обновляет device_took_id и статус SMS.
-func (s *SmsService) UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, status string) error {
-	return s.smsRepo.UpdateDeviceTook(ctx, smsID, deviceID, status)
+// UpdateDeviceTook обновляет device_took_id, sim_took_id и статус SMS.
+func (s *SmsService) UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, simTookID *uuid.UUID, status string) error {
+	return s.smsRepo.UpdateDeviceTook(ctx, smsID, deviceID, simTookID, status)
 }
 
 // CreateIncoming создаёт запись входящего SMS.
-func (s *SmsService) CreateIncoming(ctx context.Context, userID, deviceID uuid.UUID, phone, message string) (*entity.Sms, error) {
-	return s.smsRepo.CreateIncoming(ctx, userID, deviceID, phone, message)
+func (s *SmsService) CreateIncoming(ctx context.Context, userID, deviceID uuid.UUID, simID *uuid.UUID, phone, message string) (*entity.Sms, error) {
+	return s.smsRepo.CreateIncoming(ctx, userID, deviceID, simID, phone, message)
 }

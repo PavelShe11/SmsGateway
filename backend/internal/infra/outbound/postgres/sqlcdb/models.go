@@ -105,6 +105,13 @@ type Session struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+type Sim struct {
+	ID       uuid.UUID `json:"id"`
+	DeviceID uuid.UUID `json:"device_id"`
+	Slot     int32     `json:"slot"`
+	Operator string    `json:"operator"`
+}
+
 type Sm struct {
 	ID           uuid.UUID     `json:"id"`
 	UserID       uuid.UUID     `json:"user_id"`
@@ -113,10 +120,11 @@ type Sm struct {
 	Direction    SmsDirection  `json:"direction"`
 	DeviceID     uuid.NullUUID `json:"device_id"`
 	DeviceTookID uuid.NullUUID `json:"device_took_id"`
-	ToSim        sql.NullInt32 `json:"to_sim"`
 	CreatedAt    time.Time     `json:"created_at"`
 	UpdatedAt    time.Time     `json:"updated_at"`
 	Status       string        `json:"status"`
+	SimID        uuid.NullUUID `json:"sim_id"`
+	SimTookID    uuid.NullUUID `json:"sim_took_id"`
 }
 
 type SmsStatus struct {

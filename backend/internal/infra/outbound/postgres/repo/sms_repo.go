@@ -62,15 +62,7 @@ func (r *SmsRepo) Create(ctx context.Context, sms *entity.Sms) (*entity.Sms, err
 		Direction:   sqlcdb.SmsDirection(sms.Direction),
 		Status:      sms.Status,
 		DeviceID:    ptrToNullUUID(sms.DeviceID),
-		ToSim: sql.NullInt32{
-			Int32: func() int32 {
-				if sms.ToSim != nil {
-					return *sms.ToSim
-				}
-				return 0
-			}(),
-			Valid: sms.ToSim != nil,
-		},
+		SimID:       ptrToNullUUID(sms.SimID),
 	})
 	if err != nil {
 		return nil, err
@@ -84,7 +76,8 @@ func (r *SmsRepo) Create(ctx context.Context, sms *entity.Sms) (*entity.Sms, err
 		Status:       row.Status,
 		DeviceID:     nullUUIDToPtr(row.DeviceID),
 		DeviceTookID: nullUUIDToPtr(row.DeviceTookID),
-		ToSim:        nullInt32ToPtr(row.ToSim),
+		SimID:        nullUUIDToPtr(row.SimID),
+		SimTookID:    nullUUIDToPtr(row.SimTookID),
 		CreatedAt:    row.CreatedAt,
 		UpdatedAt:    row.UpdatedAt,
 	}, nil
@@ -111,7 +104,8 @@ func (r *SmsRepo) FindByID(ctx context.Context, id, userID uuid.UUID) (*entity.S
 		DeviceID:       nullUUIDToPtr(row.DeviceID),
 		DeviceTookID:   nullUUIDToPtr(row.DeviceTookID),
 		DeviceTookName: nullStringToPtr(row.DeviceTookName),
-		ToSim:          nullInt32ToPtr(row.ToSim),
+		SimID:          nullUUIDToPtr(row.SimID),
+		SimTookID:      nullUUIDToPtr(row.SimTookID),
 		CreatedAt:      row.CreatedAt,
 		UpdatedAt:      row.UpdatedAt,
 	}, nil
@@ -185,7 +179,8 @@ func (r *SmsRepo) List(ctx context.Context, params service.ListSmsParams) ([]*en
 			DeviceID:       nullUUIDToPtr(row.DeviceID),
 			DeviceTookID:   nullUUIDToPtr(row.DeviceTookID),
 			DeviceTookName: nullStringToPtr(row.DeviceTookName),
-			ToSim:          nullInt32ToPtr(row.ToSim),
+			SimID:          nullUUIDToPtr(row.SimID),
+			SimTookID:      nullUUIDToPtr(row.SimTookID),
 			CreatedAt:      row.CreatedAt,
 			UpdatedAt:      row.UpdatedAt,
 		})
@@ -228,36 +223,32 @@ func (r *SmsRepo) FindPendingForDevice(ctx context.Context, userID, deviceID uui
 		Status:       row.Status,
 		DeviceID:     nullUUIDToPtr(row.DeviceID),
 		DeviceTookID: nullUUIDToPtr(row.DeviceTookID),
-		ToSim:        nullInt32ToPtr(row.ToSim),
+		SimID:        nullUUIDToPtr(row.SimID),
+		SimTookID:    nullUUIDToPtr(row.SimTookID),
+		ToSimSlot:    nullInt32ToPtr(row.SimSlot),
 		CreatedAt:    row.CreatedAt,
 		UpdatedAt:    row.UpdatedAt,
 	}, nil
 }
 
-func (r *SmsRepo) UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, status string) error {
+func (r *SmsRepo) UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, simTookID *uuid.UUID, status string) error {
 	return r.q.UpdateSmsDeviceTook(ctx, sqlcdb.UpdateSmsDeviceTookParams{
 		DeviceTookID: uuid.NullUUID{UUID: deviceID, Valid: true},
+		SimTookID:    ptrToNullUUID(simTookID),
 		Status:       status,
 		ID:           smsID,
 	})
 }
 
-func (r *SmsRepo) CreateIncoming(ctx context.Context, userID, deviceID uuid.UUID, phone, message string) (*entity.Sms, error) {
-	row, err := r.q.CreateSms(ctx, sqlcdb.CreateSmsParams{
-		UserID:      userID,
-		Message:     message,
-		PhoneNumber: phone,
-		Direction:   sqlcdb.SmsDirectionIncoming,
-		Status:      "pending",
+func (r *SmsRepo) CreateIncoming(ctx context.Context, userID, deviceID uuid.UUID, simID *uuid.UUID, phone, message string) (*entity.Sms, error) {
+	row, err := r.q.CreateIncomingSms(ctx, sqlcdb.CreateIncomingSmsParams{
+		UserID:       userID,
+		Message:      message,
+		PhoneNumber:  phone,
+		DeviceTookID: uuid.NullUUID{UUID: deviceID, Valid: true},
+		SimTookID:    ptrToNullUUID(simID),
 	})
 	if err != nil {
-		return nil, err
-	}
-	if err := r.q.UpdateSmsDeviceTook(ctx, sqlcdb.UpdateSmsDeviceTookParams{
-		ID:           row.ID,
-		DeviceTookID: uuid.NullUUID{UUID: deviceID, Valid: true},
-		Status:       "pending",
-	}); err != nil {
 		return nil, err
 	}
 	return &entity.Sms{
@@ -267,9 +258,8 @@ func (r *SmsRepo) CreateIncoming(ctx context.Context, userID, deviceID uuid.UUID
 		PhoneNumber:  row.PhoneNumber,
 		Direction:    entity.SmsDirection(row.Direction),
 		Status:       row.Status,
-		DeviceID:     nullUUIDToPtr(row.DeviceID),
 		DeviceTookID: &deviceID,
-		ToSim:        nullInt32ToPtr(row.ToSim),
+		SimTookID:    simID,
 		CreatedAt:    row.CreatedAt,
 		UpdatedAt:    row.UpdatedAt,
 	}, nil
