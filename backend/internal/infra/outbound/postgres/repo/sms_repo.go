@@ -54,63 +54,13 @@ func nullStringToPtr(n sql.NullString) *string {
 	return nil
 }
 
-func mapSmToEntity(row sqlcdb.Sm) *entity.Sms {
-	return &entity.Sms{
-		ID:           row.ID,
-		UserID:       row.UserID,
-		Message:      row.Message,
-		PhoneNumber:  row.PhoneNumber,
-		Direction:    entity.SmsDirection(row.Direction),
-		Status:       entity.SmsStatus(row.Status),
-		DeviceID:     nullUUIDToPtr(row.DeviceID),
-		DeviceTookID: nullUUIDToPtr(row.DeviceTookID),
-		ToSim:        nullInt32ToPtr(row.ToSim),
-		CreatedAt:    row.CreatedAt,
-		UpdatedAt:    row.UpdatedAt,
-	}
-}
-
-func mapFindRowToEntity(row sqlcdb.FindSmsByIDRow) *entity.Sms {
-	return &entity.Sms{
-		ID:             row.ID,
-		UserID:         row.UserID,
-		Message:        row.Message,
-		PhoneNumber:    row.PhoneNumber,
-		Direction:      entity.SmsDirection(row.Direction),
-		Status:         entity.SmsStatus(row.Status),
-		DeviceID:       nullUUIDToPtr(row.DeviceID),
-		DeviceTookID:   nullUUIDToPtr(row.DeviceTookID),
-		DeviceTookName: nullStringToPtr(row.DeviceTookName),
-		ToSim:          nullInt32ToPtr(row.ToSim),
-		CreatedAt:      row.CreatedAt,
-		UpdatedAt:      row.UpdatedAt,
-	}
-}
-
-func mapListRowToEntity(row sqlcdb.ListSmsRow) *entity.Sms {
-	return &entity.Sms{
-		ID:             row.ID,
-		UserID:         row.UserID,
-		Message:        row.Message,
-		PhoneNumber:    row.PhoneNumber,
-		Direction:      entity.SmsDirection(row.Direction),
-		Status:         entity.SmsStatus(row.Status),
-		DeviceID:       nullUUIDToPtr(row.DeviceID),
-		DeviceTookID:   nullUUIDToPtr(row.DeviceTookID),
-		DeviceTookName: nullStringToPtr(row.DeviceTookName),
-		ToSim:          nullInt32ToPtr(row.ToSim),
-		CreatedAt:      row.CreatedAt,
-		UpdatedAt:      row.UpdatedAt,
-	}
-}
-
 func (r *SmsRepo) Create(ctx context.Context, sms *entity.Sms) (*entity.Sms, error) {
 	row, err := r.q.CreateSms(ctx, sqlcdb.CreateSmsParams{
 		UserID:      sms.UserID,
 		Message:     sms.Message,
 		PhoneNumber: sms.PhoneNumber,
 		Direction:   sqlcdb.SmsDirection(sms.Direction),
-		Status:      sqlcdb.SmsStatus(sms.Status),
+		Status:      sms.Status,
 		DeviceID:    ptrToNullUUID(sms.DeviceID),
 		ToSim: sql.NullInt32{
 			Int32: func() int32 {
@@ -125,7 +75,19 @@ func (r *SmsRepo) Create(ctx context.Context, sms *entity.Sms) (*entity.Sms, err
 	if err != nil {
 		return nil, err
 	}
-	return mapSmToEntity(row), nil
+	return &entity.Sms{
+		ID:           row.ID,
+		UserID:       row.UserID,
+		Message:      row.Message,
+		PhoneNumber:  row.PhoneNumber,
+		Direction:    entity.SmsDirection(row.Direction),
+		Status:       row.Status,
+		DeviceID:     nullUUIDToPtr(row.DeviceID),
+		DeviceTookID: nullUUIDToPtr(row.DeviceTookID),
+		ToSim:        nullInt32ToPtr(row.ToSim),
+		CreatedAt:    row.CreatedAt,
+		UpdatedAt:    row.UpdatedAt,
+	}, nil
 }
 
 func (r *SmsRepo) FindByID(ctx context.Context, id, userID uuid.UUID) (*entity.Sms, error) {
@@ -139,14 +101,27 @@ func (r *SmsRepo) FindByID(ctx context.Context, id, userID uuid.UUID) (*entity.S
 		}
 		return nil, err
 	}
-	return mapFindRowToEntity(row), nil
+	return &entity.Sms{
+		ID:             row.ID,
+		UserID:         row.UserID,
+		Message:        row.Message,
+		PhoneNumber:    row.PhoneNumber,
+		Direction:      entity.SmsDirection(row.Direction),
+		Status:         row.Status,
+		DeviceID:       nullUUIDToPtr(row.DeviceID),
+		DeviceTookID:   nullUUIDToPtr(row.DeviceTookID),
+		DeviceTookName: nullStringToPtr(row.DeviceTookName),
+		ToSim:          nullInt32ToPtr(row.ToSim),
+		CreatedAt:      row.CreatedAt,
+		UpdatedAt:      row.UpdatedAt,
+	}, nil
 }
 
-func (r *SmsRepo) UpdateStatus(ctx context.Context, id, userID uuid.UUID, status entity.SmsStatus) error {
+func (r *SmsRepo) UpdateStatus(ctx context.Context, id, userID uuid.UUID, status string) error {
 	return r.q.UpdateSmsStatus(ctx, sqlcdb.UpdateSmsStatusParams{
+		Status: status,
 		ID:     id,
 		UserID: userID,
-		Status: sqlcdb.SmsStatus(status),
 	})
 }
 
@@ -169,7 +144,7 @@ func (r *SmsRepo) List(ctx context.Context, params service.ListSmsParams) ([]*en
 	filterStatus := strings.Join(params.FilterStatus, ",")
 	pageOffset := (params.Page - 1) * params.PageSize
 
-	sqlcParams := sqlcdb.ListSmsParams{
+	rows, err := r.q.ListSms(ctx, sqlcdb.ListSmsParams{
 		UserID:       params.UserID,
 		Search:       params.Search,
 		FilterStatus: filterStatus,
@@ -180,9 +155,7 @@ func (r *SmsRepo) List(ctx context.Context, params service.ListSmsParams) ([]*en
 		SortDesc:     params.SortDesc,
 		PageOffset:   pageOffset,
 		PageSize:     params.PageSize,
-	}
-
-	rows, err := r.q.ListSms(ctx, sqlcParams)
+	})
 	if err != nil {
 		return nil, 0, err
 	}
@@ -202,7 +175,20 @@ func (r *SmsRepo) List(ctx context.Context, params service.ListSmsParams) ([]*en
 
 	result := make([]*entity.Sms, 0, len(rows))
 	for _, row := range rows {
-		result = append(result, mapListRowToEntity(row))
+		result = append(result, &entity.Sms{
+			ID:             row.ID,
+			UserID:         row.UserID,
+			Message:        row.Message,
+			PhoneNumber:    row.PhoneNumber,
+			Direction:      entity.SmsDirection(row.Direction),
+			Status:         row.Status,
+			DeviceID:       nullUUIDToPtr(row.DeviceID),
+			DeviceTookID:   nullUUIDToPtr(row.DeviceTookID),
+			DeviceTookName: nullStringToPtr(row.DeviceTookName),
+			ToSim:          nullInt32ToPtr(row.ToSim),
+			CreatedAt:      row.CreatedAt,
+			UpdatedAt:      row.UpdatedAt,
+		})
 	}
 
 	return result, count, nil
@@ -233,14 +219,26 @@ func (r *SmsRepo) FindPendingForDevice(ctx context.Context, userID, deviceID uui
 		}
 		return nil, err
 	}
-	return mapSmToEntity(row), nil
+	return &entity.Sms{
+		ID:           row.ID,
+		UserID:       row.UserID,
+		Message:      row.Message,
+		PhoneNumber:  row.PhoneNumber,
+		Direction:    entity.SmsDirection(row.Direction),
+		Status:       row.Status,
+		DeviceID:     nullUUIDToPtr(row.DeviceID),
+		DeviceTookID: nullUUIDToPtr(row.DeviceTookID),
+		ToSim:        nullInt32ToPtr(row.ToSim),
+		CreatedAt:    row.CreatedAt,
+		UpdatedAt:    row.UpdatedAt,
+	}, nil
 }
 
-func (r *SmsRepo) UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, status entity.SmsStatus) error {
+func (r *SmsRepo) UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, status string) error {
 	return r.q.UpdateSmsDeviceTook(ctx, sqlcdb.UpdateSmsDeviceTookParams{
-		ID:           smsID,
 		DeviceTookID: uuid.NullUUID{UUID: deviceID, Valid: true},
-		Status:       sqlcdb.SmsStatus(status),
+		Status:       status,
+		ID:           smsID,
 	})
 }
 
@@ -250,20 +248,29 @@ func (r *SmsRepo) CreateIncoming(ctx context.Context, userID, deviceID uuid.UUID
 		Message:     message,
 		PhoneNumber: phone,
 		Direction:   sqlcdb.SmsDirectionIncoming,
-		Status:      sqlcdb.SmsStatusPending,
+		Status:      "pending",
 	})
 	if err != nil {
 		return nil, err
 	}
-	// Записываем device_took_id отдельным запросом, так как CREATE не включает это поле
 	if err := r.q.UpdateSmsDeviceTook(ctx, sqlcdb.UpdateSmsDeviceTookParams{
 		ID:           row.ID,
 		DeviceTookID: uuid.NullUUID{UUID: deviceID, Valid: true},
-		Status:       sqlcdb.SmsStatusPending,
+		Status:       "pending",
 	}); err != nil {
 		return nil, err
 	}
-	result := mapSmToEntity(row)
-	result.DeviceTookID = &deviceID
-	return result, nil
+	return &entity.Sms{
+		ID:           row.ID,
+		UserID:       row.UserID,
+		Message:      row.Message,
+		PhoneNumber:  row.PhoneNumber,
+		Direction:    entity.SmsDirection(row.Direction),
+		Status:       row.Status,
+		DeviceID:     nullUUIDToPtr(row.DeviceID),
+		DeviceTookID: &deviceID,
+		ToSim:        nullInt32ToPtr(row.ToSim),
+		CreatedAt:    row.CreatedAt,
+		UpdatedAt:    row.UpdatedAt,
+	}, nil
 }

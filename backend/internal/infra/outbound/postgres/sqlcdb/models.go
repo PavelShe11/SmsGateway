@@ -56,52 +56,6 @@ func (ns NullSmsDirection) Value() (driver.Value, error) {
 	return string(ns.SmsDirection), nil
 }
 
-type SmsStatus string
-
-const (
-	SmsStatusPending       SmsStatus = "pending"
-	SmsStatusProcessing    SmsStatus = "processing"
-	SmsStatusSent          SmsStatus = "sent"
-	SmsStatusSendError     SmsStatus = "send_error"
-	SmsStatusDelivered     SmsStatus = "delivered"
-	SmsStatusDeliveryError SmsStatus = "delivery_error"
-)
-
-func (e *SmsStatus) Scan(src interface{}) error {
-	switch s := src.(type) {
-	case []byte:
-		*e = SmsStatus(s)
-	case string:
-		*e = SmsStatus(s)
-	default:
-		return fmt.Errorf("unsupported scan type for SmsStatus: %T", src)
-	}
-	return nil
-}
-
-type NullSmsStatus struct {
-	SmsStatus SmsStatus `json:"sms_status"`
-	Valid     bool      `json:"valid"` // Valid is true if SmsStatus is not NULL
-}
-
-// Scan implements the Scanner interface.
-func (ns *NullSmsStatus) Scan(value interface{}) error {
-	if value == nil {
-		ns.SmsStatus, ns.Valid = "", false
-		return nil
-	}
-	ns.Valid = true
-	return ns.SmsStatus.Scan(value)
-}
-
-// Value implements the driver Valuer interface.
-func (ns NullSmsStatus) Value() (driver.Value, error) {
-	if !ns.Valid {
-		return nil, nil
-	}
-	return string(ns.SmsStatus), nil
-}
-
 type ApiKey struct {
 	ID        uuid.UUID `json:"id"`
 	UserID    uuid.UUID `json:"user_id"`
@@ -157,12 +111,16 @@ type Sm struct {
 	Message      string        `json:"message"`
 	PhoneNumber  string        `json:"phone_number"`
 	Direction    SmsDirection  `json:"direction"`
-	Status       SmsStatus     `json:"status"`
 	DeviceID     uuid.NullUUID `json:"device_id"`
 	DeviceTookID uuid.NullUUID `json:"device_took_id"`
 	ToSim        sql.NullInt32 `json:"to_sim"`
 	CreatedAt    time.Time     `json:"created_at"`
 	UpdatedAt    time.Time     `json:"updated_at"`
+	Status       string        `json:"status"`
+}
+
+type SmsStatus struct {
+	Name string `json:"name"`
 }
 
 type User struct {

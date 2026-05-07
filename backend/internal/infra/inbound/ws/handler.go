@@ -23,7 +23,7 @@ type DeviceService interface {
 // SmsService — минимальный интерфейс нужный WS-хендлеру.
 type SmsService interface {
 	FindPendingForDevice(ctx context.Context, userID, deviceID uuid.UUID) (*entity.Sms, error)
-	UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, status entity.SmsStatus) error
+	UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, status string) error
 	CreateIncoming(ctx context.Context, userID, deviceID uuid.UUID, phone, message string) (*entity.Sms, error)
 }
 
@@ -173,8 +173,7 @@ func (h *Handler) handleSmsStatus(ctx context.Context, conn *websocket.Conn, dev
 		return
 	}
 
-	status := entity.SmsStatus(req.Status)
-	if err := h.smsSvc.UpdateDeviceTook(ctx, smsID, device.ID, status); err != nil {
+	if err := h.smsSvc.UpdateDeviceTook(ctx, smsID, device.ID, req.Status); err != nil {
 		h.log.Error("UpdateDeviceTook failed", zap.Error(err))
 	}
 

@@ -18,7 +18,7 @@ SELECT COUNT(*)
 FROM sms s
 WHERE s.user_id = $1
   AND ($2::text = '' OR s.message ILIKE '%' || $2 || '%' OR s.phone_number ILIKE '%' || $2 || '%')
-  AND ($3::text = '' OR s.status::text = ANY(string_to_array($3, ',')))
+  AND ($3::text = '' OR s.status = ANY(string_to_array($3, ',')))
   AND ($4::text = '' OR s.phone_number ILIKE '%' || $4 || '%')
   AND ($5::text = '' OR s.device_id::text = $5)
   AND ($6::timestamp = '0001-01-01' OR s.created_at >= $6)
@@ -51,10 +51,10 @@ func (q *Queries) CountSms(ctx context.Context, arg CountSmsParams) (int64, erro
 }
 
 const countSmsByStatus = `-- name: CountSmsByStatus :many
-SELECT status::text, COUNT(*) AS count
-FROM sms
-WHERE user_id = $1
-GROUP BY status
+SELECT s.status, COUNT(*) AS count
+FROM sms s
+WHERE s.user_id = $1
+GROUP BY s.status
 `
 
 type CountSmsByStatusRow struct {
@@ -96,12 +96,26 @@ type CreateSmsParams struct {
 	Message     string        `json:"message"`
 	PhoneNumber string        `json:"phone_number"`
 	Direction   SmsDirection  `json:"direction"`
-	Status      SmsStatus     `json:"status"`
+	Status      string        `json:"status"`
 	DeviceID    uuid.NullUUID `json:"device_id"`
 	ToSim       sql.NullInt32 `json:"to_sim"`
 }
 
-func (q *Queries) CreateSms(ctx context.Context, arg CreateSmsParams) (Sm, error) {
+type CreateSmsRow struct {
+	ID           uuid.UUID     `json:"id"`
+	UserID       uuid.UUID     `json:"user_id"`
+	Message      string        `json:"message"`
+	PhoneNumber  string        `json:"phone_number"`
+	Direction    SmsDirection  `json:"direction"`
+	Status       string        `json:"status"`
+	DeviceID     uuid.NullUUID `json:"device_id"`
+	DeviceTookID uuid.NullUUID `json:"device_took_id"`
+	ToSim        sql.NullInt32 `json:"to_sim"`
+	CreatedAt    time.Time     `json:"created_at"`
+	UpdatedAt    time.Time     `json:"updated_at"`
+}
+
+func (q *Queries) CreateSms(ctx context.Context, arg CreateSmsParams) (CreateSmsRow, error) {
 	row := q.db.QueryRowContext(ctx, createSms,
 		arg.UserID,
 		arg.Message,
@@ -111,7 +125,7 @@ func (q *Queries) CreateSms(ctx context.Context, arg CreateSmsParams) (Sm, error
 		arg.DeviceID,
 		arg.ToSim,
 	)
-	var i Sm
+	var i CreateSmsRow
 	err := row.Scan(
 		&i.ID,
 		&i.UserID,
@@ -143,13 +157,14 @@ func (q *Queries) DeleteSms(ctx context.Context, arg DeleteSmsParams) error {
 }
 
 const findPendingSmsForDevice = `-- name: FindPendingSmsForDevice :one
-SELECT id, user_id, message, phone_number, direction, status, device_id, device_took_id, to_sim, created_at, updated_at
-FROM sms
-WHERE user_id = $1
-  AND direction = 'outgoing'
-  AND status = 'pending'
-  AND (device_id IS NULL OR device_id = $2)
-ORDER BY created_at ASC
+SELECT
+    s.id, s.user_id, s.message, s.phone_number, s.direction, s.status, s.device_id, s.device_took_id, s.to_sim, s.created_at, s.updated_at
+FROM sms s
+WHERE s.user_id = $1
+  AND s.direction = 'outgoing'
+  AND s.status = 'pending'
+  AND (s.device_id IS NULL OR s.device_id = $2)
+ORDER BY s.created_at ASC
 LIMIT 1
 `
 
@@ -158,9 +173,23 @@ type FindPendingSmsForDeviceParams struct {
 	DeviceID uuid.NullUUID `json:"device_id"`
 }
 
-func (q *Queries) FindPendingSmsForDevice(ctx context.Context, arg FindPendingSmsForDeviceParams) (Sm, error) {
+type FindPendingSmsForDeviceRow struct {
+	ID           uuid.UUID     `json:"id"`
+	UserID       uuid.UUID     `json:"user_id"`
+	Message      string        `json:"message"`
+	PhoneNumber  string        `json:"phone_number"`
+	Direction    SmsDirection  `json:"direction"`
+	Status       string        `json:"status"`
+	DeviceID     uuid.NullUUID `json:"device_id"`
+	DeviceTookID uuid.NullUUID `json:"device_took_id"`
+	ToSim        sql.NullInt32 `json:"to_sim"`
+	CreatedAt    time.Time     `json:"created_at"`
+	UpdatedAt    time.Time     `json:"updated_at"`
+}
+
+func (q *Queries) FindPendingSmsForDevice(ctx context.Context, arg FindPendingSmsForDeviceParams) (FindPendingSmsForDeviceRow, error) {
 	row := q.db.QueryRowContext(ctx, findPendingSmsForDevice, arg.UserID, arg.DeviceID)
-	var i Sm
+	var i FindPendingSmsForDeviceRow
 	err := row.Scan(
 		&i.ID,
 		&i.UserID,
@@ -198,7 +227,7 @@ type FindSmsByIDRow struct {
 	Message        string         `json:"message"`
 	PhoneNumber    string         `json:"phone_number"`
 	Direction      SmsDirection   `json:"direction"`
-	Status         SmsStatus      `json:"status"`
+	Status         string         `json:"status"`
 	DeviceID       uuid.NullUUID  `json:"device_id"`
 	DeviceTookID   uuid.NullUUID  `json:"device_took_id"`
 	ToSim          sql.NullInt32  `json:"to_sim"`
@@ -235,7 +264,7 @@ FROM sms s
 LEFT JOIN devices d_took ON d_took.id = s.device_took_id
 WHERE s.user_id = $1
   AND ($2::text = '' OR s.message ILIKE '%' || $2 || '%' OR s.phone_number ILIKE '%' || $2 || '%')
-  AND ($3::text = '' OR s.status::text = ANY(string_to_array($3, ',')))
+  AND ($3::text = '' OR s.status = ANY(string_to_array($3, ',')))
   AND ($4::text = '' OR s.phone_number ILIKE '%' || $4 || '%')
   AND ($5::text = '' OR s.device_id::text = $5)
   AND ($6::timestamp = '0001-01-01' OR s.created_at >= $6)
@@ -266,7 +295,7 @@ type ListSmsRow struct {
 	Message        string         `json:"message"`
 	PhoneNumber    string         `json:"phone_number"`
 	Direction      SmsDirection   `json:"direction"`
-	Status         SmsStatus      `json:"status"`
+	Status         string         `json:"status"`
 	DeviceID       uuid.NullUUID  `json:"device_id"`
 	DeviceTookID   uuid.NullUUID  `json:"device_took_id"`
 	ToSim          sql.NullInt32  `json:"to_sim"`
@@ -328,7 +357,7 @@ UPDATE sms SET device_took_id = $1, status = $2, updated_at = NOW() WHERE id = $
 
 type UpdateSmsDeviceTookParams struct {
 	DeviceTookID uuid.NullUUID `json:"device_took_id"`
-	Status       SmsStatus     `json:"status"`
+	Status       string        `json:"status"`
 	ID           uuid.UUID     `json:"id"`
 }
 
@@ -342,7 +371,7 @@ UPDATE sms SET status = $1, updated_at = NOW() WHERE id = $2 AND user_id = $3
 `
 
 type UpdateSmsStatusParams struct {
-	Status SmsStatus `json:"status"`
+	Status string    `json:"status"`
 	ID     uuid.UUID `json:"id"`
 	UserID uuid.UUID `json:"user_id"`
 }

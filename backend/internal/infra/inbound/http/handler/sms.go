@@ -98,7 +98,7 @@ func smsToResponse(s *entity.Sms) smsResponse {
 		Message:        s.Message,
 		PhoneNumber:    s.PhoneNumber,
 		Direction:      string(s.Direction),
-		Status:         string(s.Status),
+		Status:         s.Status,
 		ToSim:          s.ToSim,
 		DeviceTookName: s.DeviceTookName,
 		CreatedAt:      s.CreatedAt.Format(time.RFC3339),
