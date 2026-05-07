@@ -86,16 +86,12 @@ definitions:
     type: object
   internal_infra_inbound_http_handler.editDeviceRequest:
     properties:
-      device_id:
-        type: string
       is_active:
         type: boolean
       sms_delay:
         type: integer
       to_sim:
         type: integer
-    required:
-    - device_id
     type: object
   internal_infra_inbound_http_handler.listSmsResponse:
     properties:
@@ -445,40 +441,11 @@ paths:
       summary: Список устройств
       tags:
       - devices
-  /devices/bind:
-    post:
-      consumes:
-      - application/json
-      parameters:
-      - description: Код привязки и название
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/internal_infra_inbound_http_handler.bindDeviceRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/internal_infra_inbound_http_handler.bindDeviceResponse'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
-      summary: Привязка устройства к аккаунту
-      tags:
-      - devices
-  /devices/del:
+  /devices/{device_id}:
     delete:
       parameters:
       - description: UUID устройства
-        in: query
+        in: path
         name: device_id
         required: true
         type: string
@@ -503,65 +470,10 @@ paths:
       summary: Удалить устройство
       tags:
       - devices
-  /devices/edit:
-    patch:
-      consumes:
-      - application/json
-      parameters:
-      - description: Настройки
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/internal_infra_inbound_http_handler.editDeviceRequest'
-      responses:
-        "204":
-          description: No Content
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
-        "401":
-          description: Unauthorized
-          schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
-      security:
-      - sessionAuth: []
-      - apiKeyAuth: []
-      summary: Изменить настройки устройства
-      tags:
-      - devices
-  /devices/generate-binding-code:
-    post:
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/internal_infra_inbound_http_handler.bindingCodeResponse'
-        "401":
-          description: Unauthorized
-          schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
-      security:
-      - sessionAuth: []
-      summary: Генерация кода привязки устройства
-      tags:
-      - devices
-  /devices/get:
     get:
       parameters:
       - description: UUID устройства
-        in: query
+        in: path
         name: device_id
         required: true
         type: string
@@ -592,6 +504,93 @@ paths:
       - sessionAuth: []
       - apiKeyAuth: []
       summary: Информация об устройстве
+      tags:
+      - devices
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: UUID устройства
+        in: path
+        name: device_id
+        required: true
+        type: string
+      - description: Настройки
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.editDeviceRequest'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+      security:
+      - sessionAuth: []
+      - apiKeyAuth: []
+      summary: Изменить настройки устройства
+      tags:
+      - devices
+  /devices/bind:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Код привязки и название
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.bindDeviceRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_infra_inbound_http_handler.bindDeviceResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+      summary: Привязка устройства к аккаунту
+      tags:
+      - devices
+  /devices/generate-binding-code:
+    post:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_infra_inbound_http_handler.bindingCodeResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+      security:
+      - sessionAuth: []
+      summary: Генерация кода привязки устройства
       tags:
       - devices
   /sms:
@@ -632,12 +631,12 @@ paths:
       summary: Список SMS
       tags:
       - sms
-  /sms/{id}/del:
+  /sms/{sms_id}:
     delete:
       parameters:
       - description: UUID сообщения
         in: path
-        name: id
+        name: sms_id
         required: true
         type: string
       responses:
@@ -661,12 +660,11 @@ paths:
       summary: Удалить SMS
       tags:
       - sms
-  /sms/{id}/get:
     get:
       parameters:
       - description: UUID сообщения
         in: path
-        name: id
+        name: sms_id
         required: true
         type: string
       produces:
@@ -698,7 +696,6 @@ paths:
       summary: Получить SMS по ID
       tags:
       - sms
-  /sms/{id}/status:
     patch:
       consumes:
       - application/json
@@ -707,7 +704,7 @@ paths:
       parameters:
       - description: UUID сообщения
         in: path
-        name: id
+        name: sms_id
         required: true
         type: string
       - description: Новый статус

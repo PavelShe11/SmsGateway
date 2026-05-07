@@ -288,7 +288,7 @@ paths:
         '401':
           description: deviceToken не валиден
 
-  /sms/{id}/get:
+  /sms/{sms_id}:
     get:
       operationId: smsGet
       tags: [ SMS ]
@@ -297,7 +297,7 @@ paths:
         - sessionAuth: [ ]
         - apiKeyAuth: [ ]
       parameters:
-        - name: id
+        - name: sms_id
           in: path
           required: true
           schema:
@@ -311,7 +311,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/SmsItem'
 
-  /sms/{id}/status:
     patch:
       operationId: smsUpdateStatus
       tags: [ SMS ]
@@ -325,7 +324,7 @@ paths:
         - apiKeyAuth: [ ]
         - deviceToken: [ ]
       parameters:
-        - name: id
+        - name: sms_id
           in: path
           required: true
           schema:
@@ -349,7 +348,6 @@ paths:
         '409':
           description: "Конфликт. Невозможно обновить статус. Например, при попытке отменить уже отправленное сообщение."
 
-  /sms/{id}/del:
     delete:
       operationId: smsDel
       tags: [ SMS ]
@@ -358,7 +356,7 @@ paths:
         - sessionAuth: [ ]
         - apiKeyAuth: [ ]
       parameters:
-        - name: id
+        - name: sms_id
           in: path
           required: true
           schema:
@@ -527,7 +525,7 @@ paths:
                 items:
                   $ref: '#/components/schemas/DeviceItem'
 
-  /devices/get:
+  /devices/{device_id}:
     get:
       operationId: devicesGet
       tags: [ Devices ]
@@ -537,7 +535,7 @@ paths:
         - apiKeyAuth: [ ]
       parameters:
         - name: device_id
-          in: query
+          in: path
           required: true
           schema:
             type: string
@@ -550,7 +548,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/DeviceItem'
 
-  /devices/edit:
     patch:
       operationId: devicesEdit
       tags: [ Devices ]
@@ -558,17 +555,20 @@ paths:
       security:
         - sessionAuth: [ ]
         - apiKeyAuth: [ ]
+      parameters:
+        - name: device_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [ device_id ]
               properties:
-                device_id:
-                  type: string
-                  format: uuid
                 is_active:
                   type: boolean
                 to_sim:
@@ -582,7 +582,6 @@ paths:
         '204':
           description: Настройки обновлены
 
-  /devices/del:
     delete:
       operationId: devicesDel
       tags: [ Devices ]
@@ -592,7 +591,7 @@ paths:
         - apiKeyAuth: [ ]
       parameters:
         - name: device_id
-          in: query
+          in: path
           required: true
           schema:
             type: string

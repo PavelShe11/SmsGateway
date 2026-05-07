@@ -420,107 +420,6 @@ const docTemplate = `{
                 }
             }
         },
-        "/devices/del": {
-            "delete": {
-                "security": [
-                    {
-                        "sessionAuth": []
-                    },
-                    {
-                        "apiKeyAuth": []
-                    }
-                ],
-                "tags": [
-                    "devices"
-                ],
-                "summary": "Удалить устройство",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "UUID устройства",
-                        "name": "device_id",
-                        "in": "query",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "204": {
-                        "description": "No Content"
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
-        "/devices/edit": {
-            "patch": {
-                "security": [
-                    {
-                        "sessionAuth": []
-                    },
-                    {
-                        "apiKeyAuth": []
-                    }
-                ],
-                "consumes": [
-                    "application/json"
-                ],
-                "tags": [
-                    "devices"
-                ],
-                "summary": "Изменить настройки устройства",
-                "parameters": [
-                    {
-                        "description": "Настройки",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/internal_infra_inbound_http_handler.editDeviceRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "204": {
-                        "description": "No Content"
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
         "/devices/generate-binding-code": {
             "post": {
                 "security": [
@@ -557,7 +456,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/devices/get": {
+        "/devices/{device_id}": {
             "get": {
                 "security": [
                     {
@@ -579,7 +478,7 @@ const docTemplate = `{
                         "type": "string",
                         "description": "UUID устройства",
                         "name": "device_id",
-                        "in": "query",
+                        "in": "path",
                         "required": true
                     }
                 ],
@@ -604,6 +503,110 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "sessionAuth": []
+                    },
+                    {
+                        "apiKeyAuth": []
+                    }
+                ],
+                "tags": [
+                    "devices"
+                ],
+                "summary": "Удалить устройство",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "UUID устройства",
+                        "name": "device_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "security": [
+                    {
+                        "sessionAuth": []
+                    },
+                    {
+                        "apiKeyAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "devices"
+                ],
+                "summary": "Изменить настройки устройства",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "UUID устройства",
+                        "name": "device_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Настройки",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_infra_inbound_http_handler.editDeviceRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
                         "schema": {
                             "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
                         }
@@ -793,55 +796,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/sms/{id}/del": {
-            "delete": {
-                "security": [
-                    {
-                        "sessionAuth": []
-                    },
-                    {
-                        "apiKeyAuth": []
-                    }
-                ],
-                "tags": [
-                    "sms"
-                ],
-                "summary": "Удалить SMS",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "UUID сообщения",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "204": {
-                        "description": "No Content"
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
-        "/sms/{id}/get": {
+        "/sms/{sms_id}": {
             "get": {
                 "security": [
                     {
@@ -862,7 +817,7 @@ const docTemplate = `{
                     {
                         "type": "string",
                         "description": "UUID сообщения",
-                        "name": "id",
+                        "name": "sms_id",
                         "in": "path",
                         "required": true
                     }
@@ -899,9 +854,53 @@ const docTemplate = `{
                         }
                     }
                 }
-            }
-        },
-        "/sms/{id}/status": {
+            },
+            "delete": {
+                "security": [
+                    {
+                        "sessionAuth": []
+                    },
+                    {
+                        "apiKeyAuth": []
+                    }
+                ],
+                "tags": [
+                    "sms"
+                ],
+                "summary": "Удалить SMS",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "UUID сообщения",
+                        "name": "sms_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
+                        }
+                    }
+                }
+            },
             "patch": {
                 "security": [
                     {
@@ -929,7 +928,7 @@ const docTemplate = `{
                     {
                         "type": "string",
                         "description": "UUID сообщения",
-                        "name": "id",
+                        "name": "sms_id",
                         "in": "path",
                         "required": true
                     },
@@ -1107,13 +1106,7 @@ const docTemplate = `{
         },
         "internal_infra_inbound_http_handler.editDeviceRequest": {
             "type": "object",
-            "required": [
-                "device_id"
-            ],
             "properties": {
-                "device_id": {
-                    "type": "string"
-                },
                 "is_active": {
                     "type": "boolean"
                 },

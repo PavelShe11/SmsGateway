@@ -232,17 +232,17 @@ func (h *SmsHandler) Receive(c *gin.Context) {
 //	@Summary		Получить SMS по ID
 //	@Tags			sms
 //	@Produce		json
-//	@Param			id	path		string	true	"UUID сообщения"
-//	@Success		200	{object}	smsResponse
-//	@Failure		400	{object}	shared.ErrorResponse
-//	@Failure		401	{object}	shared.ErrorResponse
-//	@Failure		404	{object}	shared.ErrorResponse
-//	@Failure		500	{object}	shared.ErrorResponse
+//	@Param			sms_id	path		string	true	"UUID сообщения"
+//	@Success		200		{object}	smsResponse
+//	@Failure		400		{object}	shared.ErrorResponse
+//	@Failure		401		{object}	shared.ErrorResponse
+//	@Failure		404		{object}	shared.ErrorResponse
+//	@Failure		500		{object}	shared.ErrorResponse
 //	@Security		sessionAuth
 //	@Security		apiKeyAuth
-//	@Router			/sms/{id}/get [get]
+//	@Router			/sms/{sms_id} [get]
 func (h *SmsHandler) Get(c *gin.Context) {
-	id, err := uuid.Parse(c.Param("id"))
+	id, err := uuid.Parse(c.Param("sms_id"))
 	if err != nil {
 		shared.RespondInvalidRequest(c, "invalid id format")
 		return
@@ -256,7 +256,7 @@ func (h *SmsHandler) Get(c *gin.Context) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "sms not found"})
 			return
 		}
-		h.log.Error("get sms failed", zap.String("id", c.Param("id")), zap.Error(err))
+		h.log.Error("get sms failed", zap.String("id", c.Param("sms_id")), zap.Error(err))
 		shared.RespondInternalError(c)
 		return
 	}
@@ -271,7 +271,7 @@ func (h *SmsHandler) Get(c *gin.Context) {
 //	@Tags			sms
 //	@Accept			json
 //	@Produce		json
-//	@Param			id		path	string					true	"UUID сообщения"
+//	@Param			sms_id	path	string					true	"UUID сообщения"
 //	@Param			request	body	updateSmsStatusRequest	true	"Новый статус"
 //	@Success		204
 //	@Failure		400	{object}	shared.ErrorResponse
@@ -281,9 +281,9 @@ func (h *SmsHandler) Get(c *gin.Context) {
 //	@Security		sessionAuth
 //	@Security		apiKeyAuth
 //	@Security		deviceToken
-//	@Router			/sms/{id}/status [patch]
+//	@Router			/sms/{sms_id} [patch]
 func (h *SmsHandler) UpdateStatus(c *gin.Context) {
-	rawID := c.Param("id")
+	rawID := c.Param("sms_id")
 	id, err := uuid.Parse(rawID)
 	if err != nil {
 		shared.RespondInvalidRequest(c, "invalid id format")
@@ -323,7 +323,7 @@ func (h *SmsHandler) UpdateStatus(c *gin.Context) {
 			c.JSON(http.StatusConflict, gin.H{"error": "invalid sms status transition"})
 			return
 		}
-		h.log.Error("update sms status failed", zap.String("id", rawID), zap.Error(err))
+		h.log.Error("update sms status failed", zap.String("sms_id", rawID), zap.Error(err))
 		shared.RespondInternalError(c)
 		return
 	}
@@ -335,16 +335,16 @@ func (h *SmsHandler) UpdateStatus(c *gin.Context) {
 //
 //	@Summary		Удалить SMS
 //	@Tags			sms
-//	@Param			id	path	string	true	"UUID сообщения"
+//	@Param			sms_id	path	string	true	"UUID сообщения"
 //	@Success		204
 //	@Failure		400	{object}	shared.ErrorResponse
 //	@Failure		401	{object}	shared.ErrorResponse
 //	@Failure		500	{object}	shared.ErrorResponse
 //	@Security		sessionAuth
 //	@Security		apiKeyAuth
-//	@Router			/sms/{id}/del [delete]
+//	@Router			/sms/{sms_id} [delete]
 func (h *SmsHandler) Delete(c *gin.Context) {
-	id, err := uuid.Parse(c.Param("id"))
+	id, err := uuid.Parse(c.Param("sms_id"))
 	if err != nil {
 		shared.RespondInvalidRequest(c, "invalid id format")
 		return
@@ -353,7 +353,7 @@ func (h *SmsHandler) Delete(c *gin.Context) {
 	userID := c.MustGet("user_id").(uuid.UUID)
 
 	if err := h.svc.Delete(c.Request.Context(), id, userID); err != nil {
-		h.log.Error("delete sms failed", zap.String("id", c.Param("id")), zap.Error(err))
+		h.log.Error("delete sms failed", zap.String("sms_id", c.Param("sms_id")), zap.Error(err))
 		shared.RespondInternalError(c)
 		return
 	}

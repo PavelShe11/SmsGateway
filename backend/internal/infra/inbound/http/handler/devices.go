@@ -33,19 +33,10 @@ func NewDevicesHandler(svc DeviceServiceInterface, log *zap.Logger) *DevicesHand
 
 // ── Request / Response structs ────────────────────────────────────────
 
-type getDeviceQuery struct {
-	DeviceID string `form:"device_id" binding:"required"`
-}
-
 type editDeviceRequest struct {
-	DeviceID string `json:"device_id" binding:"required"`
 	IsActive *bool  `json:"is_active"`
 	ToSim    *int32 `json:"to_sim"`
 	SmsDelay *int32 `json:"sms_delay"`
-}
-
-type deleteDeviceQuery struct {
-	DeviceID string `form:"device_id" binding:"required"`
 }
 
 type bindDeviceRequest struct {
@@ -201,7 +192,7 @@ func (h *DevicesHandler) GetAllDevices(c *gin.Context) {
 //	@Summary	Информация об устройстве
 //	@Tags		devices
 //	@Produce	json
-//	@Param		device_id	query		string	true	"UUID устройства"
+//	@Param		device_id	path		string	true	"UUID устройства"
 //	@Success	200			{object}	deviceResponse
 //	@Failure	400			{object}	shared.ErrorResponse
 //	@Failure	401			{object}	shared.ErrorResponse
@@ -209,15 +200,9 @@ func (h *DevicesHandler) GetAllDevices(c *gin.Context) {
 //	@Failure	500			{object}	shared.ErrorResponse
 //	@Security	sessionAuth
 //	@Security	apiKeyAuth
-//	@Router		/devices/get [get]
+//	@Router		/devices/{device_id} [get]
 func (h *DevicesHandler) GetDevice(c *gin.Context) {
-	var q getDeviceQuery
-	if err := c.ShouldBindQuery(&q); err != nil {
-		shared.RespondInvalidRequest(c, err.Error())
-		return
-	}
-
-	id, err := uuid.Parse(q.DeviceID)
+	id, err := uuid.Parse(c.Param("device_id"))
 	if err != nil {
 		shared.RespondInvalidRequest(c, "invalid device_id format")
 		return
@@ -231,7 +216,7 @@ func (h *DevicesHandler) GetDevice(c *gin.Context) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "device not found"})
 			return
 		}
-		h.log.Error("get device failed", zap.String("id", q.DeviceID), zap.Error(err))
+		h.log.Error("get device failed", zap.String("id", c.Param("device_id")), zap.Error(err))
 		shared.RespondInternalError(c)
 		return
 	}
@@ -244,31 +229,32 @@ func (h *DevicesHandler) GetDevice(c *gin.Context) {
 //	@Summary	Изменить настройки устройства
 //	@Tags		devices
 //	@Accept		json
-//	@Param		request	body	editDeviceRequest	true	"Настройки"
+//	@Param		device_id	path	string				true	"UUID устройства"
+//	@Param		request		body	editDeviceRequest	true	"Настройки"
 //	@Success	204
 //	@Failure	400	{object}	shared.ErrorResponse
 //	@Failure	401	{object}	shared.ErrorResponse
 //	@Failure	500	{object}	shared.ErrorResponse
 //	@Security	sessionAuth
 //	@Security	apiKeyAuth
-//	@Router		/devices/edit [patch]
+//	@Router		/devices/{device_id} [patch]
 func (h *DevicesHandler) EditDevice(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("device_id"))
+	if err != nil {
+		shared.RespondInvalidRequest(c, "invalid device_id format")
+		return
+	}
+
 	var req editDeviceRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		shared.RespondInvalidRequest(c, err.Error())
 		return
 	}
 
-	id, err := uuid.Parse(req.DeviceID)
-	if err != nil {
-		shared.RespondInvalidRequest(c, "invalid device_id format")
-		return
-	}
-
 	userID := c.MustGet("user_id").(uuid.UUID)
 
 	if err := h.svc.EditDevice(c.Request.Context(), id, userID, req.IsActive, req.ToSim, req.SmsDelay); err != nil {
-		h.log.Error("edit device failed", zap.String("id", req.DeviceID), zap.Error(err))
+		h.log.Error("edit device failed", zap.String("id", c.Param("device_id")), zap.Error(err))
 		shared.RespondInternalError(c)
 		return
 	}
@@ -280,22 +266,16 @@ func (h *DevicesHandler) EditDevice(c *gin.Context) {
 //
 //	@Summary	Удалить устройство
 //	@Tags		devices
-//	@Param		device_id	query	string	true	"UUID устройства"
+//	@Param		device_id	path	string	true	"UUID устройства"
 //	@Success	204
 //	@Failure	400	{object}	shared.ErrorResponse
 //	@Failure	401	{object}	shared.ErrorResponse
 //	@Failure	500	{object}	shared.ErrorResponse
 //	@Security	sessionAuth
 //	@Security	apiKeyAuth
-//	@Router		/devices/del [delete]
+//	@Router		/devices/{device_id} [delete]
 func (h *DevicesHandler) DeleteDevice(c *gin.Context) {
-	var q deleteDeviceQuery
-	if err := c.ShouldBindQuery(&q); err != nil {
-		shared.RespondInvalidRequest(c, err.Error())
-		return
-	}
-
-	id, err := uuid.Parse(q.DeviceID)
+	id, err := uuid.Parse(c.Param("device_id"))
 	if err != nil {
 		shared.RespondInvalidRequest(c, "invalid device_id format")
 		return
@@ -304,7 +284,7 @@ func (h *DevicesHandler) DeleteDevice(c *gin.Context) {
 	userID := c.MustGet("user_id").(uuid.UUID)
 
 	if err := h.svc.DeleteDevice(c.Request.Context(), id, userID); err != nil {
-		h.log.Error("delete device failed", zap.String("id", q.DeviceID), zap.Error(err))
+		h.log.Error("delete device failed", zap.String("id", c.Param("device_id")), zap.Error(err))
 		shared.RespondInternalError(c)
 		return
 	}

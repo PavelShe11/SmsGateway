@@ -59,12 +59,12 @@ func NewRouter(
 	smsGroup.Use(authMiddleware)
 	{
 		smsGroup.POST("/send", smsHandler.Send)
-		smsGroup.GET("/:id/get", smsHandler.Get)
+		smsGroup.GET("/:sms_id", smsHandler.Get)
 		smsGroup.GET("", smsHandler.List)
-		smsGroup.DELETE("/:id/del", smsHandler.Delete)
+		smsGroup.DELETE("/:sms_id", smsHandler.Delete)
 	}
 
-	g.PATCH("/sms/:id/status", deviceOrUserAuth(deviceTokenMiddleware, authMiddleware), smsHandler.UpdateStatus)
+	g.PATCH("/sms/:sms_id", deviceOrUserAuth(deviceTokenMiddleware, authMiddleware), smsHandler.UpdateStatus)
 
 	// POST /sms/receive — только device token
 	g.POST("/sms/receive", deviceTokenMiddleware, smsHandler.Receive)
@@ -82,9 +82,9 @@ func NewRouter(
 	deviceGroup.Use(authMiddleware)
 	{
 		deviceGroup.GET("", devicesHandler.GetAllDevices)
-		deviceGroup.GET("/get", devicesHandler.GetDevice)
-		deviceGroup.PATCH("/edit", devicesHandler.EditDevice)
-		deviceGroup.DELETE("/del", devicesHandler.DeleteDevice)
+		deviceGroup.GET("/:device_id", devicesHandler.GetDevice)
+		deviceGroup.PATCH("/:device_id", devicesHandler.EditDevice)
+		deviceGroup.DELETE("/:device_id", devicesHandler.DeleteDevice)
 	}
 
 	g.POST("/devices/bind", devicesHandler.Bind)
