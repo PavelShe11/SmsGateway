@@ -22,13 +22,22 @@ type DeviceServiceInterface interface {
 	BindDevice(ctx context.Context, code, name string) (*entity.Device, string, error)
 }
 
+/*
+TODO: DeviceHubInterface - вынести в сервис
+*/
+
+type DeviceHubInterface interface {
+	SendRestartCommand(deviceID uuid.UUID) bool
+}
+
 type DevicesHandler struct {
 	svc DeviceServiceInterface
+	hub DeviceHubInterface
 	log *zap.Logger
 }
 
-func NewDevicesHandler(svc DeviceServiceInterface, log *zap.Logger) *DevicesHandler {
-	return &DevicesHandler{svc: svc, log: log.Named("devices-handler")}
+func NewDevicesHandler(svc DeviceServiceInterface, hub DeviceHubInterface, log *zap.Logger) *DevicesHandler {
+	return &DevicesHandler{svc: svc, hub: hub, log: log.Named("devices-handler")}
 }
 
 // ── Request / Response structs ────────────────────────────────────────
@@ -61,11 +70,13 @@ type simResponse struct {
 
 type deviceResponse struct {
 	DeviceID       string        `json:"device_id"`
+	ShortID        string        `json:"short_id"`
 	Name           string        `json:"name"`
+	IsOnline       bool          `json:"is_online"`
 	IsActive       bool          `json:"is_active"`
 	Battery        int32         `json:"battery"`
 	IsCharging     bool          `json:"is_charging"`
-	IsOnline       bool          `json:"is_online"`
+	Queue          int32         `json:"queue"`
 	LastOnlineDate *int64        `json:"last_online_date"`
 	ToSim          int32         `json:"to_sim"`
 	SmsDelay       int32         `json:"sms_delay"`
@@ -80,11 +91,13 @@ func deviceToResponse(d *entity.Device) deviceResponse {
 
 	resp := deviceResponse{
 		DeviceID:   d.ID.String(),
+		ShortID:    d.ShortID,
 		Name:       d.Name,
+		IsOnline:   d.IsOnline,
 		IsActive:   d.IsActive,
 		Battery:    d.Battery,
 		IsCharging: d.IsCharging,
-		IsOnline:   d.IsOnline,
+		Queue:      d.Queue,
 		ToSim:      d.ToSim,
 		SmsDelay:   d.SmsDelay,
 		SimList:    sims,
@@ -286,6 +299,44 @@ func (h *DevicesHandler) DeleteDevice(c *gin.Context) {
 	if err := h.svc.DeleteDevice(c.Request.Context(), id, userID); err != nil {
 		h.log.Error("delete device failed", zap.String("id", c.Param("device_id")), zap.Error(err))
 		shared.RespondInternalError(c)
+		return
+	}
+
+	c.Status(http.StatusNoContent)
+}
+
+// RestartDevice godoc
+//
+//	@Summary	Перезапустить агент на устройстве
+//	@Tags		devices
+//	@Param		device_id	path	string	true	"UUID устройства"
+//	@Success	204
+//	@Failure	400	{object}	shared.ErrorResponse
+//	@Failure	401	{object}	shared.ErrorResponse
+//	@Failure	404	{object}	shared.ErrorResponse
+//	@Failure	409	{object}	shared.ErrorResponse
+//	@Security	sessionAuth
+//	@Router		/devices/{device_id}/restart [post]
+func (h *DevicesHandler) RestartDevice(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("device_id"))
+	if err != nil {
+		shared.RespondInvalidRequest(c, "invalid device_id format")
+		return
+	}
+
+	userID := c.MustGet("user_id").(uuid.UUID)
+
+	if _, err := h.svc.GetByID(c.Request.Context(), id, userID); err != nil {
+		if errors.Is(err, apperr.ErrNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "device not found"})
+			return
+		}
+		shared.RespondInternalError(c)
+		return
+	}
+
+	if !h.hub.SendRestartCommand(id) {
+		c.JSON(http.StatusConflict, gin.H{"error": "device is not online"})
 		return
 	}
 

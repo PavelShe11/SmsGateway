@@ -19,12 +19,17 @@ import (
 type SmsServiceInterface interface {
 	Send(ctx context.Context, userID uuid.UUID, message, phoneNumber string, deviceID *uuid.UUID, simID *uuid.UUID) (uuid.UUID, error)
 	GetByID(ctx context.Context, id, userID uuid.UUID) (*entity.Sms, error)
-	UpdateStatus(ctx context.Context, id, userID uuid.UUID, status string) error
-	UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, simTookID *uuid.UUID, status string) error
+	UpdateStatus(ctx context.Context, id, userID uuid.UUID, status string, errMsg *string) error
+	UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, simTookID *uuid.UUID, status string, errMsg *string) error
 	CreateIncoming(ctx context.Context, userID, deviceID uuid.UUID, simID *uuid.UUID, phone, message string) (*entity.Sms, error)
 	Delete(ctx context.Context, id, userID uuid.UUID) error
 	List(ctx context.Context, params service.ListSmsParams) ([]*entity.Sms, int64, error)
 }
+
+/*
+TODO: Убрать ws.Hab из handler - зивисимости объявляются не в виде конкртеных реализаций а в виде интерфейсов.
+TODO: Нужно переработать работу с сервисом. Сервис не должен превращаться ещё один слой репозитория а должен инкапсулировать логику. Логика не должна проинкать в handler
+*/
 
 type SmsHandler struct {
 	svc SmsServiceInterface
@@ -46,7 +51,8 @@ type sendSmsRequest struct {
 }
 
 type updateSmsStatusRequest struct {
-	Status string `json:"status" binding:"required"`
+	Status string  `json:"status" binding:"required"`
+	Error  *string `json:"error"`
 }
 
 type receiveSmsRequest struct {
@@ -57,15 +63,16 @@ type receiveSmsRequest struct {
 }
 
 type listSmsRequest struct {
-	Page         int32    `form:"page"`
-	PageSize     int32    `form:"page_size"`
-	Search       string   `form:"search"`
-	FilterStatus []string `form:"status"`
-	FilterPhone  string   `form:"phone_number"`
-	FilterDevice string   `form:"device"`
-	DateFrom     *string  `form:"date_from"`
-	DateTo       *string  `form:"date_to"`
-	SortDesc     bool     `form:"sort_desc"`
+	Page            int32    `form:"page"`
+	PageSize        int32    `form:"page_size"`
+	Search          string   `form:"search"`
+	FilterStatus    []string `form:"status"`
+	FilterDirection string   `form:"direction"`
+	FilterPhone     string   `form:"phone_number"`
+	FilterDevice    string   `form:"device"`
+	DateFrom        *string  `form:"date_from"`
+	DateTo          *string  `form:"date_to"`
+	SortDesc        bool     `form:"sort_desc"`
 }
 
 type smsResponse struct {
@@ -74,6 +81,7 @@ type smsResponse struct {
 	PhoneNumber    string  `json:"phone_number"`
 	Direction      string  `json:"direction"`
 	Status         string  `json:"status"`
+	Error          *string `json:"error,omitempty"`
 	DeviceID       *string `json:"device_id,omitempty"`
 	DeviceTookID   *string `json:"device_took_id,omitempty"`
 	DeviceTookName *string `json:"device_took_name,omitempty"`
@@ -101,6 +109,7 @@ func smsToResponse(s *entity.Sms) smsResponse {
 		PhoneNumber:    s.PhoneNumber,
 		Direction:      string(s.Direction),
 		Status:         s.Status,
+		Error:          s.Error,
 		DeviceTookName: s.DeviceTookName,
 		CreatedAt:      s.CreatedAt.Format(time.RFC3339),
 		UpdatedAt:      s.UpdatedAt.Format(time.RFC3339),
@@ -307,7 +316,7 @@ func (h *SmsHandler) UpdateStatus(c *gin.Context) {
 			shared.RespondInternalError(c)
 			return
 		}
-		if err := h.svc.UpdateDeviceTook(c.Request.Context(), id, device.ID, sms.SimID, req.Status); err != nil {
+		if err := h.svc.UpdateDeviceTook(c.Request.Context(), id, device.ID, sms.SimID, req.Status, req.Error); err != nil {
 			h.log.Error("update device took failed", zap.String("id", rawID), zap.Error(err))
 			shared.RespondInternalError(c)
 			return
@@ -318,7 +327,7 @@ func (h *SmsHandler) UpdateStatus(c *gin.Context) {
 	}
 
 	userID := c.MustGet("user_id").(uuid.UUID)
-	if err := h.svc.UpdateStatus(c.Request.Context(), id, userID, req.Status); err != nil {
+	if err := h.svc.UpdateStatus(c.Request.Context(), id, userID, req.Status, req.Error); err != nil {
 		if errors.Is(err, apperr.ErrInvalidSmsStatus) {
 			c.JSON(http.StatusConflict, gin.H{"error": "invalid sms status transition"})
 			return
@@ -392,14 +401,15 @@ func (h *SmsHandler) List(c *gin.Context) {
 	userID := c.MustGet("user_id").(uuid.UUID)
 
 	params := service.ListSmsParams{
-		UserID:       userID,
-		Page:         req.Page,
-		PageSize:     req.PageSize,
-		Search:       req.Search,
-		FilterStatus: req.FilterStatus,
-		FilterPhone:  req.FilterPhone,
-		FilterDevice: req.FilterDevice,
-		SortDesc:     req.SortDesc,
+		UserID:          userID,
+		Page:            req.Page,
+		PageSize:        req.PageSize,
+		Search:          req.Search,
+		FilterStatus:    req.FilterStatus,
+		FilterDirection: req.FilterDirection,
+		FilterPhone:     req.FilterPhone,
+		FilterDevice:    req.FilterDevice,
+		SortDesc:        req.SortDesc,
 	}
 
 	if req.DateFrom != nil && *req.DateFrom != "" {

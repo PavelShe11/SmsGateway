@@ -14,7 +14,7 @@ import (
 const createApiKey = `-- name: CreateApiKey :one
 INSERT INTO api_keys (id, user_id, name, key_hash)
 VALUES ($1, $2, $3, $4)
-RETURNING id, user_id, name, key_hash, is_active, created_at
+RETURNING id, user_id, name, key_hash, is_active, created_at, last_used_at
 `
 
 type CreateApiKeyParams struct {
@@ -39,6 +39,7 @@ func (q *Queries) CreateApiKey(ctx context.Context, arg CreateApiKeyParams) (Api
 		&i.KeyHash,
 		&i.IsActive,
 		&i.CreatedAt,
+		&i.LastUsedAt,
 	)
 	return i, err
 }
@@ -58,7 +59,7 @@ func (q *Queries) DeleteApiKey(ctx context.Context, arg DeleteApiKeyParams) erro
 }
 
 const findAllApiKeysByUserID = `-- name: FindAllApiKeysByUserID :many
-SELECT id, user_id, name, key_hash, is_active, created_at FROM api_keys WHERE user_id = $1 ORDER BY created_at DESC
+SELECT id, user_id, name, key_hash, is_active, created_at, last_used_at FROM api_keys WHERE user_id = $1 ORDER BY created_at DESC
 `
 
 func (q *Queries) FindAllApiKeysByUserID(ctx context.Context, userID uuid.UUID) ([]ApiKey, error) {
@@ -77,6 +78,7 @@ func (q *Queries) FindAllApiKeysByUserID(ctx context.Context, userID uuid.UUID) 
 			&i.KeyHash,
 			&i.IsActive,
 			&i.CreatedAt,
+			&i.LastUsedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -92,7 +94,7 @@ func (q *Queries) FindAllApiKeysByUserID(ctx context.Context, userID uuid.UUID) 
 }
 
 const findApiKeyByKeyHash = `-- name: FindApiKeyByKeyHash :one
-SELECT id, user_id, name, key_hash, is_active, created_at FROM api_keys WHERE key_hash = $1 LIMIT 1
+SELECT id, user_id, name, key_hash, is_active, created_at, last_used_at FROM api_keys WHERE key_hash = $1 LIMIT 1
 `
 
 func (q *Queries) FindApiKeyByKeyHash(ctx context.Context, keyHash string) (ApiKey, error) {
@@ -105,6 +107,7 @@ func (q *Queries) FindApiKeyByKeyHash(ctx context.Context, keyHash string) (ApiK
 		&i.KeyHash,
 		&i.IsActive,
 		&i.CreatedAt,
+		&i.LastUsedAt,
 	)
 	return i, err
 }
@@ -121,5 +124,14 @@ type UpdateApiKeyIsActiveParams struct {
 
 func (q *Queries) UpdateApiKeyIsActive(ctx context.Context, arg UpdateApiKeyIsActiveParams) error {
 	_, err := q.db.ExecContext(ctx, updateApiKeyIsActive, arg.IsActive, arg.ID, arg.UserID)
+	return err
+}
+
+const updateApiKeyLastUsedAt = `-- name: UpdateApiKeyLastUsedAt :exec
+UPDATE api_keys SET last_used_at = NOW() WHERE id = $1
+`
+
+func (q *Queries) UpdateApiKeyLastUsedAt(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.ExecContext(ctx, updateApiKeyLastUsedAt, id)
 	return err
 }

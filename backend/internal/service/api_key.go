@@ -15,6 +15,7 @@ type ApiKeyRepository interface {
 	FindAllByUserID(ctx context.Context, userID uuid.UUID) ([]*entity.ApiKey, error)
 	Create(ctx context.Context, id, userID uuid.UUID, name, keyHash string) (*entity.ApiKey, error)
 	SetActive(ctx context.Context, id, userID uuid.UUID, isActive bool) error
+	UpdateLastUsedAt(ctx context.Context, id uuid.UUID) error
 	Delete(ctx context.Context, id, userID uuid.UUID) error
 }
 
@@ -36,6 +37,11 @@ func (s *ApiKeyService) ValidateApiKey(ctx context.Context, apiKey string) (*ent
 	if !key.IsActive {
 		return nil, apperr.ErrApiKeyInactive
 	}
+	go func() {
+		if err := s.apiKeyRepo.UpdateLastUsedAt(context.Background(), key.ID); err != nil {
+			s.log.Warn("update api key last_used_at failed", zap.Error(err))
+		}
+	}()
 	return key, nil
 }
 

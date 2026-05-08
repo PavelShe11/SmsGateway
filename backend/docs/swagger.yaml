@@ -14,6 +14,8 @@ definitions:
         type: string
       is_active:
         type: boolean
+      last_used_at:
+        type: integer
       name:
         type: string
     type: object
@@ -75,6 +77,10 @@ definitions:
         type: integer
       name:
         type: string
+      queue:
+        type: integer
+      short_id:
+        type: string
       sim_list:
         items:
           $ref: '#/definitions/internal_infra_inbound_http_handler.simResponse'
@@ -82,6 +88,17 @@ definitions:
       sms_delay:
         type: integer
       to_sim:
+        type: integer
+    type: object
+  internal_infra_inbound_http_handler.deviceStatsResponse:
+    properties:
+      min_battery:
+        $ref: '#/definitions/internal_infra_inbound_http_handler.minBatteryResponse'
+      online:
+        type: integer
+      total:
+        type: integer
+      total_queue:
         type: integer
     type: object
   internal_infra_inbound_http_handler.editDeviceRequest:
@@ -101,6 +118,32 @@ definitions:
         items:
           $ref: '#/definitions/internal_infra_inbound_http_handler.smsResponse'
         type: array
+    type: object
+  internal_infra_inbound_http_handler.minBatteryResponse:
+    properties:
+      battery:
+        type: integer
+      device_id:
+        type: string
+      name:
+        type: string
+    type: object
+  internal_infra_inbound_http_handler.outgoingStatsResponse:
+    properties:
+      canceled:
+        type: integer
+      delivered:
+        type: integer
+      delivery_error:
+        type: integer
+      pending:
+        type: integer
+      processing:
+        type: integer
+      send_error:
+        type: integer
+      sent:
+        type: integer
     type: object
   internal_infra_inbound_http_handler.paginationResponse:
     properties:
@@ -167,6 +210,8 @@ definitions:
         type: string
       direction:
         type: string
+      error:
+        type: string
       id:
         type: string
       message:
@@ -182,6 +227,18 @@ definitions:
       updated_at:
         type: string
     type: object
+  internal_infra_inbound_http_handler.statsResponse:
+    properties:
+      devices:
+        $ref: '#/definitions/internal_infra_inbound_http_handler.deviceStatsResponse'
+      incoming:
+        properties:
+          count:
+            type: integer
+        type: object
+      outgoing:
+        $ref: '#/definitions/internal_infra_inbound_http_handler.outgoingStatsResponse'
+    type: object
   internal_infra_inbound_http_handler.toggleApiKeyStatusRequest:
     properties:
       is_active:
@@ -189,6 +246,8 @@ definitions:
     type: object
   internal_infra_inbound_http_handler.updateSmsStatusRequest:
     properties:
+      error:
+        type: string
       status:
         type: string
     required:
@@ -542,6 +601,38 @@ paths:
       summary: Изменить настройки устройства
       tags:
       - devices
+  /devices/{device_id}/restart:
+    post:
+      parameters:
+      - description: UUID устройства
+        in: path
+        name: device_id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+      security:
+      - sessionAuth: []
+      summary: Перезапустить агент на устройстве
+      tags:
+      - devices
   /devices/bind:
     post:
       consumes:
@@ -812,7 +903,44 @@ paths:
       summary: Отправить SMS
       tags:
       - sms
+  /stats:
+    get:
+      parameters:
+      - description: 'Период: 24h, 7d, 30d, all'
+        in: query
+        name: period
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_infra_inbound_http_handler.statsResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+      security:
+      - sessionAuth: []
+      - apiKeyAuth: []
+      summary: Статистика для дашборда
+      tags:
+      - stats
 securityDefinitions:
+  apiKeyAuth:
+    in: header
+    name: X-Api-Key
+    type: apiKey
+  deviceToken:
+    description: Токен устройства, выдаётся при привязке через /devices/bind
+    in: header
+    name: X-Device-Token
+    type: apiKey
   sessionAuth:
     description: httpOnly cookie, TTL 30 дней (sliding window)
     in: cookie

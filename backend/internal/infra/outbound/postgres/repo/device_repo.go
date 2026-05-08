@@ -27,12 +27,59 @@ func mapDevice(row sqlcdb.Device) *entity.Device {
 		UserID:     row.UserID,
 		TokenHash:  row.TokenHash,
 		Name:       row.Name,
+		ShortID:    row.ShortID,
 		IsActive:   row.IsActive,
 		ToSim:      row.ToSim,
 		SmsDelay:   row.SmsDelay,
 		Battery:    row.Battery,
 		IsCharging: row.IsCharging,
 		IsOnline:   row.IsOnline,
+		SimList:    entity.ParseSimList(row.SimList),
+		CreatedAt:  row.CreatedAt,
+	}
+	if row.LastOnlineAt.Valid {
+		d.LastOnlineAt = &row.LastOnlineAt.Time
+	}
+	return d
+}
+
+func mapDeviceListRow(row sqlcdb.FindAllDevicesByUserIDRow) *entity.Device {
+	d := &entity.Device{
+		ID:         row.ID,
+		UserID:     row.UserID,
+		TokenHash:  row.TokenHash,
+		Name:       row.Name,
+		ShortID:    row.ShortID,
+		IsActive:   row.IsActive,
+		ToSim:      row.ToSim,
+		SmsDelay:   row.SmsDelay,
+		Battery:    row.Battery,
+		IsCharging: row.IsCharging,
+		IsOnline:   row.IsOnline,
+		Queue:      row.Queue,
+		SimList:    entity.ParseSimList(row.SimList),
+		CreatedAt:  row.CreatedAt,
+	}
+	if row.LastOnlineAt.Valid {
+		d.LastOnlineAt = &row.LastOnlineAt.Time
+	}
+	return d
+}
+
+func mapDeviceByIDRow(row sqlcdb.FindDeviceByIDRow) *entity.Device {
+	d := &entity.Device{
+		ID:         row.ID,
+		UserID:     row.UserID,
+		TokenHash:  row.TokenHash,
+		Name:       row.Name,
+		ShortID:    row.ShortID,
+		IsActive:   row.IsActive,
+		ToSim:      row.ToSim,
+		SmsDelay:   row.SmsDelay,
+		Battery:    row.Battery,
+		IsCharging: row.IsCharging,
+		IsOnline:   row.IsOnline,
+		Queue:      row.Queue,
 		SimList:    entity.ParseSimList(row.SimList),
 		CreatedAt:  row.CreatedAt,
 	}
@@ -49,7 +96,7 @@ func (r *DeviceRepo) FindAllByUserID(ctx context.Context, userID uuid.UUID) ([]*
 	}
 	devices := make([]*entity.Device, 0, len(rows))
 	for _, row := range rows {
-		devices = append(devices, mapDevice(row))
+		devices = append(devices, mapDeviceListRow(row))
 	}
 	return devices, nil
 }
@@ -65,7 +112,7 @@ func (r *DeviceRepo) FindByID(ctx context.Context, id, userID uuid.UUID) (*entit
 		}
 		return nil, err
 	}
-	return mapDevice(row), nil
+	return mapDeviceByIDRow(row), nil
 }
 
 func (r *DeviceRepo) UpdateSettings(ctx context.Context, id, userID uuid.UUID, isActive *bool, toSim *int32, smsDelay *int32) error {
@@ -92,11 +139,12 @@ func (r *DeviceRepo) Delete(ctx context.Context, id, userID uuid.UUID) error {
 	})
 }
 
-func (r *DeviceRepo) Create(ctx context.Context, userID uuid.UUID, name, tokenHash string) (*entity.Device, error) {
+func (r *DeviceRepo) Create(ctx context.Context, userID uuid.UUID, name, tokenHash, shortID string) (*entity.Device, error) {
 	row, err := r.q.CreateDevice(ctx, sqlcdb.CreateDeviceParams{
 		UserID:    userID,
 		TokenHash: tokenHash,
 		Name:      name,
+		ShortID:   shortID,
 	})
 	if err != nil {
 		return nil, err
@@ -133,4 +181,31 @@ func (r *DeviceRepo) SetOnline(ctx context.Context, id uuid.UUID, isOnline bool)
 		ID:       id,
 		IsOnline: isOnline,
 	})
+}
+
+func (r *DeviceRepo) GetStatsSummary(ctx context.Context, userID uuid.UUID) (entity.DeviceStatsSummary, error) {
+	row, err := r.q.GetDeviceStatsSummary(ctx, userID)
+	if err != nil {
+		return entity.DeviceStatsSummary{}, err
+	}
+	return entity.DeviceStatsSummary{
+		Total:      row.Total,
+		Online:     row.Online,
+		TotalQueue: row.TotalQueue,
+	}, nil
+}
+
+func (r *DeviceRepo) GetMinBatteryDevice(ctx context.Context, userID uuid.UUID) (*entity.MinBatteryDevice, error) {
+	row, err := r.q.GetMinBatteryDevice(ctx, userID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &entity.MinBatteryDevice{
+		ID:      row.ID,
+		Name:    row.Name,
+		Battery: int32(row.Battery),
+	}, nil
 }

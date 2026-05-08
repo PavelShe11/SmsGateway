@@ -9,24 +9,31 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"time"
 
 	"github.com/google/uuid"
 )
 
 const createDevice = `-- name: CreateDevice :one
-INSERT INTO devices (user_id, token_hash, name)
-VALUES ($1, $2, $3)
-RETURNING id, user_id, token_hash, name, is_active, to_sim, sms_delay, battery, is_charging, is_online, last_online_at, sim_list, created_at
+INSERT INTO devices (user_id, token_hash, name, short_id)
+VALUES ($1, $2, $3, $4)
+RETURNING id, user_id, token_hash, name, is_active, to_sim, sms_delay, battery, is_charging, is_online, last_online_at, sim_list, created_at, short_id
 `
 
 type CreateDeviceParams struct {
 	UserID    uuid.UUID `json:"user_id"`
 	TokenHash string    `json:"token_hash"`
 	Name      string    `json:"name"`
+	ShortID   string    `json:"short_id"`
 }
 
 func (q *Queries) CreateDevice(ctx context.Context, arg CreateDeviceParams) (Device, error) {
-	row := q.db.QueryRowContext(ctx, createDevice, arg.UserID, arg.TokenHash, arg.Name)
+	row := q.db.QueryRowContext(ctx, createDevice,
+		arg.UserID,
+		arg.TokenHash,
+		arg.Name,
+		arg.ShortID,
+	)
 	var i Device
 	err := row.Scan(
 		&i.ID,
@@ -42,6 +49,7 @@ func (q *Queries) CreateDevice(ctx context.Context, arg CreateDeviceParams) (Dev
 		&i.LastOnlineAt,
 		&i.SimList,
 		&i.CreatedAt,
+		&i.ShortID,
 	)
 	return i, err
 }
@@ -61,18 +69,40 @@ func (q *Queries) DeleteDevice(ctx context.Context, arg DeleteDeviceParams) erro
 }
 
 const findAllDevicesByUserID = `-- name: FindAllDevicesByUserID :many
-SELECT id, user_id, token_hash, name, is_active, to_sim, sms_delay, battery, is_charging, is_online, last_online_at, sim_list, created_at FROM devices WHERE user_id = $1 ORDER BY created_at DESC
+SELECT d.id, d.user_id, d.token_hash, d.name, d.is_active, d.to_sim, d.sms_delay, d.battery, d.is_charging, d.is_online, d.last_online_at, d.sim_list, d.created_at, d.short_id,
+  (SELECT COUNT(*) FROM sms s WHERE s.device_id = d.id AND s.status = 'pending')::int AS queue
+FROM devices d
+WHERE d.user_id = $1
+ORDER BY d.created_at DESC
 `
 
-func (q *Queries) FindAllDevicesByUserID(ctx context.Context, userID uuid.UUID) ([]Device, error) {
+type FindAllDevicesByUserIDRow struct {
+	ID           uuid.UUID       `json:"id"`
+	UserID       uuid.UUID       `json:"user_id"`
+	TokenHash    string          `json:"token_hash"`
+	Name         string          `json:"name"`
+	IsActive     bool            `json:"is_active"`
+	ToSim        int32           `json:"to_sim"`
+	SmsDelay     int32           `json:"sms_delay"`
+	Battery      int32           `json:"battery"`
+	IsCharging   bool            `json:"is_charging"`
+	IsOnline     bool            `json:"is_online"`
+	LastOnlineAt sql.NullTime    `json:"last_online_at"`
+	SimList      json.RawMessage `json:"sim_list"`
+	CreatedAt    time.Time       `json:"created_at"`
+	ShortID      string          `json:"short_id"`
+	Queue        int32           `json:"queue"`
+}
+
+func (q *Queries) FindAllDevicesByUserID(ctx context.Context, userID uuid.UUID) ([]FindAllDevicesByUserIDRow, error) {
 	rows, err := q.db.QueryContext(ctx, findAllDevicesByUserID, userID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Device
+	var items []FindAllDevicesByUserIDRow
 	for rows.Next() {
-		var i Device
+		var i FindAllDevicesByUserIDRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.UserID,
@@ -87,6 +117,8 @@ func (q *Queries) FindAllDevicesByUserID(ctx context.Context, userID uuid.UUID) 
 			&i.LastOnlineAt,
 			&i.SimList,
 			&i.CreatedAt,
+			&i.ShortID,
+			&i.Queue,
 		); err != nil {
 			return nil, err
 		}
@@ -102,7 +134,11 @@ func (q *Queries) FindAllDevicesByUserID(ctx context.Context, userID uuid.UUID) 
 }
 
 const findDeviceByID = `-- name: FindDeviceByID :one
-SELECT id, user_id, token_hash, name, is_active, to_sim, sms_delay, battery, is_charging, is_online, last_online_at, sim_list, created_at FROM devices WHERE id = $1 AND user_id = $2 LIMIT 1
+SELECT d.id, d.user_id, d.token_hash, d.name, d.is_active, d.to_sim, d.sms_delay, d.battery, d.is_charging, d.is_online, d.last_online_at, d.sim_list, d.created_at, d.short_id,
+  (SELECT COUNT(*) FROM sms s WHERE s.device_id = d.id AND s.status = 'pending')::int AS queue
+FROM devices d
+WHERE d.id = $1 AND d.user_id = $2
+LIMIT 1
 `
 
 type FindDeviceByIDParams struct {
@@ -110,9 +146,27 @@ type FindDeviceByIDParams struct {
 	UserID uuid.UUID `json:"user_id"`
 }
 
-func (q *Queries) FindDeviceByID(ctx context.Context, arg FindDeviceByIDParams) (Device, error) {
+type FindDeviceByIDRow struct {
+	ID           uuid.UUID       `json:"id"`
+	UserID       uuid.UUID       `json:"user_id"`
+	TokenHash    string          `json:"token_hash"`
+	Name         string          `json:"name"`
+	IsActive     bool            `json:"is_active"`
+	ToSim        int32           `json:"to_sim"`
+	SmsDelay     int32           `json:"sms_delay"`
+	Battery      int32           `json:"battery"`
+	IsCharging   bool            `json:"is_charging"`
+	IsOnline     bool            `json:"is_online"`
+	LastOnlineAt sql.NullTime    `json:"last_online_at"`
+	SimList      json.RawMessage `json:"sim_list"`
+	CreatedAt    time.Time       `json:"created_at"`
+	ShortID      string          `json:"short_id"`
+	Queue        int32           `json:"queue"`
+}
+
+func (q *Queries) FindDeviceByID(ctx context.Context, arg FindDeviceByIDParams) (FindDeviceByIDRow, error) {
 	row := q.db.QueryRowContext(ctx, findDeviceByID, arg.ID, arg.UserID)
-	var i Device
+	var i FindDeviceByIDRow
 	err := row.Scan(
 		&i.ID,
 		&i.UserID,
@@ -127,12 +181,14 @@ func (q *Queries) FindDeviceByID(ctx context.Context, arg FindDeviceByIDParams) 
 		&i.LastOnlineAt,
 		&i.SimList,
 		&i.CreatedAt,
+		&i.ShortID,
+		&i.Queue,
 	)
 	return i, err
 }
 
 const findDeviceByTokenHash = `-- name: FindDeviceByTokenHash :one
-SELECT id, user_id, token_hash, name, is_active, to_sim, sms_delay, battery, is_charging, is_online, last_online_at, sim_list, created_at FROM devices WHERE token_hash = $1 LIMIT 1
+SELECT id, user_id, token_hash, name, is_active, to_sim, sms_delay, battery, is_charging, is_online, last_online_at, sim_list, created_at, short_id FROM devices WHERE token_hash = $1 LIMIT 1
 `
 
 func (q *Queries) FindDeviceByTokenHash(ctx context.Context, tokenHash string) (Device, error) {
@@ -152,7 +208,50 @@ func (q *Queries) FindDeviceByTokenHash(ctx context.Context, tokenHash string) (
 		&i.LastOnlineAt,
 		&i.SimList,
 		&i.CreatedAt,
+		&i.ShortID,
 	)
+	return i, err
+}
+
+const getDeviceStatsSummary = `-- name: GetDeviceStatsSummary :one
+SELECT
+  COUNT(*)::int AS total,
+  COALESCE(SUM(CASE WHEN is_online THEN 1 ELSE 0 END), 0)::int AS online,
+  COALESCE(SUM((SELECT COUNT(*) FROM sms s WHERE s.device_id = d.id AND s.status = 'pending')), 0)::int AS total_queue
+FROM devices d
+WHERE d.user_id = $1
+`
+
+type GetDeviceStatsSummaryRow struct {
+	Total      int32 `json:"total"`
+	Online     int32 `json:"online"`
+	TotalQueue int32 `json:"total_queue"`
+}
+
+func (q *Queries) GetDeviceStatsSummary(ctx context.Context, userID uuid.UUID) (GetDeviceStatsSummaryRow, error) {
+	row := q.db.QueryRowContext(ctx, getDeviceStatsSummary, userID)
+	var i GetDeviceStatsSummaryRow
+	err := row.Scan(&i.Total, &i.Online, &i.TotalQueue)
+	return i, err
+}
+
+const getMinBatteryDevice = `-- name: GetMinBatteryDevice :one
+SELECT id, name, battery::int FROM devices
+WHERE user_id = $1
+ORDER BY battery ASC
+LIMIT 1
+`
+
+type GetMinBatteryDeviceRow struct {
+	ID      uuid.UUID `json:"id"`
+	Name    string    `json:"name"`
+	Battery int32     `json:"battery"`
+}
+
+func (q *Queries) GetMinBatteryDevice(ctx context.Context, userID uuid.UUID) (GetMinBatteryDeviceRow, error) {
+	row := q.db.QueryRowContext(ctx, getMinBatteryDevice, userID)
+	var i GetMinBatteryDeviceRow
+	err := row.Scan(&i.ID, &i.Name, &i.Battery)
 	return i, err
 }
 

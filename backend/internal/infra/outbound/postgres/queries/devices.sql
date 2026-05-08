@@ -1,8 +1,16 @@
 -- name: FindAllDevicesByUserID :many
-SELECT * FROM devices WHERE user_id = $1 ORDER BY created_at DESC;
+SELECT d.*,
+  (SELECT COUNT(*) FROM sms s WHERE s.device_id = d.id AND s.status = 'pending')::int AS queue
+FROM devices d
+WHERE d.user_id = $1
+ORDER BY d.created_at DESC;
 
 -- name: FindDeviceByID :one
-SELECT * FROM devices WHERE id = $1 AND user_id = $2 LIMIT 1;
+SELECT d.*,
+  (SELECT COUNT(*) FROM sms s WHERE s.device_id = d.id AND s.status = 'pending')::int AS queue
+FROM devices d
+WHERE d.id = $1 AND d.user_id = $2
+LIMIT 1;
 
 -- name: UpdateDeviceSettings :exec
 UPDATE devices
@@ -15,8 +23,8 @@ WHERE id = $1 AND user_id = $2;
 DELETE FROM devices WHERE id = $1 AND user_id = $2;
 
 -- name: CreateDevice :one
-INSERT INTO devices (user_id, token_hash, name)
-VALUES ($1, $2, $3)
+INSERT INTO devices (user_id, token_hash, name, short_id)
+VALUES ($1, $2, $3, $4)
 RETURNING *;
 
 -- name: FindDeviceByTokenHash :one
@@ -33,3 +41,17 @@ WHERE id = $1;
 
 -- name: SetDeviceOnline :exec
 UPDATE devices SET is_online = $2, last_online_at = NOW() WHERE id = $1;
+
+-- name: GetDeviceStatsSummary :one
+SELECT
+  COUNT(*)::int AS total,
+  COALESCE(SUM(CASE WHEN is_online THEN 1 ELSE 0 END), 0)::int AS online,
+  COALESCE(SUM((SELECT COUNT(*) FROM sms s WHERE s.device_id = d.id AND s.status = 'pending')), 0)::int AS total_queue
+FROM devices d
+WHERE d.user_id = $1;
+
+-- name: GetMinBatteryDevice :one
+SELECT id, name, battery::int FROM devices
+WHERE user_id = $1
+ORDER BY battery ASC
+LIMIT 1;

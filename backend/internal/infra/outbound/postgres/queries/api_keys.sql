@@ -12,5 +12,8 @@ RETURNING *;
 -- name: UpdateApiKeyIsActive :exec
 UPDATE api_keys SET is_active = $1 WHERE id = $2 AND user_id = $3;
 
+-- name: UpdateApiKeyLastUsedAt :exec
+UPDATE api_keys SET last_used_at = NOW() WHERE id = $1;
+
 -- name: DeleteApiKey :exec
 DELETE FROM api_keys WHERE id = $1 AND user_id = $2;

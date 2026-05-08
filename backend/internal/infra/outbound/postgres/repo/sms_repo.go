@@ -74,6 +74,7 @@ func (r *SmsRepo) Create(ctx context.Context, sms *entity.Sms) (*entity.Sms, err
 		PhoneNumber:  row.PhoneNumber,
 		Direction:    entity.SmsDirection(row.Direction),
 		Status:       row.Status,
+		Error:        nullStringToPtr(row.ErrorMessage),
 		DeviceID:     nullUUIDToPtr(row.DeviceID),
 		DeviceTookID: nullUUIDToPtr(row.DeviceTookID),
 		SimID:        nullUUIDToPtr(row.SimID),
@@ -101,6 +102,7 @@ func (r *SmsRepo) FindByID(ctx context.Context, id, userID uuid.UUID) (*entity.S
 		PhoneNumber:    row.PhoneNumber,
 		Direction:      entity.SmsDirection(row.Direction),
 		Status:         row.Status,
+		Error:          nullStringToPtr(row.ErrorMessage),
 		DeviceID:       nullUUIDToPtr(row.DeviceID),
 		DeviceTookID:   nullUUIDToPtr(row.DeviceTookID),
 		DeviceTookName: nullStringToPtr(row.DeviceTookName),
@@ -111,12 +113,20 @@ func (r *SmsRepo) FindByID(ctx context.Context, id, userID uuid.UUID) (*entity.S
 	}, nil
 }
 
-func (r *SmsRepo) UpdateStatus(ctx context.Context, id, userID uuid.UUID, status string) error {
+func (r *SmsRepo) UpdateStatus(ctx context.Context, id, userID uuid.UUID, status string, errMsg *string) error {
 	return r.q.UpdateSmsStatus(ctx, sqlcdb.UpdateSmsStatusParams{
-		Status: status,
-		ID:     id,
-		UserID: userID,
+		Status:       status,
+		ErrorMessage: ptrToNullString(errMsg),
+		ID:           id,
+		UserID:       userID,
 	})
+}
+
+func ptrToNullString(s *string) sql.NullString {
+	if s != nil {
+		return sql.NullString{String: *s, Valid: true}
+	}
+	return sql.NullString{}
 }
 
 func (r *SmsRepo) Delete(ctx context.Context, id, userID uuid.UUID) error {
@@ -139,29 +149,31 @@ func (r *SmsRepo) List(ctx context.Context, params service.ListSmsParams) ([]*en
 	pageOffset := (params.Page - 1) * params.PageSize
 
 	rows, err := r.q.ListSms(ctx, sqlcdb.ListSmsParams{
-		UserID:       params.UserID,
-		Search:       params.Search,
-		FilterStatus: filterStatus,
-		FilterPhone:  params.FilterPhone,
-		FilterDevice: params.FilterDevice,
-		DateFrom:     dateFrom,
-		DateTo:       dateTo,
-		SortDesc:     params.SortDesc,
-		PageOffset:   pageOffset,
-		PageSize:     params.PageSize,
+		UserID:          params.UserID,
+		Search:          params.Search,
+		FilterStatus:    filterStatus,
+		FilterDirection: params.FilterDirection,
+		FilterPhone:     params.FilterPhone,
+		FilterDevice:    params.FilterDevice,
+		DateFrom:        dateFrom,
+		DateTo:          dateTo,
+		SortDesc:        params.SortDesc,
+		PageOffset:      pageOffset,
+		PageSize:        params.PageSize,
 	})
 	if err != nil {
 		return nil, 0, err
 	}
 
 	count, err := r.q.CountSms(ctx, sqlcdb.CountSmsParams{
-		UserID:       params.UserID,
-		Search:       params.Search,
-		FilterStatus: filterStatus,
-		FilterPhone:  params.FilterPhone,
-		FilterDevice: params.FilterDevice,
-		DateFrom:     dateFrom,
-		DateTo:       dateTo,
+		UserID:          params.UserID,
+		Search:          params.Search,
+		FilterStatus:    filterStatus,
+		FilterDirection: params.FilterDirection,
+		FilterPhone:     params.FilterPhone,
+		FilterDevice:    params.FilterDevice,
+		DateFrom:        dateFrom,
+		DateTo:          dateTo,
 	})
 	if err != nil {
 		return nil, 0, err
@@ -176,6 +188,7 @@ func (r *SmsRepo) List(ctx context.Context, params service.ListSmsParams) ([]*en
 			PhoneNumber:    row.PhoneNumber,
 			Direction:      entity.SmsDirection(row.Direction),
 			Status:         row.Status,
+			Error:          nullStringToPtr(row.ErrorMessage),
 			DeviceID:       nullUUIDToPtr(row.DeviceID),
 			DeviceTookID:   nullUUIDToPtr(row.DeviceTookID),
 			DeviceTookName: nullStringToPtr(row.DeviceTookName),
@@ -231,11 +244,12 @@ func (r *SmsRepo) FindPendingForDevice(ctx context.Context, userID, deviceID uui
 	}, nil
 }
 
-func (r *SmsRepo) UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, simTookID *uuid.UUID, status string) error {
+func (r *SmsRepo) UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, simTookID *uuid.UUID, status string, errMsg *string) error {
 	return r.q.UpdateSmsDeviceTook(ctx, sqlcdb.UpdateSmsDeviceTookParams{
 		DeviceTookID: uuid.NullUUID{UUID: deviceID, Valid: true},
 		SimTookID:    ptrToNullUUID(simTookID),
 		Status:       status,
+		ErrorMessage: ptrToNullString(errMsg),
 		ID:           smsID,
 	})
 }
@@ -263,4 +277,34 @@ func (r *SmsRepo) CreateIncoming(ctx context.Context, userID, deviceID uuid.UUID
 		CreatedAt:    row.CreatedAt,
 		UpdatedAt:    row.UpdatedAt,
 	}, nil
+}
+
+func (r *SmsRepo) CountByStatusForPeriod(ctx context.Context, userID uuid.UUID, from *time.Time) (map[string]int64, error) {
+	var fromTime time.Time
+	if from != nil {
+		fromTime = *from
+	}
+	rows, err := r.q.CountSmsByStatusForPeriod(ctx, sqlcdb.CountSmsByStatusForPeriodParams{
+		UserID:  userID,
+		Column2: fromTime,
+	})
+	if err != nil {
+		return nil, err
+	}
+	result := make(map[string]int64, len(rows))
+	for _, row := range rows {
+		result[row.Status] = row.Count
+	}
+	return result, nil
+}
+
+func (r *SmsRepo) CountIncomingForPeriod(ctx context.Context, userID uuid.UUID, from *time.Time) (int64, error) {
+	var fromTime time.Time
+	if from != nil {
+		fromTime = *from
+	}
+	return r.q.CountIncomingForPeriod(ctx, sqlcdb.CountIncomingForPeriodParams{
+		UserID:  userID,
+		Column2: fromTime,
+	})
 }

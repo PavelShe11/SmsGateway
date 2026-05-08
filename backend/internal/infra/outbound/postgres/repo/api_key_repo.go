@@ -21,7 +21,7 @@ func NewApiKeyRepo(db *sqlx.DB) *ApiKeyRepo {
 }
 
 func mapApiKey(row sqlcdb.ApiKey) *entity.ApiKey {
-	return &entity.ApiKey{
+	k := &entity.ApiKey{
 		ID:        row.ID,
 		UserID:    row.UserID,
 		Name:      row.Name,
@@ -29,6 +29,10 @@ func mapApiKey(row sqlcdb.ApiKey) *entity.ApiKey {
 		IsActive:  row.IsActive,
 		CreatedAt: row.CreatedAt,
 	}
+	if row.LastUsedAt.Valid {
+		k.LastUsedAt = &row.LastUsedAt.Time
+	}
+	return k
 }
 
 func (r *ApiKeyRepo) FindByKeyHash(ctx context.Context, keyHash string) (*entity.ApiKey, error) {
@@ -73,6 +77,10 @@ func (r *ApiKeyRepo) SetActive(ctx context.Context, id, userID uuid.UUID, isActi
 		ID:       id,
 		UserID:   userID,
 	})
+}
+
+func (r *ApiKeyRepo) UpdateLastUsedAt(ctx context.Context, id uuid.UUID) error {
+	return r.q.UpdateApiKeyLastUsedAt(ctx, id)
 }
 
 func (r *ApiKeyRepo) Delete(ctx context.Context, id, userID uuid.UUID) error {

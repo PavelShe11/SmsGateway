@@ -18,7 +18,7 @@ type DeviceRepository interface {
 	FindByID(ctx context.Context, id, userID uuid.UUID) (*entity.Device, error)
 	UpdateSettings(ctx context.Context, id, userID uuid.UUID, isActive *bool, toSim *int32, smsDelay *int32) error
 	Delete(ctx context.Context, id, userID uuid.UUID) error
-	Create(ctx context.Context, userID uuid.UUID, name, tokenHash string) (*entity.Device, error)
+	Create(ctx context.Context, userID uuid.UUID, name, tokenHash, shortID string) (*entity.Device, error)
 	FindByTokenHash(ctx context.Context, tokenHash string) (*entity.Device, error)
 	UpdateHeartbeat(ctx context.Context, id uuid.UUID, battery int32, isCharging bool, simList []entity.SimInfo) error
 	SetOnline(ctx context.Context, id uuid.UUID, isOnline bool) error
@@ -102,7 +102,12 @@ func (s *DeviceService) BindDevice(ctx context.Context, code, name string) (*ent
 	hash := sha256.Sum256([]byte(plainToken))
 	tokenHash := hex.EncodeToString(hash[:])
 
-	device, err := s.deviceRepo.Create(ctx, binding.UserID, name, tokenHash)
+	shortID, err := generateShortID()
+	if err != nil {
+		return nil, "", err
+	}
+
+	device, err := s.deviceRepo.Create(ctx, binding.UserID, name, tokenHash, shortID)
 	if err != nil {
 		return nil, "", err
 	}
@@ -135,4 +140,18 @@ func (s *DeviceService) UpdateHeartbeat(ctx context.Context, deviceID uuid.UUID,
 // SetOnline обновляет статус онлайн.
 func (s *DeviceService) SetOnline(ctx context.Context, deviceID uuid.UUID, isOnline bool) error {
 	return s.deviceRepo.SetOnline(ctx, deviceID, isOnline)
+}
+
+const shortIDCharset = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789"
+
+func generateShortID() (string, error) {
+	b := make([]byte, 6)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	result := make([]byte, 6)
+	for i := range b {
+		result[i] = shortIDCharset[int(b[i])%len(shortIDCharset)]
+	}
+	return string(result), nil
 }

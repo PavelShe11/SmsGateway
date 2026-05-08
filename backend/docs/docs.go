@@ -620,6 +620,57 @@ const docTemplate = `{
                 }
             }
         },
+        "/devices/{device_id}/restart": {
+            "post": {
+                "security": [
+                    {
+                        "sessionAuth": []
+                    }
+                ],
+                "tags": [
+                    "devices"
+                ],
+                "summary": "Перезапустить агент на устройстве",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "UUID устройства",
+                        "name": "device_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/sms": {
             "get": {
                 "security": [
@@ -972,6 +1023,53 @@ const docTemplate = `{
                     }
                 }
             }
+        },
+        "/stats": {
+            "get": {
+                "security": [
+                    {
+                        "sessionAuth": []
+                    },
+                    {
+                        "apiKeyAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "stats"
+                ],
+                "summary": "Статистика для дашборда",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Период: 24h, 7d, 30d, all",
+                        "name": "period",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_infra_inbound_http_handler.statsResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
+                        }
+                    }
+                }
+            }
         }
     },
     "definitions": {
@@ -995,6 +1093,9 @@ const docTemplate = `{
                 },
                 "is_active": {
                     "type": "boolean"
+                },
+                "last_used_at": {
+                    "type": "integer"
                 },
                 "name": {
                     "type": "string"
@@ -1090,6 +1191,12 @@ const docTemplate = `{
                 "name": {
                     "type": "string"
                 },
+                "queue": {
+                    "type": "integer"
+                },
+                "short_id": {
+                    "type": "string"
+                },
                 "sim_list": {
                     "type": "array",
                     "items": {
@@ -1100,6 +1207,23 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "to_sim": {
+                    "type": "integer"
+                }
+            }
+        },
+        "internal_infra_inbound_http_handler.deviceStatsResponse": {
+            "type": "object",
+            "properties": {
+                "min_battery": {
+                    "$ref": "#/definitions/internal_infra_inbound_http_handler.minBatteryResponse"
+                },
+                "online": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                },
+                "total_queue": {
                     "type": "integer"
                 }
             }
@@ -1129,6 +1253,46 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/internal_infra_inbound_http_handler.smsResponse"
                     }
+                }
+            }
+        },
+        "internal_infra_inbound_http_handler.minBatteryResponse": {
+            "type": "object",
+            "properties": {
+                "battery": {
+                    "type": "integer"
+                },
+                "device_id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_infra_inbound_http_handler.outgoingStatsResponse": {
+            "type": "object",
+            "properties": {
+                "canceled": {
+                    "type": "integer"
+                },
+                "delivered": {
+                    "type": "integer"
+                },
+                "delivery_error": {
+                    "type": "integer"
+                },
+                "pending": {
+                    "type": "integer"
+                },
+                "processing": {
+                    "type": "integer"
+                },
+                "send_error": {
+                    "type": "integer"
+                },
+                "sent": {
+                    "type": "integer"
                 }
             }
         },
@@ -1230,6 +1394,9 @@ const docTemplate = `{
                 "direction": {
                     "type": "string"
                 },
+                "error": {
+                    "type": "string"
+                },
                 "id": {
                     "type": "string"
                 },
@@ -1253,6 +1420,25 @@ const docTemplate = `{
                 }
             }
         },
+        "internal_infra_inbound_http_handler.statsResponse": {
+            "type": "object",
+            "properties": {
+                "devices": {
+                    "$ref": "#/definitions/internal_infra_inbound_http_handler.deviceStatsResponse"
+                },
+                "incoming": {
+                    "type": "object",
+                    "properties": {
+                        "count": {
+                            "type": "integer"
+                        }
+                    }
+                },
+                "outgoing": {
+                    "$ref": "#/definitions/internal_infra_inbound_http_handler.outgoingStatsResponse"
+                }
+            }
+        },
         "internal_infra_inbound_http_handler.toggleApiKeyStatusRequest": {
             "type": "object",
             "properties": {
@@ -1267,6 +1453,9 @@ const docTemplate = `{
                 "status"
             ],
             "properties": {
+                "error": {
+                    "type": "string"
+                },
                 "status": {
                     "type": "string"
                 }
@@ -1291,6 +1480,17 @@ const docTemplate = `{
         }
     },
     "securityDefinitions": {
+        "apiKeyAuth": {
+            "type": "apiKey",
+            "name": "X-Api-Key",
+            "in": "header"
+        },
+        "deviceToken": {
+            "description": "Токен устройства, выдаётся при привязке через /devices/bind",
+            "type": "apiKey",
+            "name": "X-Device-Token",
+            "in": "header"
+        },
         "sessionAuth": {
             "description": "httpOnly cookie, TTL 30 дней (sliding window)",
             "type": "apiKey",

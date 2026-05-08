@@ -38,10 +38,11 @@ type toggleApiKeyStatusRequest struct {
 }
 
 type apiKeyResponse struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	IsActive  bool   `json:"is_active"`
-	CreatedAt int64  `json:"created_at"`
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	IsActive   bool   `json:"is_active"`
+	CreatedAt  int64  `json:"created_at"`
+	LastUsedAt *int64 `json:"last_used_at"`
 }
 
 type createApiKeyResponse struct {
@@ -52,12 +53,17 @@ type createApiKeyResponse struct {
 }
 
 func apiKeyToResponse(k *entity.ApiKey) apiKeyResponse {
-	return apiKeyResponse{
+	r := apiKeyResponse{
 		ID:        k.ID.String(),
 		Name:      k.Name,
 		IsActive:  k.IsActive,
 		CreatedAt: k.CreatedAt.Unix(),
 	}
+	if k.LastUsedAt != nil {
+		ts := k.LastUsedAt.Unix()
+		r.LastUsedAt = &ts
+	}
+	return r
 }
 
 // ── Handlers ──────────────────────────────────────────────────────────────────

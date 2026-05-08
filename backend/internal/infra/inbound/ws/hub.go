@@ -46,6 +46,33 @@ func (h *Hub) Unregister(deviceID uuid.UUID) {
 	h.mu.Unlock()
 }
 
+func (h *Hub) SendRestartCommand(deviceID uuid.UUID) bool {
+	h.mu.RLock()
+	_, ok := h.conns[deviceID]
+	h.mu.RUnlock()
+	if !ok {
+		return false
+	}
+
+	payload, err := marshalEvent("command:restart", nil)
+	if err != nil {
+		h.log.Error("marshal command:restart failed", zap.Error(err))
+		return false
+	}
+
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	entry, ok := h.conns[deviceID]
+	if !ok {
+		return false
+	}
+	if err := entry.conn.WriteMessage(websocket.TextMessage, payload); err != nil {
+		h.log.Warn("write command:restart failed", zap.String("device_id", deviceID.String()), zap.Error(err))
+		return false
+	}
+	return true
+}
+
 func (h *Hub) SendNextSms(ctx context.Context, device *entity.Device) {
 	if !device.IsActive {
 		return

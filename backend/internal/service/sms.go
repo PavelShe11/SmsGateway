@@ -11,27 +11,28 @@ import (
 )
 
 type ListSmsParams struct {
-	UserID       uuid.UUID
-	Page         int32
-	PageSize     int32
-	Search       string
-	FilterStatus []string
-	FilterPhone  string
-	FilterDevice string
-	DateFrom     *time.Time
-	DateTo       *time.Time
-	SortDesc     bool
+	UserID          uuid.UUID
+	Page            int32
+	PageSize        int32
+	Search          string
+	FilterStatus    []string
+	FilterDirection string
+	FilterPhone     string
+	FilterDevice    string
+	DateFrom        *time.Time
+	DateTo          *time.Time
+	SortDesc        bool
 }
 
 type SmsRepository interface {
 	Create(ctx context.Context, sms *entity.Sms) (*entity.Sms, error)
 	FindByID(ctx context.Context, id, userID uuid.UUID) (*entity.Sms, error)
-	UpdateStatus(ctx context.Context, id, userID uuid.UUID, status string) error
+	UpdateStatus(ctx context.Context, id, userID uuid.UUID, status string, errMsg *string) error
 	Delete(ctx context.Context, id, userID uuid.UUID) error
 	List(ctx context.Context, params ListSmsParams) ([]*entity.Sms, int64, error)
 	CountByStatus(ctx context.Context, userID uuid.UUID) (map[string]int64, error)
 	FindPendingForDevice(ctx context.Context, userID, deviceID uuid.UUID) (*entity.Sms, error)
-	UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, simTookID *uuid.UUID, status string) error
+	UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, simTookID *uuid.UUID, status string, errMsg *string) error
 	CreateIncoming(ctx context.Context, userID, deviceID uuid.UUID, simID *uuid.UUID, phone, message string) (*entity.Sms, error)
 }
 
@@ -73,7 +74,7 @@ func (s *SmsService) GetByID(ctx context.Context, id, userID uuid.UUID) (*entity
 }
 
 // UpdateStatus обновляет статус SMS.
-func (s *SmsService) UpdateStatus(ctx context.Context, id, userID uuid.UUID, status string) error {
+func (s *SmsService) UpdateStatus(ctx context.Context, id, userID uuid.UUID, status string, errMsg *string) error {
 	if status == "canceled" {
 		currentSms, err := s.smsRepo.FindByID(ctx, id, userID)
 		if err != nil {
@@ -84,7 +85,7 @@ func (s *SmsService) UpdateStatus(ctx context.Context, id, userID uuid.UUID, sta
 			return apperr.ErrInvalidSmsStatus
 		}
 	}
-	return s.smsRepo.UpdateStatus(ctx, id, userID, status)
+	return s.smsRepo.UpdateStatus(ctx, id, userID, status, errMsg)
 }
 
 // Delete удаляет SMS.
@@ -113,9 +114,9 @@ func (s *SmsService) FindPendingForDevice(ctx context.Context, userID, deviceID 
 	return s.smsRepo.FindPendingForDevice(ctx, userID, deviceID)
 }
 
-// UpdateDeviceTook обновляет device_took_id, sim_took_id и статус SMS.
-func (s *SmsService) UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, simTookID *uuid.UUID, status string) error {
-	return s.smsRepo.UpdateDeviceTook(ctx, smsID, deviceID, simTookID, status)
+// UpdateDeviceTook обновляет device_took_id, sim_took_id, статус и текст ошибки SMS.
+func (s *SmsService) UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, simTookID *uuid.UUID, status string, errMsg *string) error {
+	return s.smsRepo.UpdateDeviceTook(ctx, smsID, deviceID, simTookID, status, errMsg)
 }
 
 // CreateIncoming создаёт запись входящего SMS.

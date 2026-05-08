@@ -13,6 +13,14 @@
 //	@in							cookie
 //	@name						session
 //	@description				httpOnly cookie, TTL 30 дней (sliding window)
+//	@securityDefinitions.apikey	apiKeyAuth
+//	@in							header
+//	@name						X-Api-Key
+//	@securityDefinitions.apikey	deviceToken
+//	@in							header
+//	@name						X-Device-Token
+//	@description				Токен устройства, выдаётся при привязке через /devices/bind
+
 package main
 
 import (
@@ -21,6 +29,11 @@ import (
 	"github.com/PavelShe11/SmsGateway/backend/internal/app"
 	"go.uber.org/zap"
 )
+
+/*
+TODO: Проверить нужны ли в приложении транзакции
+TODO: Проверить нужно ли изменять индексы в БД
+*/
 
 func main() {
 	if err := app.New().Run(); err != nil {

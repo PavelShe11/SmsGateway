@@ -20,6 +20,7 @@ type Sms struct {
 	PhoneNumber    string
 	Direction      SmsDirection
 	Status         string
+	Error          *string
 	DeviceID       *uuid.UUID
 	DeviceTookID   *uuid.UUID
 	DeviceTookName *string

@@ -57,12 +57,13 @@ func (ns NullSmsDirection) Value() (driver.Value, error) {
 }
 
 type ApiKey struct {
-	ID        uuid.UUID `json:"id"`
-	UserID    uuid.UUID `json:"user_id"`
-	Name      string    `json:"name"`
-	KeyHash   string    `json:"key_hash"`
-	IsActive  bool      `json:"is_active"`
-	CreatedAt time.Time `json:"created_at"`
+	ID         uuid.UUID    `json:"id"`
+	UserID     uuid.UUID    `json:"user_id"`
+	Name       string       `json:"name"`
+	KeyHash    string       `json:"key_hash"`
+	IsActive   bool         `json:"is_active"`
+	CreatedAt  time.Time    `json:"created_at"`
+	LastUsedAt sql.NullTime `json:"last_used_at"`
 }
 
 type Device struct {
@@ -79,6 +80,7 @@ type Device struct {
 	LastOnlineAt sql.NullTime    `json:"last_online_at"`
 	SimList      json.RawMessage `json:"sim_list"`
 	CreatedAt    time.Time       `json:"created_at"`
+	ShortID      string          `json:"short_id"`
 }
 
 type DeviceBindingCode struct {
@@ -113,18 +115,19 @@ type Sim struct {
 }
 
 type Sm struct {
-	ID           uuid.UUID     `json:"id"`
-	UserID       uuid.UUID     `json:"user_id"`
-	Message      string        `json:"message"`
-	PhoneNumber  string        `json:"phone_number"`
-	Direction    SmsDirection  `json:"direction"`
-	DeviceID     uuid.NullUUID `json:"device_id"`
-	DeviceTookID uuid.NullUUID `json:"device_took_id"`
-	CreatedAt    time.Time     `json:"created_at"`
-	UpdatedAt    time.Time     `json:"updated_at"`
-	Status       string        `json:"status"`
-	SimID        uuid.NullUUID `json:"sim_id"`
-	SimTookID    uuid.NullUUID `json:"sim_took_id"`
+	ID           uuid.UUID      `json:"id"`
+	UserID       uuid.UUID      `json:"user_id"`
+	Message      string         `json:"message"`
+	PhoneNumber  string         `json:"phone_number"`
+	Direction    SmsDirection   `json:"direction"`
+	DeviceID     uuid.NullUUID  `json:"device_id"`
+	DeviceTookID uuid.NullUUID  `json:"device_took_id"`
+	CreatedAt    time.Time      `json:"created_at"`
+	UpdatedAt    time.Time      `json:"updated_at"`
+	Status       string         `json:"status"`
+	SimID        uuid.NullUUID  `json:"sim_id"`
+	SimTookID    uuid.NullUUID  `json:"sim_took_id"`
+	ErrorMessage sql.NullString `json:"error_message"`
 }
 
 type SmsStatus struct {

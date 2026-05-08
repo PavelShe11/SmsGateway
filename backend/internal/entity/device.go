@@ -17,15 +17,29 @@ type Device struct {
 	UserID       uuid.UUID
 	TokenHash    string
 	Name         string
+	ShortID      string
 	IsActive     bool
 	ToSim        int32
 	SmsDelay     int32
 	Battery      int32
 	IsCharging   bool
 	IsOnline     bool
+	Queue        int32
 	LastOnlineAt *time.Time
 	SimList      []SimInfo
 	CreatedAt    time.Time
+}
+
+type DeviceStatsSummary struct {
+	Total      int32
+	Online     int32
+	TotalQueue int32
+}
+
+type MinBatteryDevice struct {
+	ID      uuid.UUID
+	Name    string
+	Battery int32
 }
 
 type DeviceBindingCode struct {

@@ -36,6 +36,7 @@ type diContainer struct {
 	smsService    *service.SmsService
 	apiKeyService *service.ApiKeyService
 	deviceService *service.DeviceService
+	statsService  *service.StatsService
 
 	wsHub     *ws.Hub
 	wsHandler *ws.Handler
@@ -46,6 +47,7 @@ type diContainer struct {
 	smsHandler    *handler.SmsHandler
 	apiKeyHandler *handler.ApiKeyHandler
 	deviceHandler *handler.DevicesHandler
+	statsHandler  *handler.StatsHandler
 
 	emailSender *sender.Email
 }
@@ -219,9 +221,23 @@ func (d *diContainer) DeviceService() *service.DeviceService {
 
 func (d *diContainer) DeviceHandler() *handler.DevicesHandler {
 	if d.deviceHandler == nil {
-		d.deviceHandler = handler.NewDevicesHandler(d.DeviceService(), d.Logger())
+		d.deviceHandler = handler.NewDevicesHandler(d.DeviceService(), d.WsHub(), d.Logger())
 	}
 	return d.deviceHandler
+}
+
+func (d *diContainer) StatsService() *service.StatsService {
+	if d.statsService == nil {
+		d.statsService = service.NewStatsService(d.SmsRepo(), d.DeviceRepo())
+	}
+	return d.statsService
+}
+
+func (d *diContainer) StatsHandler() *handler.StatsHandler {
+	if d.statsHandler == nil {
+		d.statsHandler = handler.NewStatsHandler(d.StatsService(), d.Logger())
+	}
+	return d.statsHandler
 }
 
 func (d *diContainer) WsHandler() *ws.Handler {
@@ -252,6 +268,7 @@ func (d *diContainer) Router() *inboundhttp.Router {
 			d.SmsHandler(),
 			d.ApiKeyHandler(),
 			d.DeviceHandler(),
+			d.StatsHandler(),
 			d.WsHandler(),
 		)
 		closer.Add("http-server", r.Stop)

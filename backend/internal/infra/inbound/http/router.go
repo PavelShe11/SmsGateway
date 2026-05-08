@@ -28,6 +28,7 @@ func NewRouter(
 	smsHandler *handler.SmsHandler,
 	apiKeyHandler *handler.ApiKeyHandler,
 	devicesHandler *handler.DevicesHandler,
+	statsHandler *handler.StatsHandler,
 	wsHandler *ws.Handler,
 ) *Router {
 	g := gin.Default()
@@ -91,7 +92,12 @@ func NewRouter(
 
 	bindingGroup := g.Group("/devices")
 	bindingGroup.Use(sessionAuthMiddleware)
-	bindingGroup.POST("/generate-binding-code", devicesHandler.GenerateBindingCode)
+	{
+		bindingGroup.POST("/generate-binding-code", devicesHandler.GenerateBindingCode)
+		bindingGroup.POST("/:device_id/restart", devicesHandler.RestartDevice)
+	}
+
+	g.GET("/stats", authMiddleware, statsHandler.Get)
 
 	g.GET("/ws", wsHandler.ServeWS)
 
