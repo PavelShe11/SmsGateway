@@ -1,153 +1,224 @@
-<!-- frontend/src/views/DevicesView.vue -->
 <template>
-  <div class="devices-page">
-    <div class="devices-page__header">
-      <h1 class="devices-page__title">Список подключённых устройств:</h1>
-      <button class="devices-page__refresh" @click="store.fetchDevices()" title="Обновить">⟳</button>
+  <div style="flex:1;display:flex;flex-direction:column;background:#0F172A;color:#DCDCDC;min-height:0">
+
+    <!-- Header -->
+    <div style="padding:10px 16px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #2B313A">
+      <div style="font-size:11px;font-weight:700;color:#8A9199;text-transform:uppercase;letter-spacing:0.06em">// devices</div>
+      <BaseButton variant="primary" icon="plus" @click="showModal = true">Connect device</BaseButton>
     </div>
 
-    <!-- Состояние загрузки -->
-    <div v-if="store.loading" class="devices-page__state">Загрузка...</div>
-    <div v-else-if="store.error" class="devices-page__state devices-page__state--error">{{ store.error }}</div>
+    <TabStrip v-model="filter" :tabs="tabs"/>
 
-    <!-- Список карточек -->
-    <div v-else class="devices-page__grid">
-      <DeviceCard
-        v-for="device in store.devices"
-        :key="device.device_id"
-        :device="device"
-      />
-      <div v-if="store.devices.length === 0" class="devices-page__empty">
-        Нет подключённых устройств
-      </div>
+    <!-- Toolbar -->
+    <div style="padding:8px 16px;border-bottom:1px solid #2B313A;display:flex;gap:8px;align-items:center">
+      <BaseInput v-model="q" icon="search" placeholder="Search by name or ID..." :style="{ width: '280px' }"/>
+      <span style="flex:1"/>
+      <BaseButton variant="secondary" icon="refresh" :disabled="store.loading" @click="store.fetchDevices()">Refresh</BaseButton>
     </div>
 
-    <!-- Примечание -->
-    <p class="devices-page__note">
-      <strong>Примечание:</strong> Данные об устройствах обновляются в реальном времени. После ввода кода в приложение подождите пару секунд — устройство появится в списке.
-    </p>
-
-    <!-- Правая панель с кнопкой подключения -->
-    <div class="devices-page__connect-panel">
-      <div class="devices-page__connect-title">Подключение устройства</div>
-      <button class="devices-page__connect-btn" @click="showModal = true">
-        📱 Показать код
-      </button>
-      <p class="devices-page__connect-hint">
-        Введите код в приложение GoSMS для подключения вашего смартфона.
-      </p>
+    <!-- Table -->
+    <div style="flex:1;overflow:auto;background:#1B1F24">
+      <EmptyState v-if="!store.loading && filtered.length === 0"
+        text="// no devices match"
+        hint="Try a different filter, or connect a new device."/>
+      <table v-else style="width:100%;border-collapse:collapse;font-family:inherit;font-size:12px">
+        <thead>
+          <tr style="background:#161A1F;position:sticky;top:0;z-index:1">
+            <th style="width:6px"/>
+            <th :style="thStyle">NAME</th>
+            <th :style="thStyle">ID</th>
+            <th :style="thStyle">STATE</th>
+            <th :style="thStyle">BATTERY</th>
+            <th :style="thStyle">QUEUE</th>
+            <th :style="thStyle">SIMS</th>
+            <th :style="thStyle">DELAY</th>
+            <th :style="thStyle">LAST SEEN</th>
+            <th :style="thStyle"/>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-if="store.loading">
+            <td colspan="10" style="padding:24px;text-align:center;color:#8A9199;font-family:'JetBrains Mono',monospace">// loading...</td>
+          </tr>
+          <tr v-for="d in filtered" :key="d.device_id"
+            @click="$router.push(`/devices/${d.device_id}`)"
+            @mouseenter="hovered = d.device_id" @mouseleave="hovered = null"
+            :style="{ background: hovered === d.device_id ? '#2A2F36' : 'transparent', cursor: 'pointer' }">
+            <td :style="{ padding: 0, width: '6px', background: stripColor(d) }"/>
+            <td :style="tdStyle"><span style="color:#DCDCDC;font-weight:500">{{ d.name }}</span></td>
+            <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px', color: '#8A9199' }">{{ d.short_id }}</td>
+            <td :style="tdStyle">
+              <span :style="{ display:'inline-flex', alignItems:'center', gap:'4px', fontSize:'11px', color: d.is_online ? '#6A8759' : '#5C6370', fontWeight: 600 }">
+                <span :style="{ width:'6px', height:'6px', borderRadius:'50%', background: d.is_online ? '#6A8759' : '#5C6370' }"/>
+                {{ d.is_online ? 'online' : 'offline' }}
+                <span v-if="!d.is_active" style="margin-left:6px;color:#CC7832">· inactive</span>
+              </span>
+            </td>
+            <td :style="tdStyle">
+              <span :style="{ display:'inline-flex', alignItems:'center', gap:'6px', color: batteryColor(d.battery), fontFamily:'\'JetBrains Mono\',monospace', fontSize:'12px' }">
+                <AppIcon v-if="d.is_charging" name="zap" :size="11" color="currentColor"/>
+                {{ d.battery }}%
+              </span>
+            </td>
+            <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '12px', color: d.queue > 0 ? '#38BDF8' : '#8A9199' }">{{ d.queue }}</td>
+            <td :style="{ ...tdStyle, fontSize: '11px', color: '#8A9199' }">{{ simList(d) }}</td>
+            <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '12px', color: '#8A9199' }">{{ d.sms_delay }}s</td>
+            <td :style="{ ...tdStyle, fontSize: '11px', color: '#8A9199' }">{{ formatLastSeen(d.last_online_date, d.is_online) }}</td>
+            <td :style="tdStyle">
+              <div style="display:flex;gap:2px" :style="{ opacity: hovered === d.device_id ? 1 : 0, transition: 'opacity 80ms' }">
+                <button @click.stop="toggleActive(d)" :title="d.is_active ? 'Deactivate' : 'Activate'" :style="actionBtnStyle">
+                  <AppIcon :name="d.is_active ? 'pause' : 'play'" :size="12" color="currentColor"/>
+                </button>
+                <button @click.stop="confirmRemove(d)" title="Delete" :style="{ ...actionBtnStyle, color: '#FF6B68' }">
+                  <AppIcon name="trash" :size="12" color="currentColor"/>
+                </button>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
     </div>
 
-    <!-- Модальное окно -->
-    <BindDeviceModal v-if="showModal" @close="onModalClose" />
+    <BindDeviceModal v-if="showModal" @close="showModal = false"/>
+
+    <JbConfirm
+      :open="!!pendingDelete"
+      title="Delete device?"
+      :body="`Device «${pendingDelete?.name}» will be removed and disconnected from the gateway.`"
+      confirm-label="Delete"
+      destructive
+      @cancel="pendingDelete = null"
+      @confirm="doDelete"
+    />
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useDevicesStore } from '../stores/devices'
-import DeviceCard from '../components/devices/DeviceCard.vue'
 import BindDeviceModal from '../components/devices/BindDeviceModal.vue'
+import BaseButton from '../components/ui/BaseButton.vue'
+import BaseInput from '../components/ui/BaseInput.vue'
+import TabStrip from '../components/ui/TabStrip.vue'
+import EmptyState from '../components/ui/EmptyState.vue'
+import JbConfirm from '../components/ui/JbConfirm.vue'
+import AppIcon from '../components/ui/AppIcon.vue'
+import { emitToast } from '../composables/useToast'
 
 const store = useDevicesStore()
 const showModal = ref(false)
+const filter = ref('all')
+const q = ref('')
+const hovered = ref(null)
+const pendingDelete = ref(null)
+
+const tabs = computed(() => [
+  { id: 'all',      label: 'All',      count: store.devices.length },
+  { id: 'online',   label: 'Online',   count: store.devices.filter(d => d.is_online).length },
+  { id: 'offline',  label: 'Offline',  count: store.devices.filter(d => !d.is_online).length },
+  { id: 'active',   label: 'Active',   count: store.devices.filter(d => d.is_active).length },
+  { id: 'inactive', label: 'Inactive', count: store.devices.filter(d => !d.is_active).length },
+])
+
+const filtered = computed(() => {
+  let rows = store.devices
+  if (filter.value === 'online')   rows = rows.filter(d => d.is_online)
+  if (filter.value === 'offline')  rows = rows.filter(d => !d.is_online)
+  if (filter.value === 'active')   rows = rows.filter(d => d.is_active)
+  if (filter.value === 'inactive') rows = rows.filter(d => !d.is_active)
+  if (q.value) {
+    const s = q.value.toLowerCase()
+    rows = rows.filter(d => (d.name + ' ' + (d.short_id || '')).toLowerCase().includes(s))
+  }
+  return rows
+})
+
+const thStyle = {
+  textAlign: 'left',
+  padding: '6px 12px',
+  height: '26px',
+  fontSize: '10px',
+  fontWeight: 600,
+  color: '#8A9199',
+  textTransform: 'uppercase',
+  letterSpacing: '0.06em',
+  borderBottom: '1px solid #2B313A',
+  whiteSpace: 'nowrap',
+}
+
+const tdStyle = {
+  padding: '6px 12px',
+  borderBottom: '1px solid #2B313A',
+  color: '#DCDCDC',
+  height: '28px',
+}
+
+const actionBtnStyle = {
+  width: '22px',
+  height: '22px',
+  padding: 0,
+  borderRadius: '3px',
+  border: 'none',
+  background: 'transparent',
+  cursor: 'pointer',
+  color: '#8A9199',
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+}
+
+function stripColor(d) {
+  if (!d.is_online) return '#5C6370'
+  if (!d.is_active) return '#CC7832'
+  return '#6A8759'
+}
+
+function batteryColor(b) {
+  if (b == null) return '#8A9199'
+  if (b <= 20) return '#FF6B68'
+  if (b <= 40) return '#CC7832'
+  return '#6A8759'
+}
+
+function simList(d) {
+  return (d.sim_list || []).map(s => s.operator || `Slot ${s.slot}`).join(' · ') || '—'
+}
+
+function formatLastSeen(ts, isOnline) {
+  if (isOnline) return 'now'
+  if (!ts) return 'never'
+  const date = new Date(ts * 1000)
+  const diff = Math.floor((Date.now() - date.getTime()) / 1000)
+  if (diff < 60) return `${diff}s ago`
+  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`
+  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`
+  return `${Math.floor(diff / 86400)}d ago`
+}
+
+async function toggleActive(d) {
+  try {
+    await store.updateDevice(d.device_id, { is_active: !d.is_active })
+    emitToast({ text: `Device ${!d.is_active ? 'activated' : 'deactivated'}` })
+  } catch {
+    emitToast({ text: 'Failed to update device', kind: 'error' })
+  }
+}
+
+function confirmRemove(d) {
+  pendingDelete.value = d
+}
+
+async function doDelete() {
+  if (!pendingDelete.value) return
+  const name = pendingDelete.value.name
+  try {
+    await store.removeDevice(pendingDelete.value.device_id)
+    emitToast({ text: `Device «${name}» deleted` })
+  } catch {
+    emitToast({ text: 'Failed to delete', kind: 'error' })
+  }
+  pendingDelete.value = null
+}
 
 onMounted(() => store.fetchDevices())
-
-function onModalClose() {
-  showModal.value = false
-  // Перезапросить список — вдруг устройство уже подключилось
-  store.fetchDevices()
-}
 </script>
-
-<style scoped>
-.devices-page {
-  padding: 32px;
-  color: #fff;
-  position: relative;
-  min-height: 100%;
-  box-sizing: border-box;
-}
-.devices-page__header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 24px;
-}
-.devices-page__title {
-  font-size: 20px;
-  font-weight: 600;
-  margin: 0;
-}
-.devices-page__refresh {
-  background: rgba(255,255,255,0.08);
-  border: 1px solid rgba(255,255,255,0.15);
-  border-radius: 8px;
-  color: #fff;
-  width: 36px;
-  height: 36px;
-  font-size: 18px;
-  cursor: pointer;
-  transition: background 0.15s;
-}
-.devices-page__refresh:hover { background: rgba(255,255,255,0.15); }
-.devices-page__grid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 20px;
-}
-.devices-page__state {
-  color: rgba(255,255,255,0.5);
-  font-size: 14px;
-  padding: 20px 0;
-}
-.devices-page__state--error { color: #e74c3c; }
-.devices-page__empty {
-  color: rgba(255,255,255,0.4);
-  font-size: 14px;
-  padding: 20px 0;
-}
-.devices-page__note {
-  margin-top: 24px;
-  font-size: 13px;
-  color: rgba(255,255,255,0.5);
-  max-width: 680px;
-  line-height: 1.6;
-}
-.devices-page__note strong { color: rgba(255,255,255,0.75); }
-.devices-page__connect-panel {
-  position: fixed;
-  top: 32px;
-  right: 32px;
-  background: #1e1e3a;
-  border-radius: 12px;
-  padding: 24px;
-  width: 220px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.devices-page__connect-title {
-  font-size: 15px;
-  font-weight: 600;
-  color: #fff;
-}
-.devices-page__connect-btn {
-  background: #3a6fff;
-  border: none;
-  border-radius: 8px;
-  color: #fff;
-  padding: 10px 16px;
-  font-size: 14px;
-  cursor: pointer;
-  transition: opacity 0.15s;
-}
-.devices-page__connect-btn:hover { opacity: 0.85; }
-.devices-page__connect-hint {
-  font-size: 12px;
-  color: rgba(255,255,255,0.45);
-  line-height: 1.5;
-  margin: 0;
-}
-</style>

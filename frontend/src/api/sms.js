@@ -1,0 +1,24 @@
+import client from './client'
+
+/** GET /sms — список SMS с пагинацией и фильтрами */
+export const getSms = (params) =>
+  client.get('/sms', { params }).then(r => r.data)
+
+/** GET /sms/{sms_id} — информация об SMS */
+export const getSmsById = (sms_id) =>
+  client.get(`/sms/${sms_id}`).then(r => r.data)
+
+/** POST /sms/send — отправка SMS */
+export const sendSms = (payload) =>
+  client.post('/sms/send', payload).then(r => r.data)
+
+/** DELETE /sms/{sms_id} — удаление SMS */
+export const deleteSms = (sms_id) =>
+  client.delete(`/sms/${sms_id}`)
+
+/** PATCH /sms/{sms_id} — обновление статуса; для отмены передаётся status: 'canceled' */
+export const updateSmsStatus = (sms_id, status) =>
+  client.patch(`/sms/${sms_id}`, { status })
+
+/** Алиас: отмена pending-сообщения */
+export const cancelSms = (sms_id) => updateSmsStatus(sms_id, 'canceled')

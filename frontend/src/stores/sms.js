@@ -1,0 +1,59 @@
+import { defineStore } from 'pinia'
+import { ref, reactive } from 'vue'
+import { getSms, sendSms, deleteSms, cancelSms } from '../api/sms'
+
+export const useSmsStore = defineStore('sms', () => {
+  const smsList = ref([])
+  const loading = ref(false)
+  const error = ref(null)
+  const pagination = reactive({ total: 0, page: 1, page_size: 20 })
+  const filters = reactive({
+    search: '', status: [], date_from: null, date_to: null,
+    direction: null, device: null, sort_desc: true,
+  })
+
+  async function fetchSms() {
+    loading.value = true
+    error.value = null
+    try {
+      const params = {
+        page: pagination.page,
+        page_size: pagination.page_size,
+        sort_desc: true,
+        ...(filters.search && { search: filters.search }),
+        ...(filters.status.length && { status: filters.status }),
+        ...(filters.date_from && { date_from: filters.date_from }),
+        ...(filters.date_to && { date_to: filters.date_to }),
+        ...(filters.direction && { direction: filters.direction }),
+        ...(filters.device && { device: filters.device }),
+      }
+      const data = await getSms(params)
+      smsList.value = data.sms_list
+      Object.assign(pagination, data.pagination)
+    } catch (e) {
+      error.value = e.response?.data?.error || 'Failed to load SMS'
+    } finally {
+      loading.value = false
+    }
+  }
+
+  async function send(payload) {
+    await sendSms(payload)
+    pagination.page = 1
+    await fetchSms()
+  }
+
+  async function remove(id) {
+    await deleteSms(id)
+    smsList.value = smsList.value.filter(s => s.id !== id)
+    pagination.total--
+  }
+
+  async function cancel(id) {
+    await cancelSms(id)
+    const s = smsList.value.find(s => s.id === id)
+    if (s) s.status = 'canceled'
+  }
+
+  return { smsList, loading, error, pagination, filters, fetchSms, send, remove, cancel }
+})

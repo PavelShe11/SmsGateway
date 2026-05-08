@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import AuthView from '../views/AuthView.vue'
 import AppLayout from '../components/layout/AppLayout.vue'
+import { useAuthStore } from '../stores/auth'
 
 const routes = [
   {
@@ -16,12 +17,22 @@ const routes = [
     children: [
       {
         path: '',
-        redirect: { name: 'devices' },
+        redirect: { name: 'dashboard' },
+      },
+      {
+        path: 'dashboard',
+        name: 'dashboard',
+        component: () => import('../views/DashboardView.vue'),
       },
       {
         path: 'devices',
         name: 'devices',
         component: () => import('../views/DevicesView.vue'),
+      },
+      {
+        path: 'devices/:id',
+        name: 'device-detail',
+        component: () => import('../views/DeviceDetailView.vue'),
       },
       {
         path: 'sms',
@@ -47,7 +58,6 @@ const router = createRouter({
 })
 
 router.beforeEach(async (to) => {
-  const { useAuthStore } = await import('../stores/auth')
   const auth = useAuthStore()
 
   await auth.initSession()
@@ -56,7 +66,7 @@ router.beforeEach(async (to) => {
     return { name: 'auth' }
   }
   if (to.meta.requiresGuest && auth.isAuthenticated) {
-    return { name: 'devices' }
+    return { name: 'dashboard' }
   }
 })
 

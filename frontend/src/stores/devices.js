@@ -14,7 +14,7 @@ export const useDevicesStore = defineStore('devices', () => {
     try {
       devices.value = await getDevices()
     } catch (e) {
-      error.value = e.response?.data?.error || 'Ошибка загрузки устройств'
+      error.value = e.response?.data?.error || 'Failed to load devices'
     } finally {
       loading.value = false
     }

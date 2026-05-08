@@ -16,9 +16,10 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       await sendCode(userEmail)
       email.value = userEmail
+      localStorage.setItem('user_email', userEmail)
       return true
     } catch (e) {
-      error.value = e.response?.data?.error || 'Ошибка отправки кода'
+      error.value = e.response?.data?.error || 'Failed to send code'
       return false
     } finally {
       loading.value = false
@@ -31,9 +32,12 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       await verifyCode(email.value, code)
       isAuthenticated.value = true
+      if (localStorage.getItem('user_email')) {
+        email.value = localStorage.getItem('user_email')
+      }
       return true
     } catch (e) {
-      error.value = e.response?.data?.error || 'Неверный или истёкший код'
+      error.value = e.response?.data?.error || 'Invalid or expired code'
       return false
     } finally {
       loading.value = false
@@ -46,6 +50,7 @@ export const useAuthStore = defineStore('auth', () => {
     } finally {
       isAuthenticated.value = false
       email.value = ''
+      localStorage.removeItem('user_email')
     }
   }
 
@@ -58,6 +63,7 @@ export const useAuthStore = defineStore('auth', () => {
       try {
         await apiCheckSession()
         isAuthenticated.value = true
+        email.value = localStorage.getItem('user_email') || ''
       } catch {
         isAuthenticated.value = false
       } finally {

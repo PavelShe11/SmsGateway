@@ -1,24 +1,28 @@
-// frontend/src/api/devices.js
 import client from './client'
 
-/** @returns {Promise<DeviceItem[]>} */
+/** GET /devices — список устройств */
 export const getDevices = () =>
   client.get('/devices').then(r => r.data)
 
-/** @returns {Promise<DeviceItem>} */
+/** GET /devices/{device_id} — информация об устройстве */
 export const getDevice = (device_id) =>
-  client.post('/devices/get', { device_id }).then(r => r.data)
+  client.get(`/devices/${device_id}`).then(r => r.data)
 
-/** @returns {Promise<{code: string, expires_at: number}>} */
+/** POST /devices/generate-binding-code — генерация кода привязки */
 export const generateBindingCode = () =>
-  client.post('/devices/binding-code').then(r => r.data)
+  client.post('/devices/generate-binding-code').then(r => r.data)
 
 /**
+ * PATCH /devices/{device_id} — изменение настроек устройства
  * @param {{ device_id: string, is_active?: boolean, to_sim?: number, sms_delay?: number }} payload
  */
-export const editDevice = (payload) =>
-  client.post('/devices/edit', payload)
+export const editDevice = ({ device_id, ...patch }) =>
+  client.patch(`/devices/${device_id}`, patch)
 
-/** @param {string} device_id */
+/** DELETE /devices/{device_id} — удаление устройства */
 export const deleteDevice = (device_id) =>
-  client.post('/devices/del', { device_id })
+  client.delete(`/devices/${device_id}`)
+
+/** POST /devices/{device_id}/restart — перезапуск агента */
+export const restartDevice = (device_id) =>
+  client.post(`/devices/${device_id}/restart`)

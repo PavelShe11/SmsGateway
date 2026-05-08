@@ -1,53 +1,25 @@
-*, *::before, *::after {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
-
 :root {
-  --bg-gradient-from: #1e293b;
-  --bg-gradient-to: #312e81;
-  --card-bg: #ffffff;
-  --card-radius: 16px;
-  --card-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
-  --primary: #3b82f6;
-  --primary-hover: #2563eb;
-  --primary-disabled: #93c5fd;
-  --text-main: #1e293b;
-  --text-muted: #64748b;
-  --text-link: #3b82f6;
-  --input-border: #e2e8f0;
-  --input-border-focus: #3b82f6;
-  --input-bg: #f8fafc;
-  --error: #ef4444;
-  --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  /* Единый масштаб приложения. 1 = базовый, 1.15 = +15%, 0.9 = -10% */
+  --app-scale: 1.15;
 }
 
-html, body {
+*, *::before, *::after { box-sizing: border-box; }
+html, body, #app {
+  margin: 0; padding: 0;
   height: 100%;
-  font-family: var(--font);
-  color: var(--text-main);
+  background: #0F172A;
+  font-family: 'Inter', system-ui, sans-serif;
+  color: #F1F5F9;
+  -webkit-font-smoothing: antialiased;
 }
-
-#app {
-  min-height: 100vh;
-  background: linear-gradient(135deg, var(--bg-gradient-from), var(--bg-gradient-to));
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-a {
-  color: var(--text-link);
-  text-decoration: none;
-  cursor: pointer;
-}
-
-a:hover {
-  text-decoration: underline;
-}
-
-button {
-  cursor: pointer;
-  font-family: var(--font);
-}
+body { overflow: hidden; }
+#app { zoom: var(--app-scale); }
+button, input, select, textarea { font-family: inherit; color: inherit; }
+button { cursor: pointer; }
+input:focus, textarea:focus, select:focus { outline: none; }
+a { color: inherit; text-decoration: none; }
+table { border-collapse: collapse; width: 100%; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #1E293B; border-radius: 6px; }
+::-webkit-scrollbar-thumb:hover { background: #334155; }

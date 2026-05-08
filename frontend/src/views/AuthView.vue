@@ -1,34 +1,29 @@
 <template>
-  <div class="auth-wrapper">
-    <div class="card">
-      <div class="card-header">
-        <div class="logo">
-          <span class="logo-icon">📱</span>
+  <div style="width:100%;height:100%;background:#0F172A;color:#DCDCDC;display:flex;align-items:center;justify-content:center;font-family:'Inter',system-ui,sans-serif">
+    <div style="background:#1E293B;border:1px solid #2B313A;border-radius:6px;padding:32px 32px 28px;width:100%;max-width:360px;box-sizing:border-box">
+
+      <!-- Logo -->
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:28px">
+        <div style="width:24px;height:24px;border-radius:4px;background:#38BDF8;display:flex;align-items:center;justify-content:center">
+          <AppIcon name="messageSquare" :size="14" color="#0B1120" :stroke="1.8"/>
         </div>
-        <h1 class="title">SMS Gateway</h1>
-        <p class="step-label">{{ step === 'email' ? 'Вход в панель управления' : 'Подтверждение кода' }}</p>
+        <span style="font-size:13px;font-weight:700;color:#DCDCDC">SMS Gateway</span>
       </div>
 
       <Transition name="slide" mode="out-in">
-        <EmailStep
-          v-if="step === 'email'"
-          key="email"
-          :loading="auth.loading"
-          :error="auth.error"
-          @submit="handleEmailSubmit"
-        />
-        <OtpStep
-          v-else
-          key="otp"
-          :email="auth.email"
-          :loading="auth.loading"
-          :error="auth.error"
-          @submit="handleOtpSubmit"
+        <component
+          :is="step === 'email' ? EmailStep : OtpStep"
+          :key="step"
+          v-bind="step === 'email'
+            ? { loading: auth.loading, error: auth.error }
+            : { email: auth.email, loading: auth.loading, error: auth.error }"
+          @submit="step === 'email' ? handleEmailSubmit($event) : handleOtpSubmit($event)"
           @back="goBack"
           @resend="handleResend"
         />
       </Transition>
     </div>
+    <ToastHost/>
   </div>
 </template>
 
@@ -38,6 +33,8 @@ import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import EmailStep from '../components/auth/EmailStep.vue'
 import OtpStep from '../components/auth/OtpStep.vue'
+import AppIcon from '../components/ui/AppIcon.vue'
+import ToastHost from '../components/ui/ToastHost.vue'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -65,63 +62,14 @@ function goBack() {
 </script>
 
 <style scoped>
-.auth-wrapper {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-}
-
-.card {
-  background: var(--card-bg);
-  border-radius: var(--card-radius);
-  box-shadow: var(--card-shadow);
-  width: 100%;
-  max-width: 420px;
-  padding: 40px 36px 32px;
-  overflow: hidden;
-}
-
-.card-header {
-  text-align: center;
-  margin-bottom: 32px;
-}
-
-.logo {
-  width: 56px;
-  height: 56px;
-  background: #eff6ff;
-  border-radius: 14px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin: 0 auto 16px;
-  font-size: 28px;
-}
-
-.title {
-  font-size: 22px;
-  font-weight: 700;
-  color: var(--text-main);
-  margin-bottom: 4px;
-}
-
-.step-label {
-  font-size: 14px;
-  color: var(--text-muted);
-}
-
 .slide-enter-active,
 .slide-leave-active {
   transition: opacity 0.2s ease, transform 0.2s ease;
 }
-
 .slide-enter-from {
   opacity: 0;
   transform: translateX(20px);
 }
-
 .slide-leave-to {
   opacity: 0;
   transform: translateX(-20px);

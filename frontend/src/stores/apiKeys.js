@@ -1,0 +1,42 @@
+import { defineStore } from 'pinia'
+import { ref } from 'vue'
+import { getApiKeys, createApiKey, toggleApiKey, deleteApiKey } from '../api/apiKeys'
+
+export const useApiKeysStore = defineStore('apiKeys', () => {
+  const keys = ref([])
+  const loading = ref(false)
+  const error = ref(null)
+  const newKeyValue = ref(null)
+
+  async function fetchKeys() {
+    loading.value = true
+    error.value = null
+    try {
+      keys.value = await getApiKeys()
+    } catch (e) {
+      error.value = e.response?.data?.error || 'Failed to load keys'
+    } finally {
+      loading.value = false
+    }
+  }
+
+  async function create(name) {
+    const data = await createApiKey(name)
+    newKeyValue.value = data.key
+    keys.value.unshift({ id: data.id, name: data.name, is_active: data.is_active, created_at: data.created_at, last_used_at: null })
+    return data
+  }
+
+  async function toggle(id, is_active) {
+    await toggleApiKey(id, is_active)
+    const k = keys.value.find(k => k.id === id)
+    if (k) k.is_active = is_active
+  }
+
+  async function remove(id) {
+    await deleteApiKey(id)
+    keys.value = keys.value.filter(k => k.id !== id)
+  }
+
+  return { keys, loading, error, newKeyValue, fetchKeys, create, toggle, remove }
+})
