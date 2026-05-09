@@ -1,15 +1,19 @@
 http:
   routers:
-    sms-gateway-service:
-      rule: "Host(`api.localhost`)"
+    sms-gateway-api:
+      rule: "Host(`localhost`) && PathPrefix(`/api/`)"
       service: sms-gateway-service
+      middlewares:
+        - strip-api-prefix
       entryPoints:
         - websecure
       tls: {}
+      priority: 10
 
     sms-gateway-panel:
-      rule: "Host(`panel.localhost`)"
+      rule: "Host(`localhost`)"
       service: sms-gateway-panel
       entryPoints:
         - websecure
       tls: {}
+      priority: 1

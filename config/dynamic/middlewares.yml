@@ -1,11 +1,6 @@
-#http:
-#  middlewares:
-#    strip-auth-prefix:
-#      stripPrefix:
-#        prefixes:
-#          - /auth
-#
-#    strip-networking-prefix:
-#      stripPrefix:
-#        prefixes:
-#          - /networking
+http:
+  middlewares:
+    strip-api-prefix:
+      stripPrefix:
+        prefixes:
+          - /api

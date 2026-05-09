@@ -35,7 +35,6 @@ type SMTPConfig struct {
 
 type HTTPConfig struct {
 	Port         string
-	CORSOrigins  string
 	CookieSecure bool
 }
 
@@ -58,7 +57,6 @@ func Load() *Config {
 		},
 		HTTP: HTTPConfig{
 			Port:         getEnv("SERVER_PORT", "8080"),
-			CORSOrigins:  getEnv("CORS_ORIGINS", ""),
 			CookieSecure: os.Getenv("COOKIE_SECURE") == "true",
 		},
 	}
