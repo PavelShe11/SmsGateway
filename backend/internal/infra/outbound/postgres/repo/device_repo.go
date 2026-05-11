@@ -115,7 +115,7 @@ func (r *DeviceRepo) FindByID(ctx context.Context, id, userID uuid.UUID) (*entit
 	return mapDeviceByIDRow(row), nil
 }
 
-func (r *DeviceRepo) UpdateSettings(ctx context.Context, id, userID uuid.UUID, isActive *bool, toSim *int32, smsDelay *int32) error {
+func (r *DeviceRepo) UpdateSettings(ctx context.Context, id, userID uuid.UUID, isActive *bool, toSim *int32, smsDelay *int32, name *string) error {
 	params := sqlcdb.UpdateDeviceSettingsParams{
 		ID:     id,
 		UserID: userID,
@@ -128,6 +128,9 @@ func (r *DeviceRepo) UpdateSettings(ctx context.Context, id, userID uuid.UUID, i
 	}
 	if smsDelay != nil {
 		params.SmsDelay = sql.NullInt32{Int32: *smsDelay, Valid: true}
+	}
+	if name != nil {
+		params.Name = sql.NullString{String: *name, Valid: true}
 	}
 	return r.q.UpdateDeviceSettings(ctx, params)
 }

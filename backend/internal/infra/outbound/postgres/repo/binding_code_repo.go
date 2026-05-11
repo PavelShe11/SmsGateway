@@ -54,6 +54,17 @@ func (r *BindingCodeRepo) FindByCode(ctx context.Context, code string) (*entity.
 	return mapBindingCode(row), nil
 }
 
+func (r *BindingCodeRepo) FindByID(ctx context.Context, id uuid.UUID) (*entity.DeviceBindingCode, error) {
+	row, err := r.q.FindBindingCodeByID(ctx, id)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, apperr.ErrNotFound
+		}
+		return nil, err
+	}
+	return mapBindingCode(row), nil
+}
+
 func (r *BindingCodeRepo) Delete(ctx context.Context, id uuid.UUID) error {
 	return r.q.DeleteBindingCode(ctx, id)
 }

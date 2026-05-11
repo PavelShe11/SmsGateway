@@ -16,10 +16,10 @@ import (
 type DeviceServiceInterface interface {
 	ListDevices(ctx context.Context, userID uuid.UUID) ([]*entity.Device, error)
 	GetByID(ctx context.Context, id, userID uuid.UUID) (*entity.Device, error)
-	EditDevice(ctx context.Context, id, userID uuid.UUID, isActive *bool, toSim *int32, smsDelay *int32) error
+	EditDevice(ctx context.Context, id, userID uuid.UUID, isActive *bool, toSim *int32, smsDelay *int32, name *string) error
 	DeleteDevice(ctx context.Context, id, userID uuid.UUID) error
 	GenerateBindingCode(ctx context.Context, userID uuid.UUID) (*entity.DeviceBindingCode, error)
-	BindDevice(ctx context.Context, code, name string) (*entity.Device, string, error)
+	BindDeviceByID(ctx context.Context, bindingID uuid.UUID, name string) (*entity.Device, string, error)
 }
 
 /*
@@ -43,24 +43,15 @@ func NewDevicesHandler(svc DeviceServiceInterface, hub DeviceHubInterface, log *
 // ── Request / Response structs ────────────────────────────────────────
 
 type editDeviceRequest struct {
-	IsActive *bool  `json:"is_active"`
-	ToSim    *int32 `json:"to_sim"`
-	SmsDelay *int32 `json:"sms_delay"`
-}
-
-type bindDeviceRequest struct {
-	Code string `json:"code" binding:"required"`
-	Name string `json:"name" binding:"required"`
+	IsActive *bool   `json:"is_active"`
+	ToSim    *int32  `json:"to_sim"`
+	SmsDelay *int32  `json:"sms_delay"`
+	Name     *string `json:"name"`
 }
 
 type bindingCodeResponse struct {
-	Code      string `json:"code"`
+	ID        string `json:"id"`
 	ExpiresAt int64  `json:"expires_at"`
-}
-
-type bindDeviceResponse struct {
-	DeviceID    string `json:"device_id"`
-	DeviceToken string `json:"device_token"`
 }
 
 type simResponse struct {
@@ -111,17 +102,17 @@ func deviceToResponse(d *entity.Device) deviceResponse {
 
 // ── Handlers ──────────────────────────────────────────────────────────
 
-// GenerateBindingCode godoc
+// CreateConnectLink godoc
 //
-//	@Summary	Генерация кода привязки устройства
+//	@Summary	Создание ссылки для подключения устройства
 //	@Tags		devices
 //	@Produce	json
 //	@Success	200	{object}	bindingCodeResponse
 //	@Failure	401	{object}	shared.ErrorResponse
 //	@Failure	500	{object}	shared.ErrorResponse
 //	@Security	sessionAuth
-//	@Router		/devices/generate-binding-code [post]
-func (h *DevicesHandler) GenerateBindingCode(c *gin.Context) {
+//	@Router		/devices/connect-link [post]
+func (h *DevicesHandler) CreateConnectLink(c *gin.Context) {
 	userID := c.MustGet("user_id").(uuid.UUID)
 
 	bc, err := h.svc.GenerateBindingCode(c.Request.Context(), userID)
@@ -132,43 +123,8 @@ func (h *DevicesHandler) GenerateBindingCode(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, bindingCodeResponse{
-		Code:      bc.Code,
+		ID:        bc.ID.String(),
 		ExpiresAt: bc.ExpiresAt.Unix(),
-	})
-}
-
-// Bind godoc
-//
-//	@Summary	Привязка устройства к аккаунту
-//	@Tags		devices
-//	@Accept		json
-//	@Produce	json
-//	@Param		request	body		bindDeviceRequest	true	"Код привязки и название"
-//	@Success	200		{object}	bindDeviceResponse
-//	@Failure	400		{object}	shared.ErrorResponse
-//	@Failure	500		{object}	shared.ErrorResponse
-//	@Router		/devices/bind [post]
-func (h *DevicesHandler) Bind(c *gin.Context) {
-	var req bindDeviceRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		shared.RespondInvalidRequest(c, err.Error())
-		return
-	}
-
-	device, plainToken, err := h.svc.BindDevice(c.Request.Context(), req.Code, req.Name)
-	if err != nil {
-		if errors.Is(err, apperr.ErrNotFound) {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid or expired binding code"})
-			return
-		}
-		h.log.Error("bind device failed", zap.Error(err))
-		shared.RespondInternalError(c)
-		return
-	}
-
-	c.JSON(http.StatusOK, bindDeviceResponse{
-		DeviceID:    device.ID.String(),
-		DeviceToken: plainToken,
 	})
 }
 
@@ -266,7 +222,7 @@ func (h *DevicesHandler) EditDevice(c *gin.Context) {
 
 	userID := c.MustGet("user_id").(uuid.UUID)
 
-	if err := h.svc.EditDevice(c.Request.Context(), id, userID, req.IsActive, req.ToSim, req.SmsDelay); err != nil {
+	if err := h.svc.EditDevice(c.Request.Context(), id, userID, req.IsActive, req.ToSim, req.SmsDelay, req.Name); err != nil {
 		h.log.Error("edit device failed", zap.String("id", c.Param("device_id")), zap.Error(err))
 		shared.RespondInternalError(c)
 		return

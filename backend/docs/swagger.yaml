@@ -19,29 +19,12 @@ definitions:
       name:
         type: string
     type: object
-  internal_infra_inbound_http_handler.bindDeviceRequest:
-    properties:
-      code:
-        type: string
-      name:
-        type: string
-    required:
-    - code
-    - name
-    type: object
-  internal_infra_inbound_http_handler.bindDeviceResponse:
-    properties:
-      device_id:
-        type: string
-      device_token:
-        type: string
-    type: object
   internal_infra_inbound_http_handler.bindingCodeResponse:
     properties:
-      code:
-        type: string
       expires_at:
         type: integer
+      id:
+        type: string
     type: object
   internal_infra_inbound_http_handler.createApiKeyRequest:
     properties:
@@ -105,6 +88,8 @@ definitions:
     properties:
       is_active:
         type: boolean
+      name:
+        type: string
       sms_delay:
         type: integer
       to_sim:
@@ -475,6 +460,39 @@ paths:
       summary: Подтверждение OTP-кода
       tags:
       - Auth
+  /connect/{id}:
+    get:
+      parameters:
+      - description: UUID ссылки для подключения
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Название устройства (передаётся приложением)
+        in: query
+        name: name
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+      summary: Подключение устройства по ссылке
+      tags:
+      - connect
   /devices:
     get:
       produces:
@@ -633,36 +651,7 @@ paths:
       summary: Перезапустить агент на устройстве
       tags:
       - devices
-  /devices/bind:
-    post:
-      consumes:
-      - application/json
-      parameters:
-      - description: Код привязки и название
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/internal_infra_inbound_http_handler.bindDeviceRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/internal_infra_inbound_http_handler.bindDeviceResponse'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
-      summary: Привязка устройства к аккаунту
-      tags:
-      - devices
-  /devices/generate-binding-code:
+  /devices/connect-link:
     post:
       produces:
       - application/json
@@ -681,7 +670,7 @@ paths:
             $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
       security:
       - sessionAuth: []
-      summary: Генерация кода привязки устройства
+      summary: Создание ссылки для подключения устройства
       tags:
       - devices
   /sms:

@@ -5,7 +5,6 @@ import (
 	"net/http"
 
 	_ "github.com/PavelShe11/SmsGateway/backend/docs"
-	"github.com/PavelShe11/SmsGateway/backend/internal/config"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/http/handler"
 	ws "github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/ws"
 	"github.com/gin-gonic/gin"
@@ -18,7 +17,6 @@ type Router struct {
 }
 
 func NewRouter(
-	cfg config.HTTPConfig,
 	authMiddleware gin.HandlerFunc,
 	sessionAuthMiddleware gin.HandlerFunc,
 	deviceTokenMiddleware gin.HandlerFunc,
@@ -28,6 +26,7 @@ func NewRouter(
 	devicesHandler *handler.DevicesHandler,
 	statsHandler *handler.StatsHandler,
 	wsHandler *ws.Handler,
+	connectHandler *handler.ConnectHandler,
 ) *Router {
 	g := gin.Default()
 
@@ -76,16 +75,16 @@ func NewRouter(
 		deviceGroup.DELETE("/:device_id", devicesHandler.DeleteDevice)
 	}
 
-	g.POST("/devices/bind", devicesHandler.Bind)
-
 	bindingGroup := g.Group("/devices")
 	bindingGroup.Use(sessionAuthMiddleware)
 	{
-		bindingGroup.POST("/generate-binding-code", devicesHandler.GenerateBindingCode)
+		bindingGroup.POST("/connect-link", devicesHandler.CreateConnectLink)
 		bindingGroup.POST("/:device_id/restart", devicesHandler.RestartDevice)
 	}
 
 	g.GET("/stats", authMiddleware, statsHandler.Get)
+
+	g.GET("/connect/:id", connectHandler.Handle)
 
 	g.GET("/ws", wsHandler.ServeWS)
 

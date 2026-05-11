@@ -39,6 +39,7 @@ services:
       SMTP_PASS: ${SMTP_PASS}
       SMTP_FROM: ${SMTP_FROM}
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      API_URL: ${API_URL}
       DEBUG: ${DEBUG:-false}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
     depends_on:

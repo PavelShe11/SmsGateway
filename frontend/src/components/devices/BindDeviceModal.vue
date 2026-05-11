@@ -1,48 +1,83 @@
 <template>
-  <JbModal :open="true" title="// connect device" width="fit-content" @close="$emit('close')">
-    <div style="padding:18px">
-      <div style="font-size:13px;color:#8A9199;line-height:1.5;margin-bottom:16px">
-        Open the SMS Gateway Agent app on the phone you want to connect. Enter the code below.
-      </div>
+  <JbModal :open="true" title="// connect device" :width="420" @close="$emit('close')">
+    <div class="cdm-body">
 
-      <!-- Code display -->
-      <div :style="codeBlockStyle">
-        <div v-if="loading" style="color:#5C6370;font-size:13px;padding:24px 0;font-family:'JetBrains Mono',monospace">// generating code...</div>
+      <!-- QR code -->
+      <div :class="['cdm-qr-wrap', { expired }]">
+        <template v-if="loading">
+          <div class="cdm-qr-placeholder">
+            <span class="cdm-generating">// generating...</span>
+          </div>
+        </template>
         <template v-else>
-          <div style="display:flex;gap:8px">
-            <div v-for="(d, i) in codeDigits" :key="i" :style="digitStyle">{{ d }}</div>
+          <img v-if="qrDataUrl" :src="qrDataUrl" width="180" height="180" class="cdm-qr-img" alt="QR code" />
+          <div v-else class="cdm-qr-placeholder">
+            <span class="cdm-generating">// rendering...</span>
           </div>
-          <div v-if="expired" style="font-size:12px;color:#FF6B68;font-weight:600;display:inline-flex;align-items:center;gap:5px">
-            <AppIcon name="alertTriangle" :size="12" color="currentColor"/> Code expired
-          </div>
-          <div v-else :style="{
-            fontSize:'12px',color: lowTime ? '#CC7832' : '#8A9199',
-            fontFamily:'\'JetBrains Mono\',monospace',
-            display:'inline-flex',alignItems:'center',gap:'5px'
-          }">
-            <AppIcon name="clock" :size="12" color="currentColor"/> expires in {{ timeLeft }}
-          </div>
+          <Transition name="cdm-overlay">
+            <div v-if="expired" class="cdm-expired-overlay">
+              <span class="cdm-expired-badge">
+                <AppIcon name="alertTriangle" :size="12" color="currentColor" /> Link expired
+              </span>
+            </div>
+          </Transition>
         </template>
       </div>
 
-      <!-- Status -->
-      <div style="margin-top:14px;padding:10px;background:#1B1F24;border-radius:4px;border:1px dashed #2B313A;font-family:'JetBrains Mono',monospace;font-size:12px;color:#8A9199">
-        {{ expired ? '// generate a new code to continue' : '// waiting for device to connect...' }}
+      <!-- Link row -->
+      <div class="cdm-link-row">
+        <span class="cdm-link-text">{{ connectUrl }}</span>
+        <button
+          :class="['cdm-copy-btn', { copied }]"
+          :disabled="expired || !connectUrl"
+          @click="copyLink"
+        >
+          <AppIcon :name="copied ? 'checkCheck' : 'copy'" :size="12" color="currentColor" />
+          {{ copied ? 'Copied' : 'Copy' }}
+        </button>
       </div>
+
+      <!-- Hint -->
+      <p class="cdm-hint">
+        Scan the QR code with the SMS Gateway app, or paste the link directly into the app to connect this device.
+      </p>
+
+      <!-- Status row -->
+      <div class="cdm-status-row">
+        <span v-if="expired" class="cdm-status cdm-status--expired">
+          <AppIcon name="alertTriangle" :size="11" color="currentColor" />
+          link expired — generate a new one
+        </span>
+        <span v-else class="cdm-status cdm-status--waiting">
+          <span class="cdm-dots">
+            <span class="cdm-dot" style="animation-delay:0ms" />
+            <span class="cdm-dot" style="animation-delay:200ms" />
+            <span class="cdm-dot" style="animation-delay:400ms" />
+          </span>
+          waiting for device
+        </span>
+        <span :class="['cdm-timer', { low: lowTime, expired }]">{{ timeLeft }}</span>
+      </div>
+
     </div>
 
-    <div style="padding:10px 14px;border-top:1px solid #2B313A;display:flex;gap:8px;justify-content:flex-end">
+    <div class="cdm-footer">
       <BaseButton variant="secondary" @click="$emit('close')">Close</BaseButton>
-      <BaseButton :variant="expired ? 'primary' : 'secondary'" icon="rotateCcw" @click="generate" :disabled="loading">
-        {{ expired ? 'Generate new code' : 'Regenerate' }}
-      </BaseButton>
+      <BaseButton
+        v-if="expired"
+        variant="primary"
+        icon="rotateCcw"
+        :disabled="loading"
+        @click="generate"
+      >New link</BaseButton>
     </div>
   </JbModal>
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, computed } from 'vue'
-import { generateBindingCode } from '../../api/devices'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import QRCode from 'qrcode'
+import { createConnectLink } from '../../api/devices'
 import AppIcon from '../ui/AppIcon.vue'
 import BaseButton from '../ui/BaseButton.vue'
 import JbModal from '../ui/JbModal.vue'
@@ -50,21 +85,26 @@ import { emitToast } from '../../composables/useToast'
 
 defineEmits(['close'])
 
-const code = ref('')
-const expiresAt = ref(0)
-const loading = ref(false)
-const tick = ref(0)
+const bindingId  = ref('')
+const expiresAt  = ref(0)
+const loading    = ref(false)
+const tick       = ref(0)
+const copied     = ref(false)
+const qrDataUrl  = ref('')
 let timer = null
 
-const codeDigits = computed(() => code.value ? code.value.split('') : [])
+const connectUrl = computed(() =>
+  bindingId.value ? `${globalThis.location.origin}/api/connect/${bindingId.value}` : ''
+)
 
 const secondsLeft = computed(() => {
-  void tick.value
+  // eslint-disable-next-line no-unused-expressions
+  tick.value
   return Math.max(0, Math.round(expiresAt.value - Date.now() / 1000))
 })
 
-const expired = computed(() => !loading.value && code.value && secondsLeft.value === 0)
-const lowTime = computed(() => secondsLeft.value <= 30 && !expired.value)
+const expired = computed(() => !loading.value && !!bindingId.value && secondsLeft.value === 0)
+const lowTime = computed(() => secondsLeft.value <= 60 && !expired.value)
 
 const timeLeft = computed(() => {
   const m = Math.floor(secondsLeft.value / 60)
@@ -72,52 +112,238 @@ const timeLeft = computed(() => {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
 })
 
-const codeBlockStyle = computed(() => ({
-  padding: '24px',
-  background: '#1B1F24',
-  border: `1px solid ${expired.value ? '#FF6B68' : '#3C4250'}`,
-  borderRadius: '6px',
-  display: 'flex',
-  flexDirection: 'column',
-  alignItems: 'center',
-  gap: '14px',
-  opacity: expired.value ? 0.6 : 1,
-  transition: 'opacity 200ms',
-}))
+async function renderQR() {
+  if (!connectUrl.value) return
+  qrDataUrl.value = await QRCode.toDataURL(connectUrl.value, {
+    width: 180,
+    margin: 2,
+    color: {
+      dark: expired.value ? '#5C6370' : '#38BDF8',
+      light: '#1B1F24',
+    },
+  })
+}
 
-const digitStyle = computed(() => ({
-  width: '44px',
-  height: '56px',
-  borderRadius: '4px',
-  background: '#1E293B',
-  border: '1px solid #3C4250',
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  fontFamily: "'JetBrains Mono', monospace",
-  fontSize: '28px',
-  fontWeight: 500,
-  color: expired.value ? '#5C6370' : '#38BDF8',
-  letterSpacing: '-0.02em',
-}))
+watch(connectUrl, renderQR)
+watch(expired,    renderQR)
 
 async function generate() {
   loading.value = true
   try {
-    const res = await generateBindingCode()
-    code.value = res.code
+    const res = await createConnectLink()
+    bindingId.value = res.id
     expiresAt.value = res.expires_at
+    qrDataUrl.value = ''
   } catch {
-    emitToast({ text: 'Failed to generate code', kind: 'error' })
+    emitToast({ text: 'Failed to generate link', kind: 'error' })
   } finally {
     loading.value = false
   }
+}
+
+function copyLink() {
+  navigator.clipboard.writeText(connectUrl.value).then(() => {
+    copied.value = true
+    setTimeout(() => { copied.value = false }, 2000)
+  })
 }
 
 onMounted(() => {
   generate()
   timer = setInterval(() => { tick.value++ }, 1000)
 })
-
 onUnmounted(() => clearInterval(timer))
 </script>
+
+<style scoped>
+.cdm-body {
+  padding: 20px 20px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+/* QR wrap */
+.cdm-qr-wrap {
+  padding: 12px;
+  background: #1B1F24;
+  border: 1.5px solid #3C4250;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  opacity: 1;
+  transition: opacity 300ms, border-color 300ms;
+  animation: cdm-fadein 220ms ease both;
+}
+.cdm-qr-wrap.expired {
+  border-color: rgba(255, 107, 104, 0.4);
+  opacity: 0.45;
+}
+
+.cdm-qr-img {
+  display: block;
+  border-radius: 4px;
+}
+
+.cdm-qr-placeholder {
+  width: 180px;
+  height: 180px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.cdm-generating {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  color: #5C6370;
+}
+
+/* Expired overlay */
+.cdm-expired-overlay {
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  backdrop-filter: blur(2px);
+}
+.cdm-expired-badge {
+  background: #1E293B;
+  border: 1px solid rgba(255, 107, 104, 0.35);
+  border-radius: 6px;
+  padding: 6px 12px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  font-weight: 600;
+  color: #FF6B68;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* Link row */
+.cdm-link-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #1B1F24;
+  border: 1px solid #2B313A;
+  border-radius: 5px;
+  padding: 7px 8px 7px 12px;
+}
+.cdm-link-text {
+  flex: 1;
+  min-width: 0;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  color: #8A9199;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cdm-copy-btn {
+  flex-shrink: 0;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  background: #2B313A;
+  color: #8A9199;
+  padding: 4px 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: 'Inter', sans-serif;
+  font-size: 11px;
+  font-weight: 500;
+  transition: background 200ms, color 200ms;
+  white-space: nowrap;
+}
+.cdm-copy-btn.copied {
+  background: rgba(67, 196, 130, 0.15);
+  color: #43C482;
+}
+.cdm-copy-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+/* Hint */
+.cdm-hint {
+  width: 100%;
+  margin: 0;
+  font-size: 12px;
+  color: #8A9199;
+  line-height: 1.55;
+}
+
+/* Status row */
+.cdm-status-row {
+  width: 100%;
+  margin-bottom: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+}
+.cdm-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.cdm-status--waiting { color: #8A9199; }
+.cdm-status--expired {
+  color: #FF6B68;
+  font-weight: 600;
+  gap: 5px;
+}
+
+/* Pulsing dots */
+.cdm-dots {
+  display: inline-flex;
+  gap: 3px;
+}
+.cdm-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #38BDF8;
+  animation: cdm-pulse 1.6s ease-in-out infinite;
+}
+
+/* Timer */
+.cdm-timer {
+  color: #8A9199;
+  transition: color 400ms;
+}
+.cdm-timer.low   { color: #CC7832; }
+.cdm-timer.expired { color: #FF6B68; }
+
+/* Footer */
+.cdm-footer {
+  padding: 12px 16px;
+  border-top: 1px solid #2B313A;
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+/* Overlay transition */
+.cdm-overlay-enter-active { transition: opacity 200ms; }
+.cdm-overlay-leave-active { transition: opacity 150ms; }
+.cdm-overlay-enter-from, .cdm-overlay-leave-to { opacity: 0; }
+
+@keyframes cdm-fadein {
+  from { opacity: 0; transform: scale(0.97); }
+  to   { opacity: 1; transform: scale(1); }
+}
+@keyframes cdm-pulse {
+  0%, 100% { opacity: 0.35; }
+  50%       { opacity: 1; }
+}
+</style>

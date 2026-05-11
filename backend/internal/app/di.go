@@ -43,11 +43,12 @@ type diContainer struct {
 
 	router *inboundhttp.Router
 
-	authHandler   *handler.AuthHandler
-	smsHandler    *handler.SmsHandler
-	apiKeyHandler *handler.ApiKeyHandler
-	deviceHandler *handler.DevicesHandler
-	statsHandler  *handler.StatsHandler
+	authHandler    *handler.AuthHandler
+	smsHandler     *handler.SmsHandler
+	apiKeyHandler  *handler.ApiKeyHandler
+	deviceHandler  *handler.DevicesHandler
+	statsHandler   *handler.StatsHandler
+	connectHandler *handler.ConnectHandler
 
 	emailSender *sender.Email
 }
@@ -240,6 +241,17 @@ func (d *diContainer) StatsHandler() *handler.StatsHandler {
 	return d.statsHandler
 }
 
+func (d *diContainer) ConnectHandler() *handler.ConnectHandler {
+	if d.connectHandler == nil {
+		d.connectHandler = handler.NewConnectHandler(
+			d.DeviceService(),
+			d.Config().HTTP.ApiURL,
+			d.Logger(),
+		)
+	}
+	return d.connectHandler
+}
+
 func (d *diContainer) WsHandler() *ws.Handler {
 	if d.wsHandler == nil {
 		d.wsHandler = ws.NewHandler(d.DeviceService(), d.WsHub(), d.Logger())
@@ -250,7 +262,6 @@ func (d *diContainer) WsHandler() *ws.Handler {
 func (d *diContainer) Router() *inboundhttp.Router {
 	if d.router == nil {
 		r := inboundhttp.NewRouter(
-			d.Config().HTTP,
 			middleware.Auth(
 				d.AuthService(),
 				d.ApiKeyService(),
@@ -270,6 +281,7 @@ func (d *diContainer) Router() *inboundhttp.Router {
 			d.DeviceHandler(),
 			d.StatsHandler(),
 			d.WsHandler(),
+			d.ConnectHandler(),
 		)
 		closer.Add("http-server", r.Stop)
 		d.router = r

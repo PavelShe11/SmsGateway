@@ -1,0 +1,69 @@
+package handler
+
+import (
+	"context"
+	"errors"
+	"net/http"
+
+	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
+	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/shared"
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+	"go.uber.org/zap"
+)
+
+type ConnectDeviceService interface {
+	BindDeviceByID(ctx context.Context, bindingID uuid.UUID, name string) (*entity.Device, string, error)
+}
+
+type ConnectHandler struct {
+	svc    ConnectDeviceService
+	apiURL string
+	log    *zap.Logger
+}
+
+func NewConnectHandler(svc ConnectDeviceService, apiURL string, log *zap.Logger) *ConnectHandler {
+	return &ConnectHandler{svc: svc, apiURL: apiURL, log: log.Named("connect-handler")}
+}
+
+// Handle godoc
+//
+//	@Summary	Подключение устройства по ссылке
+//	@Tags		connect
+//	@Produce	json
+//	@Param		id		path		string	true	"UUID ссылки для подключения"
+//	@Param		name	query		string	true	"Название устройства (передаётся приложением)"
+//	@Success	200		{object}	map[string]string
+//	@Failure	400		{object}	shared.ErrorResponse
+//	@Failure	404		{object}	shared.ErrorResponse
+//	@Router		/connect/{id} [get]
+func (h *ConnectHandler) Handle(c *gin.Context) {
+	bindingID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id format"})
+		return
+	}
+
+	name := c.Query("name")
+	if name == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "name is required"})
+		return
+	}
+
+	_, plainToken, err := h.svc.BindDeviceByID(c.Request.Context(), bindingID, name)
+	if err != nil {
+		if errors.Is(err, apperr.ErrNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "connect link not found or expired"})
+			return
+		}
+		h.log.Error("bind device by id failed", zap.Error(err))
+		shared.RespondInternalError(c)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"device_token": plainToken,
+		"api_url":      h.apiURL,
+	})
+}

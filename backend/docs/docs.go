@@ -333,6 +333,56 @@ const docTemplate = `{
                 }
             }
         },
+        "/connect/{id}": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "connect"
+                ],
+                "summary": "Подключение устройства по ссылке",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "UUID ссылки для подключения",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Название устройства (передаётся приложением)",
+                        "name": "name",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/devices": {
             "get": {
                 "security": [
@@ -375,52 +425,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/devices/bind": {
-            "post": {
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "devices"
-                ],
-                "summary": "Привязка устройства к аккаунту",
-                "parameters": [
-                    {
-                        "description": "Код привязки и название",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/internal_infra_inbound_http_handler.bindDeviceRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/internal_infra_inbound_http_handler.bindDeviceResponse"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
-        "/devices/generate-binding-code": {
+        "/devices/connect-link": {
             "post": {
                 "security": [
                     {
@@ -433,7 +438,7 @@ const docTemplate = `{
                 "tags": [
                     "devices"
                 ],
-                "summary": "Генерация кода привязки устройства",
+                "summary": "Создание ссылки для подключения устройства",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -1102,40 +1107,14 @@ const docTemplate = `{
                 }
             }
         },
-        "internal_infra_inbound_http_handler.bindDeviceRequest": {
-            "type": "object",
-            "required": [
-                "code",
-                "name"
-            ],
-            "properties": {
-                "code": {
-                    "type": "string"
-                },
-                "name": {
-                    "type": "string"
-                }
-            }
-        },
-        "internal_infra_inbound_http_handler.bindDeviceResponse": {
-            "type": "object",
-            "properties": {
-                "device_id": {
-                    "type": "string"
-                },
-                "device_token": {
-                    "type": "string"
-                }
-            }
-        },
         "internal_infra_inbound_http_handler.bindingCodeResponse": {
             "type": "object",
             "properties": {
-                "code": {
-                    "type": "string"
-                },
                 "expires_at": {
                     "type": "integer"
+                },
+                "id": {
+                    "type": "string"
                 }
             }
         },
@@ -1233,6 +1212,9 @@ const docTemplate = `{
             "properties": {
                 "is_active": {
                     "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
                 },
                 "sms_delay": {
                     "type": "integer"

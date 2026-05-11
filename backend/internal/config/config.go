@@ -36,6 +36,7 @@ type SMTPConfig struct {
 type HTTPConfig struct {
 	Port         string
 	CookieSecure bool
+	ApiURL       string
 }
 
 func Load() *Config {
@@ -58,6 +59,7 @@ func Load() *Config {
 		HTTP: HTTPConfig{
 			Port:         getEnv("SERVER_PORT", "8080"),
 			CookieSecure: os.Getenv("COOKIE_SECURE") == "true",
+			ApiURL:       requireEnv("API_URL"),
 		},
 	}
 }

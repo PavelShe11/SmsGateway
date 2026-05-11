@@ -300,16 +300,18 @@ const updateDeviceSettings = `-- name: UpdateDeviceSettings :exec
 UPDATE devices
 SET is_active = COALESCE($3, is_active),
     to_sim = COALESCE($4, to_sim),
-    sms_delay = COALESCE($5, sms_delay)
+    sms_delay = COALESCE($5, sms_delay),
+    name = COALESCE($6, name)
 WHERE id = $1 AND user_id = $2
 `
 
 type UpdateDeviceSettingsParams struct {
-	ID       uuid.UUID     `json:"id"`
-	UserID   uuid.UUID     `json:"user_id"`
-	IsActive sql.NullBool  `json:"is_active"`
-	ToSim    sql.NullInt32 `json:"to_sim"`
-	SmsDelay sql.NullInt32 `json:"sms_delay"`
+	ID       uuid.UUID      `json:"id"`
+	UserID   uuid.UUID      `json:"user_id"`
+	IsActive sql.NullBool   `json:"is_active"`
+	ToSim    sql.NullInt32  `json:"to_sim"`
+	SmsDelay sql.NullInt32  `json:"sms_delay"`
+	Name     sql.NullString `json:"name"`
 }
 
 func (q *Queries) UpdateDeviceSettings(ctx context.Context, arg UpdateDeviceSettingsParams) error {
@@ -319,6 +321,7 @@ func (q *Queries) UpdateDeviceSettings(ctx context.Context, arg UpdateDeviceSett
 		arg.IsActive,
 		arg.ToSim,
 		arg.SmsDelay,
+		arg.Name,
 	)
 	return err
 }

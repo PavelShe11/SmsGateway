@@ -8,9 +8,9 @@ export const getDevices = () =>
 export const getDevice = (device_id) =>
   client.get(`/devices/${device_id}`).then(r => r.data)
 
-/** POST /devices/generate-binding-code — генерация кода привязки */
-export const generateBindingCode = () =>
-  client.post('/devices/generate-binding-code').then(r => r.data)
+/** POST /devices/connect-link — создание ссылки для подключения устройства */
+export const createConnectLink = () =>
+  client.post('/devices/connect-link').then(r => r.data)
 
 /**
  * PATCH /devices/{device_id} — изменение настроек устройства

@@ -16,7 +16,7 @@ import (
 type DeviceRepository interface {
 	FindAllByUserID(ctx context.Context, userID uuid.UUID) ([]*entity.Device, error)
 	FindByID(ctx context.Context, id, userID uuid.UUID) (*entity.Device, error)
-	UpdateSettings(ctx context.Context, id, userID uuid.UUID, isActive *bool, toSim *int32, smsDelay *int32) error
+	UpdateSettings(ctx context.Context, id, userID uuid.UUID, isActive *bool, toSim *int32, smsDelay *int32, name *string) error
 	Delete(ctx context.Context, id, userID uuid.UUID) error
 	Create(ctx context.Context, userID uuid.UUID, name, tokenHash, shortID string) (*entity.Device, error)
 	FindByTokenHash(ctx context.Context, tokenHash string) (*entity.Device, error)
@@ -27,6 +27,7 @@ type DeviceRepository interface {
 type BindingCodeRepository interface {
 	Create(ctx context.Context, userID uuid.UUID, code string, expiresAt time.Time) (*entity.DeviceBindingCode, error)
 	FindByCode(ctx context.Context, code string) (*entity.DeviceBindingCode, error)
+	FindByID(ctx context.Context, id uuid.UUID) (*entity.DeviceBindingCode, error)
 	Delete(ctx context.Context, id uuid.UUID) error
 }
 
@@ -58,8 +59,8 @@ func (s *DeviceService) GetByID(ctx context.Context, id, userID uuid.UUID) (*ent
 	return s.deviceRepo.FindByID(ctx, id, userID)
 }
 
-func (s *DeviceService) EditDevice(ctx context.Context, id, userID uuid.UUID, isActive *bool, toSim *int32, smsDelay *int32) error {
-	return s.deviceRepo.UpdateSettings(ctx, id, userID, isActive, toSim, smsDelay)
+func (s *DeviceService) EditDevice(ctx context.Context, id, userID uuid.UUID, isActive *bool, toSim *int32, smsDelay *int32, name *string) error {
+	return s.deviceRepo.UpdateSettings(ctx, id, userID, isActive, toSim, smsDelay, name)
 }
 
 func (s *DeviceService) DeleteDevice(ctx context.Context, id, userID uuid.UUID) error {
@@ -82,9 +83,9 @@ func (s *DeviceService) GenerateBindingCode(ctx context.Context, userID uuid.UUI
 	return s.bindingCodeRepo.Create(ctx, userID, string(code), expiresAt)
 }
 
-// BindDevice валидирует код привязки, создаёт устройство, возвращает plaintext device_token.
-func (s *DeviceService) BindDevice(ctx context.Context, code, name string) (*entity.Device, string, error) {
-	binding, err := s.bindingCodeRepo.FindByCode(ctx, code)
+// BindDeviceByID валидирует код по UUID, создаёт устройство с указанным именем, возвращает plaintext device_token.
+func (s *DeviceService) BindDeviceByID(ctx context.Context, bindingID uuid.UUID, name string) (*entity.Device, string, error) {
+	binding, err := s.bindingCodeRepo.FindByID(ctx, bindingID)
 	if err != nil {
 		return nil, "", apperr.ErrNotFound
 	}

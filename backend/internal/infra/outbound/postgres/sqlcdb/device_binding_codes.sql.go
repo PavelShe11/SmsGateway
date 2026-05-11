@@ -71,3 +71,20 @@ func (q *Queries) FindBindingCodeByCode(ctx context.Context, code string) (Devic
 	)
 	return i, err
 }
+
+const findBindingCodeByID = `-- name: FindBindingCodeByID :one
+SELECT id, user_id, code, expires_at, created_at FROM device_binding_codes WHERE id = $1 LIMIT 1
+`
+
+func (q *Queries) FindBindingCodeByID(ctx context.Context, id uuid.UUID) (DeviceBindingCode, error) {
+	row := q.db.QueryRowContext(ctx, findBindingCodeByID, id)
+	var i DeviceBindingCode
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Code,
+		&i.ExpiresAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}

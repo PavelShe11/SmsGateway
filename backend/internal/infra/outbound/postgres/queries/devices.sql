@@ -16,7 +16,8 @@ LIMIT 1;
 UPDATE devices
 SET is_active = COALESCE(sqlc.narg('is_active'), is_active),
     to_sim = COALESCE(sqlc.narg('to_sim'), to_sim),
-    sms_delay = COALESCE(sqlc.narg('sms_delay'), sms_delay)
+    sms_delay = COALESCE(sqlc.narg('sms_delay'), sms_delay),
+    name = COALESCE(sqlc.narg('name'), name)
 WHERE id = $1 AND user_id = $2;
 
 -- name: DeleteDevice :exec
