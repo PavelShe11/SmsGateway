@@ -10,7 +10,7 @@ interface AppState {
   wsStatus: WsStatus;
   isBound: boolean;
   setServerUrl: (url: string) => Promise<void>;
-  onBindSuccess: (token: string, deviceId: string, deviceName: string) => Promise<void>;
+  onBindSuccess: (token: string, apiUrl: string, deviceName: string) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -55,14 +55,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setServerUrlState(url);
   };
 
-  const onBindSuccess = async (token: string, id: string, name: string) => {
+  const onBindSuccess = async (token: string, apiUrl: string, name: string) => {
+    const cleanUrl = apiUrl.replace(/\/$/, '');
     await storage.setDeviceToken(token);
-    await storage.setDeviceId(id);
+    await storage.setServerUrl(cleanUrl);
     await storage.setDeviceName(name);
     setDeviceToken(token);
-    setDeviceId(id);
+    setServerUrlState(cleanUrl);
     setDeviceName(name);
-    wsService.connect(serverUrl, token);
+    wsService.connect(cleanUrl, token);
   };
 
   const logout = async () => {
