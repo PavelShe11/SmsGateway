@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
@@ -31,13 +32,14 @@ type DeviceHubInterface interface {
 }
 
 type DevicesHandler struct {
-	svc DeviceServiceInterface
-	hub DeviceHubInterface
-	log *zap.Logger
+	svc    DeviceServiceInterface
+	hub    DeviceHubInterface
+	apiURL string
+	log    *zap.Logger
 }
 
-func NewDevicesHandler(svc DeviceServiceInterface, hub DeviceHubInterface, log *zap.Logger) *DevicesHandler {
-	return &DevicesHandler{svc: svc, hub: hub, log: log.Named("devices-handler")}
+func NewDevicesHandler(svc DeviceServiceInterface, hub DeviceHubInterface, apiURL string, log *zap.Logger) *DevicesHandler {
+	return &DevicesHandler{svc: svc, hub: hub, apiURL: apiURL, log: log.Named("devices-handler")}
 }
 
 // ── Request / Response structs ────────────────────────────────────────
@@ -50,8 +52,9 @@ type editDeviceRequest struct {
 }
 
 type bindingCodeResponse struct {
-	ID        string `json:"id"`
-	ExpiresAt int64  `json:"expires_at"`
+	ID         string `json:"id"`
+	ExpiresAt  int64  `json:"expires_at"`
+	ConnectURL string `json:"connect_url"`
 }
 
 type simResponse struct {
@@ -122,9 +125,12 @@ func (h *DevicesHandler) CreateConnectLink(c *gin.Context) {
 		return
 	}
 
+	connectURL, _ := url.JoinPath(h.apiURL, "connect", bc.ID.String())
+	
 	c.JSON(http.StatusOK, bindingCodeResponse{
-		ID:        bc.ID.String(),
-		ExpiresAt: bc.ExpiresAt.Unix(),
+		ID:         bc.ID.String(),
+		ExpiresAt:  bc.ExpiresAt.Unix(),
+		ConnectURL: connectURL,
 	})
 }
 

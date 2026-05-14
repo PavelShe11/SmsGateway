@@ -21,6 +21,8 @@ definitions:
     type: object
   internal_infra_inbound_http_handler.bindingCodeResponse:
     properties:
+      connect_url:
+        type: string
       expires_at:
         type: integer
       id:

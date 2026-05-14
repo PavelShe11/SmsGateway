@@ -1110,6 +1110,9 @@ const docTemplate = `{
         "internal_infra_inbound_http_handler.bindingCodeResponse": {
             "type": "object",
             "properties": {
+                "connect_url": {
+                    "type": "string"
+                },
                 "expires_at": {
                     "type": "integer"
                 },

@@ -85,7 +85,7 @@ import { emitToast } from '../../composables/useToast'
 
 defineEmits(['close'])
 
-const bindingId  = ref('')
+const connectUrl = ref('')
 const expiresAt  = ref(0)
 const loading    = ref(false)
 const tick       = ref(0)
@@ -93,17 +93,13 @@ const copied     = ref(false)
 const qrDataUrl  = ref('')
 let timer = null
 
-const connectUrl = computed(() =>
-  bindingId.value ? `${globalThis.location.origin}/api/connect/${bindingId.value}` : ''
-)
-
 const secondsLeft = computed(() => {
   // eslint-disable-next-line no-unused-expressions
   tick.value
   return Math.max(0, Math.round(expiresAt.value - Date.now() / 1000))
 })
 
-const expired = computed(() => !loading.value && !!bindingId.value && secondsLeft.value === 0)
+const expired = computed(() => !loading.value && !!connectUrl.value && secondsLeft.value === 0)
 const lowTime = computed(() => secondsLeft.value <= 60 && !expired.value)
 
 const timeLeft = computed(() => {
@@ -131,8 +127,8 @@ async function generate() {
   loading.value = true
   try {
     const res = await createConnectLink()
-    bindingId.value = res.id
-    expiresAt.value = res.expires_at
+    connectUrl.value = res.connect_url
+    expiresAt.value  = res.expires_at
     qrDataUrl.value = ''
   } catch {
     emitToast({ text: 'Failed to generate link', kind: 'error' })

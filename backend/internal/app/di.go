@@ -222,7 +222,7 @@ func (d *diContainer) DeviceService() *service.DeviceService {
 
 func (d *diContainer) DeviceHandler() *handler.DevicesHandler {
 	if d.deviceHandler == nil {
-		d.deviceHandler = handler.NewDevicesHandler(d.DeviceService(), d.WsHub(), d.Logger())
+		d.deviceHandler = handler.NewDevicesHandler(d.DeviceService(), d.WsHub(), d.Config().HTTP.ApiURL, d.Logger())
 	}
 	return d.deviceHandler
 }
