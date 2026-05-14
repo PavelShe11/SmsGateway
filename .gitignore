@@ -13,3 +13,6 @@ backend/tmp/
 
 # Local TLS certificates (mkcert)
 certs/
+
+# Git worktrees
+.worktrees/
