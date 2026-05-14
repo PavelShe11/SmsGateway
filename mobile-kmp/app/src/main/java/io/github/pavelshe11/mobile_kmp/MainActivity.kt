@@ -1,0 +1,43 @@
+package io.github.pavelshe11.mobile_kmp
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.lifecycleScope
+import com.arkivanov.decompose.defaultComponentContext
+import com.arkivanov.decompose.extensions.compose.stack.Children
+import com.arkivanov.decompose.extensions.compose.subscribeAsState
+import io.github.pavelshe11.mobile_kmp.decompose.RootComponent
+import io.github.pavelshe11.mobile_kmp.ui.screens.BindScreen
+import io.github.pavelshe11.mobile_kmp.ui.screens.MainScreen
+import io.github.pavelshe11.mobile_kmp.ui.theme.SmsGatewayTheme
+
+class MainActivity : ComponentActivity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        val app = application as SmsGatewayApp
+        val root = RootComponent(
+            componentContext = defaultComponentContext(),
+            storeFactory = app.storeFactory,
+            storage = app.storage,
+            mainContext = lifecycleScope.coroutineContext
+        )
+
+        setContent {
+            SmsGatewayTheme {
+                val stack by root.stack.subscribeAsState()
+                Children(stack) { child ->
+                    when (val instance = child.instance) {
+                        is RootComponent.Child.Bind -> BindScreen(instance.component)
+                        is RootComponent.Child.Main -> MainScreen(instance.component)
+                    }
+                }
+            }
+        }
+    }
+}
