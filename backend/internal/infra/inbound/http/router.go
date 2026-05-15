@@ -7,6 +7,7 @@ import (
 	_ "github.com/PavelShe11/SmsGateway/backend/docs"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/http/handler"
 	ws "github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/ws"
+	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 	swaggerFiles "github.com/swaggo/files"
 	ginSwagger "github.com/swaggo/gin-swagger"
@@ -29,6 +30,13 @@ func NewRouter(
 	connectHandler *handler.ConnectHandler,
 ) *Router {
 	g := gin.Default()
+
+	g.Use(cors.New(cors.Config{
+		AllowOriginFunc:  func(origin string) bool { return true },
+		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
+		AllowHeaders:     []string{"Origin", "Content-Type", "Authorization", "X-Api-Key"},
+		AllowCredentials: true,
+	}))
 
 	g.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 

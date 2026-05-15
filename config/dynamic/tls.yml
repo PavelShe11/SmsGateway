@@ -1,9 +1,1 @@
-tls:
-  certificates:
-    - certFile: /certs/localhost.pem
-      keyFile: /certs/localhost-key.pem
-  stores:
-    default:
-      defaultCertificate:
-        certFile: /certs/localhost.pem
-        keyFile: /certs/localhost-key.pem
+{}
