@@ -8,14 +8,10 @@ import com.arkivanov.mvikotlin.extensions.coroutines.CoroutineExecutor
 import io.github.pavelshe11.mobile_kmp.data.AppStorage
 import io.ktor.client.*
 import io.ktor.client.call.*
-import io.ktor.client.engine.okhttp.*
-import io.ktor.client.plugins.contentnegotiation.*
 import io.ktor.client.request.*
 import io.ktor.http.*
-import io.ktor.serialization.kotlinx.json.*
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 
 interface BindStore : Store<BindStore.Intent, BindStore.State, BindStore.Label> {
 
@@ -99,18 +95,14 @@ private object BindReducer : Reducer<BindStore.State, Result> {
     }
 }
 
-fun StoreFactory.createBindStore(storage: AppStorage): BindStore =
+fun StoreFactory.createBindStore(storage: AppStorage, http: HttpClient): BindStore =
     object : BindStore, Store<BindStore.Intent, BindStore.State, BindStore.Label> by create(
         name = "BindStore",
         initialState = BindStore.State(),
         executorFactory = {
             BindExecutor(
                 storage = storage,
-                http = HttpClient(OkHttp) {
-                    install(ContentNegotiation) {
-                        json(Json { ignoreUnknownKeys = true })
-                    }
-                },
+                http = http,
             )
         },
         reducer = BindReducer,

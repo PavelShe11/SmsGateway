@@ -9,6 +9,7 @@ import com.arkivanov.decompose.value.Value
 import com.arkivanov.essenty.lifecycle.coroutines.coroutineScope
 import com.arkivanov.mvikotlin.core.store.StoreFactory
 import io.github.pavelshe11.mobile_kmp.data.AppStorage
+import io.ktor.client.HttpClient
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -20,6 +21,7 @@ class RootComponent(
     private val mainContext: CoroutineContext,
     private val storeFactory: StoreFactory,
     private val storage: AppStorage,
+    private val httpClient: HttpClient,
 ) : ComponentContext by componentContext {
 
     private val scope = coroutineScope(mainContext + SupervisorJob())
@@ -54,7 +56,7 @@ class RootComponent(
 
     private fun createChild(config: Config, ctx: ComponentContext): Child = when (config) {
         Config.Bind -> Child.Bind(
-            BindComponent(ctx, storeFactory, storage, onBound = { nav.replaceAll(Config.Main) }, mainContext = mainContext)
+            BindComponent(ctx, storeFactory, storage, httpClient, onBound = { nav.replaceAll(Config.Main) }, mainContext = mainContext)
         )
         Config.Main -> Child.Main(
             MainComponent(ctx, mainContext, storage, onLoggedOut = { nav.replaceAll(Config.Bind) })

@@ -1,16 +1,12 @@
 package io.github.pavelshe11.mobile_kmp
 
 import android.app.Application
-import com.arkivanov.mvikotlin.core.store.StoreFactory
-import com.arkivanov.mvikotlin.logging.store.LoggingStoreFactory
-import com.arkivanov.mvikotlin.main.store.DefaultStoreFactory
-import io.github.pavelshe11.mobile_kmp.data.AppStorage
+import dev.zacsweers.metro.createGraphFactory
+import io.github.pavelshe11.mobile_kmp.di.AppGraph
 
 class SmsGatewayApp : Application() {
-    val storage by lazy { AppStorage(this) }
-    val storeFactory: StoreFactory = if (BuildConfig.DEBUG) {
-        LoggingStoreFactory(DefaultStoreFactory())
-    } else {
-        DefaultStoreFactory()
+
+    val graph: AppGraph by lazy {
+        createGraphFactory<AppGraph.Factory>().create(this)
     }
 }

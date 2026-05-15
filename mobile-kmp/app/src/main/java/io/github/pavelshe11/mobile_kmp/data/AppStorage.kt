@@ -2,6 +2,7 @@ package io.github.pavelshe11.mobile_kmp.data
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import dev.zacsweers.metro.Inject
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -11,6 +12,7 @@ import kotlinx.coroutines.flow.map
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "app_prefs")
 
+@Inject
 class AppStorage(private val context: Context) {
 
     companion object {

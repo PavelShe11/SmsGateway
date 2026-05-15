@@ -20,11 +20,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        val app = application as SmsGatewayApp
+        val graph = (application as SmsGatewayApp).graph
         val root = RootComponent(
             componentContext = defaultComponentContext(),
-            storeFactory = app.storeFactory,
-            storage = app.storage,
+            storeFactory = graph.storeFactory,
+            storage = graph.storage,
+            httpClient = graph.httpClient,
             mainContext = lifecycleScope.coroutineContext
         )
 

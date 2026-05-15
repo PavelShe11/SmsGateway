@@ -7,6 +7,7 @@ import com.arkivanov.mvikotlin.core.store.StoreFactory
 import com.arkivanov.mvikotlin.extensions.coroutines.labels
 import com.arkivanov.mvikotlin.extensions.coroutines.stateFlow
 import io.github.pavelshe11.mobile_kmp.data.AppStorage
+import io.ktor.client.HttpClient
 import io.github.pavelshe11.mobile_kmp.store.BindStore
 import io.github.pavelshe11.mobile_kmp.store.createBindStore
 import kotlinx.coroutines.SupervisorJob
@@ -18,6 +19,7 @@ class BindComponent(
     componentContext: ComponentContext,
     storeFactory: StoreFactory,
     storage: AppStorage,
+    httpClient: HttpClient,
     mainContext: CoroutineContext,
     private val onBound: () -> Unit,
 ) : ComponentContext by componentContext {
@@ -25,7 +27,7 @@ class BindComponent(
     private val scope = coroutineScope(mainContext + SupervisorJob())
 
     private val store = instanceKeeper.getStore {
-        storeFactory.createBindStore(storage)
+        storeFactory.createBindStore(storage, httpClient)
     }
 
     val state: StateFlow<BindStore.State> = store.stateFlow(scope)
