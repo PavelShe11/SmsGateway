@@ -1,9 +1,12 @@
 package io.github.pavelshe11.mobile_kmp.ui.screens
 
-import android.content.Intent
-import android.net.Uri
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,6 +29,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.core.content.ContextCompat
 import io.github.pavelshe11.mobile_kmp.decompose.BindComponent
 import io.github.pavelshe11.mobile_kmp.store.BindStore
 import io.github.pavelshe11.mobile_kmp.ui.theme.*
@@ -43,9 +47,18 @@ private fun BindScreenContent(
     state: BindStore.State,
     onIntent: (BindStore.Intent) -> Unit,
 ) {
-    val context = LocalContext.current
     var method by remember { mutableStateOf(BindMethod.Paste) }
     var link by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    var cameraGranted by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA)
+                == PackageManager.PERMISSION_GRANTED
+        )
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted -> cameraGranted = granted }
 
     if (state.error != null) {
         AlertDialog(
@@ -67,7 +80,6 @@ private fun BindScreenContent(
             .background(Background)
             .systemBarsPadding()
     ) {
-        // Header
         Column(
             modifier = Modifier
                 .padding(horizontal = 24.dp)
@@ -124,7 +136,6 @@ private fun BindScreenContent(
             )
         }
 
-        // Method switcher
         Row(
             modifier = Modifier
                 .padding(horizontal = 24.dp)
@@ -177,11 +188,45 @@ private fun BindScreenContent(
                     onValueChange = { link = it },
                     enabled = !state.isLoading,
                 )
-                BindMethod.Qr -> QrStubArea()
+                BindMethod.Qr -> {
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(220.dp)
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(Color(0xFF010B1A))
+                                    .border(1.5.dp, Border, RoundedCornerShape(20.dp)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (cameraGranted) {
+                                    QrScannerView(
+                                        modifier = Modifier.fillMaxSize(),
+                                        scanKey = state.isLoading,
+                                        onQrDetected = { url -> onIntent(BindStore.Intent.Bind(url)) },
+                                    )
+                                } else {
+                                    Text("QR", fontSize = 40.sp, color = Accent.copy(alpha = 0.35f))
+                                }
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                "Наведите камеру на QR-код из веб-панели",
+                                fontSize = 12.sp,
+                                color = TextMuted,
+                                textAlign = TextAlign.Center,
+                                lineHeight = 20.sp,
+                            )
+                        }
+                    }
+                }
             }
         }
 
-        // Footer
         Column(
             modifier = Modifier
                 .padding(horizontal = 24.dp)
@@ -221,46 +266,45 @@ private fun BindScreenContent(
                     }
                 }
                 BindMethod.Qr -> {
-                    OutlinedButton(
-                        onClick = { /* QR stub */ },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(56.dp),
-                        shape = CircleShape,
-                        border = androidx.compose.foundation.BorderStroke(1.5.dp, Accent),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Accent),
-                    ) {
-                        Text(
-                            "Разрешить доступ к камере",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.W700,
-                        )
+                    if (!cameraGranted) {
+                        OutlinedButton(
+                            onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(56.dp),
+                            shape = CircleShape,
+                            border = androidx.compose.foundation.BorderStroke(1.5.dp, Accent),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Accent),
+                        ) {
+                            Text(
+                                "Разрешить доступ к камере",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.W700,
+                            )
+                        }
+                    } else if (state.isLoading) {
+                        Button(
+                            onClick = {},
+                            enabled = false,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(56.dp),
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                disabledContainerColor = Accent.copy(alpha = 0.4f),
+                                disabledContentColor = Background.copy(alpha = 0.4f),
+                            ),
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                color = Background,
+                                strokeWidth = 2.dp,
+                            )
+                        }
                     }
                 }
             }
 
-            if (link.trim().isNotEmpty()) {
-                Spacer(Modifier.height(14.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            runCatching {
-                                val origin = Uri.parse(link.trim()).run { "$scheme://$host" }
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(origin)))
-                            }
-                        }
-                        .padding(vertical = 10.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        "Открыть веб-панель  ↗",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.W700,
-                        color = TextSecondary,
-                    )
-                }
-            }
         }
     }
 }
@@ -377,7 +421,7 @@ private fun QrStubArea() {
 
 @Composable
 private fun PlugIcon(size: androidx.compose.ui.unit.Dp, color: Color) {
-    androidx.compose.foundation.Canvas(modifier = Modifier.size(size)) {
+    Canvas(modifier = Modifier.size(size)) {
         val sc = size.toPx() / 24f
         val pw = maxOf(2f, 2f * sc)
         drawRect(color = color, topLeft = androidx.compose.ui.geometry.Offset(9f * sc, 0f), size = androidx.compose.ui.geometry.Size(pw, 7f * sc))
@@ -389,12 +433,11 @@ private fun PlugIcon(size: androidx.compose.ui.unit.Dp, color: Color) {
 
 @Composable
 private fun ChainLinkIcon(size: androidx.compose.ui.unit.Dp, color: Color) {
-    androidx.compose.foundation.Canvas(modifier = Modifier.size(size)) {
+    Canvas(modifier = Modifier.size(size)) {
         val sc = size.toPx() / 18f
         val lW = 10f * sc
         val lH = 7f * sc
         val bW = maxOf(1f, 1.8f * sc)
-        // центрируем иконку внутри canvas по x и y
         val totalW = 15f * sc  // 5 + 10
         val ox = (this.size.width - totalW) / 2f
         val oy = (this.size.height - lH) / 2f
@@ -406,7 +449,7 @@ private fun ChainLinkIcon(size: androidx.compose.ui.unit.Dp, color: Color) {
 @Preview(showBackground = true, showSystemUi = true)
 @Composable
 private fun BindScreenPreview() {
-    io.github.pavelshe11.mobile_kmp.ui.theme.SmsGatewayTheme {
+    SmsGatewayTheme {
         BindScreenContent(
             state = BindStore.State(),
             onIntent = {},
@@ -417,7 +460,7 @@ private fun BindScreenPreview() {
 @Preview(showBackground = true, showSystemUi = true, name = "BindScreen — Loading")
 @Composable
 private fun BindScreenLoadingPreview() {
-    io.github.pavelshe11.mobile_kmp.ui.theme.SmsGatewayTheme {
+    SmsGatewayTheme {
         BindScreenContent(
             state = BindStore.State(isLoading = true),
             onIntent = {},
@@ -428,7 +471,7 @@ private fun BindScreenLoadingPreview() {
 @Preview(showBackground = true, showSystemUi = true, name = "BindScreen — Error")
 @Composable
 private fun BindScreenErrorPreview() {
-    io.github.pavelshe11.mobile_kmp.ui.theme.SmsGatewayTheme {
+    SmsGatewayTheme {
         BindScreenContent(
             state = BindStore.State(error = "Не удалось подключить устройство"),
             onIntent = {},
