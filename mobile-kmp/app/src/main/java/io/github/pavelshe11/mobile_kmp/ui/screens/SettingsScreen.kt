@@ -174,7 +174,7 @@ private fun DeviceSection(deviceName: String, agentId: String, appVersion: Strin
             HorizontalDivider(color = BorderSoft, thickness = 1.dp)
             SettingsRow(label = "ID агента", value = agentId, mono = true)
             HorizontalDivider(color = BorderSoft, thickness = 1.dp)
-            SettingsRow(label = "Версия", value = appVersion)
+            SettingsRow(label = "Версия приложения", value = appVersion)
         }
     }
 }

@@ -5,6 +5,7 @@ import com.arkivanov.decompose.router.stack.ChildStack
 import com.arkivanov.decompose.router.stack.StackNavigation
 import com.arkivanov.decompose.router.stack.childStack
 import com.arkivanov.decompose.router.stack.replaceAll
+import com.arkivanov.decompose.value.MutableValue
 import com.arkivanov.decompose.value.Value
 import com.arkivanov.essenty.backhandler.BackCallback
 import com.arkivanov.essenty.lifecycle.coroutines.coroutineScope
@@ -41,6 +42,14 @@ class RootComponent(
 
     private val nav = StackNavigation<Config>()
 
+    enum class NavDirection { FORWARD, BACKWARD }
+
+    private val _animationsEnabled = MutableValue(false)
+    val animationsEnabled: Value<Boolean> = _animationsEnabled
+
+    private val _navDirection = MutableValue(NavDirection.FORWARD)
+    val navDirection: Value<NavDirection> = _navDirection
+
     val stack: Value<ChildStack<*, Child>> = childStack(
         source = nav,
         serializer = Config.serializer(),
@@ -52,7 +61,11 @@ class RootComponent(
     init {
         scope.launch {
             val token = storage.deviceToken.first()
-            if (!token.isNullOrEmpty()) nav.replaceAll(Config.Main)
+            if (!token.isNullOrEmpty()) nav.replaceAll(Config.Main) {
+                _animationsEnabled.value = true
+            } else {
+                _animationsEnabled.value = true
+            }
         }
         backHandler.register(BackCallback(onBack = onExitRequested))
     }
@@ -64,7 +77,10 @@ class RootComponent(
                 storeFactory,
                 storage,
                 httpClient,
-                onBound = { nav.replaceAll(Config.Main) },
+                onBound = {
+                    _navDirection.value = NavDirection.FORWARD
+                    nav.replaceAll(Config.Main)
+                },
                 mainContext = mainContext
             )
         )
@@ -74,7 +90,10 @@ class RootComponent(
                 mainContext,
                 storeFactory,
                 storage,
-                onUnbound = { nav.replaceAll(Config.Bind) }
+                onUnbound = {
+                    _navDirection.value = NavDirection.BACKWARD
+                    nav.replaceAll(Config.Bind)
+                }
             )
         )
     }

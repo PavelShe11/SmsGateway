@@ -114,34 +114,43 @@ private fun ConnectionCard(isConnected: Boolean, serverUrl: String) {
                 letterSpacing = 0.7.sp,
                 color = TextSecondary
             )
-            RefreshIcon(size = 16.dp, color = TextMuted)
         }
         Spacer(Modifier.height(4.dp))
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(14.dp)) {
-                if (isConnected) {
-                    Canvas(modifier = Modifier.size(14.dp)) {
-                        drawCircle(
-                            color = statusColor.copy(alpha = ringAlpha),
-                            radius = (size.minDimension / 2) * ringScale
-                        )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(14.dp)) {
+                    if (isConnected) {
+                        Canvas(modifier = Modifier.size(14.dp)) {
+                            drawCircle(
+                                color = statusColor.copy(alpha = ringAlpha),
+                                radius = (size.minDimension / 2) * ringScale
+                            )
+                        }
                     }
+                    Box(modifier = Modifier
+                        .size(14.dp)
+                        .clip(CircleShape)
+                        .background(statusColor))
                 }
-                Box(modifier = Modifier
-                    .size(14.dp)
-                    .clip(CircleShape)
-                    .background(statusColor))
+                Text(
+                    if (isConnected) "Online" else "Offline",
+                    fontSize = 32.sp,
+                    fontWeight = FontWeight.W900,
+                    letterSpacing = (-0.8).sp,
+                    color = TextPrimary
+                )
             }
-            Text(
-                if (isConnected) "Online" else "Offline",
-                fontSize = 32.sp,
-                fontWeight = FontWeight.W900,
-                letterSpacing = (-0.8).sp,
-                color = TextPrimary
-            )
+
+            IconButton({}) {
+                RefreshIcon(size = 16.dp, color = TextMuted)
+            }
         }
         Spacer(Modifier.height(4.dp))
         Text(

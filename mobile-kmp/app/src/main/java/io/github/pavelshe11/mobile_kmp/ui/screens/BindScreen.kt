@@ -206,7 +206,7 @@ private fun BindScreenContent(
                                 if (cameraGranted) {
                                     QrScannerView(
                                         modifier = Modifier.fillMaxSize(),
-                                        scanKey = state.isLoading,
+                                        scanKey = state.isLoading || state.error != null,
                                         onQrDetected = { url -> onIntent(BindStore.Intent.Bind(url)) },
                                     )
                                 } else {
