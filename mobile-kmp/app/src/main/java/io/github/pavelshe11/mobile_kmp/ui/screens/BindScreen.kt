@@ -390,36 +390,6 @@ private fun LinkInputField(
 }
 
 @Composable
-private fun QrStubArea() {
-    Box(
-        modifier = Modifier.fillMaxWidth(),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(220.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(Color(0xFF010B1A))
-                    .border(1.5.dp, Border, RoundedCornerShape(20.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("QR", fontSize = 40.sp, color = Accent.copy(alpha = 0.35f))
-            }
-            Spacer(Modifier.height(12.dp))
-            Text(
-                "Наведите камеру на QR-код из веб-панели",
-                fontSize = 12.sp,
-                color = TextMuted,
-                textAlign = TextAlign.Center,
-                lineHeight = 20.sp,
-            )
-        }
-    }
-}
-
-@Composable
 private fun PlugIcon(size: androidx.compose.ui.unit.Dp, color: Color) {
     Canvas(modifier = Modifier.size(size)) {
         val sc = size.toPx() / 24f

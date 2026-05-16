@@ -62,7 +62,6 @@ func NewRouter(
 
 	g.PATCH("/sms/:sms_id", deviceOrUserAuth(deviceTokenMiddleware, authMiddleware), smsHandler.UpdateStatus)
 
-	// POST /sms/receive — только device token
 	g.POST("/sms/receive", deviceTokenMiddleware, smsHandler.Receive)
 
 	apiKeysGroup := g.Group("/api-keys")

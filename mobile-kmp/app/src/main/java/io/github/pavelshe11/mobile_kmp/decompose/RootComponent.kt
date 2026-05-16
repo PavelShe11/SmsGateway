@@ -56,10 +56,23 @@ class RootComponent(
 
     private fun createChild(config: Config, ctx: ComponentContext): Child = when (config) {
         Config.Bind -> Child.Bind(
-            BindComponent(ctx, storeFactory, storage, httpClient, onBound = { nav.replaceAll(Config.Main) }, mainContext = mainContext)
+            BindComponent(
+                ctx,
+                storeFactory,
+                storage,
+                httpClient,
+                onBound = { nav.replaceAll(Config.Main) },
+                mainContext = mainContext
+            )
         )
         Config.Main -> Child.Main(
-            MainComponent(ctx, mainContext, storage, onLoggedOut = { nav.replaceAll(Config.Bind) })
+            MainComponent(
+                ctx,
+                mainContext,
+                storeFactory,
+                storage,
+                onUnbound = { nav.replaceAll(Config.Bind) }
+            )
         )
     }
 }
