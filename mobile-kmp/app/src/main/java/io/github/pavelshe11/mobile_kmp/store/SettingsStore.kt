@@ -11,11 +11,13 @@ interface SettingsStore : Store<SettingsStore.Intent, SettingsStore.State, Setti
 
     sealed interface Intent {
         data object Unbind : Intent
+        data class SaveServerUrl(val url: String) : Intent
     }
 
     data class State(
         val serverUrl: String = "https://sms.example.com",
         val deviceName: String = "Pixel 7 — Office",
+        val agentId: String = "agt_84Jq2P",
         val appVersion: String = "1.0.0",
     )
 
@@ -24,7 +26,9 @@ interface SettingsStore : Store<SettingsStore.Intent, SettingsStore.State, Setti
     }
 }
 
-private sealed interface SettingsMsg
+private sealed interface SettingsMsg {
+    data class ServerUrlUpdated(val url: String) : SettingsMsg
+}
 
 private class SettingsExecutor(
     private val storage: AppStorage,
@@ -36,12 +40,18 @@ private class SettingsExecutor(
                 storage.clearDevice()
                 publish(SettingsStore.Label.Unbound)
             }
+            is SettingsStore.Intent.SaveServerUrl -> scope.launch {
+                storage.saveServerUrl(intent.url)
+                dispatch(SettingsMsg.ServerUrlUpdated(intent.url))
+            }
         }
     }
 }
 
 private object SettingsReducer : Reducer<SettingsStore.State, SettingsMsg> {
-    override fun SettingsStore.State.reduce(msg: SettingsMsg): SettingsStore.State = this
+    override fun SettingsStore.State.reduce(msg: SettingsMsg): SettingsStore.State = when (msg) {
+        is SettingsMsg.ServerUrlUpdated -> copy(serverUrl = msg.url)
+    }
 }
 
 fun StoreFactory.createSettingsStore(storage: AppStorage): SettingsStore =

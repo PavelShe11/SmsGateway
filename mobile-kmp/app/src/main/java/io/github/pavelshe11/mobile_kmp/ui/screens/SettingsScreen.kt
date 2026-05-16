@@ -8,20 +8,25 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -38,6 +43,7 @@ fun SettingsScreen(component: SettingsComponent) {
     SettingsScreenContent(
         state = state,
         onUnbind = { component.onIntent(SettingsStore.Intent.Unbind) },
+        onSaveUrl = { component.onIntent(SettingsStore.Intent.SaveServerUrl(it)) },
     )
 }
 
@@ -45,6 +51,7 @@ fun SettingsScreen(component: SettingsComponent) {
 internal fun SettingsScreenContent(
     state: SettingsStore.State,
     onUnbind: () -> Unit,
+    onSaveUrl: (String) -> Unit,
 ) {
     var showConfirm by remember { mutableStateOf(false) }
     Box(modifier = Modifier.fillMaxSize()) {
@@ -53,8 +60,8 @@ internal fun SettingsScreenContent(
         ) {
             Text("Настройки", fontSize = 28.sp, fontWeight = FontWeight.W900, letterSpacing = (-0.6).sp, color = TextPrimary, modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp))
             Column(modifier = Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                ServerSection(serverUrl = state.serverUrl)
-                DeviceSection(deviceName = state.deviceName, appVersion = state.appVersion)
+                ServerSection(serverUrl = state.serverUrl, onSaveUrl = onSaveUrl)
+                DeviceSection(deviceName = state.deviceName, agentId = state.agentId, appVersion = state.appVersion)
                 UnbindSection(onConfirm = { showConfirm = true })
                 Spacer(Modifier.height(16.dp))
             }
@@ -66,13 +73,70 @@ internal fun SettingsScreenContent(
 }
 
 @Composable
-private fun ServerSection(serverUrl: String) {
+private fun ServerSection(serverUrl: String, onSaveUrl: (String) -> Unit) {
+    var draft by remember(serverUrl) { mutableStateOf(serverUrl) }
+    val saved = draft == serverUrl
+    var focused by remember { mutableStateOf(false) }
     Column {
         SectionLabel("Сервер")
         SettingsCard {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(16.dp)) {
-                ServerIcon(size = 18.dp, color = TextSecondary)
-                Text(serverUrl, fontSize = 14.sp, fontWeight = FontWeight.W600, color = TextPrimary, letterSpacing = (-0.2).sp)
+            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                Text("Адрес сервера", fontSize = 12.sp, fontWeight = FontWeight.W700, color = TextSecondary)
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Background)
+                        .border(1.5.dp, if (focused) Accent else Border, RoundedCornerShape(10.dp))
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    ServerIcon(size = 18.dp, color = if (focused) Accent else TextSecondary)
+                    BasicTextField(
+                        value = draft,
+                        onValueChange = { draft = it },
+                        singleLine = true,
+                        textStyle = TextStyle(
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.W600,
+                            color = TextPrimary,
+                            fontFamily = FontFamily.Monospace,
+                        ),
+                        cursorBrush = SolidColor(Accent),
+                        modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused },
+                    )
+                }
+            }
+            HorizontalDivider(color = BorderSoft, thickness = 1.dp)
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (saved) CheckIcon(size = 14.dp, color = Success)
+                    Text(
+                        text = if (saved) "Сохранено" else "Не сохранено",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.W700,
+                        color = if (saved) Success else TextSecondary,
+                    )
+                }
+                OutlinedButton(
+                    onClick = { onSaveUrl(draft) },
+                    enabled = !saved,
+                    modifier = Modifier.height(44.dp),
+                    shape = CircleShape,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, if (saved) Border else Accent),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = Accent,
+                        disabledContentColor = TextMuted,
+                    ),
+                ) {
+                    Text("Сохранить", fontSize = 14.sp, fontWeight = FontWeight.W700)
+                }
             }
         }
         Text("URL веб-панели, к которой подключён агент.", fontSize = 12.sp, color = TextSecondary, lineHeight = 18.sp, modifier = Modifier.padding(top = 6.dp, start = 4.dp))
@@ -80,11 +144,13 @@ private fun ServerSection(serverUrl: String) {
 }
 
 @Composable
-private fun DeviceSection(deviceName: String, appVersion: String) {
+private fun DeviceSection(deviceName: String, agentId: String, appVersion: String) {
     Column {
         SectionLabel("Устройство")
         SettingsCard {
             SettingsRow(label = "Привязано как", value = deviceName)
+            HorizontalDivider(color = BorderSoft, thickness = 1.dp)
+            SettingsRow(label = "ID агента", value = agentId, mono = true)
             HorizontalDivider(color = BorderSoft, thickness = 1.dp)
             SettingsRow(label = "Версия", value = appVersion)
         }
@@ -121,10 +187,10 @@ private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun SettingsRow(label: String, value: String) {
+private fun SettingsRow(label: String, value: String, mono: Boolean = false) {
     Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         Text(label, fontSize = 14.sp, fontWeight = FontWeight.W600, color = TextSecondary)
-        Text(value, fontSize = 14.sp, fontWeight = FontWeight.W700, color = TextPrimary)
+        Text(value, fontSize = 14.sp, fontWeight = FontWeight.W700, color = TextPrimary, fontFamily = if (mono) FontFamily.Monospace else FontFamily.Default)
     }
 }
 
@@ -173,6 +239,19 @@ internal fun ServerIcon(size: Dp, color: Color) {
 }
 
 @Composable
+internal fun CheckIcon(size: Dp, color: Color) {
+    Canvas(modifier = Modifier.size(size)) {
+        val s = size.toPx() / 24f
+        val path = Path().apply {
+            moveTo(4f * s, 12f * s)
+            lineTo(9f * s, 17f * s)
+            lineTo(20f * s, 6f * s)
+        }
+        drawPath(path, color = color, style = Stroke(width = 2.2f * s, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
+@Composable
 internal fun LogoutIcon(size: Dp, color: Color) {
     Canvas(modifier = Modifier.size(size)) {
         val s = size.toPx() / 24f
@@ -197,7 +276,7 @@ internal fun LogoutIcon(size: Dp, color: Color) {
 @Composable
 private fun PreviewSettings() {
     SmsGatewayTheme {
-        SettingsScreenContent(state = SettingsStore.State(), onUnbind = {})
+        SettingsScreenContent(state = SettingsStore.State(), onUnbind = {}, onSaveUrl = {})
     }
 }
 
