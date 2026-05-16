@@ -1,6 +1,7 @@
 package io.github.pavelshe11.mobile_kmp
 
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -21,12 +22,22 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         val graph = (application as SmsGatewayApp).graph
+        var lastBackPressTime = 0L
         val root = RootComponent(
             componentContext = defaultComponentContext(),
             storeFactory = graph.storeFactory,
             storage = graph.storage,
             httpClient = graph.httpClient,
-            mainContext = lifecycleScope.coroutineContext
+            mainContext = lifecycleScope.coroutineContext,
+            onExitRequested = {
+                val now = System.currentTimeMillis()
+                if (now - lastBackPressTime < 1500L) {
+                    this.finish()
+                } else {
+                    lastBackPressTime = now
+                    Toast.makeText(this, "Повторите чтобы выйти", Toast.LENGTH_SHORT).show()
+                }
+            },
         )
 
         setContent {

@@ -19,8 +19,12 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import com.arkivanov.decompose.extensions.compose.subscribeAsState
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -34,17 +38,27 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.pavelshe11.mobile_kmp.decompose.SettingsComponent
+import io.github.pavelshe11.mobile_kmp.decompose.UnbindConfirmComponent
 import io.github.pavelshe11.mobile_kmp.store.SettingsStore
 import io.github.pavelshe11.mobile_kmp.ui.theme.*
 
 @Composable
 fun SettingsScreen(component: SettingsComponent) {
     val state by component.state.collectAsState()
+    val confirmSlot by component.confirmSheet.subscribeAsState()
+
     SettingsScreenContent(
         state = state,
-        onUnbind = { component.onIntent(SettingsStore.Intent.Unbind) },
+        onUnbind = component::showConfirmSheet,
         onSaveUrl = { component.onIntent(SettingsStore.Intent.SaveServerUrl(it)) },
     )
+
+    confirmSlot.child?.instance?.also { confirmComponent ->
+        UnbindConfirmSheet(
+            onCancel = confirmComponent.onDismiss,
+            onConfirm = confirmComponent.onConfirm,
+        )
+    }
 }
 
 @Composable
@@ -53,21 +67,29 @@ internal fun SettingsScreenContent(
     onUnbind: () -> Unit,
     onSaveUrl: (String) -> Unit,
 ) {
-    var showConfirm by remember { mutableStateOf(false) }
-    Box(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Background)
+            .statusBarsPadding()
+            .verticalScroll(rememberScrollState()),
+    ) {
+        Text(
+            "Настройки",
+            fontSize = 28.sp,
+            fontWeight = FontWeight.W900,
+            letterSpacing = (-0.6).sp,
+            color = TextPrimary,
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+        )
         Column(
-            modifier = Modifier.fillMaxSize().background(Background).statusBarsPadding().verticalScroll(rememberScrollState()),
+            modifier = Modifier.padding(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
-            Text("Настройки", fontSize = 28.sp, fontWeight = FontWeight.W900, letterSpacing = (-0.6).sp, color = TextPrimary, modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp))
-            Column(modifier = Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                ServerSection(serverUrl = state.serverUrl, onSaveUrl = onSaveUrl)
-                DeviceSection(deviceName = state.deviceName, agentId = state.agentId, appVersion = state.appVersion)
-                UnbindSection(onConfirm = { showConfirm = true })
-                Spacer(Modifier.height(16.dp))
-            }
-        }
-        if (showConfirm) {
-            UnbindConfirmSheet(onCancel = { showConfirm = false }, onConfirm = { showConfirm = false; onUnbind() })
+            ServerSection(serverUrl = state.serverUrl, onSaveUrl = onSaveUrl)
+            DeviceSection(deviceName = state.deviceName, agentId = state.agentId, appVersion = state.appVersion)
+            UnbindSection(onConfirm = onUnbind)
+            Spacer(Modifier.height(16.dp))
         }
     }
 }
@@ -194,30 +216,63 @@ private fun SettingsRow(label: String, value: String, mono: Boolean = false) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun UnbindConfirmSheet(onCancel: () -> Unit, onConfirm: () -> Unit) {
-    Box(
-        modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)).clickable(onClick = onCancel),
-        contentAlignment = Alignment.BottomCenter,
+    ModalBottomSheet(
+        onDismissRequest = onCancel,
+        containerColor = Surface,
+        tonalElevation = 0.dp,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(Surface).border(1.dp, Border, RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).clickable(enabled = false) {}.padding(24.dp).navigationBarsPadding(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(24.dp)
+                .navigationBarsPadding(),
         ) {
-            Box(modifier = Modifier.width(40.dp).height(4.dp).clip(CircleShape).background(Border).align(Alignment.CenterHorizontally))
-            Spacer(Modifier.height(18.dp))
-            Box(modifier = Modifier.size(56.dp).clip(CircleShape).background(Error.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .background(Error.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center,
+            ) {
                 LogoutIcon(size = 26.dp, color = Error)
             }
             Spacer(Modifier.height(14.dp))
-            Text("Отвязать устройство?", fontSize = 22.sp, fontWeight = FontWeight.W800, letterSpacing = (-0.5).sp, color = TextPrimary)
+            Text(
+                "Отвязать устройство?",
+                fontSize = 22.sp,
+                fontWeight = FontWeight.W800,
+                letterSpacing = (-0.5).sp,
+                color = TextPrimary,
+            )
             Spacer(Modifier.height(8.dp))
-            Text("Устройство будет отвязано от веб-панели. Незаконченные SMS не будут отправлены.", fontSize = 14.sp, color = TextSecondary, lineHeight = 22.sp)
+            Text(
+                "Устройство будет отвязано от веб-панели. Незаконченные SMS не будут отправлены.",
+                fontSize = 14.sp,
+                color = TextSecondary,
+                lineHeight = 22.sp,
+            )
             Spacer(Modifier.height(20.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f).height(56.dp), shape = CircleShape, border = androidx.compose.foundation.BorderStroke(1.dp, Border), colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary)) {
+                OutlinedButton(
+                    onClick = onCancel,
+                    modifier = Modifier.weight(1f).height(56.dp),
+                    shape = CircleShape,
+                    border = BorderStroke(1.dp, Border),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary),
+                ) {
                     Text("Отмена", fontSize = 16.sp, fontWeight = FontWeight.W700)
                 }
-                OutlinedButton(onClick = onConfirm, modifier = Modifier.weight(1f).height(56.dp), shape = CircleShape, border = androidx.compose.foundation.BorderStroke(1.5.dp, Error), colors = ButtonDefaults.outlinedButtonColors(contentColor = Error)) {
+                OutlinedButton(
+                    onClick = onConfirm,
+                    modifier = Modifier.weight(1f).height(56.dp),
+                    shape = CircleShape,
+                    border = BorderStroke(1.5.dp, Error),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Error),
+                ) {
                     Text("Отвязать", fontSize = 16.sp, fontWeight = FontWeight.W700)
                 }
             }

@@ -187,7 +187,7 @@ private fun SendingCard(isSendingEnabled: Boolean) {
                             color = TextPrimary
                         )
                     }
-                    Switch(true, {})
+                    Switch(true, {}, enabled = false)
                 }
                 Text(
                     "Управляется из веб-панели",

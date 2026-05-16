@@ -6,6 +6,7 @@ import com.arkivanov.decompose.router.stack.StackNavigation
 import com.arkivanov.decompose.router.stack.childStack
 import com.arkivanov.decompose.router.stack.replaceAll
 import com.arkivanov.decompose.value.Value
+import com.arkivanov.essenty.backhandler.BackCallback
 import com.arkivanov.essenty.lifecycle.coroutines.coroutineScope
 import com.arkivanov.mvikotlin.core.store.StoreFactory
 import io.github.pavelshe11.mobile_kmp.data.AppStorage
@@ -18,6 +19,7 @@ import kotlin.coroutines.CoroutineContext
 
 class RootComponent(
     componentContext: ComponentContext,
+    private val onExitRequested: () -> Unit,
     private val mainContext: CoroutineContext,
     private val storeFactory: StoreFactory,
     private val storage: AppStorage,
@@ -43,7 +45,7 @@ class RootComponent(
         source = nav,
         serializer = Config.serializer(),
         initialConfiguration = Config.Bind,
-        handleBackButton = false,
+        handleBackButton = true,
         childFactory = ::createChild,
     )
 
@@ -52,6 +54,7 @@ class RootComponent(
             val token = storage.deviceToken.first()
             if (!token.isNullOrEmpty()) nav.replaceAll(Config.Main)
         }
+        backHandler.register(BackCallback(onBack = onExitRequested))
     }
 
     private fun createChild(config: Config, ctx: ComponentContext): Child = when (config) {

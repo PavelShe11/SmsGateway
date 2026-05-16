@@ -3,8 +3,8 @@ package io.github.pavelshe11.mobile_kmp.decompose
 import com.arkivanov.decompose.ComponentContext
 import com.arkivanov.decompose.router.stack.ChildStack
 import com.arkivanov.decompose.router.stack.StackNavigation
+import com.arkivanov.decompose.router.stack.bringToFront
 import com.arkivanov.decompose.router.stack.childStack
-import com.arkivanov.decompose.router.stack.replaceAll
 import com.arkivanov.decompose.value.Value
 import com.arkivanov.mvikotlin.core.store.StoreFactory
 import io.github.pavelshe11.mobile_kmp.data.AppStorage
@@ -36,12 +36,12 @@ class MainComponent(
         source = nav,
         serializer = Config.serializer(),
         initialConfiguration = Config.Home,
-        handleBackButton = false,
+        handleBackButton = true,
         childFactory = ::createChild,
     )
 
-    fun showHome() = nav.replaceAll(Config.Home)
-    fun showSettings() = nav.replaceAll(Config.Settings)
+    fun showHome() = nav.bringToFront(Config.Home)
+    fun showSettings() = nav.bringToFront(Config.Settings)
 
     private fun createChild(config: Config, ctx: ComponentContext): Child = when (config) {
         Config.Home -> Child.Home(

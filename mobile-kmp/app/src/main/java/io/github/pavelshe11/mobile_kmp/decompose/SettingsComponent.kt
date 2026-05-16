@@ -1,6 +1,12 @@
 package io.github.pavelshe11.mobile_kmp.decompose
 
 import com.arkivanov.decompose.ComponentContext
+import com.arkivanov.decompose.router.slot.ChildSlot
+import com.arkivanov.decompose.router.slot.SlotNavigation
+import com.arkivanov.decompose.router.slot.activate
+import com.arkivanov.decompose.router.slot.childSlot
+import com.arkivanov.decompose.router.slot.dismiss
+import com.arkivanov.decompose.value.Value
 import com.arkivanov.essenty.lifecycle.coroutines.coroutineScope
 import com.arkivanov.mvikotlin.core.instancekeeper.getStore
 import com.arkivanov.mvikotlin.core.store.StoreFactory
@@ -12,6 +18,7 @@ import io.github.pavelshe11.mobile_kmp.store.createSettingsStore
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
 import kotlin.coroutines.CoroutineContext
 
 class SettingsComponent(
@@ -27,6 +34,28 @@ class SettingsComponent(
     private val store = instanceKeeper.getStore {
         storeFactory.createSettingsStore(storage)
     }
+
+    @Serializable
+    private data object ConfirmSheetConfig
+
+    private val confirmSheetNav = SlotNavigation<ConfirmSheetConfig>()
+
+    val confirmSheet: Value<ChildSlot<*, UnbindConfirmComponent>> = childSlot(
+        source = confirmSheetNav,
+        serializer = null,
+        handleBackButton = true,
+    ) { _, ctx ->
+        UnbindConfirmComponent(
+            componentContext = ctx,
+            onDismiss = confirmSheetNav::dismiss,
+            onConfirm = {
+                confirmSheetNav.dismiss()
+                store.accept(SettingsStore.Intent.Unbind)
+            },
+        )
+    }
+
+    fun showConfirmSheet() = confirmSheetNav.activate(ConfirmSheetConfig)
 
     val state: StateFlow<SettingsStore.State> = store.stateFlow(scope)
 
