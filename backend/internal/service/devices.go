@@ -35,18 +35,24 @@ type SimRepository interface {
 	Upsert(ctx context.Context, deviceID uuid.UUID, slot int32, operator string) (entity.Sim, error)
 }
 
+type DeviceSmsRepository interface {
+	ResetProcessingForDevice(ctx context.Context, deviceID uuid.UUID) error
+}
+
 type DeviceService struct {
 	deviceRepo      DeviceRepository
 	bindingCodeRepo BindingCodeRepository
 	simRepo         SimRepository
+	smsRepo         DeviceSmsRepository
 	log             *zap.Logger
 }
 
-func NewDeviceService(deviceRepo DeviceRepository, bindingCodeRepo BindingCodeRepository, simRepo SimRepository, log *zap.Logger) *DeviceService {
+func NewDeviceService(deviceRepo DeviceRepository, bindingCodeRepo BindingCodeRepository, simRepo SimRepository, smsRepo DeviceSmsRepository, log *zap.Logger) *DeviceService {
 	return &DeviceService{
 		deviceRepo:      deviceRepo,
 		bindingCodeRepo: bindingCodeRepo,
 		simRepo:         simRepo,
+		smsRepo:         smsRepo,
 		log:             log.Named("device-service"),
 	}
 }
@@ -64,6 +70,10 @@ func (s *DeviceService) EditDevice(ctx context.Context, id, userID uuid.UUID, is
 }
 
 func (s *DeviceService) DeleteDevice(ctx context.Context, id, userID uuid.UUID) error {
+	if err := s.smsRepo.ResetProcessingForDevice(ctx, id); err != nil {
+		s.log.Error("reset processing sms failed", zap.String("device_id", id.String()), zap.Error(err))
+		return err
+	}
 	return s.deviceRepo.Delete(ctx, id, userID)
 }
 

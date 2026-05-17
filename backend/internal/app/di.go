@@ -215,7 +215,7 @@ func (d *diContainer) BindingCodeRepo() *repo.BindingCodeRepo {
 
 func (d *diContainer) DeviceService() *service.DeviceService {
 	if d.deviceService == nil {
-		d.deviceService = service.NewDeviceService(d.DeviceRepo(), d.BindingCodeRepo(), d.SimRepo(), d.Logger())
+		d.deviceService = service.NewDeviceService(d.DeviceRepo(), d.BindingCodeRepo(), d.SimRepo(), d.SmsRepo(), d.Logger())
 	}
 	return d.deviceService
 }

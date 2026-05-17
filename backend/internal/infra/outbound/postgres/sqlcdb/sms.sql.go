@@ -502,6 +502,18 @@ func (q *Queries) ListSms(ctx context.Context, arg ListSmsParams) ([]ListSmsRow,
 	return items, nil
 }
 
+const resetProcessingSmsForDevice = `-- name: ResetProcessingSmsForDevice :exec
+UPDATE sms
+SET status = 'pending', device_took_id = NULL, sim_took_id = NULL, updated_at = NOW()
+WHERE status = 'processing'
+  AND device_took_id = $1
+`
+
+func (q *Queries) ResetProcessingSmsForDevice(ctx context.Context, deviceTookID uuid.NullUUID) error {
+	_, err := q.db.ExecContext(ctx, resetProcessingSmsForDevice, deviceTookID)
+	return err
+}
+
 const updateSmsDeviceTook = `-- name: UpdateSmsDeviceTook :exec
 UPDATE sms SET device_took_id = $1, sim_took_id = $2, status = $3, error_message = $4, updated_at = NOW() WHERE id = $5
 `

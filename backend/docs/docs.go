@@ -362,10 +362,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/internal_infra_inbound_http_handler.connectResponse"
                         }
                     },
                     "400": {
@@ -527,6 +524,9 @@ const docTemplate = `{
                     },
                     {
                         "apiKeyAuth": []
+                    },
+                    {
+                        "deviceToken": []
                     }
                 ],
                 "tags": [
@@ -1115,8 +1115,22 @@ const docTemplate = `{
                 },
                 "expires_at": {
                     "type": "integer"
+                }
+            }
+        },
+        "internal_infra_inbound_http_handler.connectResponse": {
+            "type": "object",
+            "properties": {
+                "api_url": {
+                    "type": "string"
                 },
-                "id": {
+                "device_id": {
+                    "type": "string"
+                },
+                "device_token": {
+                    "type": "string"
+                },
+                "short_device_id": {
                     "type": "string"
                 }
             }
@@ -1488,7 +1502,7 @@ const docTemplate = `{
 // SwaggerInfo holds exported Swagger Info so clients can modify it
 var SwaggerInfo = &swag.Spec{
 	Version:          "1.0.0",
-	Host:             "api.localhost",
+	Host:             "localhost/api",
 	BasePath:         "/",
 	Schemes:          []string{},
 	Title:            "SMS Gateway API",

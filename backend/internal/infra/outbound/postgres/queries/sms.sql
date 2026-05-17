@@ -29,6 +29,12 @@ UPDATE sms SET device_took_id = $1, sim_took_id = $2, status = $3, error_message
 -- name: DeleteSms :exec
 DELETE FROM sms WHERE id = $1 AND user_id = $2;
 
+-- name: ResetProcessingSmsForDevice :exec
+UPDATE sms
+SET status = 'pending', device_took_id = NULL, sim_took_id = NULL, updated_at = NOW()
+WHERE status = 'processing'
+  AND device_took_id = $1;
+
 -- name: ListSms :many
 SELECT
     s.id, s.user_id, s.message, s.phone_number, s.direction, s.status, s.error_message,

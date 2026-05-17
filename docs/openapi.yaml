@@ -492,10 +492,10 @@ paths:
               schema:
                 type: object
                 properties:
-                  id:
+                  connect_url:
                     type: string
-                    format: uuid
-                    description: UUID ссылки, используется в URL /connect/{id}
+                    format: url
+                    description: Ссылка подключения устройтсва
                   expires_at:
                     type: integer
                     description: Unix timestamp истечения ссылки
@@ -583,6 +583,7 @@ paths:
       tags: [ Devices ]
       summary: Удаление устройства
       security:
+        - deviceToken: [ ]
         - sessionAuth: [ ]
         - apiKeyAuth: [ ]
       parameters:
@@ -627,6 +628,10 @@ paths:
               schema:
                 type: object
                 properties:
+                  device_id:
+                    type: string
+                  short_device_id:
+                    type: string
                   device_token:
                     type: string
                   api_url:

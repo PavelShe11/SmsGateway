@@ -79,8 +79,9 @@ func NewRouter(
 		deviceGroup.GET("", devicesHandler.GetAllDevices)
 		deviceGroup.GET("/:device_id", devicesHandler.GetDevice)
 		deviceGroup.PATCH("/:device_id", devicesHandler.EditDevice)
-		deviceGroup.DELETE("/:device_id", devicesHandler.DeleteDevice)
 	}
+
+	g.DELETE("/devices/:device_id", deviceOrUserAuth(deviceTokenMiddleware, authMiddleware), devicesHandler.DeleteDevice)
 
 	bindingGroup := g.Group("/devices")
 	bindingGroup.Use(sessionAuthMiddleware)

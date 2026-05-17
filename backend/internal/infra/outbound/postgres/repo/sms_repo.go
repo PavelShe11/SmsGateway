@@ -279,6 +279,10 @@ func (r *SmsRepo) CreateIncoming(ctx context.Context, userID, deviceID uuid.UUID
 	}, nil
 }
 
+func (r *SmsRepo) ResetProcessingForDevice(ctx context.Context, deviceID uuid.UUID) error {
+	return r.q.ResetProcessingSmsForDevice(ctx, uuid.NullUUID{UUID: deviceID, Valid: true})
+}
+
 func (r *SmsRepo) CountByStatusForPeriod(ctx context.Context, userID uuid.UUID, from *time.Time) (map[string]int64, error) {
 	var fromTime time.Time
 	if from != nil {

@@ -29,6 +29,8 @@ TODO: DeviceHubInterface - вынести в сервис
 
 type DeviceHubInterface interface {
 	SendRestartCommand(deviceID uuid.UUID) bool
+	Unregister(deviceID uuid.UUID)
+	SendNextSmsForUser(ctx context.Context, userID uuid.UUID)
 }
 
 type DevicesHandler struct {
@@ -52,9 +54,8 @@ type editDeviceRequest struct {
 }
 
 type bindingCodeResponse struct {
-	ID         string `json:"id"`
-	ExpiresAt  int64  `json:"expires_at"`
 	ConnectURL string `json:"connect_url"`
+	ExpiresAt  int64  `json:"expires_at"`
 }
 
 type simResponse struct {
@@ -128,9 +129,8 @@ func (h *DevicesHandler) CreateConnectLink(c *gin.Context) {
 	connectURL, _ := url.JoinPath(h.apiURL, "connect", bc.ID.String())
 	
 	c.JSON(http.StatusOK, bindingCodeResponse{
-		ID:         bc.ID.String(),
-		ExpiresAt:  bc.ExpiresAt.Unix(),
 		ConnectURL: connectURL,
+		ExpiresAt:  bc.ExpiresAt.Unix(),
 	})
 }
 
@@ -248,6 +248,7 @@ func (h *DevicesHandler) EditDevice(c *gin.Context) {
 //	@Failure	500	{object}	shared.ErrorResponse
 //	@Security	sessionAuth
 //	@Security	apiKeyAuth
+//	@Security	deviceToken
 //	@Router		/devices/{device_id} [delete]
 func (h *DevicesHandler) DeleteDevice(c *gin.Context) {
 	id, err := uuid.Parse(c.Param("device_id"))
@@ -256,13 +257,22 @@ func (h *DevicesHandler) DeleteDevice(c *gin.Context) {
 		return
 	}
 
-	userID := c.MustGet("user_id").(uuid.UUID)
+	var userID uuid.UUID
+	if deviceVal, exists := c.Get("device"); exists {
+		device := deviceVal.(*entity.Device)
+		userID = device.UserID
+	} else {
+		userID = c.MustGet("user_id").(uuid.UUID)
+	}
 
 	if err := h.svc.DeleteDevice(c.Request.Context(), id, userID); err != nil {
 		h.log.Error("delete device failed", zap.String("id", c.Param("device_id")), zap.Error(err))
 		shared.RespondInternalError(c)
 		return
 	}
+
+	h.hub.Unregister(id)
+	h.hub.SendNextSmsForUser(c.Request.Context(), userID)
 
 	c.Status(http.StatusNoContent)
 }

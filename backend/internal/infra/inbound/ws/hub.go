@@ -73,6 +73,21 @@ func (h *Hub) SendRestartCommand(deviceID uuid.UUID) bool {
 	return true
 }
 
+func (h *Hub) SendNextSmsForUser(ctx context.Context, userID uuid.UUID) {
+	h.mu.RLock()
+	var devices []*entity.Device
+	for _, entry := range h.conns {
+		if entry.device.UserID == userID {
+			devices = append(devices, entry.device)
+		}
+	}
+	h.mu.RUnlock()
+
+	for _, device := range devices {
+		h.SendNextSms(ctx, device)
+	}
+}
+
 func (h *Hub) SendNextSms(ctx context.Context, device *entity.Device) {
 	if !device.IsActive {
 		return

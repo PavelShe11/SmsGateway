@@ -23,6 +23,13 @@ type ConnectHandler struct {
 	log    *zap.Logger
 }
 
+type connectResponse struct {
+	DeviceID      string `json:"device_id"`
+	ShortDeviceID string `json:"short_device_id"`
+	DeviceToken   string `json:"device_token"`
+	APIURL        string `json:"api_url"`
+}
+
 func NewConnectHandler(svc ConnectDeviceService, apiURL string, log *zap.Logger) *ConnectHandler {
 	return &ConnectHandler{svc: svc, apiURL: apiURL, log: log.Named("connect-handler")}
 }
@@ -34,7 +41,7 @@ func NewConnectHandler(svc ConnectDeviceService, apiURL string, log *zap.Logger)
 //	@Produce	json
 //	@Param		id		path		string	true	"UUID ссылки для подключения"
 //	@Param		name	query		string	true	"Название устройства (передаётся приложением)"
-//	@Success	200		{object}	map[string]string
+//	@Success	200		{object}	connectResponse
 //	@Failure	400		{object}	shared.ErrorResponse
 //	@Failure	404		{object}	shared.ErrorResponse
 //	@Router		/connect/{id} [get]
@@ -51,7 +58,7 @@ func (h *ConnectHandler) Handle(c *gin.Context) {
 		return
 	}
 
-	_, plainToken, err := h.svc.BindDeviceByID(c.Request.Context(), bindingID, name)
+	device, plainToken, err := h.svc.BindDeviceByID(c.Request.Context(), bindingID, name)
 	if err != nil {
 		if errors.Is(err, apperr.ErrNotFound) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "connect link not found or expired"})
@@ -62,8 +69,10 @@ func (h *ConnectHandler) Handle(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{
-		"device_token": plainToken,
-		"api_url":      h.apiURL,
+	c.JSON(http.StatusOK, connectResponse{
+		DeviceID:      device.ID.String(),
+		ShortDeviceID: device.ShortID,
+		DeviceToken:   plainToken,
+		APIURL:        h.apiURL,
 	})
 }
