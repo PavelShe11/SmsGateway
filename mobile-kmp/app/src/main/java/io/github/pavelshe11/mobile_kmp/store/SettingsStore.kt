@@ -5,6 +5,8 @@ import com.arkivanov.mvikotlin.core.store.Store
 import com.arkivanov.mvikotlin.core.store.StoreFactory
 import com.arkivanov.mvikotlin.extensions.coroutines.CoroutineExecutor
 import io.github.pavelshe11.mobile_kmp.data.AppStorage
+import io.github.pavelshe11.mobile_kmp.data.GatewayApiClient
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 interface SettingsStore : Store<SettingsStore.Intent, SettingsStore.State, SettingsStore.Label> {
@@ -32,11 +34,18 @@ private sealed interface SettingsMsg {
 
 private class SettingsExecutor(
     private val storage: AppStorage,
+    private val apiClient: GatewayApiClient,
 ) : CoroutineExecutor<SettingsStore.Intent, Nothing, SettingsStore.State, SettingsMsg, SettingsStore.Label>() {
 
     override fun executeIntent(intent: SettingsStore.Intent) {
         when (intent) {
             SettingsStore.Intent.Unbind -> scope.launch {
+                val apiUrl = storage.serverUrl.first()
+                val deviceId = storage.deviceId.first()
+                val token = storage.deviceToken.first()
+                if (apiUrl != null && deviceId != null && token != null) {
+                    apiClient.deleteDevice(apiUrl, deviceId, token)
+                }
                 storage.clearDevice()
                 publish(SettingsStore.Label.Unbound)
             }
@@ -54,10 +63,13 @@ private object SettingsReducer : Reducer<SettingsStore.State, SettingsMsg> {
     }
 }
 
-fun StoreFactory.createSettingsStore(storage: AppStorage): SettingsStore =
+fun StoreFactory.createSettingsStore(
+    storage: AppStorage,
+    apiClient: GatewayApiClient,
+): SettingsStore =
     object : SettingsStore, Store<SettingsStore.Intent, SettingsStore.State, SettingsStore.Label> by create(
         name = "SettingsStore",
         initialState = SettingsStore.State(),
-        executorFactory = { SettingsExecutor(storage) },
+        executorFactory = { SettingsExecutor(storage, apiClient) },
         reducer = SettingsReducer,
     ) {}

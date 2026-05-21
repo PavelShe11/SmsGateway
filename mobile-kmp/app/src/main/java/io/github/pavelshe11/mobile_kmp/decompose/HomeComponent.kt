@@ -5,6 +5,7 @@ import com.arkivanov.essenty.lifecycle.coroutines.coroutineScope
 import com.arkivanov.mvikotlin.core.instancekeeper.getStore
 import com.arkivanov.mvikotlin.core.store.StoreFactory
 import com.arkivanov.mvikotlin.extensions.coroutines.stateFlow
+import io.github.pavelshe11.mobile_kmp.store.GatewayStore
 import io.github.pavelshe11.mobile_kmp.store.MainStore
 import io.github.pavelshe11.mobile_kmp.store.createMainStore
 import kotlinx.coroutines.SupervisorJob
@@ -15,11 +16,12 @@ class HomeComponent(
     componentContext: ComponentContext,
     mainContext: CoroutineContext,
     storeFactory: StoreFactory,
+    gatewayStore: GatewayStore,
 ) : ComponentContext by componentContext {
 
     private val scope = coroutineScope(mainContext + SupervisorJob())
 
-    private val store = instanceKeeper.getStore { storeFactory.createMainStore() }
+    private val store = instanceKeeper.getStore { storeFactory.createMainStore(gatewayStore) }
 
     val state: StateFlow<MainStore.State> = store.stateFlow(scope)
 

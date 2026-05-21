@@ -8,6 +8,8 @@ import com.arkivanov.decompose.router.stack.childStack
 import com.arkivanov.decompose.value.Value
 import com.arkivanov.mvikotlin.core.store.StoreFactory
 import io.github.pavelshe11.mobile_kmp.data.AppStorage
+import io.github.pavelshe11.mobile_kmp.data.GatewayApiClient
+import io.github.pavelshe11.mobile_kmp.store.GatewayStore
 import kotlinx.serialization.Serializable
 import kotlin.coroutines.CoroutineContext
 
@@ -16,6 +18,8 @@ class MainComponent(
     private val mainContext: CoroutineContext,
     private val storeFactory: StoreFactory,
     private val storage: AppStorage,
+    private val gatewayStore: GatewayStore,
+    private val apiClient: GatewayApiClient,
     private val onUnbound: () -> Unit,
 ) : ComponentContext by componentContext {
 
@@ -45,10 +49,10 @@ class MainComponent(
 
     private fun createChild(config: Config, ctx: ComponentContext): Child = when (config) {
         Config.Home -> Child.Home(
-            HomeComponent(ctx, mainContext, storeFactory)
+            HomeComponent(ctx, mainContext, storeFactory, gatewayStore)
         )
         Config.Settings -> Child.Settings(
-            SettingsComponent(ctx, mainContext, storeFactory, storage, onUnbound)
+            SettingsComponent(ctx, mainContext, storeFactory, storage, apiClient, onUnbound)
         )
     }
 }

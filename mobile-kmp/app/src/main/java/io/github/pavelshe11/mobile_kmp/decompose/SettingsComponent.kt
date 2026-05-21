@@ -13,6 +13,7 @@ import com.arkivanov.mvikotlin.core.store.StoreFactory
 import com.arkivanov.mvikotlin.extensions.coroutines.labels
 import com.arkivanov.mvikotlin.extensions.coroutines.stateFlow
 import io.github.pavelshe11.mobile_kmp.data.AppStorage
+import io.github.pavelshe11.mobile_kmp.data.GatewayApiClient
 import io.github.pavelshe11.mobile_kmp.store.SettingsStore
 import io.github.pavelshe11.mobile_kmp.store.createSettingsStore
 import kotlinx.coroutines.SupervisorJob
@@ -26,13 +27,14 @@ class SettingsComponent(
     mainContext: CoroutineContext,
     storeFactory: StoreFactory,
     storage: AppStorage,
+    apiClient: GatewayApiClient,
     private val onUnbound: () -> Unit,
 ) : ComponentContext by componentContext {
 
     private val scope = coroutineScope(mainContext + SupervisorJob())
 
     private val store = instanceKeeper.getStore {
-        storeFactory.createSettingsStore(storage)
+        storeFactory.createSettingsStore(storage, apiClient)
     }
 
     @Serializable

@@ -37,6 +37,24 @@ func NewHandler(deviceSvc DeviceService, hub *Hub, log *zap.Logger) *Handler {
 	return &Handler{deviceSvc: deviceSvc, hub: hub, log: log.Named("ws-handler")}
 }
 
+// ServeWS godoc
+//
+//	@Summary		WebSocket-подключение устройства
+//	@Description	Устанавливает постоянное WebSocket-соединение с Android-устройством.
+//	@Description	После подключения сервер немедленно отправляет все ожидающие SMS-задачи.
+//	@Description
+//	@Description	**Входящие события (device → server):**
+//	@Description	- `device:heartbeat` — обновление статуса устройства (батарея, SIM-карты)
+//	@Description
+//	@Description	**Исходящие события (server → device):**
+//	@Description	- `task:send_sms` — задача на отправку SMS
+//	@Description
+//	@Description	**Формат сообщений:** `{"event":"<name>","data":{...}}`
+//	@Tags			WebSocket
+//	@Param			X-Device-Token	header	string	true	"Токен устройства, полученный при подключении"
+//	@Success		101				"Switching Protocols — соединение установлено"
+//	@Failure		401				"Unauthorized — токен отсутствует или недействителен"
+//	@Router			/ws [get]
 func (h *Handler) ServeWS(c *gin.Context) {
 	conn, err := upgrader.Upgrade(c.Writer, c.Request, nil)
 	if err != nil {
@@ -48,7 +66,7 @@ func (h *Handler) ServeWS(c *gin.Context) {
 	ctx := c.Request.Context()
 
 	var device *entity.Device
-	if token := c.Query("token"); token != "" {
+	if token := c.GetHeader("X-Device-Token"); token != "" {
 		if d, err := h.deviceSvc.FindByToken(ctx, token); err == nil {
 			device = d
 			_ = h.deviceSvc.SetOnline(ctx, d.ID, true)

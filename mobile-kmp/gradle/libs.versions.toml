@@ -17,6 +17,8 @@ coroutines = "1.9.0"
 essenty = "2.5.0"
 camerax = "1.5.3"
 mlkit-barcode = "17.3.0"
+lifecycleProcess = "2.10.0"
+slf4j = "1.7.36"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -54,6 +56,8 @@ camera-camera2   = { group = "androidx.camera", name = "camera-camera2",   versi
 camera-lifecycle = { group = "androidx.camera", name = "camera-lifecycle",  version.ref = "camerax" }
 camera-compose   = { group = "androidx.camera", name = "camera-compose",    version.ref = "camerax" }
 mlkit-barcode    = { group = "com.google.mlkit", name = "barcode-scanning", version.ref = "mlkit-barcode" }
+androidx-lifecycle-process = { group = "androidx.lifecycle", name = "lifecycle-process", version.ref = "lifecycleProcess" }
+slf4j-android = { group = "org.slf4j", name = "slf4j-android", version.ref = "slf4j" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

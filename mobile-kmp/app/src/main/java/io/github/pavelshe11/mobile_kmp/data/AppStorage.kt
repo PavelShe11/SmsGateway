@@ -19,11 +19,13 @@ class AppStorage(private val context: Context) {
         private val KEY_SERVER_URL   = stringPreferencesKey("server_url")
         private val KEY_DEVICE_TOKEN = stringPreferencesKey("device_token")
         private val KEY_DEVICE_NAME  = stringPreferencesKey("device_name")
+        private val KEY_DEVICE_ID    = stringPreferencesKey("device_id")
     }
 
     val serverUrl: Flow<String?>   = context.dataStore.data.map { it[KEY_SERVER_URL] }
     val deviceToken: Flow<String?> = context.dataStore.data.map { it[KEY_DEVICE_TOKEN] }
     val deviceName: Flow<String?>  = context.dataStore.data.map { it[KEY_DEVICE_NAME] }
+    val deviceId: Flow<String?>    = context.dataStore.data.map { it[KEY_DEVICE_ID] }
 
     suspend fun saveServerUrl(url: String) {
         context.dataStore.edit { it[KEY_SERVER_URL] = url }
@@ -37,10 +39,15 @@ class AppStorage(private val context: Context) {
         context.dataStore.edit { it[KEY_DEVICE_NAME] = name }
     }
 
+    suspend fun saveDeviceId(id: String) {
+        context.dataStore.edit { it[KEY_DEVICE_ID] = id }
+    }
+
     suspend fun clearDevice() {
         context.dataStore.edit {
             it.remove(KEY_DEVICE_TOKEN)
             it.remove(KEY_DEVICE_NAME)
+            it.remove(KEY_DEVICE_ID)
         }
     }
 }

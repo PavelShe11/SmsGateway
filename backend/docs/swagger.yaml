@@ -930,6 +930,33 @@ paths:
       summary: Статистика для дашборда
       tags:
       - stats
+  /ws:
+    get:
+      description: |-
+        Устанавливает постоянное WebSocket-соединение с Android-устройством.
+        После подключения сервер немедленно отправляет все ожидающие SMS-задачи.
+
+        **Входящие события (device → server):**
+        - `device:heartbeat` — обновление статуса устройства (батарея, SIM-карты)
+
+        **Исходящие события (server → device):**
+        - `task:send_sms` — задача на отправку SMS
+
+        **Формат сообщений:** `{"event":"<name>","data":{...}}`
+      parameters:
+      - description: Токен устройства, полученный при подключении
+        in: header
+        name: X-Device-Token
+        required: true
+        type: string
+      responses:
+        "101":
+          description: Switching Protocols — соединение установлено
+        "401":
+          description: Unauthorized — токен отсутствует или недействителен
+      summary: WebSocket-подключение устройства
+      tags:
+      - WebSocket
 securityDefinitions:
   apiKeyAuth:
     in: header

@@ -11,6 +11,7 @@ import io.ktor.client.call.*
 import io.ktor.client.request.*
 import io.ktor.http.*
 import kotlinx.coroutines.launch
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 interface BindStore : Store<BindStore.Intent, BindStore.State, BindStore.Label> {
@@ -31,7 +32,14 @@ interface BindStore : Store<BindStore.Intent, BindStore.State, BindStore.Label> 
 }
 
 @Serializable
-private data class BindResponse(val device_token: String, val api_url: String)
+private data class BindResponse(
+    @SerialName("device_id")
+    val deviceId: String,
+    @SerialName("device_token")
+    val deviceToken: String,
+    @SerialName("api_url")
+    val apiUrl: String
+)
 
 @Serializable
 private data class ErrorResponse(val error: String? = null)
@@ -73,8 +81,9 @@ private class BindExecutor(
                 }
 
                 val body = response.body<BindResponse>()
-                storage.saveDeviceToken(body.device_token)
-                storage.saveServerUrl(body.api_url.trimEnd('/'))
+                storage.saveDeviceId(body.deviceId)
+                storage.saveDeviceToken(body.deviceToken)
+                storage.saveServerUrl(body.apiUrl)
                 storage.saveDeviceName(deviceName)
 
                 dispatch(Result.Success)

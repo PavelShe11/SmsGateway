@@ -1069,6 +1069,32 @@
                     }
                 }
             }
+        },
+        "/ws": {
+            "get": {
+                "description": "Устанавливает постоянное WebSocket-соединение с Android-устройством.\nПосле подключения сервер немедленно отправляет все ожидающие SMS-задачи.\n\n**Входящие события (device → server):**\n- `device:heartbeat` — обновление статуса устройства (батарея, SIM-карты)\n\n**Исходящие события (server → device):**\n- `task:send_sms` — задача на отправку SMS\n\n**Формат сообщений:** `{\"event\":\"\u003cname\u003e\",\"data\":{...}}`",
+                "tags": [
+                    "WebSocket"
+                ],
+                "summary": "WebSocket-подключение устройства",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Токен устройства, полученный при подключении",
+                        "name": "X-Device-Token",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "101": {
+                        "description": "Switching Protocols — соединение установлено"
+                    },
+                    "401": {
+                        "description": "Unauthorized — токен отсутствует или недействителен"
+                    }
+                }
+            }
         }
     },
     "definitions": {

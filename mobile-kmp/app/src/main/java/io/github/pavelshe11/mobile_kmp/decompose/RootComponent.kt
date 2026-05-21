@@ -11,6 +11,8 @@ import com.arkivanov.essenty.backhandler.BackCallback
 import com.arkivanov.essenty.lifecycle.coroutines.coroutineScope
 import com.arkivanov.mvikotlin.core.store.StoreFactory
 import io.github.pavelshe11.mobile_kmp.data.AppStorage
+import io.github.pavelshe11.mobile_kmp.data.GatewayApiClient
+import io.github.pavelshe11.mobile_kmp.store.GatewayStore
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
@@ -25,6 +27,8 @@ class RootComponent(
     private val storeFactory: StoreFactory,
     private val storage: AppStorage,
     private val httpClient: HttpClient,
+    private val gatewayStore: GatewayStore,
+    private val apiClient: GatewayApiClient,
 ) : ComponentContext by componentContext {
 
     private val scope = coroutineScope(mainContext + SupervisorJob())
@@ -90,6 +94,8 @@ class RootComponent(
                 mainContext,
                 storeFactory,
                 storage,
+                gatewayStore,
+                apiClient,
                 onUnbound = {
                     _navDirection.value = NavDirection.BACKWARD
                     nav.replaceAll(Config.Bind)
