@@ -24,10 +24,9 @@ type DeviceRepository interface {
 	SetOnline(ctx context.Context, id uuid.UUID, isOnline bool) error
 }
 
-type BindingCodeRepository interface {
-	Create(ctx context.Context, userID uuid.UUID, code string, expiresAt time.Time) (*entity.DeviceBindingCode, error)
-	FindByCode(ctx context.Context, code string) (*entity.DeviceBindingCode, error)
-	FindByID(ctx context.Context, id uuid.UUID) (*entity.DeviceBindingCode, error)
+type BindingSessionRepository interface {
+	Create(ctx context.Context, userID uuid.UUID, expiresAt time.Time) (*entity.DeviceBindingSession, error)
+	FindByID(ctx context.Context, id uuid.UUID) (*entity.DeviceBindingSession, error)
 	Delete(ctx context.Context, id uuid.UUID) error
 }
 
@@ -39,21 +38,27 @@ type DeviceSmsRepository interface {
 	ResetProcessingForDevice(ctx context.Context, deviceID uuid.UUID) error
 }
 
-type DeviceService struct {
-	deviceRepo      DeviceRepository
-	bindingCodeRepo BindingCodeRepository
-	simRepo         SimRepository
-	smsRepo         DeviceSmsRepository
-	log             *zap.Logger
+type DeviceDisconnector interface {
+	Disconnect(deviceID uuid.UUID)
 }
 
-func NewDeviceService(deviceRepo DeviceRepository, bindingCodeRepo BindingCodeRepository, simRepo SimRepository, smsRepo DeviceSmsRepository, log *zap.Logger) *DeviceService {
+type DeviceService struct {
+	deviceRepo     DeviceRepository
+	bindingRepo    BindingSessionRepository
+	simRepo        SimRepository
+	smsRepo        DeviceSmsRepository
+	hub            DeviceDisconnector
+	log            *zap.Logger
+}
+
+func NewDeviceService(deviceRepo DeviceRepository, bindingRepo BindingSessionRepository, simRepo SimRepository, smsRepo DeviceSmsRepository, hub DeviceDisconnector, log *zap.Logger) *DeviceService {
 	return &DeviceService{
-		deviceRepo:      deviceRepo,
-		bindingCodeRepo: bindingCodeRepo,
-		simRepo:         simRepo,
-		smsRepo:         smsRepo,
-		log:             log.Named("device-service"),
+		deviceRepo:  deviceRepo,
+		bindingRepo: bindingRepo,
+		simRepo:     simRepo,
+		smsRepo:     smsRepo,
+		hub:         hub,
+		log:         log.Named("device-service"),
 	}
 }
 
@@ -74,33 +79,27 @@ func (s *DeviceService) DeleteDevice(ctx context.Context, id, userID uuid.UUID) 
 		s.log.Error("reset processing sms failed", zap.String("device_id", id.String()), zap.Error(err))
 		return err
 	}
-	return s.deviceRepo.Delete(ctx, id, userID)
+	if err := s.deviceRepo.Delete(ctx, id, userID); err != nil {
+		return err
+	}
+	s.hub.Disconnect(id)
+	return nil
 }
 
-// GenerateBindingCode генерирует 8-символьный код привязки (A-Z0-9), действует 10 минут.
-func (s *DeviceService) GenerateBindingCode(ctx context.Context, userID uuid.UUID) (*entity.DeviceBindingCode, error) {
-	const charset = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-	const length = 8
-	b := make([]byte, length)
-	if _, err := rand.Read(b); err != nil {
-		return nil, err
-	}
-	code := make([]byte, length)
-	for i := range b {
-		code[i] = charset[int(b[i])%len(charset)]
-	}
+// CreateBindingSession открывает сессию привязки устройства, действительную 10 минут.
+func (s *DeviceService) CreateBindingSession(ctx context.Context, userID uuid.UUID) (*entity.DeviceBindingSession, error) {
 	expiresAt := time.Now().Add(10 * time.Minute)
-	return s.bindingCodeRepo.Create(ctx, userID, string(code), expiresAt)
+	return s.bindingRepo.Create(ctx, userID, expiresAt)
 }
 
-// BindDeviceByID валидирует код по UUID, создаёт устройство с указанным именем, возвращает plaintext device_token.
+// BindDeviceByID валидирует сессию привязки по UUID, создаёт устройство и возвращает plaintext device_token.
 func (s *DeviceService) BindDeviceByID(ctx context.Context, bindingID uuid.UUID, name string) (*entity.Device, string, error) {
-	binding, err := s.bindingCodeRepo.FindByID(ctx, bindingID)
+	session, err := s.bindingRepo.FindByID(ctx, bindingID)
 	if err != nil {
 		return nil, "", apperr.ErrNotFound
 	}
-	if time.Now().After(binding.ExpiresAt) {
-		_ = s.bindingCodeRepo.Delete(ctx, binding.ID)
+	if time.Now().After(session.ExpiresAt) {
+		_ = s.bindingRepo.Delete(ctx, session.ID)
 		return nil, "", apperr.ErrNotFound
 	}
 
@@ -118,12 +117,12 @@ func (s *DeviceService) BindDeviceByID(ctx context.Context, bindingID uuid.UUID,
 		return nil, "", err
 	}
 
-	device, err := s.deviceRepo.Create(ctx, binding.UserID, name, tokenHash, shortID)
+	device, err := s.deviceRepo.Create(ctx, session.UserID, name, tokenHash, shortID)
 	if err != nil {
 		return nil, "", err
 	}
 
-	_ = s.bindingCodeRepo.Delete(ctx, binding.ID)
+	_ = s.bindingRepo.Delete(ctx, session.ID)
 
 	return device, plainToken, nil
 }

@@ -46,6 +46,17 @@ func (h *Hub) Unregister(deviceID uuid.UUID) {
 	h.mu.Unlock()
 }
 
+func (h *Hub) Disconnect(deviceID uuid.UUID) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	entry, ok := h.conns[deviceID]
+	if !ok {
+		return
+	}
+	entry.conn.Close()
+	delete(h.conns, deviceID)
+}
+
 func (h *Hub) SendRestartCommand(deviceID uuid.UUID) bool {
 	h.mu.RLock()
 	_, ok := h.conns[deviceID]

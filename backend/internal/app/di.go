@@ -30,7 +30,7 @@ type diContainer struct {
 	simRepo         *repo.SimRepo
 	apiKeyRepo      *repo.ApiKeyRepo
 	deviceRepo      *repo.DeviceRepo
-	bindingCodeRepo *repo.BindingCodeRepo
+	bindingSessionRepo *repo.BindingSessionRepo
 
 	authService   *service.AuthService
 	smsService    *service.SmsService
@@ -206,16 +206,16 @@ func (d *diContainer) DeviceRepo() *repo.DeviceRepo {
 	return d.deviceRepo
 }
 
-func (d *diContainer) BindingCodeRepo() *repo.BindingCodeRepo {
-	if d.bindingCodeRepo == nil {
-		d.bindingCodeRepo = repo.NewBindingCodeRepo(d.DB())
+func (d *diContainer) BindingSessionRepo() *repo.BindingSessionRepo {
+	if d.bindingSessionRepo == nil {
+		d.bindingSessionRepo = repo.NewBindingSessionRepo(d.DB())
 	}
-	return d.bindingCodeRepo
+	return d.bindingSessionRepo
 }
 
 func (d *diContainer) DeviceService() *service.DeviceService {
 	if d.deviceService == nil {
-		d.deviceService = service.NewDeviceService(d.DeviceRepo(), d.BindingCodeRepo(), d.SimRepo(), d.SmsRepo(), d.Logger())
+		d.deviceService = service.NewDeviceService(d.DeviceRepo(), d.BindingSessionRepo(), d.SimRepo(), d.SmsRepo(), d.WsHub(), d.Logger())
 	}
 	return d.deviceService
 }

@@ -25,7 +25,7 @@ class DeviceInfo(private val context: Context) {
     }
 
     fun getSimList(): List<SimInfo> {
-        val sm = context.getSystemService(SubscriptionManager::class.java) ?: return emptyList()
+        val sm = context.getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE) as SubscriptionManager
         return try {
             sm.activeSubscriptionInfoList.orEmpty().map { info ->
                 SimInfo(

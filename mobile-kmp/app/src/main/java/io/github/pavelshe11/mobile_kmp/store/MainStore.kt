@@ -37,14 +37,14 @@ private class MainExecutor(
     init {
         scope.launch {
             gatewayStore.states.collect { gs ->
-                dispatch(MainMsg.GatewayStateUpdated(gs.isSyncing))
+                dispatch(MainMsg.GatewayStateUpdated(gs.isConnected))
             }
         }
     }
 
     override fun executeIntent(intent: MainStore.Intent) {
         when (intent) {
-            MainStore.Intent.Reconnect -> gatewayStore.accept(GatewayStore.Intent.StartSync)
+            MainStore.Intent.Reconnect -> gatewayStore.accept(GatewayStore.Intent.StartConnection)
             MainStore.Intent.OpenControlPanel -> publish(MainStore.Label.OpenControlPanel(state().serverUrl))
         }
     }

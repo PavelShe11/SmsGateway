@@ -7,7 +7,10 @@
         <div style="font-size:11px;font-weight:700;color:#8A9199;text-transform:uppercase;letter-spacing:0.06em">// api keys</div>
         <div style="font-size:11px;color:#8A9199;margin-top:2px">Use these to send SMS via the HTTP API.</div>
       </div>
-      <BaseButton variant="primary" icon="plus" @click="creating = true" :disabled="creating">Generate key</BaseButton>
+      <div style="display:flex;align-items:center;gap:8px">
+        <AutoRefreshControl storageKey="api-keys" @refresh="store.fetchKeys()"/>
+        <BaseButton variant="primary" icon="plus" @click="creating = true" :disabled="creating">Generate key</BaseButton>
+      </div>
     </div>
 
     <!-- Inline create -->
@@ -20,7 +23,7 @@
 
     <!-- Table -->
     <div style="flex:1;overflow:auto;background:#1B1F24">
-      <EmptyState v-if="!store.loading && !store.keys.length"
+      <EmptyState v-if="!store.keys.length"
         text="// no api keys"
         hint="Click ‘Generate key’ to create your first."/>
       <table v-else style="width:100%;border-collapse:collapse;font-family:inherit;font-size:12px">
@@ -35,7 +38,7 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-if="store.loading">
+          <tr v-if="store.loading && !store.keys.length">
             <td colspan="6" style="padding:24px;text-align:center;color:#8A9199;font-family:'JetBrains Mono',monospace">// loading...</td>
           </tr>
           <tr v-for="k in store.keys" :key="k.id"
@@ -103,6 +106,7 @@ import EmptyState from '../components/ui/EmptyState.vue'
 import JbModal from '../components/ui/JbModal.vue'
 import JbConfirm from '../components/ui/JbConfirm.vue'
 import AppIcon from '../components/ui/AppIcon.vue'
+import AutoRefreshControl from '../components/ui/AutoRefreshControl.vue'
 import { emitToast } from '../composables/useToast'
 
 const store = useApiKeysStore()

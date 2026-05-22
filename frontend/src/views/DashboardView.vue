@@ -7,7 +7,10 @@
         <div style="font-size:11px;font-weight:600;color:#8A9199;text-transform:uppercase;letter-spacing:0.06em">// dashboard</div>
         <div style="font-size:16px;font-weight:600;color:#DCDCDC;margin-top:2px">Overview</div>
       </div>
-      <PeriodSwitch :modelValue="stats.period" :options="periodOptions" @update:modelValue="stats.setPeriod($event)"/>
+      <div style="display:flex;align-items:center;gap:8px">
+        <AutoRefreshControl storageKey="dashboard" @refresh="refreshAll()"/>
+        <PeriodSwitch :modelValue="stats.period" :options="periodOptions" @update:modelValue="stats.setPeriod($event)"/>
+      </div>
     </div>
 
     <!-- KPI grid: 7 statuses -->
@@ -163,6 +166,7 @@ import SectionHead from '../components/ui/SectionHead.vue'
 import PeriodSwitch from '../components/ui/PeriodSwitch.vue'
 import EmptyState from '../components/ui/EmptyState.vue'
 import AppIcon from '../components/ui/AppIcon.vue'
+import AutoRefreshControl from '../components/ui/AutoRefreshControl.vue'
 
 const stats = useStatsStore()
 const devicesStore = useDevicesStore()
@@ -221,6 +225,12 @@ function batteryColor(b) {
   if (b <= 20) return '#FF6B68'
   if (b <= 50) return '#CC7832'
   return '#6A8759'
+}
+
+function refreshAll() {
+  stats.fetch()
+  devicesStore.fetchDevices()
+  smsStore.fetchSms()
 }
 
 onMounted(() => {

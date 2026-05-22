@@ -13,58 +13,45 @@ import (
 	"github.com/jmoiron/sqlx"
 )
 
-type BindingCodeRepo struct {
+type BindingSessionRepo struct {
 	q *sqlcdb.Queries
 }
 
-func NewBindingCodeRepo(db *sqlx.DB) *BindingCodeRepo {
-	return &BindingCodeRepo{q: sqlcdb.New(db)}
+func NewBindingSessionRepo(db *sqlx.DB) *BindingSessionRepo {
+	return &BindingSessionRepo{q: sqlcdb.New(db)}
 }
 
-func mapBindingCode(row sqlcdb.DeviceBindingCode) *entity.DeviceBindingCode {
-	return &entity.DeviceBindingCode{
+func mapBindingSession(row sqlcdb.DeviceBindingSession) *entity.DeviceBindingSession {
+	return &entity.DeviceBindingSession{
 		ID:        row.ID,
 		UserID:    row.UserID,
-		Code:      row.Code,
 		ExpiresAt: row.ExpiresAt,
 		CreatedAt: row.CreatedAt,
 	}
 }
 
-func (r *BindingCodeRepo) Create(ctx context.Context, userID uuid.UUID, code string, expiresAt time.Time) (*entity.DeviceBindingCode, error) {
-	row, err := r.q.CreateBindingCode(ctx, sqlcdb.CreateBindingCodeParams{
+func (r *BindingSessionRepo) Create(ctx context.Context, userID uuid.UUID, expiresAt time.Time) (*entity.DeviceBindingSession, error) {
+	row, err := r.q.CreateBindingSession(ctx, sqlcdb.CreateBindingSessionParams{
 		UserID:    userID,
-		Code:      code,
 		ExpiresAt: expiresAt,
 	})
 	if err != nil {
 		return nil, err
 	}
-	return mapBindingCode(row), nil
+	return mapBindingSession(row), nil
 }
 
-func (r *BindingCodeRepo) FindByCode(ctx context.Context, code string) (*entity.DeviceBindingCode, error) {
-	row, err := r.q.FindBindingCodeByCode(ctx, code)
+func (r *BindingSessionRepo) FindByID(ctx context.Context, id uuid.UUID) (*entity.DeviceBindingSession, error) {
+	row, err := r.q.FindBindingSessionByID(ctx, id)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, apperr.ErrNotFound
 		}
 		return nil, err
 	}
-	return mapBindingCode(row), nil
+	return mapBindingSession(row), nil
 }
 
-func (r *BindingCodeRepo) FindByID(ctx context.Context, id uuid.UUID) (*entity.DeviceBindingCode, error) {
-	row, err := r.q.FindBindingCodeByID(ctx, id)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, apperr.ErrNotFound
-		}
-		return nil, err
-	}
-	return mapBindingCode(row), nil
-}
-
-func (r *BindingCodeRepo) Delete(ctx context.Context, id uuid.UUID) error {
-	return r.q.DeleteBindingCode(ctx, id)
+func (r *BindingSessionRepo) Delete(ctx context.Context, id uuid.UUID) error {
+	return r.q.DeleteBindingSession(ctx, id)
 }

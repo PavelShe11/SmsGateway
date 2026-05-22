@@ -1,0 +1,3 @@
+ALTER TABLE device_connect_tokens RENAME TO device_binding_sessions;
+ALTER TABLE device_binding_sessions DROP COLUMN code;
+ALTER INDEX idx_device_connect_tokens_user_id RENAME TO idx_device_binding_sessions_user_id;

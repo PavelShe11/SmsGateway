@@ -21,15 +21,15 @@ class GatewayForegroundService : Service() {
         super.onCreate()
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, buildNotification())
+        appGraph.gatewayStore.accept(GatewayStore.Intent.StartConnection)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        appGraph.gatewayStore.accept(GatewayStore.Intent.StartSync)
         return START_STICKY
     }
 
     override fun onDestroy() {
-        appGraph.gatewayStore.accept(GatewayStore.Intent.StopSync)
+        appGraph.gatewayStore.accept(GatewayStore.Intent.StopConnection)
         super.onDestroy()
     }
 

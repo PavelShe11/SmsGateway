@@ -10,6 +10,7 @@
       <span style="font-size:13px;font-weight:600;color:#DCDCDC">{{ d?.name || '...' }}</span>
       <span v-if="d?.short_id" style="font-family:'JetBrains Mono',monospace;font-size:11px;color:#8A9199;margin-left:4px">#{{ d.short_id }}</span>
       <span style="flex:1"/>
+      <AutoRefreshControl storageKey="device-detail" @refresh="load()"/>
       <span v-if="d" :style="{
         display:'inline-flex',alignItems:'center',gap:'4px',fontSize:'11px',
         color: d.is_online ? '#6A8759' : '#5C6370',fontWeight:600
@@ -185,6 +186,7 @@ import BaseSelect from '../components/ui/BaseSelect.vue'
 import BaseToggle from '../components/ui/BaseToggle.vue'
 import JbConfirm from '../components/ui/JbConfirm.vue'
 import AppIcon from '../components/ui/AppIcon.vue'
+import AutoRefreshControl from '../components/ui/AutoRefreshControl.vue'
 import { emitToast } from '../composables/useToast'
 
 const route = useRoute()

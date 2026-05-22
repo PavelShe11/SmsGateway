@@ -19,7 +19,7 @@ type DeviceServiceInterface interface {
 	GetByID(ctx context.Context, id, userID uuid.UUID) (*entity.Device, error)
 	EditDevice(ctx context.Context, id, userID uuid.UUID, isActive *bool, toSim *int32, smsDelay *int32, name *string) error
 	DeleteDevice(ctx context.Context, id, userID uuid.UUID) error
-	GenerateBindingCode(ctx context.Context, userID uuid.UUID) (*entity.DeviceBindingCode, error)
+	CreateBindingSession(ctx context.Context, userID uuid.UUID) (*entity.DeviceBindingSession, error)
 	BindDeviceByID(ctx context.Context, bindingID uuid.UUID, name string) (*entity.Device, string, error)
 }
 
@@ -53,7 +53,7 @@ type editDeviceRequest struct {
 	Name     *string `json:"name"`
 }
 
-type bindingCodeResponse struct {
+type connectLinkResponse struct {
 	ConnectURL string `json:"connect_url"`
 	ExpiresAt  int64  `json:"expires_at"`
 }
@@ -111,7 +111,7 @@ func deviceToResponse(d *entity.Device) deviceResponse {
 //	@Summary	Создание ссылки для подключения устройства
 //	@Tags		devices
 //	@Produce	json
-//	@Success	200	{object}	bindingCodeResponse
+//	@Success	200	{object}	connectLinkResponse
 //	@Failure	401	{object}	shared.ErrorResponse
 //	@Failure	500	{object}	shared.ErrorResponse
 //	@Security	sessionAuth
@@ -119,7 +119,7 @@ func deviceToResponse(d *entity.Device) deviceResponse {
 func (h *DevicesHandler) CreateConnectLink(c *gin.Context) {
 	userID := c.MustGet("user_id").(uuid.UUID)
 
-	bc, err := h.svc.GenerateBindingCode(c.Request.Context(), userID)
+	bc, err := h.svc.CreateBindingSession(c.Request.Context(), userID)
 	if err != nil {
 		h.log.Error("generate binding code failed", zap.Error(err))
 		shared.RespondInternalError(c)
@@ -128,7 +128,7 @@ func (h *DevicesHandler) CreateConnectLink(c *gin.Context) {
 
 	connectURL, _ := url.JoinPath(h.apiURL, "connect", bc.ID.String())
 	
-	c.JSON(http.StatusOK, bindingCodeResponse{
+	c.JSON(http.StatusOK, connectLinkResponse{
 		ConnectURL: connectURL,
 		ExpiresAt:  bc.ExpiresAt.Unix(),
 	})

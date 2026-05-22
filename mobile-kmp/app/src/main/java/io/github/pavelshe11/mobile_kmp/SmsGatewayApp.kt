@@ -25,13 +25,13 @@ class SmsGatewayApp : Application() {
     private fun observeDeviceToken() {
         val lifecycleOwner = ProcessLifecycleOwner.get()
         lifecycleOwner.lifecycleScope.launch {
-            lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            lifecycleOwner.repeatOnLifecycle(Lifecycle.State.CREATED) {
                 graph.storage.deviceToken.collect { token ->
                     val serviceIntent = Intent(this@SmsGatewayApp, GatewayForegroundService::class.java)
-                    if (token != null) {
-                        startForegroundService(serviceIntent)
-                    } else {
+                    if (token.isNullOrEmpty()) {
                         stopService(serviceIntent)
+                    } else {
+                        startForegroundService(serviceIntent)
                     }
                 }
             }

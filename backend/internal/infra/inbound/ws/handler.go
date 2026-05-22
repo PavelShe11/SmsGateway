@@ -56,6 +56,20 @@ func NewHandler(deviceSvc DeviceService, hub *Hub, log *zap.Logger) *Handler {
 //	@Failure		401				"Unauthorized — токен отсутствует или недействителен"
 //	@Router			/ws [get]
 func (h *Handler) ServeWS(c *gin.Context) {
+	token := c.GetHeader("X-Device-Token")
+	if token == "" {
+		c.Status(http.StatusUnauthorized)
+		return
+	}
+
+	ctx := c.Request.Context()
+
+	device, err := h.deviceSvc.FindByToken(ctx, token)
+	if err != nil || device == nil {
+		c.Status(http.StatusUnauthorized)
+		return
+	}
+
 	conn, err := upgrader.Upgrade(c.Writer, c.Request, nil)
 	if err != nil {
 		h.log.Warn("ws upgrade failed", zap.Error(err))
@@ -63,37 +77,25 @@ func (h *Handler) ServeWS(c *gin.Context) {
 	}
 	defer conn.Close()
 
-	ctx := c.Request.Context()
-
-	var device *entity.Device
-	if token := c.GetHeader("X-Device-Token"); token != "" {
-		if d, err := h.deviceSvc.FindByToken(ctx, token); err == nil {
-			device = d
-			_ = h.deviceSvc.SetOnline(ctx, d.ID, true)
-			h.hub.Register(d.ID, conn, d)
-			h.log.Info("device connected", zap.String("device_id", d.ID.String()))
-			h.hub.SendNextSms(ctx, d)
-		}
-	}
+	_ = h.deviceSvc.SetOnline(ctx, device.ID, true)
+	h.hub.Register(device.ID, conn, device)
+	h.log.Info("device connected", zap.String("device_id", device.ID.String()))
+	h.hub.SendNextSms(ctx, device)
 
 	defer func() {
-		if device != nil {
-			h.hub.Unregister(device.ID)
-			_ = h.deviceSvc.SetOnline(ctx, device.ID, false)
-		}
+		h.hub.Unregister(device.ID)
+		_ = h.deviceSvc.SetOnline(ctx, device.ID, false)
 	}()
 
+	h.readLoop(ctx, conn, device.ID)
+	h.log.Info("device disconnected", zap.String("device_id", device.ID.String()))
+}
+
+func (h *Handler) readLoop(ctx context.Context, conn *websocket.Conn, deviceID uuid.UUID) {
 	for {
 		_, raw, err := conn.ReadMessage()
 		if err != nil {
-			if device != nil {
-				h.log.Info("device disconnected", zap.String("device_id", device.ID.String()))
-			}
 			return
-		}
-
-		if device == nil {
-			continue
 		}
 
 		var msg wsMessage
@@ -104,7 +106,7 @@ func (h *Handler) ServeWS(c *gin.Context) {
 
 		switch msg.Event {
 		case "device:heartbeat":
-			h.handleHeartbeat(ctx, device.ID, msg.Data)
+			h.handleHeartbeat(ctx, deviceID, msg.Data)
 		default:
 			h.log.Warn("unknown ws event", zap.String("event", msg.Event))
 		}

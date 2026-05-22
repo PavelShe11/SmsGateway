@@ -43,12 +43,13 @@
       <BaseSelect v-model="dirFilter" :options="dirOptions"/>
       <BaseSelect v-model="deviceFilter" :options="deviceFilterOptions"/>
       <span style="flex:1"/>
-      <BaseButton variant="secondary" icon="refresh" :disabled="sms.loading" @click="sms.fetchSms()">Refresh</BaseButton>
+      <AutoRefreshControl storageKey="sms" @refresh="sms.fetchSms()"/>
+      <BaseButton variant="secondary" icon="refresh" @click="sms.fetchSms()">Refresh</BaseButton>
     </div>
 
     <!-- Table -->
     <div style="flex:1;overflow:auto;background:#1B1F24">
-      <EmptyState v-if="!sms.loading && !sms.smsList.length"
+      <EmptyState v-if="!sms.smsList.length"
         text="// no messages match these filters"
         hint="Try clearing the search or status filter."/>
       <table v-else style="width:100%;border-collapse:collapse;font-family:inherit;font-size:12px">
@@ -66,7 +67,7 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-if="sms.loading">
+          <tr v-if="sms.loading && !sms.smsList.length">
             <td colspan="9" style="padding:24px;text-align:center;color:#8A9199;font-family:'JetBrains Mono',monospace">// loading...</td>
           </tr>
           <tr v-for="r in sms.smsList" :key="r.id"
@@ -197,6 +198,7 @@ import TabStrip from '../components/ui/TabStrip.vue'
 import SectionHead from '../components/ui/SectionHead.vue'
 import EmptyState from '../components/ui/EmptyState.vue'
 import AppIcon from '../components/ui/AppIcon.vue'
+import AutoRefreshControl from '../components/ui/AutoRefreshControl.vue'
 import { emitToast } from '../composables/useToast'
 
 const sms = useSmsStore()

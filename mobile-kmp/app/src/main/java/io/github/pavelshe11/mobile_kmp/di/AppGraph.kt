@@ -1,12 +1,12 @@
 package io.github.pavelshe11.mobile_kmp.di
 
 import android.content.Context
-import android.util.Log
 import com.arkivanov.mvikotlin.core.store.StoreFactory
 import com.arkivanov.mvikotlin.logging.store.LoggingStoreFactory
 import com.arkivanov.mvikotlin.main.store.DefaultStoreFactory
 import dev.zacsweers.metro.DependencyGraph
 import dev.zacsweers.metro.Provides
+import dev.zacsweers.metro.SingleIn
 import io.github.pavelshe11.mobile_kmp.BuildConfig
 import io.github.pavelshe11.mobile_kmp.data.AppStorage
 import io.github.pavelshe11.mobile_kmp.data.DeviceInfo
@@ -23,6 +23,7 @@ import io.ktor.serialization.kotlinx.KotlinxWebsocketSerializationConverter
 import io.ktor.serialization.kotlinx.json.*
 import kotlinx.serialization.json.Json
 
+@SingleIn(AppGraph::class)
 @DependencyGraph
 interface AppGraph {
 
@@ -30,7 +31,6 @@ interface AppGraph {
     val storeFactory: StoreFactory
     val httpClient: HttpClient
     val gatewayStore: GatewayStore
-    val gatewayWsClient: GatewayWsClient
     val gatewayApiClient: GatewayApiClient
 
     @Provides
@@ -47,6 +47,7 @@ interface AppGraph {
             }
         }
         install(WebSockets) {
+            pingInterval = 20_000
             contentConverter = KotlinxWebsocketSerializationConverter(Json { ignoreUnknownKeys = true })
         }
         install(ContentNegotiation) {
@@ -54,6 +55,7 @@ interface AppGraph {
         }
     }
 
+    @SingleIn(AppGraph::class)
     @Provides
     fun provideGatewayStore(
         storeFactory: StoreFactory,

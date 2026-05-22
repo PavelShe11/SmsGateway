@@ -42,10 +42,9 @@ type MinBatteryDevice struct {
 	Battery int32
 }
 
-type DeviceBindingCode struct {
+type DeviceBindingSession struct {
 	ID        uuid.UUID
 	UserID    uuid.UUID
-	Code      string
 	ExpiresAt time.Time
 	CreatedAt time.Time
 }

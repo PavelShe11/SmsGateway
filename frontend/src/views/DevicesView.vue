@@ -13,12 +13,13 @@
     <div style="padding:8px 16px;border-bottom:1px solid #2B313A;display:flex;gap:8px;align-items:center">
       <BaseInput v-model="q" icon="search" placeholder="Search by name or ID..." :style="{ width: '280px' }"/>
       <span style="flex:1"/>
-      <BaseButton variant="secondary" icon="refresh" :disabled="store.loading" @click="store.fetchDevices()">Refresh</BaseButton>
+      <AutoRefreshControl storageKey="devices" @refresh="store.fetchDevices()"/>
+      <BaseButton variant="secondary" icon="refresh" @click="store.fetchDevices()">Refresh</BaseButton>
     </div>
 
     <!-- Table -->
     <div style="flex:1;overflow:auto;background:#1B1F24">
-      <EmptyState v-if="!store.loading && filtered.length === 0"
+      <EmptyState v-if="filtered.length === 0"
         text="// no devices match"
         hint="Try a different filter, or connect a new device."/>
       <table v-else style="width:100%;border-collapse:collapse;font-family:inherit;font-size:12px">
@@ -37,7 +38,7 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-if="store.loading">
+          <tr v-if="store.loading && !store.devices.length">
             <td colspan="10" style="padding:24px;text-align:center;color:#8A9199;font-family:'JetBrains Mono',monospace">// loading...</td>
           </tr>
           <tr v-for="d in filtered" :key="d.device_id"
@@ -103,6 +104,7 @@ import TabStrip from '../components/ui/TabStrip.vue'
 import EmptyState from '../components/ui/EmptyState.vue'
 import JbConfirm from '../components/ui/JbConfirm.vue'
 import AppIcon from '../components/ui/AppIcon.vue'
+import AutoRefreshControl from '../components/ui/AutoRefreshControl.vue'
 import { emitToast } from '../composables/useToast'
 
 const store = useDevicesStore()

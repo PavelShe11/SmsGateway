@@ -2,19 +2,30 @@ package io.github.pavelshe11.mobile_kmp.data
 
 import android.util.Log
 import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.SingleIn
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.websocket.DefaultClientWebSocketSession
 import io.ktor.client.plugins.websocket.sendSerialized
 import io.ktor.client.plugins.websocket.webSocket
+import io.ktor.client.plugins.websocket.webSocketSession
 import io.ktor.client.request.header
+import io.ktor.client.request.url
 import io.ktor.http.URLBuilder
 import io.ktor.http.URLProtocol
 import io.ktor.http.appendPathSegments
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -28,9 +39,19 @@ class GatewayWsClient(private val http: HttpClient) {
         const val TAG = "WsClient"
     }
 
-    private var connectionJob: Job? = null
-    private val coroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+    val status: StateFlow<Status> get() = _status.asStateFlow()
+    private val _status = MutableStateFlow(Status.DISABLE)
+
+    private val coroutineScope = CoroutineScope(SupervisorJob())
+
+    private var session: DefaultClientWebSocketSession? = null
+
     private val mutex = Mutex()
+
+    enum class Status {
+        CONNECTED, DISABLE
+    }
+
 
     @Serializable
     data class SimInfo(
@@ -39,95 +60,84 @@ class GatewayWsClient(private val http: HttpClient) {
     )
 
     @Serializable
-    private data class HeartbeatData(
-        val battery: Int,
-        @SerialName("is_charging") val isCharging: Boolean,
-        @SerialName("sim_list") val simList: List<SimInfo>,
-    )
-
-    @Serializable
-    private data class WsMessage<T>(
+    data class WsMessage<T>(
         val event: String,
         val data: T,
     )
 
-    private sealed interface Command {
+    @Serializable
+    sealed interface Command {
+        val event: String
+
+        val wsMessage: WsMessage<Command> get() = WsMessage(event, this)
+
+        @Serializable
         data class Heartbeat(
             val battery: Int,
+            @SerialName("is_charging")
             val isCharging: Boolean,
+            @SerialName("sim_list")
             val simList: List<SimInfo>,
-        ) : Command
+        ) : Command {
+            override val event: String = "device:heartbeat"
+        }
     }
-
-    private val commands = Channel<Command>(Channel.CONFLATED)
 
     suspend fun connect(
         apiUrl: String,
         token: String,
-        onConnected: suspend () -> Unit = {},
+        onClose: () -> Unit = {},
     ) {
-        val alreadyConnected = mutex.withLock {
-            if (connectionJob?.isActive == true) {
-                true
+        mutex.withLock {
+            if (session?.isActive == true) {
+                return
             } else {
-                connectionJob = coroutineScope.launch {
-                    val wsUrl = URLBuilder(apiUrl).apply {
-                        protocol = if (protocol == URLProtocol.HTTPS) URLProtocol.WSS else URLProtocol.WS
+                session = http.webSocketSession {
+                    url(apiUrl)
+                    url {
+                        protocol =
+                            if (protocol == URLProtocol.HTTPS) URLProtocol.WSS else URLProtocol.WS
                         appendPathSegments("ws", encodeSlash = true)
-                    }.buildString()
-                    http.webSocket(wsUrl, {
-                        header("X-Device-Token", token)
-                    }) {
-                        onConnected()
-                        launch {
+                    }
+                    header("X-Device-Token", token)
+                }.apply {
+                    coroutineScope.launch {
+                        try {
                             for (frame in incoming) {
-                                Log.d(TAG, "← $frame")
+                                Log.d(TAG, "<- $frame")
                             }
-                        }
-                        for (command in commands) {
-                            when (command) {
-                                is Command.Heartbeat -> sendHeartbeatFrame(
-                                    command.battery,
-                                    command.isCharging,
-                                    command.simList,
-                                )
+                        } catch (ex: CancellationException) {
+                            throw ex
+                        } catch (ex: Exception) {
+                            Log.d(TAG, "WS closed: ${ex.message}")
+                            onClose()
+                        } finally {
+                            mutex.withLock {
+                                session = null
+                                _status.update { Status.DISABLE }
                             }
                         }
                     }
                 }
-                false
+                _status.update { Status.CONNECTED }
+                Log.d(TAG, "new ws session")
             }
         }
-        if (alreadyConnected) onConnected()
     }
 
     suspend fun disconnect() {
         mutex.withLock {
-            connectionJob?.cancel()
-            connectionJob = null
+            if (_status.value == Status.DISABLE) {
+                return@withLock
+            }
+            session?.cancel()
+            session = null
+            _status.update { Status.DISABLE }
         }
     }
 
-    fun sendHeartbeat(battery: Int, isCharging: Boolean, simList: List<SimInfo>) {
-        coroutineScope.launch {
-            commands.send(Command.Heartbeat(battery, isCharging, simList))
-        }
-    }
-
-    private suspend fun DefaultClientWebSocketSession.sendHeartbeatFrame(
-        battery: Int,
-        isCharging: Boolean,
-        simList: List<SimInfo>,
-    ) {
-        val message = WsMessage(
-            event = "device:heartbeat",
-            data = HeartbeatData(
-                battery = battery,
-                isCharging = isCharging,
-                simList = simList.map { (slot, operator) -> SimInfo(slot, operator) },
-            ),
-        )
-        Log.d(TAG, "→ $message")
-        sendSerialized(message)
+    suspend fun send(command: Command) {
+        Log.d(TAG, "-> ${command.wsMessage}")
+        session?.sendSerialized(command.wsMessage)
     }
 }
