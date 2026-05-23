@@ -9,7 +9,7 @@
       {{ label }}
     </div>
     <div style="font-family:'JetBrains Mono',monospace;font-size:24px;font-weight:400;color:#DCDCDC;line-height:1;letter-spacing:-0.01em;font-feature-settings:'tnum'">
-      {{ value }}
+      <slot name="value">{{ value }}</slot>
     </div>
     <div v-if="delta || sub" style="display:flex;align-items:center;gap:8px;font-size:11px;color:#8A9199;font-weight:500">
       <span v-if="delta" :style="{

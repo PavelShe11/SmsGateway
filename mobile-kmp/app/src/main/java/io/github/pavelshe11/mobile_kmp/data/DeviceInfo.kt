@@ -31,7 +31,7 @@ class DeviceInfo(private val context: Context) {
             sm.activeSubscriptionInfoList.orEmpty().map { info ->
                 SimInfo(
                     info.simSlotIndex,
-                    info.displayName?.toString() ?: "Unknown"
+                    info.carrierName?.toString() ?: "Unknown"
                 )
             }
         } catch (_: SecurityException) {
@@ -40,5 +40,7 @@ class DeviceInfo(private val context: Context) {
     }
 
     fun getAppVersion(): String = BuildConfig.VERSION_NAME
+
+    fun getAndroidVersion(): String = android.os.Build.VERSION.RELEASE
 
 }

@@ -32,6 +32,8 @@
             <th :style="thStyle">BATTERY</th>
             <th :style="thStyle">QUEUE</th>
             <th :style="thStyle">SIMS</th>
+            <th :style="thStyle">AGENT</th>
+            <th :style="thStyle">ANDROID</th>
             <th :style="thStyle">DELAY</th>
             <th :style="thStyle">LAST SEEN</th>
             <th :style="thStyle"/>
@@ -39,7 +41,7 @@
         </thead>
         <tbody>
           <tr v-if="store.loading && !store.devices.length">
-            <td colspan="10" style="padding:24px;text-align:center;color:#8A9199;font-family:'JetBrains Mono',monospace">// loading...</td>
+            <td colspan="12" style="padding:24px;text-align:center;color:#8A9199;font-family:'JetBrains Mono',monospace">// loading...</td>
           </tr>
           <tr v-for="d in filtered" :key="d.device_id"
             @click="$router.push(`/devices/${d.device_id}`)"
@@ -56,13 +58,24 @@
               </span>
             </td>
             <td :style="tdStyle">
-              <span :style="{ display:'inline-flex', alignItems:'center', gap:'6px', color: batteryColor(d.battery), fontFamily:'\'JetBrains Mono\',monospace', fontSize:'12px' }">
-                <AppIcon v-if="d.is_charging" name="zap" :size="11" color="currentColor"/>
-                {{ d.battery }}%
-              </span>
+              <template v-if="d.is_online">
+                <span :style="{ display:'inline-flex', alignItems:'center', gap:'6px', color: batteryColor(d.battery), fontFamily:'\'JetBrains Mono\',monospace', fontSize:'12px' }">
+                  <AppIcon v-if="d.is_charging" name="zap" :size="11" color="currentColor"/>
+                  {{ d.battery }}%
+                </span>
+              </template>
+              <span v-else style="color:#5C6370">—</span>
             </td>
-            <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '12px', color: d.queue > 0 ? '#38BDF8' : '#8A9199' }">{{ d.queue }}</td>
-            <td :style="{ ...tdStyle, fontSize: '11px', color: '#8A9199' }">{{ simList(d) }}</td>
+            <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '12px', color: d.is_online && d.queue > 0 ? '#38BDF8' : '#8A9199' }">
+              {{ d.is_online ? d.queue : '—' }}
+            </td>
+            <td :style="{ ...tdStyle, fontSize: '12px', color: '#8A9199', fontFamily: '\'JetBrains Mono\', monospace' }">{{ d.is_online ? (d.sim_list || []).length : '—' }}</td>
+            <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px', color: '#8A9199' }">
+              {{ d.agent_version || '—' }}
+            </td>
+            <td :style="{ ...tdStyle, fontSize: '11px', color: '#8A9199' }">
+              {{ d.android_version || '—' }}
+            </td>
             <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '12px', color: '#8A9199' }">{{ d.sms_delay }}s</td>
             <td :style="{ ...tdStyle, fontSize: '11px', color: '#8A9199' }">{{ formatLastSeen(d.last_online_date, d.is_online) }}</td>
             <td :style="tdStyle">
@@ -190,11 +203,12 @@ function formatLastSeen(ts, isOnline) {
   if (isOnline) return 'now'
   if (!ts) return 'never'
   const date = new Date(ts * 1000)
-  const diff = Math.floor((Date.now() - date.getTime()) / 1000)
-  if (diff < 60) return `${diff}s ago`
-  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`
-  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`
-  return `${Math.floor(diff / 86400)}d ago`
+  const day = date.getDate()
+  const month = date.toLocaleString('en', { month: 'short' })
+  const year = date.getFullYear()
+  const hh = String(date.getHours()).padStart(2, '0')
+  const mm = String(date.getMinutes()).padStart(2, '0')
+  return `${day} ${month} ${year}, ${hh}:${mm}`
 }
 
 async function toggleActive(d) {

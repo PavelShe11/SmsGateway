@@ -20,7 +20,7 @@ type DeviceRepository interface {
 	Delete(ctx context.Context, id, userID uuid.UUID) error
 	Create(ctx context.Context, userID uuid.UUID, name, tokenHash, shortID string) (*entity.Device, error)
 	FindByTokenHash(ctx context.Context, tokenHash string) (*entity.Device, error)
-	UpdateHeartbeat(ctx context.Context, id uuid.UUID, battery int32, isCharging bool, simList []entity.SimInfo) error
+	UpdateHeartbeat(ctx context.Context, id uuid.UUID, battery int32, isCharging bool, simList []entity.SimInfo, agentVersion, androidVersion *string) error
 	SetOnline(ctx context.Context, id uuid.UUID, isOnline bool) error
 }
 
@@ -135,8 +135,8 @@ func (s *DeviceService) FindByToken(ctx context.Context, token string) (*entity.
 }
 
 // UpdateHeartbeat обновляет статус устройства и upsert SIM-карты в таблицу sims.
-func (s *DeviceService) UpdateHeartbeat(ctx context.Context, deviceID uuid.UUID, battery int32, isCharging bool, simList []entity.SimInfo) error {
-	if err := s.deviceRepo.UpdateHeartbeat(ctx, deviceID, battery, isCharging, simList); err != nil {
+func (s *DeviceService) UpdateHeartbeat(ctx context.Context, deviceID uuid.UUID, battery int32, isCharging bool, simList []entity.SimInfo, agentVersion, androidVersion *string) error {
+	if err := s.deviceRepo.UpdateHeartbeat(ctx, deviceID, battery, isCharging, simList, agentVersion, androidVersion); err != nil {
 		return err
 	}
 	for _, sim := range simList {

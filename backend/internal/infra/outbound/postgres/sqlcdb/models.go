@@ -67,20 +67,22 @@ type ApiKey struct {
 }
 
 type Device struct {
-	ID           uuid.UUID       `json:"id"`
-	UserID       uuid.UUID       `json:"user_id"`
-	TokenHash    string          `json:"token_hash"`
-	Name         string          `json:"name"`
-	IsActive     bool            `json:"is_active"`
-	ToSim        int32           `json:"to_sim"`
-	SmsDelay     int32           `json:"sms_delay"`
-	Battery      int32           `json:"battery"`
-	IsCharging   bool            `json:"is_charging"`
-	IsOnline     bool            `json:"is_online"`
-	LastOnlineAt sql.NullTime    `json:"last_online_at"`
-	SimList      json.RawMessage `json:"sim_list"`
-	CreatedAt    time.Time       `json:"created_at"`
-	ShortID      string          `json:"short_id"`
+	ID             uuid.UUID       `json:"id"`
+	UserID         uuid.UUID       `json:"user_id"`
+	TokenHash      string          `json:"token_hash"`
+	Name           string          `json:"name"`
+	IsActive       bool            `json:"is_active"`
+	ToSim          int32           `json:"to_sim"`
+	SmsDelay       int32           `json:"sms_delay"`
+	Battery        int32           `json:"battery"`
+	IsCharging     bool            `json:"is_charging"`
+	IsOnline       bool            `json:"is_online"`
+	LastOnlineAt   sql.NullTime    `json:"last_online_at"`
+	SimList        json.RawMessage `json:"sim_list"`
+	CreatedAt      time.Time       `json:"created_at"`
+	ShortID        string          `json:"short_id"`
+	AgentVersion   sql.NullString  `json:"agent_version"`
+	AndroidVersion sql.NullString  `json:"android_version"`
 }
 
 type DeviceBindingSession struct {

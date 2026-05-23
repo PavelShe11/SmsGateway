@@ -33,11 +33,13 @@ SELECT * FROM devices WHERE token_hash = $1 LIMIT 1;
 
 -- name: UpdateDeviceHeartbeat :exec
 UPDATE devices
-SET battery        = $2,
-    is_charging    = $3,
-    sim_list       = $4,
-    is_online      = true,
-    last_online_at = NOW()
+SET battery         = $2,
+    is_charging     = $3,
+    sim_list        = $4,
+    agent_version   = COALESCE($5, agent_version),
+    android_version = COALESCE($6, android_version),
+    is_online       = true,
+    last_online_at  = NOW()
 WHERE id = $1;
 
 -- name: SetDeviceOnline :exec

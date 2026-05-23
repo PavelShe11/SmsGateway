@@ -76,6 +76,8 @@ type deviceResponse struct {
 	ToSim          int32         `json:"to_sim"`
 	SmsDelay       int32         `json:"sms_delay"`
 	SimList        []simResponse `json:"sim_list"`
+	AgentVersion   *string       `json:"agent_version"`
+	AndroidVersion *string       `json:"android_version"`
 }
 
 func deviceToResponse(d *entity.Device) deviceResponse {
@@ -85,17 +87,19 @@ func deviceToResponse(d *entity.Device) deviceResponse {
 	}
 
 	resp := deviceResponse{
-		DeviceID:   d.ID.String(),
-		ShortID:    d.ShortID,
-		Name:       d.Name,
-		IsOnline:   d.IsOnline,
-		IsActive:   d.IsActive,
-		Battery:    d.Battery,
-		IsCharging: d.IsCharging,
-		Queue:      d.Queue,
-		ToSim:      d.ToSim,
-		SmsDelay:   d.SmsDelay,
-		SimList:    sims,
+		DeviceID:       d.ID.String(),
+		ShortID:        d.ShortID,
+		Name:           d.Name,
+		IsOnline:       d.IsOnline,
+		IsActive:       d.IsActive,
+		Battery:        d.Battery,
+		IsCharging:     d.IsCharging,
+		Queue:          d.Queue,
+		ToSim:          d.ToSim,
+		SmsDelay:       d.SmsDelay,
+		SimList:        sims,
+		AgentVersion:   d.AgentVersion,
+		AndroidVersion: d.AndroidVersion,
 	}
 	if d.LastOnlineAt != nil {
 		ts := d.LastOnlineAt.Unix()

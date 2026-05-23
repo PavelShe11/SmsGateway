@@ -14,7 +14,7 @@ import (
 
 type DeviceService interface {
 	FindByToken(ctx context.Context, token string) (*entity.Device, error)
-	UpdateHeartbeat(ctx context.Context, deviceID uuid.UUID, battery int32, isCharging bool, simList []entity.SimInfo) error
+	UpdateHeartbeat(ctx context.Context, deviceID uuid.UUID, battery int32, isCharging bool, simList []entity.SimInfo, agentVersion, androidVersion *string) error
 	SetOnline(ctx context.Context, deviceID uuid.UUID, isOnline bool) error
 }
 
@@ -115,15 +115,17 @@ func (h *Handler) readLoop(ctx context.Context, conn *websocket.Conn, deviceID u
 
 func (h *Handler) handleHeartbeat(ctx context.Context, deviceID uuid.UUID, data json.RawMessage) {
 	var req struct {
-		Battery    int32            `json:"battery"`
-		IsCharging bool             `json:"is_charging"`
-		SimList    []entity.SimInfo `json:"sim_list"`
+		Battery        int32            `json:"battery"`
+		IsCharging     bool             `json:"is_charging"`
+		SimList        []entity.SimInfo `json:"sim_list"`
+		AgentVersion   *string          `json:"agent_version"`
+		AndroidVersion *string          `json:"android_version"`
 	}
 	if err := json.Unmarshal(data, &req); err != nil {
 		h.log.Warn("invalid heartbeat payload", zap.Error(err))
 		return
 	}
-	if err := h.deviceSvc.UpdateHeartbeat(ctx, deviceID, req.Battery, req.IsCharging, req.SimList); err != nil {
+	if err := h.deviceSvc.UpdateHeartbeat(ctx, deviceID, req.Battery, req.IsCharging, req.SimList, req.AgentVersion, req.AndroidVersion); err != nil {
 		h.log.Error("update heartbeat failed", zap.Error(err))
 	}
 }

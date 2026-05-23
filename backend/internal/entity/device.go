@@ -25,9 +25,11 @@ type Device struct {
 	IsCharging   bool
 	IsOnline     bool
 	Queue        int32
-	LastOnlineAt *time.Time
-	SimList      []SimInfo
-	CreatedAt    time.Time
+	LastOnlineAt   *time.Time
+	SimList        []SimInfo
+	CreatedAt      time.Time
+	AgentVersion   *string
+	AndroidVersion *string
 }
 
 type DeviceStatsSummary struct {

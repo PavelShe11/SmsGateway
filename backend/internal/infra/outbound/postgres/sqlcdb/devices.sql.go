@@ -17,7 +17,7 @@ import (
 const createDevice = `-- name: CreateDevice :one
 INSERT INTO devices (user_id, token_hash, name, short_id)
 VALUES ($1, $2, $3, $4)
-RETURNING id, user_id, token_hash, name, is_active, to_sim, sms_delay, battery, is_charging, is_online, last_online_at, sim_list, created_at, short_id
+RETURNING id, user_id, token_hash, name, is_active, to_sim, sms_delay, battery, is_charging, is_online, last_online_at, sim_list, created_at, short_id, agent_version, android_version
 `
 
 type CreateDeviceParams struct {
@@ -50,6 +50,8 @@ func (q *Queries) CreateDevice(ctx context.Context, arg CreateDeviceParams) (Dev
 		&i.SimList,
 		&i.CreatedAt,
 		&i.ShortID,
+		&i.AgentVersion,
+		&i.AndroidVersion,
 	)
 	return i, err
 }
@@ -69,7 +71,7 @@ func (q *Queries) DeleteDevice(ctx context.Context, arg DeleteDeviceParams) erro
 }
 
 const findAllDevicesByUserID = `-- name: FindAllDevicesByUserID :many
-SELECT d.id, d.user_id, d.token_hash, d.name, d.is_active, d.to_sim, d.sms_delay, d.battery, d.is_charging, d.is_online, d.last_online_at, d.sim_list, d.created_at, d.short_id,
+SELECT d.id, d.user_id, d.token_hash, d.name, d.is_active, d.to_sim, d.sms_delay, d.battery, d.is_charging, d.is_online, d.last_online_at, d.sim_list, d.created_at, d.short_id, d.agent_version, d.android_version,
   (SELECT COUNT(*) FROM sms s WHERE s.device_id = d.id AND s.status = 'pending')::int AS queue
 FROM devices d
 WHERE d.user_id = $1
@@ -77,21 +79,23 @@ ORDER BY d.created_at DESC
 `
 
 type FindAllDevicesByUserIDRow struct {
-	ID           uuid.UUID       `json:"id"`
-	UserID       uuid.UUID       `json:"user_id"`
-	TokenHash    string          `json:"token_hash"`
-	Name         string          `json:"name"`
-	IsActive     bool            `json:"is_active"`
-	ToSim        int32           `json:"to_sim"`
-	SmsDelay     int32           `json:"sms_delay"`
-	Battery      int32           `json:"battery"`
-	IsCharging   bool            `json:"is_charging"`
-	IsOnline     bool            `json:"is_online"`
-	LastOnlineAt sql.NullTime    `json:"last_online_at"`
-	SimList      json.RawMessage `json:"sim_list"`
-	CreatedAt    time.Time       `json:"created_at"`
-	ShortID      string          `json:"short_id"`
-	Queue        int32           `json:"queue"`
+	ID             uuid.UUID       `json:"id"`
+	UserID         uuid.UUID       `json:"user_id"`
+	TokenHash      string          `json:"token_hash"`
+	Name           string          `json:"name"`
+	IsActive       bool            `json:"is_active"`
+	ToSim          int32           `json:"to_sim"`
+	SmsDelay       int32           `json:"sms_delay"`
+	Battery        int32           `json:"battery"`
+	IsCharging     bool            `json:"is_charging"`
+	IsOnline       bool            `json:"is_online"`
+	LastOnlineAt   sql.NullTime    `json:"last_online_at"`
+	SimList        json.RawMessage `json:"sim_list"`
+	CreatedAt      time.Time       `json:"created_at"`
+	ShortID        string          `json:"short_id"`
+	AgentVersion   sql.NullString  `json:"agent_version"`
+	AndroidVersion sql.NullString  `json:"android_version"`
+	Queue          int32           `json:"queue"`
 }
 
 func (q *Queries) FindAllDevicesByUserID(ctx context.Context, userID uuid.UUID) ([]FindAllDevicesByUserIDRow, error) {
@@ -118,6 +122,8 @@ func (q *Queries) FindAllDevicesByUserID(ctx context.Context, userID uuid.UUID) 
 			&i.SimList,
 			&i.CreatedAt,
 			&i.ShortID,
+			&i.AgentVersion,
+			&i.AndroidVersion,
 			&i.Queue,
 		); err != nil {
 			return nil, err
@@ -134,7 +140,7 @@ func (q *Queries) FindAllDevicesByUserID(ctx context.Context, userID uuid.UUID) 
 }
 
 const findDeviceByID = `-- name: FindDeviceByID :one
-SELECT d.id, d.user_id, d.token_hash, d.name, d.is_active, d.to_sim, d.sms_delay, d.battery, d.is_charging, d.is_online, d.last_online_at, d.sim_list, d.created_at, d.short_id,
+SELECT d.id, d.user_id, d.token_hash, d.name, d.is_active, d.to_sim, d.sms_delay, d.battery, d.is_charging, d.is_online, d.last_online_at, d.sim_list, d.created_at, d.short_id, d.agent_version, d.android_version,
   (SELECT COUNT(*) FROM sms s WHERE s.device_id = d.id AND s.status = 'pending')::int AS queue
 FROM devices d
 WHERE d.id = $1 AND d.user_id = $2
@@ -147,21 +153,23 @@ type FindDeviceByIDParams struct {
 }
 
 type FindDeviceByIDRow struct {
-	ID           uuid.UUID       `json:"id"`
-	UserID       uuid.UUID       `json:"user_id"`
-	TokenHash    string          `json:"token_hash"`
-	Name         string          `json:"name"`
-	IsActive     bool            `json:"is_active"`
-	ToSim        int32           `json:"to_sim"`
-	SmsDelay     int32           `json:"sms_delay"`
-	Battery      int32           `json:"battery"`
-	IsCharging   bool            `json:"is_charging"`
-	IsOnline     bool            `json:"is_online"`
-	LastOnlineAt sql.NullTime    `json:"last_online_at"`
-	SimList      json.RawMessage `json:"sim_list"`
-	CreatedAt    time.Time       `json:"created_at"`
-	ShortID      string          `json:"short_id"`
-	Queue        int32           `json:"queue"`
+	ID             uuid.UUID       `json:"id"`
+	UserID         uuid.UUID       `json:"user_id"`
+	TokenHash      string          `json:"token_hash"`
+	Name           string          `json:"name"`
+	IsActive       bool            `json:"is_active"`
+	ToSim          int32           `json:"to_sim"`
+	SmsDelay       int32           `json:"sms_delay"`
+	Battery        int32           `json:"battery"`
+	IsCharging     bool            `json:"is_charging"`
+	IsOnline       bool            `json:"is_online"`
+	LastOnlineAt   sql.NullTime    `json:"last_online_at"`
+	SimList        json.RawMessage `json:"sim_list"`
+	CreatedAt      time.Time       `json:"created_at"`
+	ShortID        string          `json:"short_id"`
+	AgentVersion   sql.NullString  `json:"agent_version"`
+	AndroidVersion sql.NullString  `json:"android_version"`
+	Queue          int32           `json:"queue"`
 }
 
 func (q *Queries) FindDeviceByID(ctx context.Context, arg FindDeviceByIDParams) (FindDeviceByIDRow, error) {
@@ -182,13 +190,15 @@ func (q *Queries) FindDeviceByID(ctx context.Context, arg FindDeviceByIDParams) 
 		&i.SimList,
 		&i.CreatedAt,
 		&i.ShortID,
+		&i.AgentVersion,
+		&i.AndroidVersion,
 		&i.Queue,
 	)
 	return i, err
 }
 
 const findDeviceByTokenHash = `-- name: FindDeviceByTokenHash :one
-SELECT id, user_id, token_hash, name, is_active, to_sim, sms_delay, battery, is_charging, is_online, last_online_at, sim_list, created_at, short_id FROM devices WHERE token_hash = $1 LIMIT 1
+SELECT id, user_id, token_hash, name, is_active, to_sim, sms_delay, battery, is_charging, is_online, last_online_at, sim_list, created_at, short_id, agent_version, android_version FROM devices WHERE token_hash = $1 LIMIT 1
 `
 
 func (q *Queries) FindDeviceByTokenHash(ctx context.Context, tokenHash string) (Device, error) {
@@ -209,6 +219,8 @@ func (q *Queries) FindDeviceByTokenHash(ctx context.Context, tokenHash string) (
 		&i.SimList,
 		&i.CreatedAt,
 		&i.ShortID,
+		&i.AgentVersion,
+		&i.AndroidVersion,
 	)
 	return i, err
 }
@@ -271,19 +283,23 @@ func (q *Queries) SetDeviceOnline(ctx context.Context, arg SetDeviceOnlineParams
 
 const updateDeviceHeartbeat = `-- name: UpdateDeviceHeartbeat :exec
 UPDATE devices
-SET battery        = $2,
-    is_charging    = $3,
-    sim_list       = $4,
-    is_online      = true,
-    last_online_at = NOW()
+SET battery         = $2,
+    is_charging     = $3,
+    sim_list        = $4,
+    agent_version   = COALESCE($5, agent_version),
+    android_version = COALESCE($6, android_version),
+    is_online       = true,
+    last_online_at  = NOW()
 WHERE id = $1
 `
 
 type UpdateDeviceHeartbeatParams struct {
-	ID         uuid.UUID       `json:"id"`
-	Battery    int32           `json:"battery"`
-	IsCharging bool            `json:"is_charging"`
-	SimList    json.RawMessage `json:"sim_list"`
+	ID             uuid.UUID       `json:"id"`
+	Battery        int32           `json:"battery"`
+	IsCharging     bool            `json:"is_charging"`
+	SimList        json.RawMessage `json:"sim_list"`
+	AgentVersion   sql.NullString  `json:"agent_version"`
+	AndroidVersion sql.NullString  `json:"android_version"`
 }
 
 func (q *Queries) UpdateDeviceHeartbeat(ctx context.Context, arg UpdateDeviceHeartbeatParams) error {
@@ -292,6 +308,8 @@ func (q *Queries) UpdateDeviceHeartbeat(ctx context.Context, arg UpdateDeviceHea
 		arg.Battery,
 		arg.IsCharging,
 		arg.SimList,
+		arg.AgentVersion,
+		arg.AndroidVersion,
 	)
 	return err
 }

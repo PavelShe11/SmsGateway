@@ -19,7 +19,7 @@ definitions:
       name:
         type: string
     type: object
-  internal_infra_inbound_http_handler.bindingCodeResponse:
+  internal_infra_inbound_http_handler.connectLinkResponse:
     properties:
       connect_url:
         type: string
@@ -57,6 +57,10 @@ definitions:
     type: object
   internal_infra_inbound_http_handler.deviceResponse:
     properties:
+      agent_version:
+        type: string
+      android_version:
+        type: string
       battery:
         type: integer
       device_id:
@@ -669,7 +673,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/internal_infra_inbound_http_handler.bindingCodeResponse'
+            $ref: '#/definitions/internal_infra_inbound_http_handler.connectLinkResponse'
         "401":
           description: Unauthorized
           schema:

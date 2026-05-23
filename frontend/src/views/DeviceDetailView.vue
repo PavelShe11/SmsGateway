@@ -30,22 +30,29 @@
       <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px">
         <KpiTile
           label="Battery"
-          :value="`${d.battery}%`"
-          :sub="d.is_charging ? 'charging' : 'on battery'"
-          :gutter="batteryGutter"
+          :value="d.is_online ? `${d.battery}%` : '—'"
+          :sub="d.is_online ? (d.is_charging ? 'charging' : 'on battery') : 'offline'"
+          :gutter="d.is_online ? batteryGutter : '#5C6370'"
           icon="battery"
-        />
+        >
+          <template v-if="d.is_online && d.is_charging" #value>
+            <span style="display:inline-flex;align-items:center;gap:8px">
+              {{ d.battery }}%
+              <AppIcon name="zap" :size="18" :color="batteryGutter"/>
+            </span>
+          </template>
+        </KpiTile>
         <KpiTile
           label="Queue"
-          :value="d.queue"
-          :sub="d.queue > 0 ? 'pending' : 'idle'"
-          :gutter="d.queue > 0 ? '#38BDF8' : '#5C6370'"
+          :value="d.is_online ? d.queue : '—'"
+          :sub="d.is_online ? (d.queue > 0 ? 'pending' : 'idle') : 'offline'"
+          :gutter="d.is_online && d.queue > 0 ? '#38BDF8' : '#5C6370'"
           icon="layers"
         />
         <KpiTile
           label="SIMs"
-          :value="(d.sim_list || []).length"
-          :sub="(d.sim_list || []).map(s => s.operator).filter(Boolean).join(' · ') || '—'"
+          :value="d.is_online ? (d.sim_list || []).length : '—'"
+          :sub="d.is_online ? ((d.sim_list || []).map(s => s.operator).filter(Boolean).join(' · ') || '—') : 'offline'"
           gutter="#6897BB"
           icon="smartphone"
         />

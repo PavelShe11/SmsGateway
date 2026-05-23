@@ -440,7 +440,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/internal_infra_inbound_http_handler.bindingCodeResponse"
+                            "$ref": "#/definitions/internal_infra_inbound_http_handler.connectLinkResponse"
                         }
                     },
                     "401": {
@@ -1133,7 +1133,7 @@ const docTemplate = `{
                 }
             }
         },
-        "internal_infra_inbound_http_handler.bindingCodeResponse": {
+        "internal_infra_inbound_http_handler.connectLinkResponse": {
             "type": "object",
             "properties": {
                 "connect_url": {
@@ -1192,6 +1192,12 @@ const docTemplate = `{
         "internal_infra_inbound_http_handler.deviceResponse": {
             "type": "object",
             "properties": {
+                "agent_version": {
+                    "type": "string"
+                },
+                "android_version": {
+                    "type": "string"
+                },
                 "battery": {
                     "type": "integer"
                 },

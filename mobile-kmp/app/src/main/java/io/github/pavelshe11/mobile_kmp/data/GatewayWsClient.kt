@@ -78,6 +78,10 @@ class GatewayWsClient(private val http: HttpClient) {
             val isCharging: Boolean,
             @SerialName("sim_list")
             val simList: List<SimInfo>,
+            @SerialName("agent_version")
+            val agentVersion: String,
+            @SerialName("android_version")
+            val androidVersion: String,
         ) : Command {
             override val event: String = "device:heartbeat"
         }

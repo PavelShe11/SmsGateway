@@ -23,19 +23,21 @@ func NewDeviceRepo(db *sqlx.DB) *DeviceRepo {
 
 func mapDevice(row sqlcdb.Device) *entity.Device {
 	d := &entity.Device{
-		ID:         row.ID,
-		UserID:     row.UserID,
-		TokenHash:  row.TokenHash,
-		Name:       row.Name,
-		ShortID:    row.ShortID,
-		IsActive:   row.IsActive,
-		ToSim:      row.ToSim,
-		SmsDelay:   row.SmsDelay,
-		Battery:    row.Battery,
-		IsCharging: row.IsCharging,
-		IsOnline:   row.IsOnline,
-		SimList:    entity.ParseSimList(row.SimList),
-		CreatedAt:  row.CreatedAt,
+		ID:             row.ID,
+		UserID:         row.UserID,
+		TokenHash:      row.TokenHash,
+		Name:           row.Name,
+		ShortID:        row.ShortID,
+		IsActive:       row.IsActive,
+		ToSim:          row.ToSim,
+		SmsDelay:       row.SmsDelay,
+		Battery:        row.Battery,
+		IsCharging:     row.IsCharging,
+		IsOnline:       row.IsOnline,
+		SimList:        entity.ParseSimList(row.SimList),
+		CreatedAt:      row.CreatedAt,
+		AgentVersion:   nullStringToPtr(row.AgentVersion),
+		AndroidVersion: nullStringToPtr(row.AndroidVersion),
 	}
 	if row.LastOnlineAt.Valid {
 		d.LastOnlineAt = &row.LastOnlineAt.Time
@@ -45,20 +47,22 @@ func mapDevice(row sqlcdb.Device) *entity.Device {
 
 func mapDeviceListRow(row sqlcdb.FindAllDevicesByUserIDRow) *entity.Device {
 	d := &entity.Device{
-		ID:         row.ID,
-		UserID:     row.UserID,
-		TokenHash:  row.TokenHash,
-		Name:       row.Name,
-		ShortID:    row.ShortID,
-		IsActive:   row.IsActive,
-		ToSim:      row.ToSim,
-		SmsDelay:   row.SmsDelay,
-		Battery:    row.Battery,
-		IsCharging: row.IsCharging,
-		IsOnline:   row.IsOnline,
-		Queue:      row.Queue,
-		SimList:    entity.ParseSimList(row.SimList),
-		CreatedAt:  row.CreatedAt,
+		ID:             row.ID,
+		UserID:         row.UserID,
+		TokenHash:      row.TokenHash,
+		Name:           row.Name,
+		ShortID:        row.ShortID,
+		IsActive:       row.IsActive,
+		ToSim:          row.ToSim,
+		SmsDelay:       row.SmsDelay,
+		Battery:        row.Battery,
+		IsCharging:     row.IsCharging,
+		IsOnline:       row.IsOnline,
+		Queue:          row.Queue,
+		SimList:        entity.ParseSimList(row.SimList),
+		CreatedAt:      row.CreatedAt,
+		AgentVersion:   nullStringToPtr(row.AgentVersion),
+		AndroidVersion: nullStringToPtr(row.AndroidVersion),
 	}
 	if row.LastOnlineAt.Valid {
 		d.LastOnlineAt = &row.LastOnlineAt.Time
@@ -68,20 +72,22 @@ func mapDeviceListRow(row sqlcdb.FindAllDevicesByUserIDRow) *entity.Device {
 
 func mapDeviceByIDRow(row sqlcdb.FindDeviceByIDRow) *entity.Device {
 	d := &entity.Device{
-		ID:         row.ID,
-		UserID:     row.UserID,
-		TokenHash:  row.TokenHash,
-		Name:       row.Name,
-		ShortID:    row.ShortID,
-		IsActive:   row.IsActive,
-		ToSim:      row.ToSim,
-		SmsDelay:   row.SmsDelay,
-		Battery:    row.Battery,
-		IsCharging: row.IsCharging,
-		IsOnline:   row.IsOnline,
-		Queue:      row.Queue,
-		SimList:    entity.ParseSimList(row.SimList),
-		CreatedAt:  row.CreatedAt,
+		ID:             row.ID,
+		UserID:         row.UserID,
+		TokenHash:      row.TokenHash,
+		Name:           row.Name,
+		ShortID:        row.ShortID,
+		IsActive:       row.IsActive,
+		ToSim:          row.ToSim,
+		SmsDelay:       row.SmsDelay,
+		Battery:        row.Battery,
+		IsCharging:     row.IsCharging,
+		IsOnline:       row.IsOnline,
+		Queue:          row.Queue,
+		SimList:        entity.ParseSimList(row.SimList),
+		CreatedAt:      row.CreatedAt,
+		AgentVersion:   nullStringToPtr(row.AgentVersion),
+		AndroidVersion: nullStringToPtr(row.AndroidVersion),
 	}
 	if row.LastOnlineAt.Valid {
 		d.LastOnlineAt = &row.LastOnlineAt.Time
@@ -166,18 +172,28 @@ func (r *DeviceRepo) FindByTokenHash(ctx context.Context, tokenHash string) (*en
 	return mapDevice(row), nil
 }
 
-func (r *DeviceRepo) UpdateHeartbeat(ctx context.Context, id uuid.UUID, battery int32, isCharging bool, simList []entity.SimInfo) error {
+func (r *DeviceRepo) UpdateHeartbeat(ctx context.Context, id uuid.UUID, battery int32, isCharging bool, simList []entity.SimInfo, agentVersion, androidVersion *string) error {
 	simListJSON, err := json.Marshal(simList)
 	if err != nil {
 		return err
 	}
 	return r.q.UpdateDeviceHeartbeat(ctx, sqlcdb.UpdateDeviceHeartbeatParams{
-		ID:         id,
-		Battery:    battery,
-		IsCharging: isCharging,
-		SimList:    simListJSON,
+		ID:             id,
+		Battery:        battery,
+		IsCharging:     isCharging,
+		SimList:        simListJSON,
+		AgentVersion:   sql.NullString{String: ptrStr(agentVersion), Valid: agentVersion != nil},
+		AndroidVersion: sql.NullString{String: ptrStr(androidVersion), Valid: androidVersion != nil},
 	})
 }
+
+func ptrStr(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
 
 func (r *DeviceRepo) SetOnline(ctx context.Context, id uuid.UUID, isOnline bool) error {
 	return r.q.SetDeviceOnline(ctx, sqlcdb.SetDeviceOnlineParams{

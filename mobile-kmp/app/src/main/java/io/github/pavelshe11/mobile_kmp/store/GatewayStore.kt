@@ -92,6 +92,8 @@ private class GatewayExecutor(
                                             it.operator
                                         )
                                     },
+                                    agentVersion = deviceInfo.getAppVersion(),
+                                    androidVersion = deviceInfo.getAndroidVersion(),
                                 )
                             )
                             delay(1_000)
