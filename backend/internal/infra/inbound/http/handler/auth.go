@@ -15,7 +15,7 @@ import (
 // AuthService — интерфейс, нужный обработчикам авторизации.
 // *service.AuthService удовлетворяет ему неявно.
 type AuthService interface {
-	SendCode(ctx context.Context, email string) error
+	SendCode(ctx context.Context, email string) (expiresAt time.Time, err error)
 	VerifyCode(ctx context.Context, email, code string) (sessionToken string, err error)
 	Logout(ctx context.Context, sessionToken string) error
 }
@@ -65,16 +65,13 @@ func (h *AuthHandler) SendCode(c *gin.Context) {
 		shared.RespondInvalidRequest(c, "email is required")
 		return
 	}
-	if err := h.svc.SendCode(c.Request.Context(), req.Email); err != nil {
-		if errors.Is(err, apperr.ErrOTPNotExpired) {
-			c.JSON(http.StatusTooManyRequests, gin.H{"error": "OTP code already sent, please wait until it expires"})
-			return
-		}
+	expiresAt, err := h.svc.SendCode(c.Request.Context(), req.Email)
+	if err != nil && !errors.Is(err, apperr.ErrOTPNotExpired) {
 		h.log.Error("send-code failed", zap.String("email", req.Email), zap.Error(err))
 		shared.RespondInternalError(c)
 		return
 	}
-	c.Status(http.StatusOK)
+	c.JSON(http.StatusOK, gin.H{"expires_at": expiresAt.Unix()})
 }
 
 // VerifyCode godoc

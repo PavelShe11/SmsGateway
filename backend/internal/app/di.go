@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"errors"
+	"syscall"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/config"
 	inboundhttp "github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/http"
@@ -68,7 +70,11 @@ func (d *diContainer) Logger() *zap.Logger {
 		}
 		zap.ReplaceGlobals(log)
 		closer.Add("logger", func(_ context.Context) error {
-			return log.Sync()
+			err := log.Sync()
+			if err != nil && !errors.Is(err, syscall.EINVAL) {
+				return err
+			}
+			return nil
 		})
 		d.log = log
 	}
@@ -119,6 +125,10 @@ func (d *diContainer) SessionRepo() *repo.SessionRepo {
 func (d *diContainer) EmailSender() *sender.Email {
 	if d.emailSender == nil {
 		d.emailSender = sender.NewEmail(d.Config().SMTP, d.Logger(), d.Config().App.Debug)
+		closer.Add("email-sender", func(_ context.Context) error {
+			d.emailSender.Close()
+			return nil
+		})
 	}
 	return d.emailSender
 }

@@ -9,14 +9,16 @@ export const useAuthStore = defineStore('auth', () => {
   const email = ref('')
   const loading = ref(false)
   const error = ref(null)
+  const codeExpiresAt = ref(null)
 
   async function requestCode(userEmail) {
     loading.value = true
     error.value = null
     try {
-      await sendCode(userEmail)
+      const res = await sendCode(userEmail)
       email.value = userEmail
       localStorage.setItem('user_email', userEmail)
+      codeExpiresAt.value = res.data?.expires_at ?? null
       return true
     } catch (e) {
       error.value = e.response?.data?.error || 'Failed to send code'
@@ -74,5 +76,5 @@ export const useAuthStore = defineStore('auth', () => {
     return sessionPromise
   }
 
-  return { isAuthenticated, sessionReady, email, loading, error, requestCode, confirmCode, signOut, initSession }
+  return { isAuthenticated, sessionReady, email, loading, error, codeExpiresAt, requestCode, confirmCode, signOut, initSession }
 })

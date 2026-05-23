@@ -16,7 +16,7 @@
           :key="step"
           v-bind="step === 'email'
             ? { loading: auth.loading, error: auth.error }
-            : { email: auth.email, loading: auth.loading, error: auth.error }"
+            : { email: auth.email, loading: auth.loading, error: auth.error, expiresAt: auth.codeExpiresAt }"
           @submit="step === 'email' ? handleEmailSubmit($event) : handleOtpSubmit($event)"
           @back="goBack"
           @resend="handleResend"

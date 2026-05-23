@@ -67,54 +67,55 @@ func NewAuthService(
 	}
 }
 
-func (s *AuthService) SendCode(ctx context.Context, email string) error {
+func (s *AuthService) SendCode(ctx context.Context, email string) (time.Time, error) {
 	s.log.Info("sending OTP code", zap.String("email", email))
 
 	user, err := s.userRepo.FindByEmail(ctx, email)
 	if err != nil {
 		if !errors.Is(err, apperr.ErrNotFound) {
 			s.log.Error("failed to find user", zap.String("email", email), zap.Error(err))
-			return fmt.Errorf("find user: %w", err)
+			return time.Time{}, fmt.Errorf("find user: %w", err)
 		}
 		s.log.Info("user not found, creating new", zap.String("email", email))
 		user, err = s.userRepo.Create(ctx, email)
 		if err != nil {
 			s.log.Error("failed to create user", zap.String("email", email), zap.Error(err))
-			return fmt.Errorf("create user: %w", err)
+			return time.Time{}, fmt.Errorf("create user: %w", err)
 		}
 	}
 
 	existing, err := s.otpRepo.FindLatestByUserID(ctx, user.ID)
 	if err == nil && time.Now().Before(existing.ExpiresAt) {
 		s.log.Info("OTP still valid, skipping resend", zap.String("email", email))
-		return nil
+		return existing.ExpiresAt, apperr.ErrOTPNotExpired
 	}
 
 	code, err := generateOTP()
 	if err != nil {
-		return fmt.Errorf("generate otp: %w", err)
+		return time.Time{}, fmt.Errorf("generate otp: %w", err)
 	}
 
 	codeHash, err := bcrypt.GenerateFromPassword([]byte(code), bcrypt.DefaultCost)
 	if err != nil {
-		return fmt.Errorf("hash otp: %w", err)
+		return time.Time{}, fmt.Errorf("hash otp: %w", err)
 	}
 
 	if err := s.otpRepo.DeleteByUserID(ctx, user.ID); err != nil {
-		return fmt.Errorf("delete old otps: %w", err)
+		return time.Time{}, fmt.Errorf("delete old otps: %w", err)
 	}
 
-	if _, err := s.otpRepo.Create(ctx, user.ID, string(codeHash), time.Now().Add(2*time.Minute)); err != nil {
-		return fmt.Errorf("save otp: %w", err)
+	expiresAt := time.Now().Add(2 * time.Minute)
+	if _, err := s.otpRepo.Create(ctx, user.ID, string(codeHash), expiresAt); err != nil {
+		return time.Time{}, fmt.Errorf("save otp: %w", err)
 	}
 
 	if err := s.email.SendOTP(ctx, email, code); err != nil {
 		s.log.Error("failed to send OTP email", zap.String("email", email), zap.Error(err))
-		return fmt.Errorf("send email: %w", err)
+		return time.Time{}, fmt.Errorf("send email: %w", err)
 	}
 
 	s.log.Info("OTP code sent successfully", zap.String("email", email))
-	return nil
+	return expiresAt, nil
 }
 
 func (s *AuthService) VerifyCode(ctx context.Context, email, code string) (string, error) {

@@ -47,7 +47,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import BaseButton from '../ui/BaseButton.vue'
 import AppIcon from '../ui/AppIcon.vue'
 
@@ -55,13 +55,24 @@ const props = defineProps({
   email: String,
   loading: Boolean,
   error: String,
+  expiresAt: Number,
 })
 
 const emit = defineEmits(['submit', 'back', 'resend'])
 
 const digits = ref(Array(6).fill(''))
 const inputs = ref([])
-const resendCooldown = ref(120)
+
+function secondsUntil(unixTs) {
+  if (!unixTs) return 120
+  return Math.max(0, Math.round(unixTs - Date.now() / 1000))
+}
+
+const resendCooldown = ref(secondsUntil(props.expiresAt))
+
+watch(() => props.expiresAt, (val) => {
+  resendCooldown.value = secondsUntil(val)
+})
 
 let timer = null
 
