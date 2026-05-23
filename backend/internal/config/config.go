@@ -34,9 +34,8 @@ type SMTPConfig struct {
 }
 
 type HTTPConfig struct {
-	Port         string
-	CookieSecure bool
-	ApiURL       string
+	Port   string
+	ApiURL string
 }
 
 func Load() *Config {
@@ -57,9 +56,8 @@ func Load() *Config {
 			From:     requireEnv("SMTP_FROM"),
 		},
 		HTTP: HTTPConfig{
-			Port:         getEnv("SERVER_PORT", "8080"),
-			CookieSecure: os.Getenv("COOKIE_SECURE") == "true",
-			ApiURL:       requireEnv("API_URL"),
+			Port:   getEnv("SERVER_PORT", "8080"),
+			ApiURL: requireEnv("API_URL"),
 		},
 	}
 }

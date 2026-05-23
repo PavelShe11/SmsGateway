@@ -138,7 +138,7 @@ func (d *diContainer) AuthService() *service.AuthService {
 
 func (d *diContainer) AuthHandler() *handler.AuthHandler {
 	if d.authHandler == nil {
-		d.authHandler = handler.NewAuthHandler(d.AuthService(), d.Logger(), d.Config().HTTP)
+		d.authHandler = handler.NewAuthHandler(d.AuthService(), d.Logger())
 	}
 	return d.authHandler
 }

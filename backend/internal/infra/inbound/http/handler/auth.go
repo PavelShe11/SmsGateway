@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
-	"github.com/PavelShe11/SmsGateway/backend/internal/config"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/shared"
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -22,16 +21,14 @@ type AuthService interface {
 }
 
 type AuthHandler struct {
-	svc          AuthService
-	log          *zap.Logger
-	secureCookie bool
+	svc AuthService
+	log *zap.Logger
 }
 
-func NewAuthHandler(svc AuthService, log *zap.Logger, cfg config.HTTPConfig) *AuthHandler {
+func NewAuthHandler(svc AuthService, log *zap.Logger) *AuthHandler {
 	return &AuthHandler{
-		svc:          svc,
-		log:          log.Named("auth-handler"),
-		secureCookie: cfg.CookieSecure,
+		svc: svc,
+		log: log.Named("auth-handler"),
 	}
 }
 
@@ -112,14 +109,19 @@ func (h *AuthHandler) VerifyCode(c *gin.Context) {
 		return
 	}
 
+	secure := isSecureRequest(c.Request)
+	sameSite := http.SameSiteLaxMode
+	if secure {
+		sameSite = http.SameSiteNoneMode
+	}
 	http.SetCookie(c.Writer, &http.Cookie{
 		Name:     "session",
 		Value:    token,
 		MaxAge:   int((30 * 24 * time.Hour).Seconds()),
 		Path:     "/",
 		HttpOnly: true,
-		Secure:   h.secureCookie,
-		SameSite: http.SameSiteNoneMode,
+		Secure:   secure,
+		SameSite: sameSite,
 	})
 	c.Status(http.StatusOK)
 }
@@ -136,14 +138,25 @@ func (h *AuthHandler) VerifyCode(c *gin.Context) {
 func (h *AuthHandler) Logout(c *gin.Context) {
 	token, _ := c.Cookie("session")
 	_ = h.svc.Logout(c.Request.Context(), token)
+	secure := isSecureRequest(c.Request)
+	sameSite := http.SameSiteLaxMode
+	if secure {
+		sameSite = http.SameSiteNoneMode
+	}
 	http.SetCookie(c.Writer, &http.Cookie{
 		Name:     "session",
 		Value:    "",
 		MaxAge:   -1,
 		Path:     "/",
 		HttpOnly: true,
-		Secure:   h.secureCookie,
-		SameSite: http.SameSiteNoneMode,
+		Secure:   secure,
+		SameSite: sameSite,
 	})
 	c.Status(http.StatusNoContent)
+}
+
+// isSecureRequest возвращает true если запрос пришёл по HTTPS.
+// Проверяет TLS напрямую и заголовок X-Forwarded-Proto (для reverse proxy).
+func isSecureRequest(r *http.Request) bool {
+	return r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"
 }

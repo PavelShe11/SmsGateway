@@ -69,7 +69,7 @@
             <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '12px', color: d.is_online && d.queue > 0 ? '#38BDF8' : '#8A9199' }">
               {{ d.is_online ? d.queue : '—' }}
             </td>
-            <td :style="{ ...tdStyle, fontSize: '12px', color: '#8A9199', fontFamily: '\'JetBrains Mono\', monospace' }">{{ d.is_online ? (d.sim_list || []).length : '—' }}</td>
+            <td :style="{ ...tdStyle, fontSize: '12px', color: '#8A9199', fontFamily: '\'JetBrains Mono\', monospace' }">{{ (d.sim_list || []).length || '—' }}</td>
             <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px', color: '#8A9199' }">
               {{ d.agent_version || '—' }}
             </td>

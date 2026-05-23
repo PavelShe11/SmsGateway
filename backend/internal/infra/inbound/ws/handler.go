@@ -4,12 +4,18 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"time"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 	"go.uber.org/zap"
+)
+
+const (
+	pingInterval = 25 * time.Second
+	pongWait     = 35 * time.Second
 )
 
 type DeviceService interface {
@@ -82,6 +88,21 @@ func (h *Handler) ServeWS(c *gin.Context) {
 	h.log.Info("device connected", zap.String("device_id", device.ID.String()))
 	h.hub.SendNextSms(ctx, device)
 
+	go func() {
+		ticker := time.NewTicker(pingInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ticker.C:
+				if err := h.hub.SendPing(device.ID); err != nil {
+					return
+				}
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+
 	defer func() {
 		h.hub.Unregister(device.ID)
 		_ = h.deviceSvc.SetOnline(ctx, device.ID, false)
@@ -92,6 +113,12 @@ func (h *Handler) ServeWS(c *gin.Context) {
 }
 
 func (h *Handler) readLoop(ctx context.Context, conn *websocket.Conn, deviceID uuid.UUID) {
+	conn.SetReadDeadline(time.Now().Add(pongWait))
+	conn.SetPongHandler(func(string) error {
+		conn.SetReadDeadline(time.Now().Add(pongWait))
+		return nil
+	})
+
 	for {
 		_, raw, err := conn.ReadMessage()
 		if err != nil {

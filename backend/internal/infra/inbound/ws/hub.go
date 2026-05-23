@@ -2,7 +2,9 @@ package ws
 
 import (
 	"context"
+	"fmt"
 	"sync"
+	"time"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
 	"github.com/google/uuid"
@@ -15,8 +17,22 @@ type HubSmsService interface {
 }
 
 type connEntry struct {
-	conn   *websocket.Conn
-	device *entity.Device
+	conn    *websocket.Conn
+	device  *entity.Device
+	writeMu sync.Mutex
+}
+
+func (e *connEntry) send(data []byte) error {
+	e.writeMu.Lock()
+	defer e.writeMu.Unlock()
+	_ = e.conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+	return e.conn.WriteMessage(websocket.TextMessage, data)
+}
+
+func (e *connEntry) sendPing() error {
+	e.writeMu.Lock()
+	defer e.writeMu.Unlock()
+	return e.conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(10*time.Second))
 }
 
 type Hub struct {
@@ -77,7 +93,7 @@ func (h *Hub) SendRestartCommand(deviceID uuid.UUID) bool {
 	if !ok {
 		return false
 	}
-	if err := entry.conn.WriteMessage(websocket.TextMessage, payload); err != nil {
+	if err := entry.send(payload); err != nil {
 		h.log.Warn("write command:restart failed", zap.String("device_id", deviceID.String()), zap.Error(err))
 		return false
 	}
@@ -132,12 +148,20 @@ func (h *Hub) SendNextSms(ctx context.Context, device *entity.Device) {
 		return
 	}
 
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if err := entry.conn.WriteMessage(websocket.TextMessage, payload); err != nil {
+	if err := entry.send(payload); err != nil {
 		h.log.Warn("write task:send_sms failed", zap.String("device_id", device.ID.String()), zap.Error(err))
 		return
 	}
 
 	h.log.Info("task:send_sms sent", zap.String("sms_id", sms.ID.String()), zap.String("device_id", device.ID.String()))
+}
+
+func (h *Hub) SendPing(deviceID uuid.UUID) error {
+	h.mu.RLock()
+	entry, ok := h.conns[deviceID]
+	h.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("device not connected")
+	}
+	return entry.sendPing()
 }

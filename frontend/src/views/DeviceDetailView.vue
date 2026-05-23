@@ -51,9 +51,9 @@
         />
         <KpiTile
           label="SIMs"
-          :value="d.is_online ? (d.sim_list || []).length : '—'"
-          :sub="d.is_online ? ((d.sim_list || []).map(s => s.operator).filter(Boolean).join(' · ') || '—') : 'offline'"
-          gutter="#6897BB"
+          :value="(d.sim_list || []).length || '—'"
+          :sub="(d.sim_list || []).length ? ((d.sim_list || []).map(s => s.operator).filter(Boolean).join(' · ') || '—') : 'offline'"
+          :gutter="d.is_online ? '#6897BB' : '#5C6370'"
           icon="smartphone"
         />
         <KpiTile
@@ -101,8 +101,13 @@
         </BaseCard>
 
         <BaseCard :padding="12">
-          <SectionHead>// SIM cards</SectionHead>
-          <div style="display:flex;flex-direction:column;gap:8px">
+          <SectionHead>
+            // SIM cards
+            <template v-if="!d.is_online && (d.sim_list || []).length" #right>
+              <span style="font-size:10px;color:#5C6370;font-family:'JetBrains Mono',monospace">last known</span>
+            </template>
+          </SectionHead>
+          <div :style="{ display:'flex', flexDirection:'column', gap:'8px', opacity: d.is_online ? 1 : 0.5 }">
             <div v-for="s in (d.sim_list || [])" :key="s.slot"
               style="display:flex;align-items:center;gap:10px;padding:10px;background:#1B1F24;border-radius:4px;border:1px solid #2B313A">
               <div style="width:32px;height:32px;border-radius:4px;background:#1E293B;border:1px solid #3C4250;display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:14px;font-weight:600;color:#38BDF8">
