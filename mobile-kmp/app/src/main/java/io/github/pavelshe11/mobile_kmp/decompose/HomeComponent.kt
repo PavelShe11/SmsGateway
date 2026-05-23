@@ -10,7 +10,7 @@ import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import io.github.pavelshe11.mobile_kmp.store.GatewayStore
 import io.github.pavelshe11.mobile_kmp.store.MainStore
-import io.github.pavelshe11.mobile_kmp.store.createMainStore
+import io.github.pavelshe11.mobile_kmp.store.MainStoreFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.StateFlow
@@ -28,7 +28,9 @@ class HomeComponent @AssistedInject constructor(
 
     private val scope = coroutineScope(Dispatchers.Main + SupervisorJob())
 
-    private val store = instanceKeeper.getStore { storeFactory.createMainStore(gatewayStore) }
+    private val store = instanceKeeper.getStore {
+        MainStoreFactory(gatewayStore, storeFactory).create(stateKeeper)
+    }
 
     val state: StateFlow<MainStore.State> = store.stateFlow(scope)
 

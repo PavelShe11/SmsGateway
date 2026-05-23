@@ -20,10 +20,12 @@ import io.github.pavelshe11.mobile_kmp.data.DeviceInfo
 import io.github.pavelshe11.mobile_kmp.data.GatewayApiClient
 import io.github.pavelshe11.mobile_kmp.store.GatewayStore
 import io.github.pavelshe11.mobile_kmp.store.SettingsStore
-import io.github.pavelshe11.mobile_kmp.store.createSettingsStore
+import io.github.pavelshe11.mobile_kmp.store.SettingsStoreFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
@@ -45,7 +47,7 @@ class SettingsComponent @AssistedInject constructor(
     private val scope = coroutineScope(Dispatchers.Main + SupervisorJob())
 
     private val store = instanceKeeper.getStore {
-        storeFactory.createSettingsStore(storage, apiClient, deviceInfo)
+        SettingsStoreFactory(storage, apiClient, deviceInfo, storeFactory).create(stateKeeper)
     }
 
     @Serializable
@@ -72,12 +74,16 @@ class SettingsComponent @AssistedInject constructor(
 
     val state: StateFlow<SettingsStore.State> = store.stateFlow(scope)
 
+    private val _urlError = MutableStateFlow<String?>(null)
+    val urlError: StateFlow<String?> = _urlError.asStateFlow()
+
     init {
         scope.launch {
             store.labels.collect { label ->
                 when (label) {
                     is SettingsStore.Label.Unbound -> onUnbound()
                     is SettingsStore.Label.ServerUrlSaved -> reconnectGateway()
+                    is SettingsStore.Label.UrlValidationError -> _urlError.value = label.message
                 }
             }
         }
@@ -88,5 +94,8 @@ class SettingsComponent @AssistedInject constructor(
         gatewayStore.accept(GatewayStore.Intent.StartConnection)
     }
 
-    fun onIntent(intent: SettingsStore.Intent) = store.accept(intent)
+    fun onIntent(intent: SettingsStore.Intent) {
+        if (intent is SettingsStore.Intent.UpdateDraftUrl) _urlError.value = null
+        store.accept(intent)
+    }
 }

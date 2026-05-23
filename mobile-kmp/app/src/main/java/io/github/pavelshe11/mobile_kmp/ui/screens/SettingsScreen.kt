@@ -3,7 +3,6 @@ package io.github.pavelshe11.mobile_kmp.ui.screens
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -38,19 +37,21 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.pavelshe11.mobile_kmp.decompose.SettingsComponent
-import io.github.pavelshe11.mobile_kmp.decompose.UnbindConfirmComponent
 import io.github.pavelshe11.mobile_kmp.store.SettingsStore
 import io.github.pavelshe11.mobile_kmp.ui.theme.*
 
 @Composable
 fun SettingsScreen(component: SettingsComponent) {
     val state by component.state.collectAsState()
+    val urlError by component.urlError.collectAsState()
     val confirmSlot by component.confirmSheet.subscribeAsState()
 
     SettingsScreenContent(
         state = state,
+        urlError = urlError,
         onUnbind = component::showConfirmSheet,
-        onSaveUrl = { component.onIntent(SettingsStore.Intent.SaveServerUrl(it)) },
+        onUrlDraftChange = { component.onIntent(SettingsStore.Intent.UpdateDraftUrl(it)) },
+        onSaveUrl = { component.onIntent(SettingsStore.Intent.SaveServerUrl) },
     )
 
     confirmSlot.child?.instance?.also { confirmComponent ->
@@ -64,8 +65,10 @@ fun SettingsScreen(component: SettingsComponent) {
 @Composable
 internal fun SettingsScreenContent(
     state: SettingsStore.State,
+    urlError: String? = null,
     onUnbind: () -> Unit,
-    onSaveUrl: (String) -> Unit,
+    onUrlDraftChange: (String) -> Unit,
+    onSaveUrl: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -86,7 +89,13 @@ internal fun SettingsScreenContent(
             modifier = Modifier.padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
-            ServerSection(serverUrl = state.serverUrl, urlError = state.urlError, onSaveUrl = onSaveUrl)
+            ServerSection(
+                serverUrl = state.serverUrl,
+                urlDraft = state.urlDraft,
+                urlError = urlError,
+                onUrlDraftChange = onUrlDraftChange,
+                onSaveUrl = onSaveUrl,
+            )
             DeviceSection(deviceName = state.deviceName, agentId = state.agentId, appVersion = state.appVersion)
             UnbindSection(onConfirm = onUnbind)
             Spacer(Modifier.height(16.dp))
@@ -95,9 +104,14 @@ internal fun SettingsScreenContent(
 }
 
 @Composable
-private fun ServerSection(serverUrl: String, urlError: String?, onSaveUrl: (String) -> Unit) {
-    var draft by remember(serverUrl) { mutableStateOf(serverUrl) }
-    val saved = draft.trim() == serverUrl
+private fun ServerSection(
+    serverUrl: String,
+    urlDraft: String,
+    urlError: String?,
+    onUrlDraftChange: (String) -> Unit,
+    onSaveUrl: () -> Unit,
+) {
+    val saved = urlDraft.trim() == serverUrl
     var focused by remember { mutableStateOf(false) }
     Column {
         SectionLabel("Сервер")
@@ -117,8 +131,8 @@ private fun ServerSection(serverUrl: String, urlError: String?, onSaveUrl: (Stri
                 ) {
                     ServerIcon(size = 18.dp, color = if (focused) Accent else TextSecondary)
                     BasicTextField(
-                        value = draft,
-                        onValueChange = { draft = it },
+                        value = urlDraft,
+                        onValueChange = onUrlDraftChange,
                         singleLine = true,
                         textStyle = TextStyle(
                             fontSize = 13.sp,
@@ -155,7 +169,7 @@ private fun ServerSection(serverUrl: String, urlError: String?, onSaveUrl: (Stri
                     )
                 }
                 OutlinedButton(
-                    onClick = { onSaveUrl(draft) },
+                    onClick = onSaveUrl,
                     enabled = !saved,
                     modifier = Modifier.height(44.dp),
                     shape = CircleShape,
@@ -339,7 +353,7 @@ internal fun LogoutIcon(size: Dp, color: Color) {
 @Composable
 private fun PreviewSettings() {
     SmsGatewayTheme {
-        SettingsScreenContent(state = SettingsStore.State(), onUnbind = {}, onSaveUrl = {})
+        SettingsScreenContent(state = SettingsStore.State(), onUnbind = {}, onUrlDraftChange = {}, onSaveUrl = {})
     }
 }
 

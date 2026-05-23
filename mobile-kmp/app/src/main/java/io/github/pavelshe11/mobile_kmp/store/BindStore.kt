@@ -1,6 +1,7 @@
 package io.github.pavelshe11.mobile_kmp.store
 
 import android.os.Build
+import com.arkivanov.essenty.statekeeper.StateKeeper
 import com.arkivanov.mvikotlin.core.store.Reducer
 import com.arkivanov.mvikotlin.core.store.Store
 import com.arkivanov.mvikotlin.core.store.StoreFactory
@@ -21,6 +22,7 @@ interface BindStore : Store<BindStore.Intent, BindStore.State, BindStore.Label> 
         data object ClearError : Intent
     }
 
+    @Serializable
     data class State(
         val isLoading: Boolean = false,
         val error: String? = null,
@@ -107,15 +109,25 @@ private object BindReducer : Reducer<BindStore.State, Result> {
     }
 }
 
-fun StoreFactory.createBindStore(storage: AppStorage, http: HttpClient): BindStore =
-    object : BindStore, Store<BindStore.Intent, BindStore.State, BindStore.Label> by create(
-        name = "BindStore",
-        initialState = BindStore.State(),
-        executorFactory = {
-            BindExecutor(
-                storage = storage,
-                http = http,
-            )
-        },
-        reducer = BindReducer,
-    ) {}
+internal class BindStoreFactory(
+    private val storage: AppStorage,
+    private val http: HttpClient,
+    private val storeFactory: StoreFactory,
+) {
+    fun create(stateKeeper: StateKeeper): BindStore =
+        object : BindStore, Store<BindStore.Intent, BindStore.State, BindStore.Label> by storeFactory.create(
+            name = NAME_STORE,
+            initialState = stateKeeper.consume(NAME_STATE, BindStore.State.serializer()) ?: BindStore.State(),
+            executorFactory = { BindExecutor(storage, http) },
+            reducer = BindReducer,
+        ) {}.also {
+            stateKeeper.register(NAME_STATE, BindStore.State.serializer()) {
+                it.state.copy(isLoading = false)
+            }
+        }
+
+    companion object {
+        private const val NAME_STORE = "BindStore"
+        private const val NAME_STATE = "BindStoreState"
+    }
+}

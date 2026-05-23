@@ -1,10 +1,12 @@
 package io.github.pavelshe11.mobile_kmp.store
 
+import com.arkivanov.essenty.statekeeper.StateKeeper
 import com.arkivanov.mvikotlin.core.store.Reducer
 import com.arkivanov.mvikotlin.core.store.Store
 import com.arkivanov.mvikotlin.core.store.StoreFactory
 import com.arkivanov.mvikotlin.extensions.coroutines.CoroutineExecutor
 import com.arkivanov.mvikotlin.core.store.SimpleBootstrapper
+import kotlinx.serialization.Serializable
 import io.github.pavelshe11.mobile_kmp.data.AppStorage
 import io.github.pavelshe11.mobile_kmp.data.DeviceInfo
 import io.github.pavelshe11.mobile_kmp.data.GatewayApiClient
@@ -15,20 +17,23 @@ interface SettingsStore : Store<SettingsStore.Intent, SettingsStore.State, Setti
 
     sealed interface Intent {
         data object Unbind : Intent
-        data class SaveServerUrl(val url: String) : Intent
+        data class UpdateDraftUrl(val url: String) : Intent
+        data object SaveServerUrl : Intent
     }
 
+    @Serializable
     data class State(
         val serverUrl: String = "",
+        val urlDraft: String = "",
         val deviceName: String = "",
         val agentId: String = "",
         val appVersion: String = "",
-        val urlError: String? = null,
     )
 
     sealed interface Label {
         data object Unbound : Label
         data object ServerUrlSaved : Label
+        data class UrlValidationError(val message: String) : Label
     }
 }
 
@@ -38,13 +43,13 @@ private sealed interface SettingsAction {
 
 private sealed interface SettingsMsg {
     data class ServerUrlUpdated(val url: String) : SettingsMsg
+    data class UrlDraftUpdated(val url: String) : SettingsMsg
     data class InitialStateLoaded(
         val serverUrl: String,
         val deviceName: String,
         val agentId: String,
         val appVersion: String,
     ) : SettingsMsg
-    data class UrlErrorSet(val error: String?) : SettingsMsg
 }
 
 private fun validateServerUrl(url: String): String? {
@@ -80,7 +85,8 @@ private class SettingsExecutor(
     override fun executeIntent(intent: SettingsStore.Intent) {
         when (intent) {
             SettingsStore.Intent.Unbind -> unbind()
-            is SettingsStore.Intent.SaveServerUrl -> saveServerUrl(intent.url)
+            is SettingsStore.Intent.UpdateDraftUrl -> dispatch(SettingsMsg.UrlDraftUpdated(intent.url))
+            SettingsStore.Intent.SaveServerUrl -> saveServerUrl()
         }
     }
 
@@ -97,17 +103,16 @@ private class SettingsExecutor(
         }
     }
 
-    private fun saveServerUrl(url: String) {
+    private fun saveServerUrl() {
         scope.launch {
-            val trimmed = url.trim()
+            val trimmed = state().urlDraft.trim()
             val error = validateServerUrl(trimmed)
             if (error != null) {
-                dispatch(SettingsMsg.UrlErrorSet(error))
+                publish(SettingsStore.Label.UrlValidationError(error))
                 return@launch
             }
             storage.saveServerUrl(trimmed)
             dispatch(SettingsMsg.ServerUrlUpdated(trimmed))
-            dispatch(SettingsMsg.UrlErrorSet(null))
             publish(SettingsStore.Label.ServerUrlSaved)
         }
     }
@@ -116,25 +121,38 @@ private class SettingsExecutor(
 private object SettingsReducer : Reducer<SettingsStore.State, SettingsMsg> {
     override fun SettingsStore.State.reduce(msg: SettingsMsg): SettingsStore.State = when (msg) {
         is SettingsMsg.ServerUrlUpdated -> copy(serverUrl = msg.url)
+        is SettingsMsg.UrlDraftUpdated -> copy(urlDraft = msg.url)
         is SettingsMsg.InitialStateLoaded -> copy(
             serverUrl = msg.serverUrl,
+            urlDraft = msg.serverUrl,
             deviceName = msg.deviceName,
             agentId = msg.agentId,
             appVersion = msg.appVersion,
         )
-        is SettingsMsg.UrlErrorSet -> copy(urlError = msg.error)
     }
 }
 
-fun StoreFactory.createSettingsStore(
-    storage: AppStorage,
-    apiClient: GatewayApiClient,
-    deviceInfo: DeviceInfo,
-): SettingsStore =
-    object : SettingsStore, Store<SettingsStore.Intent, SettingsStore.State, SettingsStore.Label> by create(
-        name = "SettingsStore",
-        initialState = SettingsStore.State(),
-        bootstrapper = SimpleBootstrapper(SettingsAction.LoadInitialState),
-        executorFactory = { SettingsExecutor(storage, apiClient, deviceInfo) },
-        reducer = SettingsReducer,
-    ) {}
+internal class SettingsStoreFactory(
+    private val storage: AppStorage,
+    private val apiClient: GatewayApiClient,
+    private val deviceInfo: DeviceInfo,
+    private val storeFactory: StoreFactory,
+) {
+    fun create(stateKeeper: StateKeeper): SettingsStore =
+        object : SettingsStore, Store<SettingsStore.Intent, SettingsStore.State, SettingsStore.Label> by storeFactory.create(
+            name = NAME_STORE,
+            initialState = stateKeeper.consume(NAME_STATE, SettingsStore.State.serializer()) ?: SettingsStore.State(),
+            bootstrapper = SimpleBootstrapper(SettingsAction.LoadInitialState),
+            executorFactory = { SettingsExecutor(storage, apiClient, deviceInfo) },
+            reducer = SettingsReducer,
+        ) {}.also {
+            stateKeeper.register(NAME_STATE, SettingsStore.State.serializer()) {
+                it.state
+            }
+        }
+
+    companion object {
+        private const val NAME_STORE = "SettingsStore"
+        private const val NAME_STATE = "SettingsStoreState"
+    }
+}

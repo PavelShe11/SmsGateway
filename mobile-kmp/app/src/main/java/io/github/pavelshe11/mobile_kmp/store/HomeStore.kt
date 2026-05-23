@@ -1,11 +1,13 @@
 package io.github.pavelshe11.mobile_kmp.store
 
+import com.arkivanov.essenty.statekeeper.StateKeeper
 import com.arkivanov.mvikotlin.core.store.Reducer
 import com.arkivanov.mvikotlin.core.store.Store
 import com.arkivanov.mvikotlin.core.store.StoreFactory
 import com.arkivanov.mvikotlin.extensions.coroutines.CoroutineExecutor
 import com.arkivanov.mvikotlin.extensions.coroutines.states
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
 
 interface MainStore : Store<MainStore.Intent, MainStore.State, MainStore.Label> {
 
@@ -14,6 +16,7 @@ interface MainStore : Store<MainStore.Intent, MainStore.State, MainStore.Label> 
         data object OpenControlPanel : Intent
     }
 
+    @Serializable
     data class State(
         val isConnected: Boolean = false,
         val isSendingEnabled: Boolean = true,
@@ -56,10 +59,24 @@ private object MainReducer : Reducer<MainStore.State, MainMsg> {
     }
 }
 
-fun StoreFactory.createMainStore(gatewayStore: GatewayStore): MainStore =
-    object : MainStore, Store<MainStore.Intent, MainStore.State, MainStore.Label> by create(
-        name = "MainStore",
-        initialState = MainStore.State(),
-        executorFactory = { MainExecutor(gatewayStore) },
-        reducer = MainReducer,
-    ) {}
+internal class MainStoreFactory(
+    private val gatewayStore: GatewayStore,
+    private val storeFactory: StoreFactory,
+) {
+    fun create(stateKeeper: StateKeeper): MainStore =
+        object : MainStore, Store<MainStore.Intent, MainStore.State, MainStore.Label> by storeFactory.create(
+            name = NAME_STORE,
+            initialState = stateKeeper.consume(NAME_STATE, MainStore.State.serializer()) ?: MainStore.State(),
+            executorFactory = { MainExecutor(gatewayStore) },
+            reducer = MainReducer,
+        ) {}.also {
+            stateKeeper.register(NAME_STATE, MainStore.State.serializer()) {
+                it.state.copy(isConnected = false)
+            }
+        }
+
+    companion object {
+        private const val NAME_STORE = "MainStore"
+        private const val NAME_STATE = "MainStoreState"
+    }
+}
