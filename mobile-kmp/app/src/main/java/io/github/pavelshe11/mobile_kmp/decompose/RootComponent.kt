@@ -9,31 +9,30 @@ import com.arkivanov.decompose.value.MutableValue
 import com.arkivanov.decompose.value.Value
 import com.arkivanov.essenty.backhandler.BackCallback
 import com.arkivanov.essenty.lifecycle.coroutines.coroutineScope
-import com.arkivanov.mvikotlin.core.store.StoreFactory
+import dev.zacsweers.metro.Assisted
+import dev.zacsweers.metro.AssistedFactory
+import dev.zacsweers.metro.AssistedInject
 import io.github.pavelshe11.mobile_kmp.data.AppStorage
-import io.github.pavelshe11.mobile_kmp.data.DeviceInfo
-import io.github.pavelshe11.mobile_kmp.data.GatewayApiClient
-import io.github.pavelshe11.mobile_kmp.store.GatewayStore
-import io.ktor.client.HttpClient
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
-import kotlin.coroutines.CoroutineContext
 
-class RootComponent(
-    componentContext: ComponentContext,
-    private val onExitRequested: () -> Unit,
-    private val mainContext: CoroutineContext,
-    private val storeFactory: StoreFactory,
+class RootComponent @AssistedInject constructor(
+    @Assisted componentContext: ComponentContext,
+    @Assisted private val onExitRequested: () -> Unit,
     private val storage: AppStorage,
-    private val httpClient: HttpClient,
-    private val gatewayStore: GatewayStore,
-    private val apiClient: GatewayApiClient,
-    private val deviceInfo: DeviceInfo,
+    private val bindFactory: BindComponent.Factory,
+    private val mainFactory: MainComponent.Factory,
 ) : ComponentContext by componentContext {
 
-    private val scope = coroutineScope(mainContext + SupervisorJob())
+    @AssistedFactory
+    fun interface Factory {
+        fun create(componentContext: ComponentContext, onExitRequested: () -> Unit): RootComponent
+    }
+
+    private val scope = coroutineScope(Dispatchers.Main + SupervisorJob())
 
     @Serializable
     private sealed interface Config {
@@ -75,26 +74,10 @@ class RootComponent(
 
     private fun createChild(config: Config, ctx: ComponentContext): Child = when (config) {
         Config.Bind -> Child.Bind(
-            BindComponent(
-                ctx,
-                storeFactory,
-                storage,
-                httpClient,
-                onBound = { nav.replaceAll(Config.Main) },
-                mainContext = mainContext
-            )
+            bindFactory.create(ctx, onBound = { nav.replaceAll(Config.Main) })
         )
         Config.Main -> Child.Main(
-            MainComponent(
-                ctx,
-                mainContext,
-                storeFactory,
-                storage,
-                gatewayStore,
-                apiClient,
-                deviceInfo,
-                onUnbound = { nav.replaceAll(Config.Bind) }
-            )
+            mainFactory.create(ctx, onUnbound = { nav.replaceAll(Config.Bind) })
         )
     }
 }

@@ -12,30 +12,37 @@ import com.arkivanov.mvikotlin.core.instancekeeper.getStore
 import com.arkivanov.mvikotlin.core.store.StoreFactory
 import com.arkivanov.mvikotlin.extensions.coroutines.labels
 import com.arkivanov.mvikotlin.extensions.coroutines.stateFlow
+import dev.zacsweers.metro.Assisted
+import dev.zacsweers.metro.AssistedFactory
+import dev.zacsweers.metro.AssistedInject
 import io.github.pavelshe11.mobile_kmp.data.AppStorage
 import io.github.pavelshe11.mobile_kmp.data.DeviceInfo
 import io.github.pavelshe11.mobile_kmp.data.GatewayApiClient
 import io.github.pavelshe11.mobile_kmp.store.GatewayStore
 import io.github.pavelshe11.mobile_kmp.store.SettingsStore
 import io.github.pavelshe11.mobile_kmp.store.createSettingsStore
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
-import kotlin.coroutines.CoroutineContext
 
-class SettingsComponent(
-    componentContext: ComponentContext,
-    mainContext: CoroutineContext,
+class SettingsComponent @AssistedInject constructor(
+    @Assisted componentContext: ComponentContext,
     storeFactory: StoreFactory,
     storage: AppStorage,
     apiClient: GatewayApiClient,
     private val gatewayStore: GatewayStore,
     private val deviceInfo: DeviceInfo,
-    private val onUnbound: () -> Unit,
+    @Assisted private val onUnbound: () -> Unit,
 ) : ComponentContext by componentContext {
 
-    private val scope = coroutineScope(mainContext + SupervisorJob())
+    @AssistedFactory
+    fun interface Factory {
+        fun create(componentContext: ComponentContext, onUnbound: () -> Unit): SettingsComponent
+    }
+
+    private val scope = coroutineScope(Dispatchers.Main + SupervisorJob())
 
     private val store = instanceKeeper.getStore {
         storeFactory.createSettingsStore(storage, apiClient, deviceInfo)

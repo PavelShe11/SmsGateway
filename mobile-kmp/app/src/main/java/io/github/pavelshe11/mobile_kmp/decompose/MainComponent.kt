@@ -6,24 +6,22 @@ import com.arkivanov.decompose.router.stack.StackNavigation
 import com.arkivanov.decompose.router.stack.bringToFront
 import com.arkivanov.decompose.router.stack.childStack
 import com.arkivanov.decompose.value.Value
-import com.arkivanov.mvikotlin.core.store.StoreFactory
-import io.github.pavelshe11.mobile_kmp.data.AppStorage
-import io.github.pavelshe11.mobile_kmp.data.DeviceInfo
-import io.github.pavelshe11.mobile_kmp.data.GatewayApiClient
-import io.github.pavelshe11.mobile_kmp.store.GatewayStore
+import dev.zacsweers.metro.Assisted
+import dev.zacsweers.metro.AssistedFactory
+import dev.zacsweers.metro.AssistedInject
 import kotlinx.serialization.Serializable
-import kotlin.coroutines.CoroutineContext
 
-class MainComponent(
-    componentContext: ComponentContext,
-    private val mainContext: CoroutineContext,
-    private val storeFactory: StoreFactory,
-    private val storage: AppStorage,
-    private val gatewayStore: GatewayStore,
-    private val apiClient: GatewayApiClient,
-    private val deviceInfo: DeviceInfo,
-    private val onUnbound: () -> Unit,
+class MainComponent @AssistedInject constructor(
+    @Assisted componentContext: ComponentContext,
+    @Assisted private val onUnbound: () -> Unit,
+    private val homeFactory: HomeComponent.Factory,
+    private val settingsFactory: SettingsComponent.Factory,
 ) : ComponentContext by componentContext {
+
+    @AssistedFactory
+    fun interface Factory {
+        fun create(componentContext: ComponentContext, onUnbound: () -> Unit): MainComponent
+    }
 
     @Serializable
     private sealed interface Config {
@@ -50,11 +48,7 @@ class MainComponent(
     fun showSettings() = nav.bringToFront(Config.Settings)
 
     private fun createChild(config: Config, ctx: ComponentContext): Child = when (config) {
-        Config.Home -> Child.Home(
-            HomeComponent(ctx, mainContext, storeFactory, gatewayStore)
-        )
-        Config.Settings -> Child.Settings(
-            SettingsComponent(ctx, mainContext, storeFactory, storage, apiClient, gatewayStore, deviceInfo, onUnbound)
-        )
+        Config.Home -> Child.Home(homeFactory.create(ctx))
+        Config.Settings -> Child.Settings(settingsFactory.create(ctx, onUnbound))
     }
 }

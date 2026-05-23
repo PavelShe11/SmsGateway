@@ -10,8 +10,8 @@ import dev.zacsweers.metro.SingleIn
 import io.github.pavelshe11.mobile_kmp.BuildConfig
 import io.github.pavelshe11.mobile_kmp.data.AppStorage
 import io.github.pavelshe11.mobile_kmp.data.DeviceInfo
-import io.github.pavelshe11.mobile_kmp.data.GatewayApiClient
 import io.github.pavelshe11.mobile_kmp.data.GatewayWsClient
+import io.github.pavelshe11.mobile_kmp.decompose.RootComponent
 import io.github.pavelshe11.mobile_kmp.store.GatewayStore
 import io.github.pavelshe11.mobile_kmp.store.createGatewayStore
 import io.ktor.client.*
@@ -27,12 +27,9 @@ import kotlinx.serialization.json.Json
 @DependencyGraph
 interface AppGraph {
 
+    val rootComponentFactory: RootComponent.Factory
     val storage: AppStorage
-    val storeFactory: StoreFactory
-    val httpClient: HttpClient
     val gatewayStore: GatewayStore
-    val gatewayApiClient: GatewayApiClient
-    val deviceInfo: DeviceInfo
 
     @Provides
     fun provideStoreFactory(): StoreFactory =
@@ -62,7 +59,7 @@ interface AppGraph {
         storeFactory: StoreFactory,
         wsClient: GatewayWsClient,
         storage: AppStorage,
-        deviceInfo: DeviceInfo
+        deviceInfo: DeviceInfo,
     ): GatewayStore = storeFactory.createGatewayStore(wsClient, storage, deviceInfo)
 
     @DependencyGraph.Factory

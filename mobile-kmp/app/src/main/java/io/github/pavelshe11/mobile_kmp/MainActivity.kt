@@ -11,7 +11,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.lifecycle.lifecycleScope
 import com.arkivanov.decompose.defaultComponentContext
 import com.arkivanov.decompose.extensions.compose.stack.Children
 import com.arkivanov.decompose.extensions.compose.stack.animation.stackAnimation
@@ -28,15 +27,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         var lastBackPressTime = 0L
-        val root = RootComponent(
+        val root = appGraph.rootComponentFactory.create(
             componentContext = defaultComponentContext(),
-            storeFactory = appGraph.storeFactory,
-            storage = appGraph.storage,
-            httpClient = appGraph.httpClient,
-            gatewayStore = appGraph.gatewayStore,
-            apiClient = appGraph.gatewayApiClient,
-            deviceInfo = appGraph.deviceInfo,
-            mainContext = lifecycleScope.coroutineContext,
             onExitRequested = {
                 val now = System.currentTimeMillis()
                 if (now - lastBackPressTime < 1500L) {
