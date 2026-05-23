@@ -86,7 +86,7 @@ internal fun SettingsScreenContent(
             modifier = Modifier.padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
-            ServerSection(serverUrl = state.serverUrl, onSaveUrl = onSaveUrl)
+            ServerSection(serverUrl = state.serverUrl, urlError = state.urlError, onSaveUrl = onSaveUrl)
             DeviceSection(deviceName = state.deviceName, agentId = state.agentId, appVersion = state.appVersion)
             UnbindSection(onConfirm = onUnbind)
             Spacer(Modifier.height(16.dp))
@@ -95,9 +95,9 @@ internal fun SettingsScreenContent(
 }
 
 @Composable
-private fun ServerSection(serverUrl: String, onSaveUrl: (String) -> Unit) {
+private fun ServerSection(serverUrl: String, urlError: String?, onSaveUrl: (String) -> Unit) {
     var draft by remember(serverUrl) { mutableStateOf(serverUrl) }
-    val saved = draft == serverUrl
+    val saved = draft.trim() == serverUrl
     var focused by remember { mutableStateOf(false) }
     Column {
         SectionLabel("Сервер")
@@ -128,6 +128,14 @@ private fun ServerSection(serverUrl: String, onSaveUrl: (String) -> Unit) {
                         ),
                         cursorBrush = SolidColor(Accent),
                         modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused },
+                    )
+                }
+                if (urlError != null) {
+                    Text(
+                        text = urlError,
+                        fontSize = 12.sp,
+                        color = Error,
+                        modifier = Modifier.padding(top = 4.dp, start = 2.dp),
                     )
                 }
             }

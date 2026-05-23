@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.BatteryManager
 import android.telephony.SubscriptionManager
 import dev.zacsweers.metro.Inject
+import io.github.pavelshe11.mobile_kmp.BuildConfig
 
 @Inject
 class DeviceInfo(private val context: Context) {
@@ -37,5 +38,7 @@ class DeviceInfo(private val context: Context) {
             emptyList()
         }
     }
+
+    fun getAppVersion(): String = BuildConfig.VERSION_NAME
 
 }

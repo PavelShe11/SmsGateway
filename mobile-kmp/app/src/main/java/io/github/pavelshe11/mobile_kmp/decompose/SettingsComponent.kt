@@ -13,7 +13,9 @@ import com.arkivanov.mvikotlin.core.store.StoreFactory
 import com.arkivanov.mvikotlin.extensions.coroutines.labels
 import com.arkivanov.mvikotlin.extensions.coroutines.stateFlow
 import io.github.pavelshe11.mobile_kmp.data.AppStorage
+import io.github.pavelshe11.mobile_kmp.data.DeviceInfo
 import io.github.pavelshe11.mobile_kmp.data.GatewayApiClient
+import io.github.pavelshe11.mobile_kmp.store.GatewayStore
 import io.github.pavelshe11.mobile_kmp.store.SettingsStore
 import io.github.pavelshe11.mobile_kmp.store.createSettingsStore
 import kotlinx.coroutines.SupervisorJob
@@ -28,13 +30,15 @@ class SettingsComponent(
     storeFactory: StoreFactory,
     storage: AppStorage,
     apiClient: GatewayApiClient,
+    private val gatewayStore: GatewayStore,
+    private val deviceInfo: DeviceInfo,
     private val onUnbound: () -> Unit,
 ) : ComponentContext by componentContext {
 
     private val scope = coroutineScope(mainContext + SupervisorJob())
 
     private val store = instanceKeeper.getStore {
-        storeFactory.createSettingsStore(storage, apiClient)
+        storeFactory.createSettingsStore(storage, apiClient, deviceInfo)
     }
 
     @Serializable
@@ -64,9 +68,17 @@ class SettingsComponent(
     init {
         scope.launch {
             store.labels.collect { label ->
-                if (label is SettingsStore.Label.Unbound) onUnbound()
+                when (label) {
+                    is SettingsStore.Label.Unbound -> onUnbound()
+                    is SettingsStore.Label.ServerUrlSaved -> reconnectGateway()
+                }
             }
         }
+    }
+
+    private fun reconnectGateway() {
+        gatewayStore.accept(GatewayStore.Intent.StopConnection)
+        gatewayStore.accept(GatewayStore.Intent.StartConnection)
     }
 
     fun onIntent(intent: SettingsStore.Intent) = store.accept(intent)

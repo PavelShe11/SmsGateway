@@ -35,6 +35,8 @@ interface BindStore : Store<BindStore.Intent, BindStore.State, BindStore.Label> 
 private data class BindResponse(
     @SerialName("device_id")
     val deviceId: String,
+    @SerialName("short_device_id")
+    val shortDeviceId: String,
     @SerialName("device_token")
     val deviceToken: String,
     @SerialName("api_url")
@@ -82,6 +84,7 @@ private class BindExecutor(
 
                 val body = response.body<BindResponse>()
                 storage.saveDeviceId(body.deviceId)
+                storage.saveShortDeviceId(body.shortDeviceId)
                 storage.saveDeviceToken(body.deviceToken)
                 storage.saveServerUrl(body.apiUrl)
                 storage.saveDeviceName(deviceName)

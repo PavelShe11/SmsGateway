@@ -11,6 +11,7 @@ import com.arkivanov.essenty.backhandler.BackCallback
 import com.arkivanov.essenty.lifecycle.coroutines.coroutineScope
 import com.arkivanov.mvikotlin.core.store.StoreFactory
 import io.github.pavelshe11.mobile_kmp.data.AppStorage
+import io.github.pavelshe11.mobile_kmp.data.DeviceInfo
 import io.github.pavelshe11.mobile_kmp.data.GatewayApiClient
 import io.github.pavelshe11.mobile_kmp.store.GatewayStore
 import io.ktor.client.HttpClient
@@ -29,6 +30,7 @@ class RootComponent(
     private val httpClient: HttpClient,
     private val gatewayStore: GatewayStore,
     private val apiClient: GatewayApiClient,
+    private val deviceInfo: DeviceInfo,
 ) : ComponentContext by componentContext {
 
     private val scope = coroutineScope(mainContext + SupervisorJob())
@@ -50,9 +52,6 @@ class RootComponent(
 
     private val _animationsEnabled = MutableValue(false)
     val animationsEnabled: Value<Boolean> = _animationsEnabled
-
-    private val _navDirection = MutableValue(NavDirection.FORWARD)
-    val navDirection: Value<NavDirection> = _navDirection
 
     val stack: Value<ChildStack<*, Child>> = childStack(
         source = nav,
@@ -81,10 +80,7 @@ class RootComponent(
                 storeFactory,
                 storage,
                 httpClient,
-                onBound = {
-                    _navDirection.value = NavDirection.FORWARD
-                    nav.replaceAll(Config.Main)
-                },
+                onBound = { nav.replaceAll(Config.Main) },
                 mainContext = mainContext
             )
         )
@@ -96,10 +92,8 @@ class RootComponent(
                 storage,
                 gatewayStore,
                 apiClient,
-                onUnbound = {
-                    _navDirection.value = NavDirection.BACKWARD
-                    nav.replaceAll(Config.Bind)
-                }
+                deviceInfo,
+                onUnbound = { nav.replaceAll(Config.Bind) }
             )
         )
     }

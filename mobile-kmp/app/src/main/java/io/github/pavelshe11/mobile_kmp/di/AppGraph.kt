@@ -32,6 +32,7 @@ interface AppGraph {
     val httpClient: HttpClient
     val gatewayStore: GatewayStore
     val gatewayApiClient: GatewayApiClient
+    val deviceInfo: DeviceInfo
 
     @Provides
     fun provideStoreFactory(): StoreFactory =

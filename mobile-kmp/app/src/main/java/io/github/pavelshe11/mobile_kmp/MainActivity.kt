@@ -35,6 +35,7 @@ class MainActivity : ComponentActivity() {
             httpClient = appGraph.httpClient,
             gatewayStore = appGraph.gatewayStore,
             apiClient = appGraph.gatewayApiClient,
+            deviceInfo = appGraph.deviceInfo,
             mainContext = lifecycleScope.coroutineContext,
             onExitRequested = {
                 val now = System.currentTimeMillis()
