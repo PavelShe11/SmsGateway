@@ -9,15 +9,11 @@ import com.arkivanov.decompose.router.slot.dismiss
 import com.arkivanov.decompose.value.Value
 import com.arkivanov.essenty.lifecycle.coroutines.coroutineScope
 import com.arkivanov.mvikotlin.core.instancekeeper.getStore
-import com.arkivanov.mvikotlin.core.store.StoreFactory
 import com.arkivanov.mvikotlin.extensions.coroutines.labels
 import com.arkivanov.mvikotlin.extensions.coroutines.stateFlow
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
-import io.github.pavelshe11.mobile_kmp.data.AppStorage
-import io.github.pavelshe11.mobile_kmp.data.DeviceInfo
-import io.github.pavelshe11.mobile_kmp.data.GatewayApiClient
 import io.github.pavelshe11.mobile_kmp.store.GatewayStore
 import io.github.pavelshe11.mobile_kmp.store.SettingsStore
 import io.github.pavelshe11.mobile_kmp.store.SettingsStoreFactory
@@ -29,13 +25,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
-class SettingsComponent @AssistedInject constructor(
+@AssistedInject
+class SettingsComponent(
     @Assisted componentContext: ComponentContext,
-    storeFactory: StoreFactory,
-    storage: AppStorage,
-    apiClient: GatewayApiClient,
+    private val settingsStoreFactory: SettingsStoreFactory,
     private val gatewayStore: GatewayStore,
-    private val deviceInfo: DeviceInfo,
     @Assisted private val onUnbound: () -> Unit,
 ) : ComponentContext by componentContext {
 
@@ -47,7 +41,7 @@ class SettingsComponent @AssistedInject constructor(
     private val scope = coroutineScope(Dispatchers.Main + SupervisorJob())
 
     private val store = instanceKeeper.getStore {
-        SettingsStoreFactory(storage, apiClient, deviceInfo, storeFactory).create(stateKeeper)
+        settingsStoreFactory.create(stateKeeper)
     }
 
     @Serializable

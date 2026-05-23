@@ -10,6 +10,7 @@ import kotlinx.serialization.Serializable
 import io.github.pavelshe11.mobile_kmp.data.AppStorage
 import io.github.pavelshe11.mobile_kmp.data.DeviceInfo
 import io.github.pavelshe11.mobile_kmp.data.GatewayApiClient
+import dev.zacsweers.metro.Inject
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -132,7 +133,8 @@ private object SettingsReducer : Reducer<SettingsStore.State, SettingsMsg> {
     }
 }
 
-internal class SettingsStoreFactory(
+@Inject
+class SettingsStoreFactory(
     private val storage: AppStorage,
     private val apiClient: GatewayApiClient,
     private val deviceInfo: DeviceInfo,

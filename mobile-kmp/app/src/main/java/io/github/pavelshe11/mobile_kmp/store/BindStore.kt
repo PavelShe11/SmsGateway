@@ -11,6 +11,7 @@ import io.ktor.client.*
 import io.ktor.client.call.*
 import io.ktor.client.request.*
 import io.ktor.http.*
+import dev.zacsweers.metro.Inject
 import kotlinx.coroutines.launch
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -101,15 +102,16 @@ private class BindExecutor(
 }
 
 private object BindReducer : Reducer<BindStore.State, Result> {
-    override fun BindStore.State.reduce(result: Result): BindStore.State = when (result) {
+    override fun BindStore.State.reduce(msg: Result): BindStore.State = when (msg) {
         Result.Loading      -> copy(isLoading = true, error = null)
         Result.Success      -> copy(isLoading = false)
-        is Result.Error     -> copy(isLoading = false, error = result.message)
+        is Result.Error     -> copy(isLoading = false, error = msg.message)
         Result.ErrorCleared -> copy(error = null)
     }
 }
 
-internal class BindStoreFactory(
+@Inject
+class BindStoreFactory(
     private val storage: AppStorage,
     private val http: HttpClient,
     private val storeFactory: StoreFactory,

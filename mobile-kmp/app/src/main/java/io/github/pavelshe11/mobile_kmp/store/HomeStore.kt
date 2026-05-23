@@ -8,6 +8,7 @@ import com.arkivanov.mvikotlin.extensions.coroutines.CoroutineExecutor
 import com.arkivanov.mvikotlin.extensions.coroutines.states
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
+import dev.zacsweers.metro.Inject
 
 interface MainStore : Store<MainStore.Intent, MainStore.State, MainStore.Label> {
 
@@ -59,7 +60,8 @@ private object MainReducer : Reducer<MainStore.State, MainMsg> {
     }
 }
 
-internal class MainStoreFactory(
+@Inject
+class MainStoreFactory(
     private val gatewayStore: GatewayStore,
     private val storeFactory: StoreFactory,
 ) {

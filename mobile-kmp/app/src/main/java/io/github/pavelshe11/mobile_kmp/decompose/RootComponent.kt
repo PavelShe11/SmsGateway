@@ -19,7 +19,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
-class RootComponent @AssistedInject constructor(
+@AssistedInject
+class RootComponent(
     @Assisted componentContext: ComponentContext,
     @Assisted private val onExitRequested: () -> Unit,
     private val storage: AppStorage,

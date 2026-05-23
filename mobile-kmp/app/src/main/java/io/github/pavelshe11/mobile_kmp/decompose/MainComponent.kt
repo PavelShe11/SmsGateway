@@ -11,7 +11,8 @@ import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import kotlinx.serialization.Serializable
 
-class MainComponent @AssistedInject constructor(
+@AssistedInject
+class MainComponent(
     @Assisted componentContext: ComponentContext,
     @Assisted private val onUnbound: () -> Unit,
     private val homeFactory: HomeComponent.Factory,
