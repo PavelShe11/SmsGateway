@@ -29,11 +29,15 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import io.ktor.websocket.Frame
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 
 @Inject
 class GatewayWsClient(private val http: HttpClient) {
+
+    private val json = Json { ignoreUnknownKeys = true }
 
     private companion object {
         const val TAG = "WsClient"
@@ -90,6 +94,7 @@ class GatewayWsClient(private val http: HttpClient) {
     suspend fun connect(
         apiUrl: String,
         token: String,
+        router: WsRouter,
         onClose: () -> Unit = {},
     ) {
         mutex.withLock {
@@ -109,6 +114,12 @@ class GatewayWsClient(private val http: HttpClient) {
                         try {
                             for (frame in incoming) {
                                 Log.d(TAG, "<- $frame")
+                                if (frame !is Frame.Text) continue
+                                val text = String(frame.data, Charsets.UTF_8)
+                                runCatching {
+                                    val msg = json.decodeFromString<IncomingWsMessage>(text)
+                                    router.route(msg)
+                                }.onFailure { Log.w(TAG, "Failed to parse WS message: $text", it) }
                             }
                         } catch (ex: CancellationException) {
                             throw ex

@@ -234,7 +234,7 @@ const simOptions = computed(() => {
   return [
     { value: '-2', label: 'Device default' },
     { value: '-1', label: 'Any SIM' },
-    ...dev.sim_list.map(s => ({ value: String(s.slot), label: `Slot ${s.slot} · ${s.operator || ''}` })),
+    ...dev.sim_list.filter(s => s.id).map(s => ({ value: s.id, label: `Slot ${s.slot} · ${s.operator || ''}` })),
   ]
 })
 

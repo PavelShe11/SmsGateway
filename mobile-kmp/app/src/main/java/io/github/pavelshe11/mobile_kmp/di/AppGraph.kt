@@ -10,7 +10,9 @@ import dev.zacsweers.metro.SingleIn
 import io.github.pavelshe11.mobile_kmp.BuildConfig
 import io.github.pavelshe11.mobile_kmp.data.AppStorage
 import io.github.pavelshe11.mobile_kmp.data.DeviceInfo
+import io.github.pavelshe11.mobile_kmp.data.GatewayApiClient
 import io.github.pavelshe11.mobile_kmp.data.GatewayWsClient
+import io.github.pavelshe11.mobile_kmp.data.SmsSender
 import io.github.pavelshe11.mobile_kmp.decompose.RootComponent
 import io.github.pavelshe11.mobile_kmp.store.GatewayStore
 import io.github.pavelshe11.mobile_kmp.store.createGatewayStore
@@ -30,6 +32,8 @@ interface AppGraph {
     val rootComponentFactory: RootComponent.Factory
     val storage: AppStorage
     val gatewayStore: GatewayStore
+    val smsSender: SmsSender
+    val gatewayApiClient: GatewayApiClient
 
     @Provides
     fun provideStoreFactory(): StoreFactory =
@@ -60,7 +64,8 @@ interface AppGraph {
         wsClient: GatewayWsClient,
         storage: AppStorage,
         deviceInfo: DeviceInfo,
-    ): GatewayStore = storeFactory.createGatewayStore(wsClient, storage, deviceInfo)
+        smsSender: SmsSender,
+    ): GatewayStore = storeFactory.createGatewayStore(wsClient, storage, deviceInfo, smsSender)
 
     @DependencyGraph.Factory
     fun interface Factory {

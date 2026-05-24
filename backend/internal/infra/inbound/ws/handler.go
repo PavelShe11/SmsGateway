@@ -108,11 +108,14 @@ func (h *Handler) ServeWS(c *gin.Context) {
 		_ = h.deviceSvc.SetOnline(ctx, device.ID, false)
 	}()
 
-	h.readLoop(ctx, conn, device.ID)
+	router := NewRouter(h.log).
+		On("device:heartbeat", h.handleHeartbeat)
+		
+	h.readLoop(ctx, conn, device.ID, router)
 	h.log.Info("device disconnected", zap.String("device_id", device.ID.String()))
 }
 
-func (h *Handler) readLoop(ctx context.Context, conn *websocket.Conn, deviceID uuid.UUID) {
+func (h *Handler) readLoop(ctx context.Context, conn *websocket.Conn, deviceID uuid.UUID, router *Router) {
 	conn.SetReadDeadline(time.Now().Add(pongWait))
 	conn.SetPongHandler(func(string) error {
 		conn.SetReadDeadline(time.Now().Add(pongWait))
@@ -131,12 +134,7 @@ func (h *Handler) readLoop(ctx context.Context, conn *websocket.Conn, deviceID u
 			continue
 		}
 
-		switch msg.Event {
-		case "device:heartbeat":
-			h.handleHeartbeat(ctx, deviceID, msg.Data)
-		default:
-			h.log.Warn("unknown ws event", zap.String("event", msg.Event))
-		}
+		router.Route(ctx, deviceID, msg)
 	}
 }
 

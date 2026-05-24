@@ -59,6 +59,7 @@ type connectLinkResponse struct {
 }
 
 type simResponse struct {
+	ID       string `json:"id"`
 	Slot     int    `json:"slot"`
 	Operator string `json:"operator"`
 }
@@ -83,7 +84,7 @@ type deviceResponse struct {
 func deviceToResponse(d *entity.Device) deviceResponse {
 	sims := make([]simResponse, 0, len(d.SimList))
 	for _, s := range d.SimList {
-		sims = append(sims, simResponse{Slot: s.Slot, Operator: s.Operator})
+		sims = append(sims, simResponse{ID: s.ID, Slot: s.Slot, Operator: s.Operator})
 	}
 
 	resp := deviceResponse{

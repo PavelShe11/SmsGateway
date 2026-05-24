@@ -9,6 +9,11 @@ import io.github.pavelshe11.mobile_kmp.data.AppStorage
 import io.github.pavelshe11.mobile_kmp.data.DeviceInfo
 import io.github.pavelshe11.mobile_kmp.data.GatewayWsClient
 import io.github.pavelshe11.mobile_kmp.data.GatewayWsClient.Status
+import io.github.pavelshe11.mobile_kmp.data.SendSmsTask
+import io.github.pavelshe11.mobile_kmp.data.SmsSender
+import io.github.pavelshe11.mobile_kmp.data.WsRouter
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -34,18 +39,21 @@ interface GatewayStore : Store<GatewayStore.Intent, GatewayStore.State, Nothing>
 
 private sealed interface GatewayMsg {
     data class ConnectionChanged(val isConnected: Boolean) : GatewayMsg
-    data class ConnectionRequestedChanged(val connectionRequested: Boolean): GatewayMsg
+    data class ConnectionRequestedChanged(val connectionRequested: Boolean) : GatewayMsg
 }
 
 private class GatewayExecutor(
     private val wsClient: GatewayWsClient,
     private val storage: AppStorage,
     private val deviceInfo: DeviceInfo,
+    private val smsSender: SmsSender,
 ) : CoroutineExecutor<GatewayStore.Intent, Nothing, GatewayStore.State, GatewayMsg, Nothing>() {
 
     companion object {
         const val TAG = "GatewayExecutor"
     }
+
+    private val json = Json { ignoreUnknownKeys = true }
 
     private val mutex = Mutex()
 
@@ -73,11 +81,12 @@ private class GatewayExecutor(
                         continue
                     }
 
-                    withContext(Dispatchers.Main) {
-                        dispatch(GatewayMsg.ConnectionChanged(false))
-                    }
                     try {
-                        wsClient.connect(apiUrl, token)
+                        val router = WsRouter().on("task:send_sms") { data ->
+                            val task = json.decodeFromJsonElement<SendSmsTask>(data)
+                            smsSender.send(task)
+                        }
+                        wsClient.connect(apiUrl, token, router)
                         withContext(Dispatchers.Main) {
                             dispatch(GatewayMsg.ConnectionChanged(true))
                         }
@@ -96,7 +105,7 @@ private class GatewayExecutor(
                                     androidVersion = deviceInfo.getAndroidVersion(),
                                 )
                             )
-                            delay(1_000)
+                            delay(30_000)
                         }
                     } catch (e: CancellationException) {
                         throw e
@@ -135,11 +144,12 @@ private object GatewayReducer : Reducer<GatewayStore.State, GatewayMsg> {
 fun StoreFactory.createGatewayStore(
     wsClient: GatewayWsClient,
     storage: AppStorage,
-    deviceInfo: DeviceInfo
+    deviceInfo: DeviceInfo,
+    smsSender: SmsSender,
 ): GatewayStore =
     object : GatewayStore, Store<GatewayStore.Intent, GatewayStore.State, Nothing> by create(
         name = "GatewayStore",
         initialState = GatewayStore.State(),
-        executorFactory = { GatewayExecutor(wsClient, storage, deviceInfo) },
+        executorFactory = { GatewayExecutor(wsClient, storage, deviceInfo, smsSender) },
         reducer = GatewayReducer,
     ) {}

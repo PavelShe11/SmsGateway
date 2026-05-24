@@ -8,6 +8,7 @@ import (
 )
 
 type SimInfo struct {
+	ID       string `json:"id,omitempty"`
 	Slot     int    `json:"slot"`
 	Operator string `json:"operator"`
 }

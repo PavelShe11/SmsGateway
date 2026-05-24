@@ -1,0 +1,43 @@
+package io.github.pavelshe11.mobile_kmp.data
+
+import android.util.Log
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+
+@Serializable
+data class SendSmsTask(
+    @SerialName("sms_id") val smsId: String,
+    val message: String,
+    @SerialName("phone_number") val phoneNumber: String,
+    @SerialName("to_sim") val toSim: Int,
+)
+
+@Serializable
+internal data class IncomingWsMessage(
+    val event: String,
+    val data: JsonElement,
+)
+
+class WsRouter {
+    private val handlers = mutableMapOf<String, (JsonElement) -> Unit>()
+
+    /** Регистрирует обработчик для события. Возвращает WsRouter для fluent-цепочки. */
+    fun on(event: String, handler: (JsonElement) -> Unit): WsRouter {
+        handlers[event] = handler
+        return this
+    }
+
+    internal fun route(message: IncomingWsMessage) {
+        val handler = handlers[message.event]
+        if (handler != null) {
+            handler(message.data)
+        } else {
+            Log.w(TAG, "Unknown WS event: ${message.event}")
+        }
+    }
+
+    companion object {
+        private const val TAG = "WsRouter"
+    }
+}

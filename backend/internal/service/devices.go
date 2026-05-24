@@ -136,15 +136,17 @@ func (s *DeviceService) FindByToken(ctx context.Context, token string) (*entity.
 
 // UpdateHeartbeat обновляет статус устройства и upsert SIM-карты в таблицу sims.
 func (s *DeviceService) UpdateHeartbeat(ctx context.Context, deviceID uuid.UUID, battery int32, isCharging bool, simList []entity.SimInfo, agentVersion, androidVersion *string) error {
-	if err := s.deviceRepo.UpdateHeartbeat(ctx, deviceID, battery, isCharging, simList, agentVersion, androidVersion); err != nil {
-		return err
-	}
+	enriched := make([]entity.SimInfo, 0, len(simList))
 	for _, sim := range simList {
-		if _, err := s.simRepo.Upsert(ctx, deviceID, int32(sim.Slot), sim.Operator); err != nil {
+		upserted, err := s.simRepo.Upsert(ctx, deviceID, int32(sim.Slot), sim.Operator)
+		if err != nil {
 			s.log.Warn("upsert sim failed", zap.Int("slot", sim.Slot), zap.Error(err))
+			enriched = append(enriched, sim)
+		} else {
+			enriched = append(enriched, entity.SimInfo{ID: upserted.ID.String(), Slot: sim.Slot, Operator: sim.Operator})
 		}
 	}
-	return nil
+	return s.deviceRepo.UpdateHeartbeat(ctx, deviceID, battery, isCharging, enriched, agentVersion, androidVersion)
 }
 
 // SetOnline обновляет статус онлайн.
