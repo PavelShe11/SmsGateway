@@ -36,17 +36,19 @@ private data class ErrorResponse(val error: String? = null)
 private data class SmsStatusRequest(
     val status: String,
     val error: String? = null,
+    @SerialName("sim_slot") val simSlot: Int? = null,
+)
+
+@Serializable
+private data class ReceiveSmsItem(
+    val message: String,
+    @SerialName("phone_number") val phoneNumber: String,
+    @SerialName("sim_slot") val simSlot: Int? = null,
 )
 
 @Serializable
 private data class ReceiveSmsRequest(
-    val message: String,
-    @SerialName("phone_number")
-    val phoneNumber: String,
-    @SerialName("device_id")
-    val deviceId: String,
-    @SerialName("sim_id")
-    val simId: String? = null,
+    val items: List<ReceiveSmsItem>,
 )
 
 @Inject
@@ -82,29 +84,27 @@ class GatewayApiClient(private val http: HttpClient) {
         smsId: String,
         status: String,
         error: String? = null,
+        simSlot: Int? = null,
     ): Result<Unit> = runCatching {
         val url = URLBuilder(apiUrl).appendPathSegments("sms", smsId).buildString()
         val response = http.patch(url) {
             header("X-Device-Token", deviceToken)
             contentType(ContentType.Application.Json)
-            setBody(SmsStatusRequest(status, error))
+            setBody(SmsStatusRequest(status, error, simSlot))
         }
         check(response.status.isSuccess()) { "HTTP ${response.status.value}" }
     }
 
-    suspend fun receiveSms(
+    suspend fun receiveSmsAll(
         apiUrl: String,
         deviceToken: String,
-        deviceId: String,
-        phoneNumber: String,
-        message: String,
-        simId: String? = null,
+        items: List<PendingIncomingSms>,
     ): Result<Unit> = runCatching {
         val url = URLBuilder(apiUrl).appendPathSegments("sms", "receive").buildString()
         val response = http.post(url) {
             header("X-Device-Token", deviceToken)
             contentType(ContentType.Application.Json)
-            setBody(ReceiveSmsRequest(message, phoneNumber, deviceId, simId))
+            setBody(ReceiveSmsRequest(items.map { ReceiveSmsItem(it.message, it.phoneNumber, it.simSlot) }))
         }
         check(response.status.isSuccess()) { "HTTP ${response.status.value}" }
     }

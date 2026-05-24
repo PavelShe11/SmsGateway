@@ -12,9 +12,11 @@ RETURNING id, user_id, message, phone_number, direction, status, error_message, 
 SELECT
     s.id, s.user_id, s.message, s.phone_number, s.direction, s.status, s.error_message,
     s.device_id, s.device_took_id, s.sim_id, s.sim_took_id, s.created_at, s.updated_at,
-    d_took.name AS device_took_name
+    d_took.name AS device_took_name,
+    s_took.slot AS sim_took_slot
 FROM sms s
 LEFT JOIN devices d_took ON d_took.id = s.device_took_id
+LEFT JOIN sims s_took ON s_took.id = s.sim_took_id
 WHERE s.id = $1 AND s.user_id = $2
 LIMIT 1;
 
@@ -39,15 +41,17 @@ WHERE status = 'processing'
 SELECT
     s.id, s.user_id, s.message, s.phone_number, s.direction, s.status, s.error_message,
     s.device_id, s.device_took_id, s.sim_id, s.sim_took_id, s.created_at, s.updated_at,
-    d_took.name AS device_took_name
+    d_took.name AS device_took_name,
+    s_took.slot AS sim_took_slot
 FROM sms s
 LEFT JOIN devices d_took ON d_took.id = s.device_took_id
+LEFT JOIN sims s_took ON s_took.id = s.sim_took_id
 WHERE s.user_id = @user_id
   AND (@search::text = '' OR s.message ILIKE '%' || @search || '%' OR s.phone_number ILIKE '%' || @search || '%')
   AND (@filter_status::text = '' OR s.status = ANY(string_to_array(@filter_status, ',')))
   AND (@filter_direction::text = '' OR s.direction::text = @filter_direction)
   AND (@filter_phone::text = '' OR s.phone_number ILIKE '%' || @filter_phone || '%')
-  AND (@filter_device::text = '' OR s.device_id::text = @filter_device)
+  AND (@filter_device::text = '' OR s.device_id::text = @filter_device OR s.device_took_id::text = @filter_device)
   AND (@date_from::timestamp = '0001-01-01' OR s.created_at >= @date_from)
   AND (@date_to::timestamp = '0001-01-01' OR s.created_at <= @date_to)
 ORDER BY
@@ -64,7 +68,7 @@ WHERE s.user_id = @user_id
   AND (@filter_status::text = '' OR s.status = ANY(string_to_array(@filter_status, ',')))
   AND (@filter_direction::text = '' OR s.direction::text = @filter_direction)
   AND (@filter_phone::text = '' OR s.phone_number ILIKE '%' || @filter_phone || '%')
-  AND (@filter_device::text = '' OR s.device_id::text = @filter_device)
+  AND (@filter_device::text = '' OR s.device_id::text = @filter_device OR s.device_took_id::text = @filter_device)
   AND (@date_from::timestamp = '0001-01-01' OR s.created_at >= @date_from)
   AND (@date_to::timestamp = '0001-01-01' OR s.created_at <= @date_to);
 
@@ -105,3 +109,13 @@ SELECT COUNT(*) FROM sms
 WHERE user_id = $1
   AND direction = 'incoming'
   AND ($2::timestamptz = '0001-01-01'::timestamptz OR created_at >= $2);
+
+-- name: CreateIncomingSmsBatch :exec
+INSERT INTO sms (user_id, message, phone_number, direction, status, device_took_id, sim_took_id)
+SELECT $1::uuid,
+       unnest($2::text[]),
+       unnest($3::text[]),
+       'incoming',
+       'pending',
+       $4::uuid,
+       NULLIF(unnest($5::text[]), '')::uuid;

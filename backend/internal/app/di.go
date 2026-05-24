@@ -197,7 +197,7 @@ func (d *diContainer) WsHub() *ws.Hub {
 
 func (d *diContainer) SmsHandler() *handler.SmsHandler {
 	if d.smsHandler == nil {
-		d.smsHandler = handler.NewSmsHandler(d.SmsService(), d.WsHub(), d.Logger())
+		d.smsHandler = handler.NewSmsHandler(d.SmsService(), d.SimRepo(), d.WsHub(), d.Logger())
 	}
 	return d.smsHandler
 }

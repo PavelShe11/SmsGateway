@@ -11,6 +11,7 @@ data class SendSmsTask(
     val message: String,
     @SerialName("phone_number") val phoneNumber: String,
     @SerialName("to_sim") val toSim: Int,
+    @SerialName("sim_id") val simId: String? = null,
 )
 
 @Serializable

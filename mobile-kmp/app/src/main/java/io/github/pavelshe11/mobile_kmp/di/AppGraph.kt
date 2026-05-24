@@ -13,9 +13,12 @@ import io.github.pavelshe11.mobile_kmp.data.DeviceInfo
 import io.github.pavelshe11.mobile_kmp.data.GatewayApiClient
 import io.github.pavelshe11.mobile_kmp.data.GatewayWsClient
 import io.github.pavelshe11.mobile_kmp.data.SmsSender
+import io.github.pavelshe11.mobile_kmp.data.SmsQueue
+import io.github.pavelshe11.mobile_kmp.data.SmsRepository
 import io.github.pavelshe11.mobile_kmp.decompose.RootComponent
 import io.github.pavelshe11.mobile_kmp.store.GatewayStore
 import io.github.pavelshe11.mobile_kmp.store.createGatewayStore
+import java.io.File
 import io.ktor.client.*
 import io.ktor.client.engine.okhttp.*
 import io.ktor.client.plugins.contentnegotiation.*
@@ -34,6 +37,7 @@ interface AppGraph {
     val gatewayStore: GatewayStore
     val smsSender: SmsSender
     val gatewayApiClient: GatewayApiClient
+    val smsRepository: SmsRepository
 
     @Provides
     fun provideStoreFactory(): StoreFactory =
@@ -59,13 +63,19 @@ interface AppGraph {
 
     @SingleIn(AppGraph::class)
     @Provides
+    fun provideSmsQueue(context: Context): SmsQueue =
+        SmsQueue(File(context.filesDir, "sms_queue.json"))
+
+    @SingleIn(AppGraph::class)
+    @Provides
     fun provideGatewayStore(
         storeFactory: StoreFactory,
         wsClient: GatewayWsClient,
         storage: AppStorage,
         deviceInfo: DeviceInfo,
         smsSender: SmsSender,
-    ): GatewayStore = storeFactory.createGatewayStore(wsClient, storage, deviceInfo, smsSender)
+        smsRepository: SmsRepository,
+    ): GatewayStore = storeFactory.createGatewayStore(wsClient, storage, deviceInfo, smsSender, smsRepository)
 
     @DependencyGraph.Factory
     fun interface Factory {

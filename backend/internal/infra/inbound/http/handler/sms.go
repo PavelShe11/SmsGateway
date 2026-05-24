@@ -22,6 +22,7 @@ type SmsServiceInterface interface {
 	UpdateStatus(ctx context.Context, id, userID uuid.UUID, status string, errMsg *string) error
 	UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, simTookID *uuid.UUID, status string, errMsg *string) error
 	CreateIncoming(ctx context.Context, userID, deviceID uuid.UUID, simID *uuid.UUID, phone, message string) (*entity.Sms, error)
+	CreateIncomingBatch(ctx context.Context, userID, deviceID uuid.UUID, items []service.IncomingItem) error
 	Delete(ctx context.Context, id, userID uuid.UUID) error
 	List(ctx context.Context, params service.ListSmsParams) ([]*entity.Sms, int64, error)
 }
@@ -31,14 +32,21 @@ TODO: Убрать ws.Hab из handler - зивисимости объявляю
 TODO: Нужно переработать работу с сервисом. Сервис не должен превращаться ещё один слой репозитория а должен инкапсулировать логику. Логика не должна проинкать в handler
 */
 
-type SmsHandler struct {
-	svc SmsServiceInterface
-	hub *ws.Hub
-	log *zap.Logger
+type SimFinder interface {
+	GetByDeviceAndSlot(ctx context.Context, deviceID uuid.UUID, slot int32) (entity.Sim, error)
 }
 
-func NewSmsHandler(svc SmsServiceInterface, hub *ws.Hub, log *zap.Logger) *SmsHandler {
-	return &SmsHandler{svc: svc, hub: hub, log: log.Named("sms-handler")}
+type SmsHandler struct {
+	svc       SmsServiceInterface
+	simFinder SimFinder
+	hub       *ws.Hub
+	log       *zap.Logger
+}
+
+const errInvalidSimID = "invalid sim_id format"
+
+func NewSmsHandler(svc SmsServiceInterface, simFinder SimFinder, hub *ws.Hub, log *zap.Logger) *SmsHandler {
+	return &SmsHandler{svc: svc, simFinder: simFinder, hub: hub, log: log.Named("sms-handler")}
 }
 
 // ── Request / Response structs ────────────────────────────────────────────────
@@ -51,15 +59,20 @@ type sendSmsRequest struct {
 }
 
 type updateSmsStatusRequest struct {
-	Status string  `json:"status" binding:"required"`
-	Error  *string `json:"error"`
+	Status  string  `json:"status" binding:"required"`
+	Error   *string `json:"error"`
+	SimID   *string `json:"sim_id"`
+	SimSlot *int32  `json:"sim_slot"`
+}
+
+type receiveSmsItem struct {
+	Message     string `json:"message"      binding:"required"`
+	PhoneNumber string `json:"phone_number" binding:"required"`
+	SimSlot     *int32 `json:"sim_slot"`
 }
 
 type receiveSmsRequest struct {
-	Message     string  `json:"message" binding:"required"`
-	PhoneNumber string  `json:"phone_number" binding:"required"`
-	DeviceID    string  `json:"device_id" binding:"required"`
-	SimID       *string `json:"sim_id"`
+	Items []receiveSmsItem `json:"items" binding:"required,min=1"`
 }
 
 type listSmsRequest struct {
@@ -87,6 +100,7 @@ type smsResponse struct {
 	DeviceTookName *string `json:"device_took_name,omitempty"`
 	SimID          *string `json:"sim_id,omitempty"`
 	SimTookID      *string `json:"sim_took_id,omitempty"`
+	SimTookSlot    *int32  `json:"sim_took_slot,omitempty"`
 	CreatedAt      string  `json:"created_at"`
 	UpdatedAt      string  `json:"updated_at"`
 }
@@ -130,6 +144,7 @@ func smsToResponse(s *entity.Sms) smsResponse {
 		v := s.SimTookID.String()
 		r.SimTookID = &v
 	}
+	r.SimTookSlot = s.SimTookSlot
 	return r
 }
 
@@ -172,7 +187,7 @@ func (h *SmsHandler) Send(c *gin.Context) {
 	if req.SimID != nil {
 		parsed, err := uuid.Parse(*req.SimID)
 		if err != nil {
-			shared.RespondInvalidRequest(c, "invalid sim_id format")
+			shared.RespondInvalidRequest(c, errInvalidSimID)
 			return
 		}
 		simID = &parsed
@@ -190,11 +205,11 @@ func (h *SmsHandler) Send(c *gin.Context) {
 
 // Receive godoc
 //
-//	@Summary		Получение входящего SMS от устройства
+//	@Summary		Получение входящих SMS от устройства (пакетно)
 //	@Tags			sms
 //	@Accept			json
 //	@Produce		json
-//	@Param			request	body	receiveSmsRequest	true	"Данные входящего SMS"
+//	@Param			request	body	receiveSmsRequest	true	"Пакет входящих SMS: { \"items\": [{\"message\", \"phone_number\", \"sim_id\"?}] }"
 //	@Success		200
 //	@Failure		400	{object}	shared.ErrorResponse
 //	@Failure		401	{object}	shared.ErrorResponse
@@ -209,26 +224,24 @@ func (h *SmsHandler) Receive(c *gin.Context) {
 	}
 
 	device := c.MustGet("device").(*entity.Device)
-	userID := device.UserID
 
-	bodyDeviceID, err := uuid.Parse(req.DeviceID)
-	if err != nil || bodyDeviceID != device.ID {
-		shared.RespondInvalidRequest(c, "device_id does not match authenticated device")
-		return
-	}
-
-	var simID *uuid.UUID
-	if req.SimID != nil {
-		parsed, err := uuid.Parse(*req.SimID)
-		if err != nil {
-			shared.RespondInvalidRequest(c, "invalid sim_id format")
-			return
+	items := make([]service.IncomingItem, 0, len(req.Items))
+	for _, item := range req.Items {
+		var simID *uuid.UUID
+		if item.SimSlot != nil {
+			if sim, err := h.simFinder.GetByDeviceAndSlot(c.Request.Context(), device.ID, *item.SimSlot); err == nil {
+				simID = &sim.ID
+			}
 		}
-		simID = &parsed
+		items = append(items, service.IncomingItem{
+			Phone:   item.PhoneNumber,
+			Message: item.Message,
+			SimID:   simID,
+		})
 	}
 
-	if _, err := h.svc.CreateIncoming(c.Request.Context(), userID, device.ID, simID, req.PhoneNumber, req.Message); err != nil {
-		h.log.Error("create incoming sms failed", zap.Error(err))
+	if err := h.svc.CreateIncomingBatch(c.Request.Context(), device.UserID, device.ID, items); err != nil {
+		h.log.Error("create incoming sms batch failed", zap.Error(err))
 		shared.RespondInternalError(c)
 		return
 	}
@@ -307,16 +320,20 @@ func (h *SmsHandler) UpdateStatus(c *gin.Context) {
 
 	if deviceVal, exists := c.Get("device"); exists {
 		device := deviceVal.(*entity.Device)
-		sms, err := h.svc.GetByID(c.Request.Context(), id, device.UserID)
-		if err != nil {
-			if errors.Is(err, apperr.ErrSmsNotFound) {
-				c.JSON(http.StatusNotFound, gin.H{"error": "sms not found"})
+		var simTookID *uuid.UUID
+		if req.SimSlot != nil {
+			if sim, err := h.simFinder.GetByDeviceAndSlot(c.Request.Context(), device.ID, *req.SimSlot); err == nil {
+				simTookID = &sim.ID
+			}
+		} else if req.SimID != nil && *req.SimID != "" {
+			parsed, err := uuid.Parse(*req.SimID)
+			if err != nil {
+				shared.RespondInvalidRequest(c, errInvalidSimID)
 				return
 			}
-			shared.RespondInternalError(c)
-			return
+			simTookID = &parsed
 		}
-		if err := h.svc.UpdateDeviceTook(c.Request.Context(), id, device.ID, sms.SimID, req.Status, req.Error); err != nil {
+		if err := h.svc.UpdateDeviceTook(c.Request.Context(), id, device.ID, simTookID, req.Status, req.Error); err != nil {
 			h.log.Error("update device took failed", zap.String("id", rawID), zap.Error(err))
 			shared.RespondInternalError(c)
 			return

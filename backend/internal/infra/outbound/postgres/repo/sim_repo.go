@@ -57,3 +57,14 @@ func (r *SimRepo) GetByID(ctx context.Context, id uuid.UUID) (entity.Sim, error)
 	}
 	return mapSim(row), nil
 }
+
+func (r *SimRepo) GetByDeviceAndSlot(ctx context.Context, deviceID uuid.UUID, slot int32) (entity.Sim, error) {
+	row, err := r.q.GetSimByDeviceAndSlot(ctx, sqlcdb.GetSimByDeviceAndSlotParams{
+		DeviceID: deviceID,
+		Slot:     slot,
+	})
+	if err != nil {
+		return entity.Sim{}, err
+	}
+	return mapSim(row), nil
+}

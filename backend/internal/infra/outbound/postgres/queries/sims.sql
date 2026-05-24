@@ -10,3 +10,6 @@ SELECT id, device_id, slot, operator FROM sims WHERE device_id = $1 ORDER BY slo
 
 -- name: GetSimByID :one
 SELECT id, device_id, slot, operator FROM sims WHERE id = $1 LIMIT 1;
+
+-- name: GetSimByDeviceAndSlot :one
+SELECT id, device_id, slot, operator FROM sims WHERE device_id = $1 AND slot = $2 LIMIT 1;

@@ -10,6 +10,12 @@ import (
 	"go.uber.org/zap"
 )
 
+type IncomingItem struct {
+	Phone   string
+	Message string
+	SimID   *uuid.UUID
+}
+
 type ListSmsParams struct {
 	UserID          uuid.UUID
 	Page            int32
@@ -34,6 +40,7 @@ type SmsRepository interface {
 	FindPendingForDevice(ctx context.Context, userID, deviceID uuid.UUID) (*entity.Sms, error)
 	UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, simTookID *uuid.UUID, status string, errMsg *string) error
 	CreateIncoming(ctx context.Context, userID, deviceID uuid.UUID, simID *uuid.UUID, phone, message string) (*entity.Sms, error)
+	CreateIncomingBatch(ctx context.Context, userID, deviceID uuid.UUID, items []IncomingItem) error
 }
 
 type SmsService struct {
@@ -122,4 +129,9 @@ func (s *SmsService) UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.
 // CreateIncoming создаёт запись входящего SMS.
 func (s *SmsService) CreateIncoming(ctx context.Context, userID, deviceID uuid.UUID, simID *uuid.UUID, phone, message string) (*entity.Sms, error) {
 	return s.smsRepo.CreateIncoming(ctx, userID, deviceID, simID, phone, message)
+}
+
+// CreateIncomingBatch создаёт несколько входящих SMS за раз.
+func (s *SmsService) CreateIncomingBatch(ctx context.Context, userID, deviceID uuid.UUID, items []IncomingItem) error {
+	return s.smsRepo.CreateIncomingBatch(ctx, userID, deviceID, items)
 }

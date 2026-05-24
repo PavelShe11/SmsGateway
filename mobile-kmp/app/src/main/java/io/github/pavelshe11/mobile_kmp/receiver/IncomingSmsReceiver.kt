@@ -4,18 +4,29 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.provider.Telephony
+import android.telephony.SubscriptionManager
 import android.util.Log
 import io.github.pavelshe11.mobile_kmp.appGraph
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class IncomingSmsReceiver : BroadcastReceiver() {
 
     companion object {
         private const val TAG = "IncomingSmsReceiver"
+    }
+
+    private fun resolveSimSlot(context: Context, intent: Intent): Int? {
+        val subId = intent.getIntExtra(SubscriptionManager.EXTRA_SUBSCRIPTION_INDEX, -1)
+        if (subId == -1) return null
+        return try {
+            val sm = context.getSystemService(SubscriptionManager::class.java) ?: return null
+            sm.activeSubscriptionInfoList?.firstOrNull { it.subscriptionId == subId }?.simSlotIndex
+        } catch (_: SecurityException) {
+            null
+        }
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -28,23 +39,13 @@ class IncomingSmsReceiver : BroadcastReceiver() {
 
         val sender = messages.first().displayOriginatingAddress ?: return
         val body = messages.joinToString("") { it.messageBody }
+        val simSlot = resolveSimSlot(context, intent)
 
-        val graph = context.appGraph
-        val apiClient = graph.gatewayApiClient
-        val storage = graph.storage
+        val smsRepository = context.appGraph.smsRepository
 
         scope.launch {
-            val apiUrl = storage.serverUrl.first() ?: return@launch
-            val token = storage.deviceToken.first() ?: return@launch
-            val deviceId = storage.deviceId.first() ?: return@launch
-
-            apiClient.receiveSms(
-                apiUrl = apiUrl,
-                deviceToken = token,
-                deviceId = deviceId,
-                phoneNumber = sender,
-                message = body,
-            ).onFailure { Log.e(TAG, "Failed to report incoming SMS from $sender", it) }
+            smsRepository.reportIncomingSms(phoneNumber = sender, message = body, simSlot = simSlot)
+            Log.d(TAG, "Incoming SMS from $sender processed (slot=$simSlot)")
         }
     }
 }

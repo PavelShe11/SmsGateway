@@ -11,6 +11,7 @@ import io.github.pavelshe11.mobile_kmp.data.GatewayWsClient
 import io.github.pavelshe11.mobile_kmp.data.GatewayWsClient.Status
 import io.github.pavelshe11.mobile_kmp.data.SendSmsTask
 import io.github.pavelshe11.mobile_kmp.data.SmsSender
+import io.github.pavelshe11.mobile_kmp.data.SmsRepository
 import io.github.pavelshe11.mobile_kmp.data.WsRouter
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromJsonElement
@@ -47,6 +48,7 @@ private class GatewayExecutor(
     private val storage: AppStorage,
     private val deviceInfo: DeviceInfo,
     private val smsSender: SmsSender,
+    private val smsRepository: SmsRepository,
 ) : CoroutineExecutor<GatewayStore.Intent, Nothing, GatewayStore.State, GatewayMsg, Nothing>() {
 
     companion object {
@@ -90,6 +92,7 @@ private class GatewayExecutor(
                         withContext(Dispatchers.Main) {
                             dispatch(GatewayMsg.ConnectionChanged(true))
                         }
+                        scope.launch { smsRepository.syncAll() }
                         while (wsClient.status.value == Status.CONNECTED) {
                             wsClient.send(
                                 GatewayWsClient.Command.Heartbeat(
@@ -146,10 +149,11 @@ fun StoreFactory.createGatewayStore(
     storage: AppStorage,
     deviceInfo: DeviceInfo,
     smsSender: SmsSender,
+    smsRepository: SmsRepository,
 ): GatewayStore =
     object : GatewayStore, Store<GatewayStore.Intent, GatewayStore.State, Nothing> by create(
         name = "GatewayStore",
         initialState = GatewayStore.State(),
-        executorFactory = { GatewayExecutor(wsClient, storage, deviceInfo, smsSender) },
+        executorFactory = { GatewayExecutor(wsClient, storage, deviceInfo, smsSender, smsRepository) },
         reducer = GatewayReducer,
     ) {}

@@ -26,6 +26,7 @@ type Sms struct {
 	DeviceTookName *string
 	SimID          *uuid.UUID
 	SimTookID      *uuid.UUID
+	SimTookSlot    *int32
 	ToSimSlot      *int32
 	CreatedAt      time.Time
 	UpdatedAt      time.Time

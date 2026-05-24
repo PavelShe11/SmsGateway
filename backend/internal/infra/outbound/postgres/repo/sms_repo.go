@@ -108,6 +108,7 @@ func (r *SmsRepo) FindByID(ctx context.Context, id, userID uuid.UUID) (*entity.S
 		DeviceTookName: nullStringToPtr(row.DeviceTookName),
 		SimID:          nullUUIDToPtr(row.SimID),
 		SimTookID:      nullUUIDToPtr(row.SimTookID),
+		SimTookSlot:    nullInt32ToPtr(row.SimTookSlot),
 		CreatedAt:      row.CreatedAt,
 		UpdatedAt:      row.UpdatedAt,
 	}, nil
@@ -194,6 +195,7 @@ func (r *SmsRepo) List(ctx context.Context, params service.ListSmsParams) ([]*en
 			DeviceTookName: nullStringToPtr(row.DeviceTookName),
 			SimID:          nullUUIDToPtr(row.SimID),
 			SimTookID:      nullUUIDToPtr(row.SimTookID),
+			SimTookSlot:    nullInt32ToPtr(row.SimTookSlot),
 			CreatedAt:      row.CreatedAt,
 			UpdatedAt:      row.UpdatedAt,
 		})
@@ -310,5 +312,27 @@ func (r *SmsRepo) CountIncomingForPeriod(ctx context.Context, userID uuid.UUID, 
 	return r.q.CountIncomingForPeriod(ctx, sqlcdb.CountIncomingForPeriodParams{
 		UserID:  userID,
 		Column2: fromTime,
+	})
+}
+
+func (r *SmsRepo) CreateIncomingBatch(ctx context.Context, userID, deviceID uuid.UUID, items []service.IncomingItem) error {
+	messages := make([]string, len(items))
+	phones := make([]string, len(items))
+	simIDs := make([]string, len(items))
+
+	for i, item := range items {
+		messages[i] = item.Message
+		phones[i] = item.Phone
+		if item.SimID != nil {
+			simIDs[i] = item.SimID.String()
+		}
+	}
+
+	return r.q.CreateIncomingSmsBatch(ctx, sqlcdb.CreateIncomingSmsBatchParams{
+		Column1: userID,
+		Column2: messages,
+		Column3: phones,
+		Column4: deviceID,
+		Column5: simIDs,
 	})
 }

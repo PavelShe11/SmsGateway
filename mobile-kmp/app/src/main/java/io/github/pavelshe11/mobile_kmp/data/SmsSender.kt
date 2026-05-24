@@ -16,15 +16,13 @@ import io.github.pavelshe11.mobile_kmp.di.AppGraph
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 @Inject
 @SingleIn(AppGraph::class)
 class SmsSender(
     private val context: Context,
-    private val apiClient: GatewayApiClient,
-    private val storage: AppStorage,
+    private val smsRepository: SmsRepository,
 ) {
     companion object {
         private const val TAG = "SmsSender"
@@ -36,10 +34,7 @@ class SmsSender(
 
     fun send(task: SendSmsTask) {
         scope.launch {
-            val apiUrl = storage.serverUrl.first() ?: return@launch
-            val token = storage.deviceToken.first() ?: return@launch
-
-            apiClient.reportSmsStatus(apiUrl, token, task.smsId, "processing")
+            smsRepository.reportSmsStatus(task.smsId, "processing")
 
             val sentAction = "$ACTION_SENT.${task.smsId}"
             val deliveredAction = "$ACTION_DELIVERED.${task.smsId}"
@@ -48,11 +43,13 @@ class SmsSender(
                 override fun onReceive(ctx: Context, intent: Intent) {
                     ctx.unregisterReceiver(this)
                     val ok = resultCode == Activity.RESULT_OK
+                    val slot = resolveActualSlot(task.toSim)
                     scope.launch {
-                        apiClient.reportSmsStatus(
-                            apiUrl, token, task.smsId,
+                        smsRepository.reportSmsStatus(
+                            task.smsId,
                             if (ok) "sent" else "send_error",
                             if (ok) null else "Result code: $resultCode",
+                            slot,
                         )
                     }
                 }
@@ -62,11 +59,13 @@ class SmsSender(
                 override fun onReceive(ctx: Context, intent: Intent) {
                     ctx.unregisterReceiver(this)
                     val ok = resultCode == Activity.RESULT_OK
+                    val slot = resolveActualSlot(task.toSim)
                     scope.launch {
-                        apiClient.reportSmsStatus(
-                            apiUrl, token, task.smsId,
+                        smsRepository.reportSmsStatus(
+                            task.smsId,
                             if (ok) "delivered" else "delivery_error",
                             if (ok) null else "Result code: $resultCode",
+                            slot,
                         )
                     }
                 }
@@ -84,10 +83,10 @@ class SmsSender(
             }
 
             val sentIntent = PendingIntent.getBroadcast(
-                context, task.smsId.hashCode(), Intent(sentAction), flags
+                context, task.smsId.hashCode(), Intent(sentAction).setPackage(context.packageName), flags
             )
             val deliveredIntent = PendingIntent.getBroadcast(
-                context, task.smsId.hashCode() + 1, Intent(deliveredAction), flags
+                context, task.smsId.hashCode() + 1, Intent(deliveredAction).setPackage(context.packageName), flags
             )
 
             runCatching {
@@ -98,8 +97,19 @@ class SmsSender(
                 Log.e(TAG, "sendTextMessage failed for smsId=${task.smsId}", e)
                 context.unregisterReceiver(sentReceiver)
                 context.unregisterReceiver(deliveredReceiver)
-                apiClient.reportSmsStatus(apiUrl, token, task.smsId, "send_error", e.message)
+                smsRepository.reportSmsStatus(task.smsId, "send_error", e.message, resolveActualSlot(task.toSim))
             }
+        }
+    }
+
+    private fun resolveActualSlot(toSim: Int): Int? {
+        if (toSim >= 0) return toSim
+        return try {
+            val sm = context.getSystemService(SubscriptionManager::class.java) ?: return null
+            val defaultSubId = SubscriptionManager.getDefaultSmsSubscriptionId()
+            sm.activeSubscriptionInfoList?.firstOrNull { it.subscriptionId == defaultSubId }?.simSlotIndex
+        } catch (_: SecurityException) {
+            null
         }
     }
 

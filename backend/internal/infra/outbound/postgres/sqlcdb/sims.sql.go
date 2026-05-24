@@ -11,6 +11,27 @@ import (
 	"github.com/google/uuid"
 )
 
+const getSimByDeviceAndSlot = `-- name: GetSimByDeviceAndSlot :one
+SELECT id, device_id, slot, operator FROM sims WHERE device_id = $1 AND slot = $2 LIMIT 1
+`
+
+type GetSimByDeviceAndSlotParams struct {
+	DeviceID uuid.UUID `json:"device_id"`
+	Slot     int32     `json:"slot"`
+}
+
+func (q *Queries) GetSimByDeviceAndSlot(ctx context.Context, arg GetSimByDeviceAndSlotParams) (Sim, error) {
+	row := q.db.QueryRowContext(ctx, getSimByDeviceAndSlot, arg.DeviceID, arg.Slot)
+	var i Sim
+	err := row.Scan(
+		&i.ID,
+		&i.DeviceID,
+		&i.Slot,
+		&i.Operator,
+	)
+	return i, err
+}
+
 const getSimByID = `-- name: GetSimByID :one
 SELECT id, device_id, slot, operator FROM sims WHERE id = $1 LIMIT 1
 `

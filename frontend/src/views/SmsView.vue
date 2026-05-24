@@ -334,7 +334,8 @@ function deviceName(r) {
 }
 
 function simSlot(r) {
-  return r.sim_took_id || r.sim_id || '—'
+  if (r.sim_took_slot != null) return `Slot ${r.sim_took_slot}`
+  return '—'
 }
 
 async function handleSend() {

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/lib/pq"
 )
 
 const countIncomingForPeriod = `-- name: CountIncomingForPeriod :one
@@ -40,7 +41,7 @@ WHERE s.user_id = $1
   AND ($3::text = '' OR s.status = ANY(string_to_array($3, ',')))
   AND ($4::text = '' OR s.direction::text = $4)
   AND ($5::text = '' OR s.phone_number ILIKE '%' || $5 || '%')
-  AND ($6::text = '' OR s.device_id::text = $6)
+  AND ($6::text = '' OR s.device_id::text = $6 OR s.device_took_id::text = $6)
   AND ($7::timestamp = '0001-01-01' OR s.created_at >= $7)
   AND ($8::timestamp = '0001-01-01' OR s.created_at <= $8)
 `
@@ -206,6 +207,36 @@ func (q *Queries) CreateIncomingSms(ctx context.Context, arg CreateIncomingSmsPa
 	return i, err
 }
 
+const createIncomingSmsBatch = `-- name: CreateIncomingSmsBatch :exec
+INSERT INTO sms (user_id, message, phone_number, direction, status, device_took_id, sim_took_id)
+SELECT $1::uuid,
+       unnest($2::text[]),
+       unnest($3::text[]),
+       'incoming',
+       'pending',
+       $4::uuid,
+       NULLIF(unnest($5::text[]), '')::uuid
+`
+
+type CreateIncomingSmsBatchParams struct {
+	Column1 uuid.UUID `json:"column_1"`
+	Column2 []string  `json:"column_2"`
+	Column3 []string  `json:"column_3"`
+	Column4 uuid.UUID `json:"column_4"`
+	Column5 []string  `json:"column_5"`
+}
+
+func (q *Queries) CreateIncomingSmsBatch(ctx context.Context, arg CreateIncomingSmsBatchParams) error {
+	_, err := q.db.ExecContext(ctx, createIncomingSmsBatch,
+		arg.Column1,
+		pq.Array(arg.Column2),
+		pq.Array(arg.Column3),
+		arg.Column4,
+		pq.Array(arg.Column5),
+	)
+	return err
+}
+
 const createSms = `-- name: CreateSms :one
 INSERT INTO sms (user_id, message, phone_number, direction, status, device_id, sim_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -348,9 +379,11 @@ const findSmsByID = `-- name: FindSmsByID :one
 SELECT
     s.id, s.user_id, s.message, s.phone_number, s.direction, s.status, s.error_message,
     s.device_id, s.device_took_id, s.sim_id, s.sim_took_id, s.created_at, s.updated_at,
-    d_took.name AS device_took_name
+    d_took.name AS device_took_name,
+    s_took.slot AS sim_took_slot
 FROM sms s
 LEFT JOIN devices d_took ON d_took.id = s.device_took_id
+LEFT JOIN sims s_took ON s_took.id = s.sim_took_id
 WHERE s.id = $1 AND s.user_id = $2
 LIMIT 1
 `
@@ -375,6 +408,7 @@ type FindSmsByIDRow struct {
 	CreatedAt      time.Time      `json:"created_at"`
 	UpdatedAt      time.Time      `json:"updated_at"`
 	DeviceTookName sql.NullString `json:"device_took_name"`
+	SimTookSlot    sql.NullInt32  `json:"sim_took_slot"`
 }
 
 func (q *Queries) FindSmsByID(ctx context.Context, arg FindSmsByIDParams) (FindSmsByIDRow, error) {
@@ -395,6 +429,7 @@ func (q *Queries) FindSmsByID(ctx context.Context, arg FindSmsByIDParams) (FindS
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeviceTookName,
+		&i.SimTookSlot,
 	)
 	return i, err
 }
@@ -403,15 +438,17 @@ const listSms = `-- name: ListSms :many
 SELECT
     s.id, s.user_id, s.message, s.phone_number, s.direction, s.status, s.error_message,
     s.device_id, s.device_took_id, s.sim_id, s.sim_took_id, s.created_at, s.updated_at,
-    d_took.name AS device_took_name
+    d_took.name AS device_took_name,
+    s_took.slot AS sim_took_slot
 FROM sms s
 LEFT JOIN devices d_took ON d_took.id = s.device_took_id
+LEFT JOIN sims s_took ON s_took.id = s.sim_took_id
 WHERE s.user_id = $1
   AND ($2::text = '' OR s.message ILIKE '%' || $2 || '%' OR s.phone_number ILIKE '%' || $2 || '%')
   AND ($3::text = '' OR s.status = ANY(string_to_array($3, ',')))
   AND ($4::text = '' OR s.direction::text = $4)
   AND ($5::text = '' OR s.phone_number ILIKE '%' || $5 || '%')
-  AND ($6::text = '' OR s.device_id::text = $6)
+  AND ($6::text = '' OR s.device_id::text = $6 OR s.device_took_id::text = $6)
   AND ($7::timestamp = '0001-01-01' OR s.created_at >= $7)
   AND ($8::timestamp = '0001-01-01' OR s.created_at <= $8)
 ORDER BY
@@ -450,6 +487,7 @@ type ListSmsRow struct {
 	CreatedAt      time.Time      `json:"created_at"`
 	UpdatedAt      time.Time      `json:"updated_at"`
 	DeviceTookName sql.NullString `json:"device_took_name"`
+	SimTookSlot    sql.NullInt32  `json:"sim_took_slot"`
 }
 
 func (q *Queries) ListSms(ctx context.Context, arg ListSmsParams) ([]ListSmsRow, error) {
@@ -488,6 +526,7 @@ func (q *Queries) ListSms(ctx context.Context, arg ListSmsParams) ([]ListSmsRow,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.DeviceTookName,
+			&i.SimTookSlot,
 		); err != nil {
 			return nil, err
 		}

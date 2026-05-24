@@ -137,11 +137,17 @@ func (h *Hub) SendNextSms(ctx context.Context, device *entity.Device) {
 		toSim = *sms.ToSimSlot
 	}
 
+	simID := ""
+	if sms.SimID != nil {
+		simID = sms.SimID.String()
+	}
+
 	payload, err := marshalEvent("task:send_sms", map[string]any{
 		"sms_id":       sms.ID.String(),
 		"message":      sms.Message,
 		"phone_number": sms.PhoneNumber,
 		"to_sim":       toSim,
+		"sim_id":       simID,
 	})
 	if err != nil {
 		h.log.Error("marshal task:send_sms failed", zap.Error(err))
