@@ -5,6 +5,8 @@ import (
 	"os"
 )
 
+const Version = "1.0.0"
+
 type Config struct {
 	App  AppConfig
 	DB   DBConfig
@@ -15,6 +17,7 @@ type Config struct {
 type AppConfig struct {
 	LogLevel string
 	Debug    bool
+	Version  string
 }
 
 type DBConfig struct {
@@ -34,8 +37,9 @@ type SMTPConfig struct {
 }
 
 type HTTPConfig struct {
-	Port   string
-	ApiURL string
+	Port     string
+	ApiURL   string
+	PanelURL string
 }
 
 func Load() *Config {
@@ -56,8 +60,9 @@ func Load() *Config {
 			From:     requireEnv("SMTP_FROM"),
 		},
 		HTTP: HTTPConfig{
-			Port:   getEnv("SERVER_PORT", "8080"),
-			ApiURL: requireEnv("API_URL"),
+			Port:     getEnv("SERVER_PORT", "8080"),
+			ApiURL:   requireEnv("API_URL"),
+			PanelURL: getEnv("PANEL_URL", ""),
 		},
 	}
 }
@@ -75,6 +80,7 @@ func loadAppConfig() AppConfig {
 	return AppConfig{
 		LogLevel: logLevel,
 		Debug:    debug,
+		Version:  Version,
 	}
 }
 

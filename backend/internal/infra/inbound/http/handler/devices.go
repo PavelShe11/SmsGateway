@@ -30,18 +30,22 @@ TODO: DeviceHubInterface - вынести в сервис
 type DeviceHubInterface interface {
 	SendRestartCommand(deviceID uuid.UUID) bool
 	Unregister(deviceID uuid.UUID)
-	SendNextSmsForUser(ctx context.Context, userID uuid.UUID)
+}
+
+type DeviceSmsPusher interface {
+	DispatchNextSmsForUser(ctx context.Context, userID uuid.UUID)
 }
 
 type DevicesHandler struct {
 	svc    DeviceServiceInterface
 	hub    DeviceHubInterface
+	smsSvc DeviceSmsPusher
 	apiURL string
 	log    *zap.Logger
 }
 
-func NewDevicesHandler(svc DeviceServiceInterface, hub DeviceHubInterface, apiURL string, log *zap.Logger) *DevicesHandler {
-	return &DevicesHandler{svc: svc, hub: hub, apiURL: apiURL, log: log.Named("devices-handler")}
+func NewDevicesHandler(svc DeviceServiceInterface, hub DeviceHubInterface, smsSvc DeviceSmsPusher, apiURL string, log *zap.Logger) *DevicesHandler {
+	return &DevicesHandler{svc: svc, hub: hub, smsSvc: smsSvc, apiURL: apiURL, log: log.Named("devices-handler")}
 }
 
 // ── Request / Response structs ────────────────────────────────────────
@@ -277,7 +281,7 @@ func (h *DevicesHandler) DeleteDevice(c *gin.Context) {
 	}
 
 	h.hub.Unregister(id)
-	h.hub.SendNextSmsForUser(c.Request.Context(), userID)
+	h.smsSvc.DispatchNextSmsForUser(c.Request.Context(), userID)
 
 	c.Status(http.StatusNoContent)
 }

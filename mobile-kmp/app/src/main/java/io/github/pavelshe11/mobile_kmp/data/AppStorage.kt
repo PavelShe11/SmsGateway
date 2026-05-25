@@ -22,6 +22,8 @@ class AppStorage(private val context: Context) {
         private val KEY_DEVICE_NAME     = stringPreferencesKey("device_name")
         private val KEY_DEVICE_ID       = stringPreferencesKey("device_id")
         private val KEY_SHORT_DEVICE_ID = stringPreferencesKey("short_device_id")
+        private val KEY_PANEL_URL       = stringPreferencesKey("panel_url")
+        private val KEY_SERVER_VERSION  = stringPreferencesKey("server_version")
     }
 
     val serverUrl: Flow<String?>      = context.dataStore.data.map { it[KEY_SERVER_URL] }.distinctUntilChanged()
@@ -29,6 +31,8 @@ class AppStorage(private val context: Context) {
     val deviceName: Flow<String?>     = context.dataStore.data.map { it[KEY_DEVICE_NAME] }.distinctUntilChanged()
     val deviceId: Flow<String?>       = context.dataStore.data.map { it[KEY_DEVICE_ID] }.distinctUntilChanged()
     val shortDeviceId: Flow<String?>  = context.dataStore.data.map { it[KEY_SHORT_DEVICE_ID] }.distinctUntilChanged()
+    val panelUrl: Flow<String?>       = context.dataStore.data.map { it[KEY_PANEL_URL] }.distinctUntilChanged()
+    val serverVersion: Flow<String?>  = context.dataStore.data.map { it[KEY_SERVER_VERSION] }.distinctUntilChanged()
 
     suspend fun saveServerUrl(url: String) {
         context.dataStore.edit { it[KEY_SERVER_URL] = url }
@@ -48,6 +52,14 @@ class AppStorage(private val context: Context) {
 
     suspend fun saveShortDeviceId(id: String) {
         context.dataStore.edit { it[KEY_SHORT_DEVICE_ID] = id }
+    }
+
+    suspend fun savePanelUrl(url: String) {
+        context.dataStore.edit { it[KEY_PANEL_URL] = url }
+    }
+
+    suspend fun saveServerVersion(version: String) {
+        context.dataStore.edit { it[KEY_SERVER_VERSION] = version }
     }
 
     suspend fun clearDevice() {

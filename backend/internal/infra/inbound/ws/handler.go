@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/PavelShe11/SmsGateway/backend/internal/config"
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -24,6 +25,10 @@ type DeviceService interface {
 	SetOnline(ctx context.Context, deviceID uuid.UUID, isOnline bool) error
 }
 
+type SmsDispatcher interface {
+	DispatchNextSmsForDevice(ctx context.Context, device *entity.Device)
+}
+
 var upgrader = websocket.Upgrader{
 	CheckOrigin: func(r *http.Request) bool { return true },
 }
@@ -35,12 +40,14 @@ type wsMessage struct {
 
 type Handler struct {
 	deviceSvc DeviceService
+	smsSvc    SmsDispatcher
 	hub       *Hub
 	log       *zap.Logger
+	cfg       *config.Config
 }
 
-func NewHandler(deviceSvc DeviceService, hub *Hub, log *zap.Logger) *Handler {
-	return &Handler{deviceSvc: deviceSvc, hub: hub, log: log.Named("ws-handler")}
+func NewHandler(deviceSvc DeviceService, smsSvc SmsDispatcher, hub *Hub, log *zap.Logger, cfg *config.Config) *Handler {
+	return &Handler{deviceSvc: deviceSvc, smsSvc: smsSvc, hub: hub, log: log.Named("ws-handler"), cfg: cfg}
 }
 
 // ServeWS godoc
@@ -53,6 +60,7 @@ func NewHandler(deviceSvc DeviceService, hub *Hub, log *zap.Logger) *Handler {
 //	@Description	- `device:heartbeat` — обновление статуса устройства (батарея, SIM-карты)
 //	@Description
 //	@Description	**Исходящие события (server → device):**
+//	@Description	- `server:config` — конфигурация сервера (panel_url, version), отправляется первым при подключении
 //	@Description	- `task:send_sms` — задача на отправку SMS
 //	@Description
 //	@Description	**Формат сообщений:** `{"event":"<name>","data":{...}}`
@@ -85,8 +93,9 @@ func (h *Handler) ServeWS(c *gin.Context) {
 
 	_ = h.deviceSvc.SetOnline(ctx, device.ID, true)
 	h.hub.Register(device.ID, conn, device)
+	h.hub.SendConfig(device.ID, h.cfg.HTTP.PanelURL, h.cfg.App.Version)
 	h.log.Info("device connected", zap.String("device_id", device.ID.String()))
-	h.hub.SendNextSms(ctx, device)
+	h.smsSvc.DispatchNextSmsForDevice(ctx, device)
 
 	go func() {
 		ticker := time.NewTicker(pingInterval)

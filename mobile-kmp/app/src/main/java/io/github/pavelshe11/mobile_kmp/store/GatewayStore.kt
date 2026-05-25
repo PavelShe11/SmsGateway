@@ -12,8 +12,10 @@ import io.github.pavelshe11.mobile_kmp.data.GatewayWsClient.Status
 import io.github.pavelshe11.mobile_kmp.data.SendSmsTask
 import io.github.pavelshe11.mobile_kmp.data.SmsSender
 import io.github.pavelshe11.mobile_kmp.data.SmsRepository
+import io.github.pavelshe11.mobile_kmp.data.ServerConfig
 import io.github.pavelshe11.mobile_kmp.data.WsRouter
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -34,13 +36,15 @@ interface GatewayStore : Store<GatewayStore.Intent, GatewayStore.State, Nothing>
 
     data class State(
         val isConnected: Boolean = false,
-        val connectionRequested: Boolean = false
+        val connectionRequested: Boolean = false,
+        val panelUrl: String = ""
     )
 }
 
 private sealed interface GatewayMsg {
     data class ConnectionChanged(val isConnected: Boolean) : GatewayMsg
     data class ConnectionRequestedChanged(val connectionRequested: Boolean) : GatewayMsg
+    data class PanelUrlUpdated(val url: String) : GatewayMsg
 }
 
 private class GatewayExecutor(
@@ -84,10 +88,23 @@ private class GatewayExecutor(
                     }
 
                     try {
-                        val router = WsRouter().on("task:send_sms") { data ->
-                            val task = json.decodeFromJsonElement<SendSmsTask>(data)
-                            smsSender.send(task)
-                        }
+                        val router = WsRouter()
+                            .on("task:send_sms") { data ->
+                                val task = json.decodeFromJsonElement<SendSmsTask>(data)
+                                smsSender.send(task)
+                            }.on("server:config") { data: JsonElement ->
+                                val config = json.decodeFromJsonElement<ServerConfig>(data)
+                                scope.launch {
+                                    storage.savePanelUrl(config.panelUrl)
+                                    if (config.version.isNotEmpty()) storage.saveServerVersion(
+                                        config.version
+                                    )
+
+                                    withContext(Dispatchers.Main) {
+                                        dispatch(GatewayMsg.PanelUrlUpdated(config.panelUrl))
+                                    }
+                                }
+                            }
                         wsClient.connect(apiUrl, token, router)
                         withContext(Dispatchers.Main) {
                             dispatch(GatewayMsg.ConnectionChanged(true))
@@ -141,6 +158,7 @@ private object GatewayReducer : Reducer<GatewayStore.State, GatewayMsg> {
     override fun GatewayStore.State.reduce(msg: GatewayMsg): GatewayStore.State = when (msg) {
         is GatewayMsg.ConnectionChanged -> copy(isConnected = msg.isConnected)
         is GatewayMsg.ConnectionRequestedChanged -> copy(connectionRequested = msg.connectionRequested)
+        is GatewayMsg.PanelUrlUpdated -> copy(panelUrl = msg.url)
     }
 }
 
@@ -154,6 +172,14 @@ fun StoreFactory.createGatewayStore(
     object : GatewayStore, Store<GatewayStore.Intent, GatewayStore.State, Nothing> by create(
         name = "GatewayStore",
         initialState = GatewayStore.State(),
-        executorFactory = { GatewayExecutor(wsClient, storage, deviceInfo, smsSender, smsRepository) },
+        executorFactory = {
+            GatewayExecutor(
+                wsClient,
+                storage,
+                deviceInfo,
+                smsSender,
+                smsRepository
+            )
+        },
         reducer = GatewayReducer,
     ) {}

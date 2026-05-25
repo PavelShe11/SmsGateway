@@ -1,6 +1,7 @@
 package io.github.pavelshe11.mobile_kmp.ui.screens
 
-import android.widget.ToggleButton
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -16,7 +17,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
@@ -36,11 +37,20 @@ import io.github.pavelshe11.mobile_kmp.ui.theme.*
 @Composable
 fun HomeScreen(component: HomeComponent) {
     val state by component.state.collectAsState()
-    HomeScreenContent(state = state)
+    val context = LocalContext.current
+    LaunchedEffect(component) {
+        component.openUrlEvent.collect { url ->
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }
+    }
+    HomeScreenContent(
+        state = state,
+        onOpenControlPanel = { component.onIntent(MainStore.Intent.OpenControlPanel) },
+    )
 }
 
 @Composable
-internal fun HomeScreenContent(state: MainStore.State) {
+internal fun HomeScreenContent(state: MainStore.State, onOpenControlPanel: () -> Unit = {}) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -65,13 +75,14 @@ internal fun HomeScreenContent(state: MainStore.State) {
             QueueCard(queueCount = state.queueCount)
             Spacer(Modifier.height(8.dp))
             OutlinedButton(
-                onClick = { /* TODO: open web panel */ },
+                onClick = onOpenControlPanel,
+                enabled = state.panelUrl.isNotEmpty(),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp),
                 shape = CircleShape,
-                border = androidx.compose.foundation.BorderStroke(1.5.dp, Accent),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Accent),
+                border = androidx.compose.foundation.BorderStroke(1.5.dp, if (state.panelUrl.isNotEmpty()) Accent else Border),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = if (state.panelUrl.isNotEmpty()) Accent else TextMuted),
             ) {
                 Text(
                     "Открыть панель управления",
@@ -439,7 +450,8 @@ private fun PreviewHomeOnline() {
             state = MainStore.State(
                 isConnected = true,
                 isSendingEnabled = true,
-                queueCount = 3
+                queueCount = 3,
+                panelUrl = "https://myserver.com"
             )
         )
     }

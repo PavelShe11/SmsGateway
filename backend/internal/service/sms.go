@@ -30,6 +30,11 @@ type ListSmsParams struct {
 	SortDesc        bool
 }
 
+type SmsTransport interface {
+	SendSmsTask(deviceID uuid.UUID, sms *entity.Sms) error
+	ConnectedDevicesForUser(userID uuid.UUID) []*entity.Device
+}
+
 type SmsRepository interface {
 	Create(ctx context.Context, sms *entity.Sms) (*entity.Sms, error)
 	FindByID(ctx context.Context, id, userID uuid.UUID) (*entity.Sms, error)
@@ -44,12 +49,13 @@ type SmsRepository interface {
 }
 
 type SmsService struct {
-	smsRepo SmsRepository
-	log     *zap.Logger
+	smsRepo   SmsRepository
+	transport SmsTransport
+	log       *zap.Logger
 }
 
-func NewSmsService(smsRepo SmsRepository, log *zap.Logger) *SmsService {
-	return &SmsService{smsRepo: smsRepo, log: log.Named("sms-service")}
+func NewSmsService(smsRepo SmsRepository, transport SmsTransport, log *zap.Logger) *SmsService {
+	return &SmsService{smsRepo: smsRepo, transport: transport, log: log.Named("sms-service")}
 }
 
 // Send создаёт новое исходящее SMS со статусом pending.
@@ -68,7 +74,40 @@ func (s *SmsService) Send(ctx context.Context, userID uuid.UUID, message, phoneN
 		s.log.Error("failed to create sms", zap.Error(err))
 		return uuid.Nil, err
 	}
+
+	if s.transport != nil {
+		s.DispatchNextSmsForUser(ctx, userID)
+	}
+
 	return created.ID, nil
+}
+
+func (s *SmsService) DispatchNextSmsForUser(ctx context.Context, userID uuid.UUID) {
+	if s.transport == nil {
+		return
+	}
+	for _, device := range s.transport.ConnectedDevicesForUser(userID) {
+		s.DispatchNextSmsForDevice(ctx, device)
+	}
+}
+
+func (s *SmsService) DispatchNextSmsForDevice(ctx context.Context, device *entity.Device) {
+	if s.transport == nil || !device.IsActive {
+		return
+	}
+
+	sms, err := s.smsRepo.FindPendingForDevice(ctx, device.UserID, device.ID)
+	if err != nil {
+		s.log.Debug("no pending SMS for device", zap.String("device_id", device.ID.String()), zap.Error(err))
+		return
+	}
+
+	if err := s.transport.SendSmsTask(device.ID, sms); err != nil {
+		s.log.Warn("send task:send_sms failed", zap.String("device_id", device.ID.String()), zap.Error(err))
+		return
+	}
+
+	s.log.Info("task:send_sms sent", zap.String("sms_id", sms.ID.String()), zap.String("device_id", device.ID.String()))
 }
 
 // GetByID возвращает SMS по ID (с проверкой принадлежности пользователю).

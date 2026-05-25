@@ -42,3 +42,9 @@ class WsRouter {
         private const val TAG = "WsRouter"
     }
 }
+
+@Serializable
+data class ServerConfig(
+    @SerialName("panel_url") val panelUrl: String = "",
+    val version: String = "",
+)

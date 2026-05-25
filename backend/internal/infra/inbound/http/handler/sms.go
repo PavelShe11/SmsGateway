@@ -8,7 +8,6 @@ import (
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
-	ws "github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/ws"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/shared"
 	"github.com/PavelShe11/SmsGateway/backend/internal/service"
 	"github.com/gin-gonic/gin"
@@ -21,6 +20,7 @@ type SmsServiceInterface interface {
 	GetByID(ctx context.Context, id, userID uuid.UUID) (*entity.Sms, error)
 	UpdateStatus(ctx context.Context, id, userID uuid.UUID, status string, errMsg *string) error
 	UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, simTookID *uuid.UUID, status string, errMsg *string) error
+	DispatchNextSmsForDevice(ctx context.Context, device *entity.Device)
 	CreateIncoming(ctx context.Context, userID, deviceID uuid.UUID, simID *uuid.UUID, phone, message string) (*entity.Sms, error)
 	CreateIncomingBatch(ctx context.Context, userID, deviceID uuid.UUID, items []service.IncomingItem) error
 	Delete(ctx context.Context, id, userID uuid.UUID) error
@@ -39,14 +39,13 @@ type SimFinder interface {
 type SmsHandler struct {
 	svc       SmsServiceInterface
 	simFinder SimFinder
-	hub       *ws.Hub
 	log       *zap.Logger
 }
 
 const errInvalidSimID = "invalid sim_id format"
 
-func NewSmsHandler(svc SmsServiceInterface, simFinder SimFinder, hub *ws.Hub, log *zap.Logger) *SmsHandler {
-	return &SmsHandler{svc: svc, simFinder: simFinder, hub: hub, log: log.Named("sms-handler")}
+func NewSmsHandler(svc SmsServiceInterface, simFinder SimFinder, log *zap.Logger) *SmsHandler {
+	return &SmsHandler{svc: svc, simFinder: simFinder, log: log.Named("sms-handler")}
 }
 
 // ── Request / Response structs ────────────────────────────────────────────────
@@ -338,7 +337,7 @@ func (h *SmsHandler) UpdateStatus(c *gin.Context) {
 			shared.RespondInternalError(c)
 			return
 		}
-		h.hub.SendNextSms(c.Request.Context(), device)
+		h.svc.DispatchNextSmsForDevice(c.Request.Context(), device)
 		c.Status(http.StatusNoContent)
 		return
 	}

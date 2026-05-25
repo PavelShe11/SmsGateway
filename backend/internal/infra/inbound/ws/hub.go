@@ -1,7 +1,6 @@
 package ws
 
 import (
-	"context"
 	"fmt"
 	"sync"
 	"time"
@@ -11,10 +10,6 @@ import (
 	"github.com/gorilla/websocket"
 	"go.uber.org/zap"
 )
-
-type HubSmsService interface {
-	FindPendingForDevice(ctx context.Context, userID, deviceID uuid.UUID) (*entity.Sms, error)
-}
 
 type connEntry struct {
 	conn    *websocket.Conn
@@ -36,17 +31,15 @@ func (e *connEntry) sendPing() error {
 }
 
 type Hub struct {
-	mu     sync.RWMutex
-	conns  map[uuid.UUID]*connEntry
-	smsSvc HubSmsService
-	log    *zap.Logger
+	mu    sync.RWMutex
+	conns map[uuid.UUID]*connEntry
+	log   *zap.Logger
 }
 
-func NewHub(smsSvc HubSmsService, log *zap.Logger) *Hub {
+func NewHub(log *zap.Logger) *Hub {
 	return &Hub{
-		conns:  make(map[uuid.UUID]*connEntry),
-		smsSvc: smsSvc,
-		log:    log.Named("ws-hub"),
+		conns: make(map[uuid.UUID]*connEntry),
+		log:   log.Named("ws-hub"),
 	}
 }
 
@@ -100,43 +93,30 @@ func (h *Hub) SendRestartCommand(deviceID uuid.UUID) bool {
 	return true
 }
 
-func (h *Hub) SendNextSmsForUser(ctx context.Context, userID uuid.UUID) {
+func (h *Hub) ConnectedDevicesForUser(userID uuid.UUID) []*entity.Device {
 	h.mu.RLock()
+	defer h.mu.RUnlock()
 	var devices []*entity.Device
 	for _, entry := range h.conns {
 		if entry.device.UserID == userID {
 			devices = append(devices, entry.device)
 		}
 	}
-	h.mu.RUnlock()
-
-	for _, device := range devices {
-		h.SendNextSms(ctx, device)
-	}
+	return devices
 }
 
-func (h *Hub) SendNextSms(ctx context.Context, device *entity.Device) {
-	if !device.IsActive {
-		return
-	}
-
+func (h *Hub) SendSmsTask(deviceID uuid.UUID, sms *entity.Sms) error {
 	h.mu.RLock()
-	entry, ok := h.conns[device.ID]
+	entry, ok := h.conns[deviceID]
 	h.mu.RUnlock()
 	if !ok {
-		return
-	}
-
-	sms, err := h.smsSvc.FindPendingForDevice(ctx, device.UserID, device.ID)
-	if err != nil {
-		return
+		return fmt.Errorf("device not connected")
 	}
 
 	toSim := int32(-2)
 	if sms.ToSimSlot != nil {
 		toSim = *sms.ToSimSlot
 	}
-
 	simID := ""
 	if sms.SimID != nil {
 		simID = sms.SimID.String()
@@ -150,16 +130,9 @@ func (h *Hub) SendNextSms(ctx context.Context, device *entity.Device) {
 		"sim_id":       simID,
 	})
 	if err != nil {
-		h.log.Error("marshal task:send_sms failed", zap.Error(err))
-		return
+		return err
 	}
-
-	if err := entry.send(payload); err != nil {
-		h.log.Warn("write task:send_sms failed", zap.String("device_id", device.ID.String()), zap.Error(err))
-		return
-	}
-
-	h.log.Info("task:send_sms sent", zap.String("sms_id", sms.ID.String()), zap.String("device_id", device.ID.String()))
+	return entry.send(payload)
 }
 
 func (h *Hub) SendPing(deviceID uuid.UUID) error {
@@ -170,4 +143,26 @@ func (h *Hub) SendPing(deviceID uuid.UUID) error {
 		return fmt.Errorf("device not connected")
 	}
 	return entry.sendPing()
+}
+
+func (h *Hub) SendConfig(deviceID uuid.UUID, panelURL, version string) {
+	h.mu.RLock()
+	entry, ok := h.conns[deviceID]
+	h.mu.RUnlock()
+	if !ok {
+		return
+	}
+
+	payload, err := marshalEvent("server:config", map[string]any{
+		"panel_url": panelURL,
+		"version":   version,
+	})
+	if err != nil {
+		h.log.Error("marshal server:config failed", zap.Error(err))
+		return
+	}
+
+	if err := entry.send(payload); err != nil {
+		h.log.Warn("send server:config failed", zap.String("device_id", deviceID.String()), zap.Error(err))
+	}
 }

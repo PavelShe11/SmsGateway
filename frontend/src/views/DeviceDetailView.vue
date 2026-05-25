@@ -80,14 +80,6 @@
 
           <div :style="settingRowStyle">
             <div style="flex:1">
-              <div style="font-size:13px;font-weight:500;color:#DCDCDC">Send delay (s)</div>
-              <div style="font-size:11px;color:#8A9199;margin-top:2px">Pause between consecutive messages.</div>
-            </div>
-            <BaseInput :modelValue="String(d.sms_delay)" mono :style="{ width: '80px' }" @update:modelValue="onDelayInput" @enter="commitDelay"/>
-          </div>
-
-          <div :style="settingRowStyle">
-            <div style="flex:1">
               <div style="font-size:13px;font-weight:500;color:#DCDCDC">Default SIM</div>
               <div style="font-size:11px;color:#8A9199;margin-top:2px">Used when message has no SIM specified.</div>
             </div>
@@ -153,7 +145,7 @@
               </td>
               <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px' }">{{ r.phone_number }}</td>
               <td :style="{ ...tdStyle, color: '#8A9199', maxWidth: '360px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }">{{ r.message }}</td>
-              <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px', color: '#8A9199' }">{{ r.sim_took_id || r.sim_id || '—' }}</td>
+              <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px', color: '#8A9199' }">{{ r.sim_took_slot != null ? `Slot ${r.sim_took_slot}` : '—' }}</td>
             </tr>
           </tbody>
         </table>
@@ -193,7 +185,6 @@ import KpiTile from '../components/ui/KpiTile.vue'
 import SectionHead from '../components/ui/SectionHead.vue'
 import BaseCard from '../components/ui/BaseCard.vue'
 import BaseButton from '../components/ui/BaseButton.vue'
-import BaseInput from '../components/ui/BaseInput.vue'
 import BaseSelect from '../components/ui/BaseSelect.vue'
 import BaseToggle from '../components/ui/BaseToggle.vue'
 import JbConfirm from '../components/ui/JbConfirm.vue'

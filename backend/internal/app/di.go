@@ -176,7 +176,7 @@ func (d *diContainer) ApiKeyRepo() *repo.ApiKeyRepo {
 
 func (d *diContainer) SmsService() *service.SmsService {
 	if d.smsService == nil {
-		d.smsService = service.NewSmsService(d.SmsRepo(), d.Logger())
+		d.smsService = service.NewSmsService(d.SmsRepo(), d.WsHub(), d.Logger())
 	}
 	return d.smsService
 }
@@ -190,14 +190,14 @@ func (d *diContainer) ApiKeyService() *service.ApiKeyService {
 
 func (d *diContainer) WsHub() *ws.Hub {
 	if d.wsHub == nil {
-		d.wsHub = ws.NewHub(d.SmsService(), d.Logger())
+		d.wsHub = ws.NewHub(d.Logger())
 	}
 	return d.wsHub
 }
 
 func (d *diContainer) SmsHandler() *handler.SmsHandler {
 	if d.smsHandler == nil {
-		d.smsHandler = handler.NewSmsHandler(d.SmsService(), d.SimRepo(), d.WsHub(), d.Logger())
+		d.smsHandler = handler.NewSmsHandler(d.SmsService(), d.SimRepo(), d.Logger())
 	}
 	return d.smsHandler
 }
@@ -232,7 +232,7 @@ func (d *diContainer) DeviceService() *service.DeviceService {
 
 func (d *diContainer) DeviceHandler() *handler.DevicesHandler {
 	if d.deviceHandler == nil {
-		d.deviceHandler = handler.NewDevicesHandler(d.DeviceService(), d.WsHub(), d.Config().HTTP.ApiURL, d.Logger())
+		d.deviceHandler = handler.NewDevicesHandler(d.DeviceService(), d.WsHub(), d.SmsService(), d.Config().HTTP.ApiURL, d.Logger())
 	}
 	return d.deviceHandler
 }
@@ -264,7 +264,7 @@ func (d *diContainer) ConnectHandler() *handler.ConnectHandler {
 
 func (d *diContainer) WsHandler() *ws.Handler {
 	if d.wsHandler == nil {
-		d.wsHandler = ws.NewHandler(d.DeviceService(), d.WsHub(), d.Logger())
+		d.wsHandler = ws.NewHandler(d.DeviceService(), d.SmsService(), d.WsHub(), d.Logger(), d.Config())
 	}
 	return d.wsHandler
 }
