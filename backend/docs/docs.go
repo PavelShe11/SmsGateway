@@ -753,10 +753,10 @@ const docTemplate = `{
                 "tags": [
                     "sms"
                 ],
-                "summary": "Получение входящего SMS от устройства",
+                "summary": "Получение входящих SMS от устройства (пакетно)",
                 "parameters": [
                     {
-                        "description": "Данные входящего SMS",
+                        "description": "Пакет входящих SMS: { \\",
                         "name": "request",
                         "in": "body",
                         "required": true,
@@ -1078,7 +1078,7 @@ const docTemplate = `{
         },
         "/ws": {
             "get": {
-                "description": "Устанавливает постоянное WebSocket-соединение с Android-устройством.\nПосле подключения сервер немедленно отправляет все ожидающие SMS-задачи.\n\n**Входящие события (device → server):**\n- ` + "`" + `device:heartbeat` + "`" + ` — обновление статуса устройства (батарея, SIM-карты)\n\n**Исходящие события (server → device):**\n- ` + "`" + `task:send_sms` + "`" + ` — задача на отправку SMS\n\n**Формат сообщений:** ` + "`" + `{\"event\":\"\u003cname\u003e\",\"data\":{...}}` + "`" + `",
+                "description": "Устанавливает постоянное WebSocket-соединение с Android-устройством.\nПосле подключения сервер немедленно отправляет все ожидающие SMS-задачи.\n\n**Входящие события (device → server):**\n- ` + "`" + `device:heartbeat` + "`" + ` — обновление статуса устройства (батарея, SIM-карты)\n\n**Исходящие события (server → device):**\n- ` + "`" + `server:config` + "`" + ` — конфигурация сервера (panel_url, version), отправляется первым при подключении\n- ` + "`" + `task:send_sms` + "`" + ` — задача на отправку SMS\n\n**Формат сообщений:** ` + "`" + `{\"event\":\"\u003cname\u003e\",\"data\":{...}}` + "`" + `",
                 "tags": [
                     "WebSocket"
                 ],
@@ -1341,25 +1341,36 @@ const docTemplate = `{
                 }
             }
         },
-        "internal_infra_inbound_http_handler.receiveSmsRequest": {
+        "internal_infra_inbound_http_handler.receiveSmsItem": {
             "type": "object",
             "required": [
-                "device_id",
                 "message",
                 "phone_number"
             ],
             "properties": {
-                "device_id": {
-                    "type": "string"
-                },
                 "message": {
                     "type": "string"
                 },
                 "phone_number": {
                     "type": "string"
                 },
-                "sim_id": {
-                    "type": "string"
+                "sim_slot": {
+                    "type": "integer"
+                }
+            }
+        },
+        "internal_infra_inbound_http_handler.receiveSmsRequest": {
+            "type": "object",
+            "required": [
+                "items"
+            ],
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "$ref": "#/definitions/internal_infra_inbound_http_handler.receiveSmsItem"
+                    }
                 }
             }
         },
@@ -1399,6 +1410,9 @@ const docTemplate = `{
         "internal_infra_inbound_http_handler.simResponse": {
             "type": "object",
             "properties": {
+                "id": {
+                    "type": "string"
+                },
                 "operator": {
                     "type": "string"
                 },
@@ -1443,6 +1457,9 @@ const docTemplate = `{
                 "sim_took_id": {
                     "type": "string"
                 },
+                "sim_took_slot": {
+                    "type": "integer"
+                },
                 "status": {
                     "type": "string"
                 },
@@ -1486,6 +1503,12 @@ const docTemplate = `{
             "properties": {
                 "error": {
                     "type": "string"
+                },
+                "sim_id": {
+                    "type": "string"
+                },
+                "sim_slot": {
+                    "type": "integer"
                 },
                 "status": {
                     "type": "string"

@@ -88,6 +88,7 @@ LEFT JOIN sims sim ON sim.id = s.sim_id
 WHERE s.user_id = $1
   AND s.direction = 'outgoing'
   AND s.status = 'pending'
+  AND EXISTS (SELECT 1 FROM devices d WHERE d.id = $2 AND d.is_active = true)
   AND (
     (s.device_id IS NULL AND s.sim_id IS NULL)
     OR s.device_id = $2
@@ -95,6 +96,11 @@ WHERE s.user_id = $1
   )
 ORDER BY s.created_at ASC
 LIMIT 1;
+
+-- name: ClaimSmsForDevice :execrows
+UPDATE sms
+SET status = 'processing', device_took_id = $1, updated_at = NOW()
+WHERE id = $2 AND status = 'pending';
 
 -- name: CountSmsByStatusForPeriod :many
 SELECT status, COUNT(*) AS count

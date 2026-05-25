@@ -43,6 +43,7 @@ type SmsRepository interface {
 	List(ctx context.Context, params ListSmsParams) ([]*entity.Sms, int64, error)
 	CountByStatus(ctx context.Context, userID uuid.UUID) (map[string]int64, error)
 	FindPendingForDevice(ctx context.Context, userID, deviceID uuid.UUID) (*entity.Sms, error)
+	ClaimForDevice(ctx context.Context, smsID, deviceID uuid.UUID) (bool, error)
 	UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, simTookID *uuid.UUID, status string, errMsg *string) error
 	CreateIncoming(ctx context.Context, userID, deviceID uuid.UUID, simID *uuid.UUID, phone, message string) (*entity.Sms, error)
 	CreateIncomingBatch(ctx context.Context, userID, deviceID uuid.UUID, items []IncomingItem) error
@@ -92,7 +93,7 @@ func (s *SmsService) DispatchNextSmsForUser(ctx context.Context, userID uuid.UUI
 }
 
 func (s *SmsService) DispatchNextSmsForDevice(ctx context.Context, device *entity.Device) {
-	if s.transport == nil || !device.IsActive {
+	if s.transport == nil {
 		return
 	}
 
@@ -102,8 +103,22 @@ func (s *SmsService) DispatchNextSmsForDevice(ctx context.Context, device *entit
 		return
 	}
 
+	claimed, err := s.smsRepo.ClaimForDevice(ctx, sms.ID, device.ID)
+	if err != nil {
+		s.log.Error("claim SMS failed", zap.String("sms_id", sms.ID.String()), zap.Error(err))
+		return
+	}
+	if !claimed {
+		s.log.Debug("SMS already claimed by another device", zap.String("sms_id", sms.ID.String()))
+		return
+	}
+
 	if err := s.transport.SendSmsTask(device.ID, sms); err != nil {
-		s.log.Warn("send task:send_sms failed", zap.String("device_id", device.ID.String()), zap.Error(err))
+		s.log.Warn("send task:send_sms failed, resetting to pending",
+			zap.String("sms_id", sms.ID.String()),
+			zap.String("device_id", device.ID.String()),
+			zap.Error(err))
+		_ = s.smsRepo.UpdateStatus(ctx, sms.ID, sms.UserID, "pending", nil)
 		return
 	}
 

@@ -220,8 +220,8 @@ func (r *SmsRepo) CountByStatus(ctx context.Context, userID uuid.UUID) (map[stri
 
 func (r *SmsRepo) FindPendingForDevice(ctx context.Context, userID, deviceID uuid.UUID) (*entity.Sms, error) {
 	row, err := r.q.FindPendingSmsForDevice(ctx, sqlcdb.FindPendingSmsForDeviceParams{
-		UserID:   userID,
-		DeviceID: uuid.NullUUID{UUID: deviceID, Valid: true},
+		UserID: userID,
+		ID:     deviceID,
 	})
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -244,6 +244,17 @@ func (r *SmsRepo) FindPendingForDevice(ctx context.Context, userID, deviceID uui
 		CreatedAt:    row.CreatedAt,
 		UpdatedAt:    row.UpdatedAt,
 	}, nil
+}
+
+func (r *SmsRepo) ClaimForDevice(ctx context.Context, smsID, deviceID uuid.UUID) (bool, error) {
+	n, err := r.q.ClaimSmsForDevice(ctx, sqlcdb.ClaimSmsForDeviceParams{
+		DeviceTookID: uuid.NullUUID{UUID: deviceID, Valid: true},
+		ID:           smsID,
+	})
+	if err != nil {
+		return false, err
+	}
+	return n == 1, nil
 }
 
 func (r *SmsRepo) UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, simTookID *uuid.UUID, status string, errMsg *string) error {

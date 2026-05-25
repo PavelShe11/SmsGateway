@@ -14,6 +14,25 @@ import (
 	"github.com/lib/pq"
 )
 
+const claimSmsForDevice = `-- name: ClaimSmsForDevice :execrows
+UPDATE sms
+SET status = 'processing', device_took_id = $1, updated_at = NOW()
+WHERE id = $2 AND status = 'pending'
+`
+
+type ClaimSmsForDeviceParams struct {
+	DeviceTookID uuid.NullUUID `json:"device_took_id"`
+	ID           uuid.UUID     `json:"id"`
+}
+
+func (q *Queries) ClaimSmsForDevice(ctx context.Context, arg ClaimSmsForDeviceParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, claimSmsForDevice, arg.DeviceTookID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const countIncomingForPeriod = `-- name: CountIncomingForPeriod :one
 SELECT COUNT(*) FROM sms
 WHERE user_id = $1
@@ -322,6 +341,7 @@ LEFT JOIN sims sim ON sim.id = s.sim_id
 WHERE s.user_id = $1
   AND s.direction = 'outgoing'
   AND s.status = 'pending'
+  AND EXISTS (SELECT 1 FROM devices d WHERE d.id = $2 AND d.is_active = true)
   AND (
     (s.device_id IS NULL AND s.sim_id IS NULL)
     OR s.device_id = $2
@@ -332,8 +352,8 @@ LIMIT 1
 `
 
 type FindPendingSmsForDeviceParams struct {
-	UserID   uuid.UUID     `json:"user_id"`
-	DeviceID uuid.NullUUID `json:"device_id"`
+	UserID uuid.UUID `json:"user_id"`
+	ID     uuid.UUID `json:"id"`
 }
 
 type FindPendingSmsForDeviceRow struct {
@@ -354,7 +374,7 @@ type FindPendingSmsForDeviceRow struct {
 }
 
 func (q *Queries) FindPendingSmsForDevice(ctx context.Context, arg FindPendingSmsForDeviceParams) (FindPendingSmsForDeviceRow, error) {
-	row := q.db.QueryRowContext(ctx, findPendingSmsForDevice, arg.UserID, arg.DeviceID)
+	row := q.db.QueryRowContext(ctx, findPendingSmsForDevice, arg.UserID, arg.ID)
 	var i FindPendingSmsForDeviceRow
 	err := row.Scan(
 		&i.ID,
