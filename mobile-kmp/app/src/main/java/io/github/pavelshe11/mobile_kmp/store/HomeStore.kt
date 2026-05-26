@@ -34,6 +34,9 @@ interface MainStore : Store<MainStore.Intent, MainStore.State, MainStore.Label> 
 private sealed interface MainMsg {
     data class GatewayStateUpdated(val isConnected: Boolean) : MainMsg
     data class PanelUrlUpdated(val url: String) : MainMsg
+    data class ServerUrlUpdated(val url: String) : MainMsg
+    data class SendingEnabledUpdated(val isActive: Boolean) : MainMsg
+    data class QueueCountUpdated(val count: Int) : MainMsg
 }
 
 private class MainExecutor(
@@ -45,13 +48,19 @@ private class MainExecutor(
             gatewayStore.states.collect { gs ->
                 dispatch(MainMsg.GatewayStateUpdated(gs.isConnected))
                 dispatch(MainMsg.PanelUrlUpdated(gs.panelUrl))
+                dispatch(MainMsg.ServerUrlUpdated(gs.serverUrl))
+                dispatch(MainMsg.SendingEnabledUpdated(gs.isSendingEnabled))
+                dispatch(MainMsg.QueueCountUpdated(gs.queueCount))
             }
         }
     }
 
     override fun executeIntent(intent: MainStore.Intent) {
         when (intent) {
-            MainStore.Intent.Reconnect -> gatewayStore.accept(GatewayStore.Intent.StartConnection)
+            MainStore.Intent.Reconnect -> {
+                gatewayStore.accept(GatewayStore.Intent.StopConnection)
+                gatewayStore.accept(GatewayStore.Intent.StartConnection)
+            }
             MainStore.Intent.OpenControlPanel -> publish(MainStore.Label.OpenControlPanel(state().panelUrl))
         }
     }
@@ -61,6 +70,9 @@ private object MainReducer : Reducer<MainStore.State, MainMsg> {
     override fun MainStore.State.reduce(msg: MainMsg): MainStore.State = when (msg) {
         is MainMsg.GatewayStateUpdated -> copy(isConnected = msg.isConnected)
         is MainMsg.PanelUrlUpdated -> copy(panelUrl = msg.url)
+        is MainMsg.ServerUrlUpdated -> copy(serverUrl = msg.url)
+        is MainMsg.SendingEnabledUpdated -> copy(isSendingEnabled = msg.isActive)
+        is MainMsg.QueueCountUpdated -> copy(queueCount = msg.count)
     }
 }
 

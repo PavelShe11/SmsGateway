@@ -61,6 +61,7 @@ func NewHandler(deviceSvc DeviceService, smsSvc SmsDispatcher, hub *Hub, log *za
 //	@Description
 //	@Description	**Исходящие события (server → device):**
 //	@Description	- `server:config` — конфигурация сервера (panel_url, version), отправляется первым при подключении
+//	@Description	- `server:device_state` — состояние устройства (is_active), отправляется при подключении и при изменении
 //	@Description	- `task:send_sms` — задача на отправку SMS
 //	@Description
 //	@Description	**Формат сообщений:** `{"event":"<name>","data":{...}}`
@@ -94,6 +95,7 @@ func (h *Handler) ServeWS(c *gin.Context) {
 	_ = h.deviceSvc.SetOnline(ctx, device.ID, true)
 	h.hub.Register(device.ID, conn, device)
 	h.hub.SendConfig(device.ID, h.cfg.HTTP.PanelURL, h.cfg.App.Version)
+	h.hub.SendDeviceState(device.ID, device.IsActive)
 	h.log.Info("device connected", zap.String("device_id", device.ID.String()))
 	h.smsSvc.DispatchNextSmsForDevice(ctx, device)
 

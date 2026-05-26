@@ -16,6 +16,10 @@ import io.github.pavelshe11.mobile_kmp.di.AppGraph
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 @Inject
@@ -32,8 +36,12 @@ class SmsSender(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    private val _activeSendsCount = MutableStateFlow(0)
+    val activeSendsCount: StateFlow<Int> = _activeSendsCount.asStateFlow()
+
     fun send(task: SendSmsTask) {
         scope.launch {
+            _activeSendsCount.update { it + 1 }
             smsRepository.reportSmsStatus(task.smsId, "processing")
 
             val sentAction = "$ACTION_SENT.${task.smsId}"
@@ -44,6 +52,7 @@ class SmsSender(
                     ctx.unregisterReceiver(this)
                     val ok = resultCode == Activity.RESULT_OK
                     val slot = resolveActualSlot(task.toSim)
+                    _activeSendsCount.update { count: Int -> (count - 1).coerceAtLeast(0) }
                     scope.launch {
                         smsRepository.reportSmsStatus(
                             task.smsId,
@@ -98,6 +107,7 @@ class SmsSender(
                 context.unregisterReceiver(sentReceiver)
                 context.unregisterReceiver(deliveredReceiver)
                 smsRepository.reportSmsStatus(task.smsId, "send_error", e.message, resolveActualSlot(task.toSim))
+                _activeSendsCount.update { (it - 1).coerceAtLeast(0) }
             }
         }
     }

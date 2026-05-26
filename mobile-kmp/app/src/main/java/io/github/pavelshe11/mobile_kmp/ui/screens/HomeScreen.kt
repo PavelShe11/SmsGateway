@@ -46,11 +46,16 @@ fun HomeScreen(component: HomeComponent) {
     HomeScreenContent(
         state = state,
         onOpenControlPanel = { component.onIntent(MainStore.Intent.OpenControlPanel) },
+        onReconnect = { component.onIntent(MainStore.Intent.Reconnect) },
     )
 }
 
 @Composable
-internal fun HomeScreenContent(state: MainStore.State, onOpenControlPanel: () -> Unit = {}) {
+internal fun HomeScreenContent(
+    state: MainStore.State,
+    onOpenControlPanel: () -> Unit = {},
+    onReconnect: () -> Unit = {},
+) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -70,7 +75,7 @@ internal fun HomeScreenContent(state: MainStore.State, onOpenControlPanel: () ->
             modifier = Modifier.padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            ConnectionCard(isConnected = state.isConnected, serverUrl = state.serverUrl)
+            ConnectionCard(isConnected = state.isConnected, serverUrl = state.serverUrl, onReconnect = onReconnect)
             SendingCard(isSendingEnabled = state.isSendingEnabled)
             QueueCard(queueCount = state.queueCount)
             Spacer(Modifier.height(8.dp))
@@ -99,7 +104,7 @@ internal fun HomeScreenContent(state: MainStore.State, onOpenControlPanel: () ->
 }
 
 @Composable
-private fun ConnectionCard(isConnected: Boolean, serverUrl: String) {
+private fun ConnectionCard(isConnected: Boolean, serverUrl: String, onReconnect: () -> Unit) {
     val statusColor = if (isConnected) Success else TextMuted
     val infiniteTransition = rememberInfiniteTransition(label = "ring")
     val ringScale by infiniteTransition.animateFloat(
@@ -159,13 +164,13 @@ private fun ConnectionCard(isConnected: Boolean, serverUrl: String) {
                 )
             }
 
-            IconButton({}) {
+            IconButton(onReconnect) {
                 RefreshIcon(size = 16.dp, color = TextMuted)
             }
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            "$serverUrl · ${if (isConnected) "ping 42ms" else "недоступен"}",
+            serverUrl,
             fontSize = 12.sp, fontWeight = FontWeight.W600, color = TextMuted,
         )
     }
@@ -207,7 +212,7 @@ private fun SendingCard(isSendingEnabled: Boolean) {
                             color = TextPrimary
                         )
                     }
-                    Switch(true, {}, enabled = false)
+                    Switch(isSendingEnabled, {}, enabled = false)
                 }
                 Text(
                     "Управляется из веб-панели",
@@ -451,7 +456,8 @@ private fun PreviewHomeOnline() {
                 isConnected = true,
                 isSendingEnabled = true,
                 queueCount = 3,
-                panelUrl = "https://myserver.com"
+                panelUrl = "https://myserver.com",
+                serverUrl = "wss://myserver.com",
             )
         )
     }
@@ -465,7 +471,8 @@ private fun PreviewHomeOffline() {
             state = MainStore.State(
                 isConnected = false,
                 isSendingEnabled = false,
-                queueCount = 0
+                queueCount = 0,
+                serverUrl = "wss://myserver.com",
             )
         )
     }

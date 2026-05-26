@@ -30,6 +30,7 @@ TODO: DeviceHubInterface - вынести в сервис
 type DeviceHubInterface interface {
 	SendRestartCommand(deviceID uuid.UUID) bool
 	Unregister(deviceID uuid.UUID)
+	SendDeviceState(deviceID uuid.UUID, isActive bool)
 }
 
 type DeviceSmsPusher interface {
@@ -241,6 +242,10 @@ func (h *DevicesHandler) EditDevice(c *gin.Context) {
 		h.log.Error("edit device failed", zap.String("id", c.Param("device_id")), zap.Error(err))
 		shared.RespondInternalError(c)
 		return
+	}
+
+	if req.IsActive != nil {
+		h.hub.SendDeviceState(id, *req.IsActive)
 	}
 
 	c.Status(http.StatusNoContent)

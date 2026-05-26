@@ -166,3 +166,25 @@ func (h *Hub) SendConfig(deviceID uuid.UUID, panelURL, version string) {
 		h.log.Warn("send server:config failed", zap.String("device_id", deviceID.String()), zap.Error(err))
 	}
 }
+
+func (h *Hub) SendDeviceState(deviceID uuid.UUID, isActive bool) {
+	h.mu.RLock()
+	entry, ok := h.conns[deviceID]
+	h.mu.RUnlock()
+	h.log.Info("SendDeviceState", zap.String("device_id", deviceID.String()), zap.Bool("is_active", isActive), zap.Bool("device_online", ok))
+	if !ok {
+		return
+	}
+
+	payload, err := marshalEvent("server:device_state", map[string]any{
+		"is_active": isActive,
+	})
+	if err != nil {
+		h.log.Error("marshal server:device_state failed", zap.Error(err))
+		return
+	}
+
+	if err := entry.send(payload); err != nil {
+		h.log.Warn("send server:device_state failed", zap.String("device_id", deviceID.String()), zap.Error(err))
+	}
+}

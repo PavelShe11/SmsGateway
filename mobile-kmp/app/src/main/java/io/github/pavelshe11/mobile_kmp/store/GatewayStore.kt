@@ -13,6 +13,7 @@ import io.github.pavelshe11.mobile_kmp.data.SendSmsTask
 import io.github.pavelshe11.mobile_kmp.data.SmsSender
 import io.github.pavelshe11.mobile_kmp.data.SmsRepository
 import io.github.pavelshe11.mobile_kmp.data.ServerConfig
+import io.github.pavelshe11.mobile_kmp.data.DeviceState
 import io.github.pavelshe11.mobile_kmp.data.WsRouter
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -37,7 +38,10 @@ interface GatewayStore : Store<GatewayStore.Intent, GatewayStore.State, Nothing>
     data class State(
         val isConnected: Boolean = false,
         val connectionRequested: Boolean = false,
-        val panelUrl: String = ""
+        val panelUrl: String = "",
+        val isSendingEnabled: Boolean = true,
+        val queueCount: Int = 0,
+        val serverUrl: String = "",
     )
 }
 
@@ -45,6 +49,9 @@ private sealed interface GatewayMsg {
     data class ConnectionChanged(val isConnected: Boolean) : GatewayMsg
     data class ConnectionRequestedChanged(val connectionRequested: Boolean) : GatewayMsg
     data class PanelUrlUpdated(val url: String) : GatewayMsg
+    data class SendingEnabledUpdated(val isActive: Boolean) : GatewayMsg
+    data class QueueCountUpdated(val count: Int) : GatewayMsg
+    data class ServerUrlUpdated(val url: String) : GatewayMsg
 }
 
 private class GatewayExecutor(
@@ -62,6 +69,16 @@ private class GatewayExecutor(
     private val json = Json { ignoreUnknownKeys = true }
 
     private val mutex = Mutex()
+
+    init {
+        scope.launch {
+            smsSender.activeSendsCount.collect { count: Int ->
+                withContext(Dispatchers.Main) {
+                    dispatch(GatewayMsg.QueueCountUpdated(count))
+                }
+            }
+        }
+    }
 
     override fun executeIntent(intent: GatewayStore.Intent) {
         when (intent) {
@@ -86,6 +103,9 @@ private class GatewayExecutor(
                         delay(5_000)
                         continue
                     }
+                    withContext(Dispatchers.Main) {
+                        dispatch(GatewayMsg.ServerUrlUpdated(apiUrl))
+                    }
 
                     try {
                         val router = WsRouter()
@@ -104,6 +124,15 @@ private class GatewayExecutor(
                                         dispatch(GatewayMsg.PanelUrlUpdated(config.panelUrl))
                                     }
                                 }
+                            }.on("server:device_state") { data: JsonElement ->
+                                val state = json.decodeFromJsonElement<DeviceState>(data)
+                                scope.launch {
+                                    withContext(Dispatchers.Main) {
+                                        dispatch(GatewayMsg.SendingEnabledUpdated(state.isActive))
+                                    }
+                                }
+                            }.on("command:restart") { _: JsonElement ->
+                                scope.launch { wsClient.disconnect() }
                             }
                         wsClient.connect(apiUrl, token, router)
                         withContext(Dispatchers.Main) {
@@ -159,6 +188,9 @@ private object GatewayReducer : Reducer<GatewayStore.State, GatewayMsg> {
         is GatewayMsg.ConnectionChanged -> copy(isConnected = msg.isConnected)
         is GatewayMsg.ConnectionRequestedChanged -> copy(connectionRequested = msg.connectionRequested)
         is GatewayMsg.PanelUrlUpdated -> copy(panelUrl = msg.url)
+        is GatewayMsg.SendingEnabledUpdated -> copy(isSendingEnabled = msg.isActive)
+        is GatewayMsg.QueueCountUpdated -> copy(queueCount = msg.count)
+        is GatewayMsg.ServerUrlUpdated -> copy(serverUrl = msg.url)
     }
 }
 
