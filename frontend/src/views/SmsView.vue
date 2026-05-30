@@ -48,7 +48,7 @@
     </div>
 
     <!-- Table -->
-    <div style="flex:1;overflow:auto;background:#1B1F24">
+    <div ref="tableContainer" style="flex:1;overflow:auto;background:#1B1F24">
       <EmptyState v-if="!sms.smsList.length"
         text="// no messages match these filters"
         hint="Try clearing the search or status filter."/>
@@ -187,7 +187,7 @@
 </style>
 
 <script setup>
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { useSmsStore } from '../stores/sms'
 import { useDevicesStore } from '../stores/devices'
 import { STATUS_META } from '../tokens'
@@ -203,6 +203,39 @@ import { emitToast } from '../composables/useToast'
 
 const sms = useSmsStore()
 const devicesStore = useDevicesStore()
+
+const tableContainer = ref(null)
+function recalcPageSize() {
+  if (!tableContainer.value) return
+  const containerH = tableContainer.value.getBoundingClientRect().height
+  const headEl = tableContainer.value.querySelector('thead tr')
+  const rowEl = tableContainer.value.querySelector('tbody tr')
+  const headH = headEl ? headEl.getBoundingClientRect().height : 30
+  const rowH = rowEl ? rowEl.getBoundingClientRect().height : 40
+  const rows = Math.floor((containerH - headH) / rowH) + 1
+  const size = Math.max(5, rows)
+  if (size !== sms.pagination.page_size) {
+    sms.pagination.page_size = size
+    sms.pagination.page = 1
+    sms.fetchSms()
+  }
+}
+
+watch(() => sms.smsList.length, async (len) => {
+  if (len === 0 || !tableContainer.value) return
+  await nextTick()
+  const containerH = tableContainer.value.getBoundingClientRect().height
+  const headEl = tableContainer.value.querySelector('thead tr')
+  const rowEl = tableContainer.value.querySelector('tbody tr')
+  const headH = headEl ? headEl.getBoundingClientRect().height : 30
+  const rowH = rowEl ? rowEl.getBoundingClientRect().height : 40
+  const size = Math.max(5, Math.floor((containerH - headH) / rowH) + 1)
+  sms.pagination.page_size = size
+  sms.pagination.page = 1
+  sms.fetchSms()
+}, { once: true })
+
+let ro = null
 
 const phoneNumber = ref('')
 const messageText = ref('')
@@ -409,7 +442,13 @@ watch(deviceFilter, (val) => {
 })
 
 onMounted(() => {
-  sms.fetchSms()
   if (!devicesStore.devices.length) devicesStore.fetchDevices()
+  ro = new ResizeObserver(recalcPageSize)
+  ro.observe(tableContainer.value)
+  recalcPageSize()
+})
+
+onUnmounted(() => {
+  ro?.disconnect()
 })
 </script>

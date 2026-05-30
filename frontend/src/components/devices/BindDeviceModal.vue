@@ -138,10 +138,23 @@ async function generate() {
 }
 
 function copyLink() {
-  navigator.clipboard.writeText(connectUrl.value).then(() => {
+  const text = connectUrl.value
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(text).then(() => {
+      copied.value = true
+      setTimeout(() => { copied.value = false }, 2000)
+    })
+  } else {
+    const el = document.createElement('textarea')
+    el.value = text
+    el.style.cssText = 'position:fixed;opacity:0'
+    document.body.appendChild(el)
+    el.select()
+    document.execCommand('copy')
+    document.body.removeChild(el)
     copied.value = true
     setTimeout(() => { copied.value = false }, 2000)
-  })
+  }
 }
 
 onMounted(() => {
