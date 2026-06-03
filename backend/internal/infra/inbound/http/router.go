@@ -38,7 +38,26 @@ func NewRouter(
 		AllowCredentials: true,
 	}))
 
-	g.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
+	// Swagger UI: 4 документа по способу авторизации.
+	// /swagger/all/     — все эндпоинты
+	// /swagger/session/ — только sessionAuth
+	// /swagger/apikey/  — только apiKeyAuth
+	// /swagger/device/  — только deviceToken
+	g.GET("/swagger/all/*any", ginSwagger.WrapHandler(swaggerFiles.Handler, ginSwagger.URL("../doc-all.json")))
+	g.GET("/swagger/session/*any", ginSwagger.WrapHandler(swaggerFiles.Handler, ginSwagger.URL("../doc-session.json")))
+	g.GET("/swagger/apikey/*any", ginSwagger.WrapHandler(swaggerFiles.Handler, ginSwagger.URL("../doc-apikey.json")))
+	g.GET("/swagger/device/*any", ginSwagger.WrapHandler(swaggerFiles.Handler, ginSwagger.URL("../doc-device.json")))
+
+	g.GET("/swagger/doc-all.json", swaggerFilteredSpec(""))
+	g.GET("/swagger/doc-session.json", swaggerFilteredSpec("sessionAuth"))
+	g.GET("/swagger/doc-apikey.json", swaggerFilteredSpec("apiKeyAuth"))
+	g.GET("/swagger/doc-device.json", swaggerFilteredSpec("deviceToken"))
+
+	g.GET("/swagger", func(c *gin.Context) {
+		// Traefik стрипает /api/, поэтому редиректим с учётом внешнего префикса.
+		prefix := c.GetHeader("X-Forwarded-Prefix")
+		c.Redirect(http.StatusMovedPermanently, prefix+"/swagger/all/index.html")
+	})
 
 	g.GET("/health", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
