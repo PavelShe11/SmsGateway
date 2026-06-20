@@ -1,163 +1,198 @@
 <template>
-  <div style="flex:1;display:flex;flex-direction:column;background:#0F172A;color:#DCDCDC;min-height:0">
+  <div style="flex:1;display:flex;flex-direction:column;background:#191919;color:#FFFFFF;min-height:0">
 
-    <!-- Breadcrumb header -->
-    <div style="padding:10px 16px;border-bottom:1px solid #2B313A;display:flex;align-items:center;gap:8px">
-      <button @click="$router.push('/devices')" style="background:transparent;border:none;color:#8A9199;cursor:pointer;display:inline-flex;align-items:center;gap:4px;font-size:12px;padding:0">
-        <AppIcon name="chevronLeft" :size="14" color="currentColor"/> Devices
-      </button>
-      <span style="color:#5C6370">/</span>
-      <span style="font-size:13px;font-weight:600;color:#DCDCDC">{{ d?.name || '...' }}</span>
-      <span v-if="d?.short_id" style="font-family:'JetBrains Mono',monospace;font-size:11px;color:#8A9199;margin-left:4px">#{{ d.short_id }}</span>
-      <span style="flex:1"/>
-      <AutoRefreshControl storageKey="device-detail" @refresh="load()"/>
-      <span v-if="d" :style="{
-        display:'inline-flex',alignItems:'center',gap:'4px',fontSize:'11px',
-        color: d.is_online ? '#6A8759' : '#5C6370',fontWeight:600
-      }">
-        <span :style="{ width:'6px',height:'6px',borderRadius:'50%',background: d.is_online ? '#6A8759' : '#5C6370' }"/>
-        {{ d.is_online ? 'online' : 'offline' }}
-      </span>
+    <div v-if="!d" style="flex:1;padding:24px;font-family:'JetBrains Mono',monospace;color:#666666">
+      // загрузка...
     </div>
 
-    <div v-if="!d" style="flex:1;padding:24px;font-family:'JetBrains Mono',monospace;color:#8A9199">
-      // loading...
-    </div>
-
-    <div v-else style="flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:16px">
+    <div v-else style="flex:1;overflow:auto;padding:20px;display:flex;flex-direction:column;gap:16px">
 
       <!-- KPI strip -->
-      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px">
+      <div class="az-grid-4">
         <KpiTile
-          label="Battery"
+          label="Батарея"
           :value="d.is_online ? `${d.battery}%` : '—'"
-          :sub="d.is_online ? (d.is_charging ? 'charging' : 'on battery') : 'offline'"
-          :gutter="d.is_online ? batteryGutter : '#5C6370'"
+          :sub="d.is_online ? (d.is_charging ? 'заряжается' : 'от батареи') : 'offline'"
           icon="battery"
-        >
-          <template v-if="d.is_online && d.is_charging" #value>
-            <span style="display:inline-flex;align-items:center;gap:8px">
-              {{ d.battery }}%
-              <AppIcon name="zap" :size="18" :color="batteryGutter"/>
-            </span>
-          </template>
-        </KpiTile>
+        />
         <KpiTile
-          label="Queue"
-          :value="d.is_online ? d.queue : '—'"
-          :sub="d.is_online ? (d.queue > 0 ? 'pending' : 'idle') : 'offline'"
-          :gutter="d.is_online && d.queue > 0 ? '#38BDF8' : '#5C6370'"
+          label="Очередь"
+          :value="d.is_online ? String(d.queue) : '—'"
+          :sub="d.is_online ? (d.queue > 0 ? 'в ожидании' : 'простой') : 'offline'"
           icon="layers"
         />
         <KpiTile
-          label="SIMs"
-          :value="(d.sim_list || []).length || '—'"
-          :sub="(d.sim_list || []).length ? ((d.sim_list || []).map(s => s.operator).filter(Boolean).join(' · ') || '—') : 'offline'"
-          :gutter="d.is_online ? '#6897BB' : '#5C6370'"
+          label="SIM карты"
+          :value="String((d.sim_list || []).length || '—')"
+          :sub="simSummary"
           icon="smartphone"
         />
         <KpiTile
-          label="Delay"
+          label="Задержка"
           :value="`${d.sms_delay}s`"
-          sub="between sends"
-          gutter="#5C6370"
+          sub="между отправками"
           icon="clock"
         />
       </div>
 
       <!-- Settings + SIM cards -->
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-        <BaseCard :padding="12">
-          <SectionHead>// settings</SectionHead>
+      <div class="az-grid-2 az-cards-row">
+        <div style="background:#202020;border:1px solid #242424;border-radius:10px;padding:16px">
+          <SectionHead>Настройки</SectionHead>
 
           <div :style="settingRowStyle">
-            <div style="flex:1">
-              <div style="font-size:13px;font-weight:500;color:#DCDCDC">Active</div>
-              <div style="font-size:11px;color:#8A9199;margin-top:2px">Disable to stop sending from this device.</div>
+            <div style="flex:1 1 160px">
+              <div style="font-size:13px;font-weight:600;color:#FFFFFF">Активно</div>
+              <div style="font-size:11px;color:#666666;margin-top:2px">Отключить — перестанет отправлять.</div>
             </div>
             <BaseToggle :modelValue="d.is_active" :disabled="saving" @update:modelValue="setActive"/>
           </div>
 
           <div :style="settingRowStyle">
-            <div style="flex:1">
-              <div style="font-size:13px;font-weight:500;color:#DCDCDC">Default SIM</div>
-              <div style="font-size:11px;color:#8A9199;margin-top:2px">Used when message has no SIM specified.</div>
+            <div style="flex:1 1 160px">
+              <div style="font-size:13px;font-weight:600;color:#FFFFFF">Задержка (с)</div>
+              <div style="font-size:11px;color:#666666;margin-top:2px">Пауза между сообщениями.</div>
+            </div>
+            <BaseInput
+              type="number"
+              mono
+              :model-value="String(d.sms_delay)"
+              :style="{ width: '80px' }"
+              @update:modelValue="onDelayInput"
+              @blur="commitDelay"
+            />
+          </div>
+
+          <div :style="settingRowStyle">
+            <div style="flex:1 1 160px">
+              <div style="font-size:13px;font-weight:600;color:#FFFFFF">Ёмкость очереди</div>
+              <div style="font-size:11px;color:#666666;margin-top:2px">Макс. количество SMS, которые могут ожидать отправки на этом устройстве.</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px">
+              <BaseInput
+                type="number"
+                mono
+                :model-value="String(queueCapacity)"
+                :style="{ width: '80px' }"
+                @update:modelValue="onQueueCapInput"
+                @blur="commitQueueCap"
+              />
+              <span v-if="queueCapacity > 0" style="font-family:'JetBrains Mono',monospace;font-size:12px;color:#666666;white-space:nowrap">
+                {{ d.queue }} / {{ queueCapacity }}
+              </span>
+            </div>
+          </div>
+
+          <div :style="settingRowStyle">
+            <div style="flex:1 1 160px">
+              <div style="font-size:13px;font-weight:600;color:#FFFFFF">SIM по умолчанию</div>
+              <div style="font-size:11px;color:#666666;margin-top:2px">Используется, если SIM не указана.</div>
             </div>
             <BaseSelect :modelValue="String(d.to_sim)" :options="simOptions" @update:modelValue="setDefaultSim"/>
           </div>
 
-          <div style="display:flex;gap:6px;margin-top:10px;justify-content:flex-end;border-top:1px solid #2B313A;padding-top:10px">
-            <BaseButton variant="secondary" icon="rotateCcw" :disabled="!d.is_online || restarting" @click="confirmRestart = true">Restart agent</BaseButton>
-            <BaseButton variant="destructive" icon="trash" @click="confirmDelete = true">Remove device</BaseButton>
+          <div v-if="isWeightedRR" :style="settingRowStyle">
+            <div style="flex:1 1 160px">
+              <div style="font-size:13px;font-weight:600;color:#FFFFFF">Вес (Weighted RR)</div>
+              <div style="font-size:11px;color:#666666;margin-top:2px">SMS подряд через это устройство до перехода к следующему.</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px">
+              <BaseInput
+                type="number"
+                mono
+                :model-value="String(deviceWeight)"
+                :style="{ width: '80px' }"
+                @update:modelValue="onWeightInput"
+                @blur="commitWeight"
+              />
+              <span style="font-family:'JetBrains Mono',monospace;font-size:12px;color:#666666;white-space:nowrap">{{ trafficPct }}% трафика</span>
+            </div>
           </div>
-        </BaseCard>
 
-        <BaseCard :padding="12">
+          <div v-if="isWeightedRR" style="margin-top:4px;padding:12px;background:#161616;border:1px solid #242424;border-radius:8px">
+            <div style="font-size:10px;font-weight:700;color:#666666;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:8px">Доля трафика</div>
+            <div style="display:flex;align-items:center;gap:10px">
+              <div style="flex:1;height:4px;background:#242424;border-radius:2px;overflow:hidden">
+                <div :style="{ height:'100%', width: trafficPct + '%', background: '#FF6400', borderRadius:'2px', transition:'width 150ms' }"/>
+              </div>
+              <span style="font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:700;color:#FF6400;flex-shrink:0">{{ trafficPct }}%</span>
+              <span style="font-size:12px;color:#666666;flex-shrink:0;white-space:nowrap">{{ deviceWeight }} из {{ totalWeight }} SMS</span>
+            </div>
+          </div>
+
+          <div style="display:flex;gap:6px;margin-top:12px;justify-content:flex-end;border-top:1px solid #242424;padding-top:12px">
+            <BaseButton variant="secondary" icon="rotateCcw" :disabled="!d.is_online || restarting" @click="confirmRestart = true">Перезапустить</BaseButton>
+            <BaseButton variant="destructive" icon="trash" @click="confirmDelete = true">Удалить</BaseButton>
+          </div>
+        </div>
+
+        <div style="background:#202020;border:1px solid #242424;border-radius:10px;padding:16px">
           <SectionHead>
-            // SIM cards
+            SIM карты
             <template v-if="!d.is_online && (d.sim_list || []).length" #right>
-              <span style="font-size:10px;color:#5C6370;font-family:'JetBrains Mono',monospace">last known</span>
+              <span style="font-size:10px;color:#3A3A3A;font-family:'JetBrains Mono',monospace">last known</span>
             </template>
           </SectionHead>
           <div :style="{ display:'flex', flexDirection:'column', gap:'8px', opacity: d.is_online ? 1 : 0.5 }">
             <div v-for="s in (d.sim_list || [])" :key="s.slot"
-              style="display:flex;align-items:center;gap:10px;padding:10px;background:#1B1F24;border-radius:4px;border:1px solid #2B313A">
-              <div style="width:32px;height:32px;border-radius:4px;background:#1E293B;border:1px solid #3C4250;display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:14px;font-weight:600;color:#38BDF8">
+              style="display:flex;align-items:center;gap:10px;padding:10px;background:#161616;border-radius:8px;border:1px solid #242424">
+              <div style="width:32px;height:32px;border-radius:8px;background:#202020;border:1px solid #2E2E2E;display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:14px;font-weight:700;color:#FF6400">
                 {{ s.slot }}
               </div>
               <div style="flex:1">
-                <div style="font-size:13px;font-weight:500;color:#DCDCDC">Slot {{ s.slot }}</div>
-                <div style="font-size:11px;color:#8A9199">{{ s.operator || '—' }}</div>
+                <div style="font-size:13px;font-weight:600;color:#FFFFFF">Слот {{ s.slot }}</div>
+                <div style="font-size:11px;color:#666666">{{ s.operator || '—' }}</div>
               </div>
+              <span v-if="d.is_online" style="font-size:11px;color:#3ECF6A;font-weight:600">сигнал ок</span>
             </div>
-            <div v-if="!(d.sim_list || []).length" style="font-size:12px;color:#8A9199;padding:8px;font-family:'JetBrains Mono',monospace">// no SIMs detected</div>
+            <div v-if="!(d.sim_list || []).length" style="font-size:12px;color:#666666;padding:8px;font-family:'JetBrains Mono',monospace">// SIM не обнаружены</div>
           </div>
-        </BaseCard>
+        </div>
       </div>
 
       <!-- Recent activity -->
-      <BaseCard :padding="12">
+      <div style="background:#202020;border:1px solid #242424;border-radius:10px;padding:16px">
         <SectionHead>
-          // recent activity
+          Последние сообщения
           <template #right>
-            <BaseButton variant="ghost" size="sm" iconRight="arrowRight" @click="$router.push('/sms')">All messages</BaseButton>
+            <BaseButton variant="ghost" size="sm" iconRight="chevronRight" @click="$router.push('/sms')">Все</BaseButton>
           </template>
         </SectionHead>
 
         <table v-if="recentSms.length" style="width:100%;border-collapse:collapse;font-family:inherit;font-size:12px">
           <thead>
             <tr>
-              <th :style="thStyle">TIME</th>
-              <th :style="thStyle">STATUS</th>
-              <th :style="thStyle">PHONE</th>
-              <th :style="thStyle">TEXT</th>
+              <th :style="thStyle">ВРЕМЯ</th>
+              <th :style="thStyle">СТАТУС</th>
+              <th :style="thStyle">ТЕЛЕФОН</th>
+              <th :style="thStyle">ТЕКСТ</th>
               <th :style="thStyle">SIM</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="r in recentSms" :key="r.id">
-              <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px', color: '#8A9199' }">{{ formatTime(r.created_at) }}</td>
+              <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px', color: '#666666' }">{{ formatTime(r.created_at) }}</td>
               <td :style="tdStyle">
-                <span v-if="STATUS_META[r.status]" :style="{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: STATUS_META[r.status].color, fontSize: '11px', fontWeight: 600 }">
-                  <AppIcon :name="STATUS_META[r.status].icon" :size="11" color="currentColor"/>
+                <span v-if="STATUS_META[r.status]" :style="{ display: 'inline-flex', alignItems: 'center', gap: '5px', color: STATUS_META[r.status].color, fontSize: '11px', fontWeight: 600 }">
+                  <span :style="{ width: '6px', height: '6px', borderRadius: '50%', background: STATUS_META[r.status].color }"/>
                   {{ STATUS_META[r.status].label }}
                 </span>
               </td>
               <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px' }">{{ r.phone_number }}</td>
-              <td :style="{ ...tdStyle, color: '#8A9199', maxWidth: '360px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }">{{ r.message }}</td>
-              <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px', color: '#8A9199' }">{{ r.sim_took_slot != null ? `Slot ${r.sim_took_slot}` : '—' }}</td>
+              <td :style="{ ...tdStyle, color: '#666666', maxWidth: '360px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }">{{ r.message }}</td>
+              <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px', color: '#666666' }">{{ r.sim_took_slot != null ? `Слот ${r.sim_took_slot}` : '—' }}</td>
             </tr>
           </tbody>
         </table>
-        <div v-else style="font-size:12px;color:#8A9199;padding:8px 4px;font-family:'JetBrains Mono',monospace">// no messages yet</div>
-      </BaseCard>
+        <div v-else style="font-size:13px;color:#666666;padding:8px 4px">Сообщений нет.</div>
+      </div>
     </div>
 
     <JbConfirm
       :open="confirmDelete"
-      title="Delete device?"
-      :body="`Device «${d?.name}» will be removed and disconnected from the gateway.`"
-      confirm-label="Delete"
+      title="Удалить устройство?"
+      :body="`Устройство «${d?.name}» будет удалено и отключено от шлюза.`"
+      confirm-label="Удалить"
       destructive
       @cancel="confirmDelete = false"
       @confirm="doDelete"
@@ -165,9 +200,9 @@
 
     <JbConfirm
       :open="confirmRestart"
-      title="Restart agent?"
-      body="The device will briefly disconnect from the gateway and active SMS will return to the queue."
-      confirm-label="Restart"
+      title="Перезапустить агент?"
+      body="Устройство ненадолго отключится от шлюза, активные SMS вернутся в очередь."
+      confirm-label="Перезапустить"
       @cancel="confirmRestart = false"
       @confirm="doRestart"
     />
@@ -175,7 +210,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, watch, reactive } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useDevicesStore } from '../stores/devices'
 import { useSmsStore } from '../stores/sms'
@@ -183,13 +218,11 @@ import { getDevice, restartDevice } from '../api/devices'
 import { STATUS_META } from '../tokens'
 import KpiTile from '../components/ui/KpiTile.vue'
 import SectionHead from '../components/ui/SectionHead.vue'
-import BaseCard from '../components/ui/BaseCard.vue'
 import BaseButton from '../components/ui/BaseButton.vue'
+import BaseInput from '../components/ui/BaseInput.vue'
 import BaseSelect from '../components/ui/BaseSelect.vue'
 import BaseToggle from '../components/ui/BaseToggle.vue'
 import JbConfirm from '../components/ui/JbConfirm.vue'
-import AppIcon from '../components/ui/AppIcon.vue'
-import AutoRefreshControl from '../components/ui/AutoRefreshControl.vue'
 import { emitToast } from '../composables/useToast'
 
 const route = useRoute()
@@ -204,11 +237,46 @@ const confirmDelete = ref(false)
 const confirmRestart = ref(false)
 const delayDraft = ref(null)
 
+// Ёмкость очереди (localStorage, per-device)
+const queueCapacity = ref(0)
+const queueCapDraft = ref(null)
+function loadQueueCap() { queueCapacity.value = Number(localStorage.getItem(`device.queue_cap.${deviceId.value}`) || 0) }
+function onQueueCapInput(val) { queueCapDraft.value = Math.max(0, parseInt(val) || 0); queueCapacity.value = queueCapDraft.value }
+function commitQueueCap() {
+  if (queueCapDraft.value == null) return
+  localStorage.setItem(`device.queue_cap.${deviceId.value}`, String(queueCapDraft.value))
+  emitToast({ text: 'Ёмкость очереди обновлена' })
+  queueCapDraft.value = null
+}
+
+// Вес Weighted RR (localStorage, shared with BalancingScreen)
+const balancerStrategy = ref(localStorage.getItem('balancer.strategy') || 'random')
+const balancerWeights  = ref({})
+const isWeightedRR = computed(() => balancerStrategy.value === 'weighted_rr')
+function loadWeights() { try { balancerWeights.value = JSON.parse(localStorage.getItem('balancer.weights') || '{}') } catch {} }
+const deviceWeight = computed(() => balancerWeights.value[deviceId.value] ?? 1)
+const weightDraft = ref(null)
+const totalWeight = computed(() => store.devices.filter(d => d.is_active).reduce((s, dev) => s + (balancerWeights.value[dev.device_id] ?? 1), 0))
+const trafficPct = computed(() => totalWeight.value > 0 ? Math.round((deviceWeight.value / totalWeight.value) * 100) : 0)
+function onWeightInput(val) {
+  const n = Math.max(0, parseInt(val) || 0)
+  weightDraft.value = n
+  balancerWeights.value = { ...balancerWeights.value, [deviceId.value]: n }
+}
+function commitWeight() {
+  if (weightDraft.value == null) return
+  localStorage.setItem('balancer.weights', JSON.stringify(balancerWeights.value))
+  emitToast({ text: 'Вес обновлён' })
+  weightDraft.value = null
+}
+
 const deviceId = computed(() => route.params.id)
 
 async function load() {
   try {
     d.value = await getDevice(deviceId.value)
+    loadQueueCap()
+    loadWeights()
   } catch (e) {
     router.push('/devices')
   }
@@ -217,20 +285,18 @@ async function load() {
 const simOptions = computed(() => {
   const sims = (d.value?.sim_list || []).map(s => ({
     value: String(s.slot),
-    label: `Slot ${s.slot}${s.operator ? ` · ${s.operator}` : ''}`,
+    label: `Слот ${s.slot}${s.operator ? ` · ${s.operator}` : ''}`,
   }))
   return [
-    { value: '-2', label: 'Any SIM (default)' },
+    { value: '-2', label: 'Авто' },
     ...sims,
   ]
 })
 
-const batteryGutter = computed(() => {
-  const b = d.value?.battery
-  if (b == null) return '#5C6370'
-  if (b <= 20) return '#FF6B68'
-  if (b <= 40) return '#CC7832'
-  return '#6A8759'
+const simSummary = computed(() => {
+  const sims = d.value?.sim_list || []
+  if (!sims.length) return 'нет SIM'
+  return sims.map(s => s.operator).filter(Boolean).join(' · ') || '—'
 })
 
 const recentSms = computed(() =>
@@ -242,7 +308,8 @@ const settingRowStyle = {
   alignItems: 'flex-start',
   gap: '12px',
   padding: '10px 0',
-  borderTop: '1px solid #2B313A',
+  borderTop: '1px solid #242424',
+  flexWrap: 'wrap',
 }
 
 const thStyle = {
@@ -251,17 +318,17 @@ const thStyle = {
   height: '26px',
   fontSize: '10px',
   fontWeight: 600,
-  color: '#8A9199',
+  color: '#666666',
   textTransform: 'uppercase',
   letterSpacing: '0.06em',
-  borderBottom: '1px solid #2B313A',
+  borderBottom: '1px solid #242424',
   whiteSpace: 'nowrap',
 }
 
 const tdStyle = {
   padding: '6px 12px',
-  borderBottom: '1px solid #2B313A',
-  color: '#DCDCDC',
+  borderBottom: '1px solid #242424',
+  color: '#FFFFFF',
   height: '28px',
 }
 
@@ -276,9 +343,9 @@ async function setActive(val) {
   try {
     await store.updateDevice(deviceId.value, { is_active: val })
     if (d.value) d.value.is_active = val
-    emitToast({ text: `Device ${val ? 'activated' : 'deactivated'}` })
+    emitToast({ text: `Устройство ${val ? 'активировано' : 'деактивировано'}` })
   } catch {
-    emitToast({ text: 'Failed to update', kind: 'error' })
+    emitToast({ text: 'Не удалось обновить', kind: 'error' })
   } finally {
     saving.value = false
   }
@@ -290,9 +357,9 @@ async function setDefaultSim(val) {
   try {
     await store.updateDevice(deviceId.value, { to_sim: num })
     if (d.value) d.value.to_sim = num
-    emitToast({ text: 'Default SIM updated' })
+    emitToast({ text: 'SIM по умолчанию обновлена' })
   } catch {
-    emitToast({ text: 'Failed to update', kind: 'error' })
+    emitToast({ text: 'Не удалось обновить', kind: 'error' })
   } finally {
     saving.value = false
   }
@@ -308,9 +375,9 @@ async function commitDelay() {
   saving.value = true
   try {
     await store.updateDevice(deviceId.value, { sms_delay: delayDraft.value })
-    emitToast({ text: 'Send delay updated' })
+    emitToast({ text: 'Задержка обновлена' })
   } catch {
-    emitToast({ text: 'Failed to update', kind: 'error' })
+    emitToast({ text: 'Не удалось обновить', kind: 'error' })
   } finally {
     saving.value = false
   }
@@ -322,9 +389,9 @@ async function doRestart() {
   restarting.value = true
   try {
     await restartDevice(deviceId.value)
-    emitToast({ text: 'Restart command sent' })
+    emitToast({ text: 'Команда перезапуска отправлена' })
   } catch {
-    emitToast({ text: 'Failed to restart', kind: 'error' })
+    emitToast({ text: 'Не удалось перезапустить', kind: 'error' })
   } finally {
     restarting.value = false
   }
@@ -334,10 +401,10 @@ async function doDelete() {
   const name = d.value?.name
   try {
     await store.removeDevice(deviceId.value)
-    emitToast({ text: `Device «${name}» deleted` })
+    emitToast({ text: `Устройство «${name}» удалено` })
     router.push('/devices')
   } catch {
-    emitToast({ text: 'Failed to delete', kind: 'error' })
+    emitToast({ text: 'Не удалось удалить', kind: 'error' })
   }
   confirmDelete.value = false
 }

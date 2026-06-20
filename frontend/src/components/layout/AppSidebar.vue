@@ -1,16 +1,50 @@
 <template>
-  <aside style="width:220px;flex-shrink:0;background:#0B1120;border-right:1px solid #2B313A;display:flex;flex-direction:column;height:100%">
+  <aside style="width:220px;flex-shrink:0;background:#0C0C0C;display:flex;flex-direction:column;height:100%;position:relative">
 
-    <!-- Logo -->
-    <div style="height:40px;padding:0 12px;border-bottom:1px solid #2B313A;display:flex;align-items:center;gap:8px;flex-shrink:0">
-      <div style="width:22px;height:22px;border-radius:4px;background:#38BDF8;display:flex;align-items:center;justify-content:center;flex-shrink:0">
-        <AppIcon name="sms" :size="13" color="#0B1120" :stroke="1.8"/>
+    <!-- Account popup trigger (top) -->
+    <div ref="popupWrap" style="margin:16px 10px 0;position:relative">
+      <!-- Popup menu -->
+      <div v-if="popupOpen" :style="popupStyle">
+        <div style="padding:10px 14px;border-bottom:1px solid #242424">
+          <span style="font-family:'JetBrains Mono',monospace;font-size:11px;color:#666666">{{ auth.email || '—' }}</span>
+        </div>
+        <button v-for="item in popupItems" :key="item.label" @click="item.action"
+          :style="popupItemStyle"
+          @mouseenter="e => e.currentTarget.style.background = '#242424'"
+          @mouseleave="e => e.currentTarget.style.background = 'transparent'">
+          <AppIcon :name="item.icon" :size="14" color="#666666"/>
+          {{ item.label }}
+        </button>
+        <div style="height:1px;background:#242424;margin:2px 0"/>
+        <button @click="handleLogout"
+          style="width:100%;padding:9px 14px;border:none;background:transparent;display:flex;align-items:center;gap:10px;cursor:pointer;color:#E84040;font-family:inherit;font-size:13px;font-weight:500;text-align:left;transition:background 80ms"
+          @mouseenter="e => e.currentTarget.style.background = 'rgba(232,64,64,0.08)'"
+          @mouseleave="e => e.currentTarget.style.background = 'transparent'">
+          <AppIcon name="logout" :size="14" color="currentColor"/>
+          Выйти
+        </button>
       </div>
-      <span style="font-size:12px;font-weight:700;color:#DCDCDC;letter-spacing:-0.01em">SMS Gateway</span>
+
+      <!-- Trigger button -->
+      <button @click="popupOpen = !popupOpen"
+        :style="triggerStyle"
+        @mouseenter="e => { if (!popupOpen) e.currentTarget.style.background = '#161616' }"
+        @mouseleave="e => { if (!popupOpen) e.currentTarget.style.background = 'transparent' }">
+        <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1">
+          <div style="width:24px;height:24px;border-radius:6px;background:#FF6400;flex-shrink:0;display:flex;align-items:center;justify-content:center">
+            <AppIcon name="sms" :size="13" color="#FFFFFF" :stroke="1.8"/>
+          </div>
+          <div style="min-width:0">
+            <div style="font-size:12px;font-weight:800;color:#FFFFFF;letter-spacing:-0.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">SMS Gateway</div>
+            <div style="font-size:10px;color:#666666;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ auth.email || '—' }}</div>
+          </div>
+        </div>
+        <AppIcon :name="popupOpen ? 'chevronDown' : 'chevronUp'" :size="13" color="#666666" style="flex-shrink:0"/>
+      </button>
     </div>
 
     <!-- Navigation -->
-    <nav style="flex:1;padding:8px 0;display:flex;flex-direction:column">
+    <nav style="padding:10px 10px 0;display:flex;flex-direction:column;gap:2px">
       <button
         v-for="item in navItems"
         :key="item.path"
@@ -19,38 +53,27 @@
         @mouseleave="hovered = null"
         @click="navigate(item.path)"
       >
-        <span v-if="isActive(item.path)" style="position:absolute;left:0;top:0;bottom:0;width:2px;background:#38BDF8"/>
-        <span v-if="isActive(item.path)" style="position:absolute;inset:0;background:#214283;opacity:0.35;pointer-events:none"/>
-        <span style="position:relative;display:inline-flex">
-          <AppIcon :name="item.icon" :size="14" :color="isActive(item.path) ? '#38BDF8' : '#8A9199'" :stroke="1.6"/>
-        </span>
         <span style="position:relative;flex:1">{{ item.label }}</span>
         <span
           v-if="item.badge != null && item.badge > 0"
-          style="position:relative"
-          :style="{ fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px', color: item.badgeColor || '#5C6370' }"
+          :style="{ fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px', color: item.badgeColor || '#3A3A3A' }"
         >{{ item.badge }}</span>
+        <span style="position:relative;display:inline-flex">
+          <AppIcon :name="item.icon" :size="14" :color="isActive(item.path) ? '#FFFFFF' : '#666666'" :stroke="1.6"/>
+        </span>
       </button>
     </nav>
 
-    <!-- User footer -->
-    <div style="border-top:1px solid #2B313A;padding:8px 10px;display:flex;align-items:center;gap:8px;flex-shrink:0">
-      <div style="width:22px;height:22px;border-radius:4px;background:#2A2F36;color:#DCDCDC;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex-shrink:0">
-        {{ avatarLetter }}
-      </div>
-      <div style="flex:1;min-width:0">
-        <div style="font-size:11px;font-weight:600;color:#DCDCDC;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
-          {{ auth.email || '—' }}
-        </div>
-      </div>
-      <button
-        :style="logoutBtnStyle"
-        @mouseenter="logoutHovered = true"
-        @mouseleave="logoutHovered = false"
-        @click="confirmLogout = true"
-        title="Sign out"
-      >
-        <AppIcon name="logout" :size="13" color="currentColor" :stroke="1.6"/>
+    <!-- Spacer -->
+    <div style="flex:1"/>
+
+    <!-- Secondary links -->
+    <div style="padding:4px 10px 10px;display:flex;flex-direction:column">
+      <button style="background:transparent;border:none;cursor:pointer;padding:6px 8px;display:flex;align-items:center;justify-content:space-between;color:#3A3A3A;font-family:inherit;font-size:12px;font-weight:500;text-align:left;transition:color 80ms"
+        @mouseenter="e => e.currentTarget.style.color = '#666666'"
+        @mouseleave="e => e.currentTarget.style.color = '#3A3A3A'">
+        <span>документация</span>
+        <AppIcon name="externalLink" :size="11" color="currentColor"/>
       </button>
     </div>
 
@@ -61,14 +84,13 @@
       confirm-label="Sign out"
       destructive
       @cancel="confirmLogout = false"
-      @confirm="handleLogout"
+      @confirm="doLogout"
     />
-
   </aside>
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../../stores/auth'
 import AppIcon from '../ui/AppIcon.vue'
@@ -80,20 +102,32 @@ const props = defineProps({
 })
 
 const confirmLogout = ref(false)
-
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
-
 const hovered = ref(null)
-const logoutHovered = ref(false)
+const popupOpen = ref(false)
+const popupWrap = ref(null)
+
+function onOutsideClick(e) {
+  if (popupWrap.value && !popupWrap.value.contains(e.target)) popupOpen.value = false
+}
+onMounted(() => document.addEventListener('mousedown', onOutsideClick))
+onUnmounted(() => document.removeEventListener('mousedown', onOutsideClick))
 
 const navItems = computed(() => [
-  { path: '/dashboard', label: 'Dashboard', icon: 'grid' },
-  { path: '/sms',       label: 'SMS',       icon: 'sms',     badge: props.counts.queue },
-  { path: '/devices',   label: 'Devices',   icon: 'devices', badge: props.counts.online || null, badgeColor: '#6A8759' },
-  { path: '/api-keys',  label: 'API Keys',  icon: 'key' },
+  { path: '/dashboard', label: 'dashboard',  icon: 'grid' },
+  { path: '/sms',       label: 'сообщения',  icon: 'sms',     badge: props.counts.queue },
+  { path: '/devices',   label: 'устройства', icon: 'devices', badge: props.counts.online || null, badgeColor: '#3ECF6A' },
+  { path: '/api-keys',  label: 'api ключи',  icon: 'key' },
 ])
+
+const emit = defineEmits(['open-settings'])
+
+const popupItems = [
+  { label: 'Настройки', icon: 'settings', action: () => { popupOpen.value = false; emit('open-settings') } },
+  { label: 'Документация', icon: 'externalLink', action: () => { popupOpen.value = false } },
+]
 
 const isActive = (path) => route.path === path || route.path.startsWith(path + '/')
 
@@ -101,23 +135,22 @@ function getItemStyle(path) {
   const active = isActive(path)
   const hover = hovered.value === path && !active
   return {
-    position: 'relative',
-    height: '28px',
-    padding: '0 12px 0 14px',
+    width: '100%',
+    padding: '9px 12px',
     border: 'none',
-    background: hover ? '#2A2F36' : 'transparent',
+    borderRadius: '10px',
+    background: active ? '#191919' : (hover ? '#161616' : 'transparent'),
     display: 'flex',
     alignItems: 'center',
     gap: '8px',
     cursor: 'pointer',
-    color: active ? '#DCDCDC' : '#8A9199',
+    color: active ? '#FFFFFF' : '#666666',
     fontFamily: 'inherit',
-    fontSize: '12px',
-    fontWeight: active ? 600 : 500,
+    fontSize: '13px',
+    fontWeight: active ? 700 : 400,
     textAlign: 'left',
-    width: '100%',
     boxSizing: 'border-box',
-    transition: 'background 0.1s',
+    transition: 'background 80ms, color 80ms',
   }
 }
 
@@ -125,25 +158,58 @@ function navigate(path) {
   router.push(path)
 }
 
-const logoutBtnStyle = computed(() => ({
-  border: 'none',
-  background: logoutHovered.value ? '#2A2F36' : 'transparent',
-  color: logoutHovered.value ? '#DCDCDC' : '#8A9199',
+const triggerStyle = computed(() => ({
+  width: '100%',
+  padding: '10px 12px',
+  borderRadius: '10px',
+  border: '1px solid #2E2E2E',
+  background: popupOpen.value ? '#161616' : 'transparent',
   cursor: 'pointer',
-  padding: '4px',
-  borderRadius: '3px',
-  display: 'inline-flex',
+  textAlign: 'left',
+  fontFamily: 'inherit',
+  display: 'flex',
   alignItems: 'center',
-  transition: 'background 0.1s, color 0.1s',
-  flexShrink: 0,
+  justifyContent: 'space-between',
+  gap: '8px',
+  transition: 'background 100ms',
 }))
 
-const avatarLetter = computed(() => {
-  const e = auth.email || ''
-  return e.charAt(0).toUpperCase() || '?'
-})
+const popupStyle = {
+  position: 'absolute',
+  top: 'calc(100% + 6px)',
+  left: 0,
+  right: 0,
+  background: '#202020',
+  border: '1px solid #2E2E2E',
+  borderRadius: '12px',
+  boxShadow: '0 16px 48px rgba(0,0,0,0.6)',
+  overflow: 'hidden',
+  zIndex: 50,
+}
+
+const popupItemStyle = {
+  width: '100%',
+  padding: '9px 14px',
+  border: 'none',
+  background: 'transparent',
+  display: 'flex',
+  alignItems: 'center',
+  gap: '10px',
+  cursor: 'pointer',
+  color: '#FFFFFF',
+  fontFamily: 'inherit',
+  fontSize: '13px',
+  fontWeight: 500,
+  textAlign: 'left',
+  transition: 'background 80ms',
+}
 
 async function handleLogout() {
+  popupOpen.value = false
+  confirmLogout.value = true
+}
+
+async function doLogout() {
   confirmLogout.value = false
   try {
     await auth.signOut()

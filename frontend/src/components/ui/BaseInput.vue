@@ -1,6 +1,6 @@
 <template>
   <div :style="wrapStyle">
-    <AppIcon v-if="icon" :name="icon" :size="14" color="#8A9199"/>
+    <AppIcon v-if="icon" :name="icon" :size="14" color="#666666"/>
     <input
       :value="modelValue"
       :type="type"
@@ -37,14 +37,14 @@ defineEmits(['update:modelValue', 'enter'])
 const focused = ref(false)
 
 const wrapStyle = computed(() => ({
-  height: '28px',
+  height: '30px',
   display: 'inline-flex',
   alignItems: 'center',
   gap: '6px',
   padding: '0 8px',
-  borderRadius: '4px',
-  background: props.disabled ? 'transparent' : '#1B1F24',
-  border: `1px solid ${focused.value ? '#38BDF8' : '#3C4250'}`,
+  borderRadius: '8px',
+  background: props.disabled ? 'transparent' : '#202020',
+  border: `1px solid ${focused.value ? '#FF6400' : '#2E2E2E'}`,
   width: props.full ? '100%' : undefined,
   transition: 'border-color 80ms',
   boxSizing: 'border-box',
@@ -57,7 +57,7 @@ const inputStyle = computed(() => ({
   border: 'none',
   outline: 'none',
   background: 'transparent',
-  color: '#DCDCDC',
+  color: '#FFFFFF',
   fontFamily: props.mono ? "'JetBrains Mono', monospace" : 'inherit',
   fontSize: '13px',
   letterSpacing: props.mono ? 0 : '-0.005em',

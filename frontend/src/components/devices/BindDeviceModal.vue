@@ -1,23 +1,23 @@
 <template>
-  <JbModal :open="true" title="// connect device" :width="420" @close="$emit('close')">
+  <JbModal :open="true" title="Подключить устройство" :width="460" @close="$emit('close')">
     <div class="cdm-body">
 
       <!-- QR code -->
       <div :class="['cdm-qr-wrap', { expired }]">
         <template v-if="loading">
           <div class="cdm-qr-placeholder">
-            <span class="cdm-generating">// generating...</span>
+            <span class="cdm-generating">// генерация...</span>
           </div>
         </template>
         <template v-else>
-          <img v-if="qrDataUrl" :src="qrDataUrl" width="180" height="180" class="cdm-qr-img" alt="QR code" />
+          <img v-if="qrDataUrl" :src="qrDataUrl" width="180" height="180" class="cdm-qr-img" alt="QR код" />
           <div v-else class="cdm-qr-placeholder">
-            <span class="cdm-generating">// rendering...</span>
+            <span class="cdm-generating">// отрисовка...</span>
           </div>
           <Transition name="cdm-overlay">
             <div v-if="expired" class="cdm-expired-overlay">
               <span class="cdm-expired-badge">
-                <AppIcon name="alertTriangle" :size="12" color="currentColor" /> Link expired
+                <AppIcon name="alertTriangle" :size="12" color="currentColor" /> Ссылка истекла
               </span>
             </div>
           </Transition>
@@ -33,20 +33,20 @@
           @click="copyLink"
         >
           <AppIcon :name="copied ? 'checkCheck' : 'copy'" :size="12" color="currentColor" />
-          {{ copied ? 'Copied' : 'Copy' }}
+          {{ copied ? 'Скопировано' : 'Копировать' }}
         </button>
       </div>
 
       <!-- Hint -->
       <p class="cdm-hint">
-        Scan the QR code with the SMS Gateway app, or paste the link directly into the app to connect this device.
+        Отсканируйте QR-код приложением SMS Gateway или вставьте ссылку прямо в приложение, чтобы подключить устройство.
       </p>
 
       <!-- Status row -->
       <div class="cdm-status-row">
         <span v-if="expired" class="cdm-status cdm-status--expired">
           <AppIcon name="alertTriangle" :size="11" color="currentColor" />
-          link expired — generate a new one
+          ссылка истекла — сгенерируйте новую
         </span>
         <span v-else class="cdm-status cdm-status--waiting">
           <span class="cdm-dots">
@@ -54,7 +54,7 @@
             <span class="cdm-dot" style="animation-delay:200ms" />
             <span class="cdm-dot" style="animation-delay:400ms" />
           </span>
-          waiting for device
+          ожидание устройства
         </span>
         <span :class="['cdm-timer', { low: lowTime, expired }]">{{ timeLeft }}</span>
       </div>
@@ -62,14 +62,14 @@
     </div>
 
     <div class="cdm-footer">
-      <BaseButton variant="secondary" @click="$emit('close')">Close</BaseButton>
+      <BaseButton variant="secondary" @click="$emit('close')">Закрыть</BaseButton>
       <BaseButton
         v-if="expired"
         variant="primary"
         icon="rotateCcw"
         :disabled="loading"
         @click="generate"
-      >New link</BaseButton>
+      >Новая ссылка</BaseButton>
     </div>
   </JbModal>
 </template>
@@ -114,8 +114,8 @@ async function renderQR() {
     width: 180,
     margin: 2,
     color: {
-      dark: expired.value ? '#5C6370' : '#38BDF8',
-      light: '#1B1F24',
+      dark:  expired.value ? '#3A3A3A' : '#FFFFFF',
+      light: '#161616',
     },
   })
 }
@@ -131,7 +131,7 @@ async function generate() {
     expiresAt.value  = res.expires_at
     qrDataUrl.value = ''
   } catch {
-    emitToast({ text: 'Failed to generate link', kind: 'error' })
+    emitToast({ text: 'Не удалось сгенерировать ссылку', kind: 'error' })
   } finally {
     loading.value = false
   }
@@ -166,7 +166,7 @@ onUnmounted(() => clearInterval(timer))
 
 <style scoped>
 .cdm-body {
-  padding: 20px 20px 0;
+  padding: 18px 18px 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -175,10 +175,10 @@ onUnmounted(() => clearInterval(timer))
 
 /* QR wrap */
 .cdm-qr-wrap {
-  padding: 12px;
-  background: #1B1F24;
-  border: 1.5px solid #3C4250;
-  border-radius: 8px;
+  padding: 14px;
+  background: #161616;
+  border: 1px solid #2E2E2E;
+  border-radius: 12px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -188,7 +188,7 @@ onUnmounted(() => clearInterval(timer))
   animation: cdm-fadein 220ms ease both;
 }
 .cdm-qr-wrap.expired {
-  border-color: rgba(255, 107, 104, 0.4);
+  border-color: rgba(232, 64, 64, 0.4);
   opacity: 0.45;
 }
 
@@ -207,28 +207,28 @@ onUnmounted(() => clearInterval(timer))
 .cdm-generating {
   font-family: 'JetBrains Mono', monospace;
   font-size: 12px;
-  color: #5C6370;
+  color: #666666;
 }
 
 /* Expired overlay */
 .cdm-expired-overlay {
   position: absolute;
   inset: 0;
-  border-radius: 8px;
+  border-radius: 12px;
   display: flex;
   align-items: center;
   justify-content: center;
   backdrop-filter: blur(2px);
 }
 .cdm-expired-badge {
-  background: #1E293B;
-  border: 1px solid rgba(255, 107, 104, 0.35);
-  border-radius: 6px;
+  background: #202020;
+  border: 1px solid rgba(232, 64, 64, 0.35);
+  border-radius: 8px;
   padding: 6px 12px;
   font-family: 'JetBrains Mono', monospace;
   font-size: 12px;
   font-weight: 600;
-  color: #FF6B68;
+  color: #E84040;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -240,17 +240,17 @@ onUnmounted(() => clearInterval(timer))
   display: flex;
   align-items: center;
   gap: 6px;
-  background: #1B1F24;
-  border: 1px solid #2B313A;
-  border-radius: 5px;
-  padding: 7px 8px 7px 12px;
+  background: #161616;
+  border: 1px solid #2E2E2E;
+  border-radius: 8px;
+  padding: 6px 6px 6px 12px;
 }
 .cdm-link-text {
   flex: 1;
   min-width: 0;
   font-family: 'JetBrains Mono', monospace;
   font-size: 11px;
-  color: #8A9199;
+  color: #666666;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -258,23 +258,26 @@ onUnmounted(() => clearInterval(timer))
 .cdm-copy-btn {
   flex-shrink: 0;
   border: none;
-  border-radius: 4px;
+  border-radius: 6px;
   cursor: pointer;
-  background: #2B313A;
-  color: #8A9199;
-  padding: 4px 8px;
+  background: #202020;
+  color: #FFFFFF;
+  padding: 6px 10px;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font-family: 'Inter', sans-serif;
-  font-size: 11px;
-  font-weight: 500;
-  transition: background 200ms, color 200ms;
+  gap: 5px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  transition: background 80ms, color 80ms;
   white-space: nowrap;
 }
+.cdm-copy-btn:hover:not(:disabled) {
+  background: #242424;
+}
 .cdm-copy-btn.copied {
-  background: rgba(67, 196, 130, 0.15);
-  color: #43C482;
+  background: rgba(62, 207, 106, 0.12);
+  color: #3ECF6A;
 }
 .cdm-copy-btn:disabled {
   cursor: not-allowed;
@@ -285,8 +288,8 @@ onUnmounted(() => clearInterval(timer))
 .cdm-hint {
   width: 100%;
   margin: 0;
-  font-size: 12px;
-  color: #8A9199;
+  font-size: 13px;
+  color: #666666;
   line-height: 1.55;
 }
 
@@ -305,9 +308,9 @@ onUnmounted(() => clearInterval(timer))
   align-items: center;
   gap: 6px;
 }
-.cdm-status--waiting { color: #8A9199; }
+.cdm-status--waiting { color: #666666; }
 .cdm-status--expired {
-  color: #FF6B68;
+  color: #E84040;
   font-weight: 600;
   gap: 5px;
 }
@@ -321,22 +324,22 @@ onUnmounted(() => clearInterval(timer))
   width: 4px;
   height: 4px;
   border-radius: 50%;
-  background: #38BDF8;
+  background: #FF6400;
   animation: cdm-pulse 1.6s ease-in-out infinite;
 }
 
 /* Timer */
 .cdm-timer {
-  color: #8A9199;
+  color: #666666;
   transition: color 400ms;
 }
-.cdm-timer.low   { color: #CC7832; }
-.cdm-timer.expired { color: #FF6B68; }
+.cdm-timer.low     { color: #F59E0B; }
+.cdm-timer.expired { color: #E84040; }
 
 /* Footer */
 .cdm-footer {
   padding: 12px 16px;
-  border-top: 1px solid #2B313A;
+  border-top: 1px solid #242424;
   display: flex;
   gap: 8px;
   justify-content: flex-end;

@@ -1,77 +1,117 @@
 <template>
-  <div style="height:100%;display:flex;flex-direction:column;background:#0F172A">
+  <div style="height:100%;display:flex;flex-direction:column;background:#0C0C0C">
 
-    <div style="flex:1;display:flex;min-height:0">
-      <AppSidebar :counts="sidebarCounts"/>
+    <div style="flex:1;display:flex;min-height:0;overflow:hidden">
 
-      <div style="flex:1;display:flex;flex-direction:column;min-width:0">
-        <!-- Topbar -->
-        <div style="height:40px;flex-shrink:0;background:#0F172A;border-bottom:1px solid #2B313A;display:flex;align-items:center;padding:0 12px;gap:12px">
-          <div style="flex:1;display:flex;align-items:center;gap:4px;font-size:12px;color:#8A9199;font-weight:500">
-            <template v-for="(crumb, i) in crumbs" :key="i">
-              <AppIcon v-if="i > 0" name="chevronRight" :size="11" color="#5C6370" :style="{ margin: '0 2px' }"/>
-              <span :style="{ color: i === crumbs.length - 1 ? '#DCDCDC' : '#8A9199' }">{{ crumb }}</span>
-            </template>
+      <!-- Desktop sidebar -->
+      <div class="az-sidebar-desktop" style="display:flex">
+        <AppSidebar :counts="sidebarCounts" @open-settings="settingsOpen = true"/>
+      </div>
+
+      <!-- Mobile drawer -->
+      <div class="az-sidebar-mobile" :style="{
+        position:'fixed', top:0, bottom:0, left:0,
+        width:'260px', zIndex:91, display:'flex',
+        transform: drawerOpen ? 'translateX(0)' : 'translateX(-260px)',
+        transition:'transform 0.28s cubic-bezier(0.4,0,0.2,1)',
+      }">
+        <AppSidebar :counts="sidebarCounts" @open-settings="onSettingsFromDrawer"/>
+      </div>
+
+      <!-- Content wrapper (panel + statusbar) -->
+      <div :style="{
+        flex:1, minWidth:0, display:'flex', flexDirection:'column',
+        transform: drawerOpen ? 'translateX(260px)' : 'translateX(0)',
+        transition:'transform 0.28s cubic-bezier(0.4,0,0.2,1)',
+      }">
+        <!-- Raised content panel -->
+        <div class="az-content-panel" style="flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;margin:20px 8px 8px 0;background:#191919;border-radius:12px;overflow:hidden;position:relative">
+          <!-- Topbar -->
+          <div style="height:48px;flex-shrink:0;background:#191919;border-bottom:1px solid #242424;display:flex;align-items:center;padding:0 14px;gap:10px">
+            <button class="az-menu-btn" @click="drawerOpen = !drawerOpen"
+              style="display:none;width:32px;height:32px;border:none;background:transparent;border-radius:8px;align-items:center;justify-content:center;color:#FFFFFF;flex-shrink:0;cursor:pointer"
+              @mouseenter="e => e.currentTarget.style.background = '#242424'"
+              @mouseleave="e => e.currentTarget.style.background = 'transparent'">
+              <AppIcon :name="drawerOpen ? 'x' : 'menu'" :size="18" color="currentColor"/>
+            </button>
+            <div style="flex:1;display:flex;align-items:baseline;gap:8px;min-width:0">
+              <span v-if="topbar.italic" style="font-size:13px;font-style:italic;color:#666666;font-weight:500;white-space:nowrap">{{ topbar.italic }}</span>
+              <span v-if="topbar.title" style="font-size:18px;font-weight:900;color:#FFFFFF;letter-spacing:-0.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ topbar.title }}</span>
+            </div>
           </div>
+
+          <!-- Page content -->
+          <main style="flex:1;overflow:hidden;display:flex;flex-direction:column;min-height:0">
+            <RouterView/>
+          </main>
+
+          <!-- Dim overlay when drawer open -->
+          <div @click="drawerOpen = false" :style="{
+            position:'absolute', inset:0, zIndex:10,
+            background:'rgba(0,0,0,0.45)',
+            opacity: drawerOpen ? 1 : 0,
+            pointerEvents: drawerOpen ? 'auto' : 'none',
+            transition:'opacity 0.28s cubic-bezier(0.4,0,0.2,1)',
+          }"/>
         </div>
 
-        <!-- Page content -->
-        <main style="flex:1;overflow:hidden;display:flex;flex-direction:column;min-height:0">
-          <RouterView/>
-        </main>
+        <!-- Statusbar (transparent, blends with base) -->
+        <div class="az-statusbar" style="height:26px;flex-shrink:0;background:transparent;display:flex;align-items:center;gap:16px;padding:0 14px;font-family:'JetBrains Mono',monospace;font-size:11px;color:#666666">
+          <span style="display:inline-flex;align-items:center;gap:5px">
+            <span style="width:6px;height:6px;border-radius:50%;background:#3ECF6A"/>
+            {{ stats.online }}/{{ stats.total }} online
+          </span>
+          <span style="color:#3A3A3A">·</span>
+          <span>{{ stats.queue }} in queue</span>
+          <span style="color:#3A3A3A">·</span>
+          <span>avg {{ stats.avg }}</span>
+          <span style="flex:1"/>
+          <span>v1.0.0</span>
+        </div>
       </div>
     </div>
 
-    <!-- Statusbar -->
-    <div style="height:24px;flex-shrink:0;background:#0A0E14;border-top:1px solid #2B313A;display:flex;align-items:center;gap:14px;padding:0 12px;font-family:'JetBrains Mono',monospace;font-size:11px;color:#8A9199;letter-spacing:0.01em">
-      <span style="display:inline-flex;align-items:center;gap:5px">
-        <AppIcon name="smartphone" :size="11" color="currentColor"/>
-        {{ stats.online }}/{{ stats.total }} online
-      </span>
-      <span style="color:#5C6370">·</span>
-      <span style="display:inline-flex;align-items:center;gap:5px">
-        <AppIcon name="zap" :size="11" color="currentColor"/>
-        {{ stats.queue }} in queue
-      </span>
-      <span style="color:#5C6370">·</span>
-      <span style="display:inline-flex;align-items:center;gap:5px">
-        <AppIcon name="clock" :size="11" color="currentColor"/>
-        avg {{ stats.avg }}
-      </span>
-      <span style="flex:1"/>
-      <span>v1.0.0</span>
-    </div>
-
+    <SettingsModal :open="settingsOpen" @close="settingsOpen = false"/>
     <ToastHost/>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useDevicesStore } from '../../stores/devices'
 import AppSidebar from './AppSidebar.vue'
 import AppIcon from '../ui/AppIcon.vue'
 import ToastHost from '../ui/ToastHost.vue'
+import SettingsModal from '../ui/SettingsModal.vue'
 
 const route = useRoute()
 const devicesStore = useDevicesStore()
+const settingsOpen = ref(false)
+const drawerOpen = ref(false)
 
-const ROUTE_LABELS = {
-  dashboard: 'Dashboard',
-  devices:   'Devices',
-  sms:       'SMS',
-  'api-keys': 'API Keys',
+watch(() => route.fullPath, () => { drawerOpen.value = false })
+
+function onSettingsFromDrawer() {
+  drawerOpen.value = false
+  settingsOpen.value = true
 }
 
-const crumbs = computed(() => {
+const ROUTE_META = {
+  dashboard:     { italic: 'обзор',     title: 'Dashboard' },
+  sms:           { italic: 'сообщения', title: 'SMS' },
+  devices:       { italic: 'управление', title: 'Устройства' },
+  'api-keys':    { italic: 'доступ',    title: 'API Ключи' },
+}
+
+const topbar = computed(() => {
   const name = route.name
   if (name === 'device-detail') {
     const id = route.params.id
     const dev = devicesStore.devices.find(d => d.device_id === id)
-    return ['Devices', dev?.name || '...']
+    return { italic: 'устройства', title: dev?.name || '...' }
   }
-  return name && ROUTE_LABELS[name] ? [ROUTE_LABELS[name]] : []
+  return ROUTE_META[name] || { italic: '', title: '' }
 })
 
 const stats = computed(() => {

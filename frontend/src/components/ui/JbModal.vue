@@ -1,7 +1,7 @@
 <template>
   <div v-if="open" :style="overlayStyle" @click.self="$emit('close')">
     <div :style="modalStyle" @click.stop>
-      <div v-if="title" style="padding:10px 14px;border-bottom:1px solid #2B313A;display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:600;color:#DCDCDC">
+      <div v-if="title" style="padding:10px 14px;border-bottom:1px solid #242424;display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:600;color:#FFFFFF">
         <span>{{ title }}</span>
         <button @click="$emit('close')" style="border:none;background:transparent;color:#8A9199;cursor:pointer;padding:4px;border-radius:3px;display:inline-flex">
           <AppIcon name="x" :size="14" color="currentColor"/>
@@ -37,9 +37,9 @@ const overlayStyle = {
 const modalStyle = computed(() => ({
   width: typeof props.width === 'number' ? props.width + 'px' : props.width,
   maxWidth: '90vw',
-  background: '#1E293B',
-  border: '1px solid #3C4250',
-  borderRadius: '6px',
+  background: '#202020',
+  border: '1px solid #2E2E2E',
+  borderRadius: '14px',
   boxShadow: '0 10px 40px rgba(0,0,0,0.5)',
 }))
 </script>

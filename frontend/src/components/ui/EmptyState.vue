@@ -1,5 +1,5 @@
 <template>
-  <div style="padding:24px;font-family:'JetBrains Mono',monospace;color:#8A9199;display:flex;flex-direction:column;gap:6px">
+  <div style="padding:24px;font-family:'JetBrains Mono',monospace;color:#666666;display:flex;flex-direction:column;gap:6px">
     <div style="font-size:13px;color:#DCDCDC">{{ text }}</div>
     <div v-if="hint" style="font-size:12px">{{ hint }}</div>
     <slot/>

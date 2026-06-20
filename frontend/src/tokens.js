@@ -1,41 +1,41 @@
-// JetBrains-inspired tokens
+// Aeza-inspired tokens (v3)
 
 export const JB = {
   // surfaces
-  bgPage:      '#0F172A',
-  bgTool:      '#0B1120',
-  bgEditor:    '#1B1F24',
-  bgCard:      '#1E293B',
-  bgGutter:    '#161A1F',
-  bgStatusbar: '#0A0E14',
-  bgRowHover:  '#2A2F36',
-  bgRowSelect: '#214283',
+  bgPage:      '#191919',
+  bgTool:      '#0C0C0C',
+  bgEditor:    '#161616',
+  bgCard:      '#202020',
+  bgGutter:    '#141414',
+  bgStatusbar: '#0A0A0A',
+  bgRowHover:  '#242424',
+  bgRowSelect: '#FF640020',
 
   // borders
-  borderSubtle: '#2B313A',
-  borderStrong: '#3C4250',
+  borderSubtle: '#242424',
+  borderStrong: '#2E2E2E',
 
   // text
-  fg:         '#DCDCDC',
-  fgMuted:    '#8A9199',
-  fgDisabled: '#5C6370',
+  fg:         '#FFFFFF',
+  fgMuted:    '#666666',
+  fgDisabled: '#3A3A3A',
 
   // accents
-  accent:   '#38BDF8',
-  accentJB: '#87C3FF',
+  accent:    '#FF6400',
+  accentDim: '#CC5000',
 
   // semantic
-  semSuccess: '#6A8759',
-  semWarning: '#CC7832',
-  semError:   '#FF6B68',
-  semInfo:    '#6897BB',
-  semTrace:   '#9876AA',
+  semSuccess: '#3ECF6A',
+  semWarning: '#F59E0B',
+  semError:   '#E84040',
+  semInfo:    '#60A5FA',
+  semTrace:   '#A78BFA',
 
-  font:     "'Inter', system-ui, sans-serif",
+  font:     "'Manrope', system-ui, sans-serif",
   fontMono: "'JetBrains Mono', monospace",
 }
 
-// Backwards-compat default export (legacy code uses these names)
+// Backwards-compat default export
 export default {
   page:       JB.bgPage,
   side:       JB.bgTool,
@@ -48,7 +48,7 @@ export default {
   border:     JB.borderStrong,
   borderSoft: JB.borderSubtle,
   accent:     JB.accent,
-  accentDim:  '#0EA5E9',
+  accentDim:  JB.accentDim,
   online:     JB.semSuccess,
   offline:    JB.fgDisabled,
   error:      JB.semError,

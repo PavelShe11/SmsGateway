@@ -6,6 +6,17 @@ const client = axios.create({
   headers: {
     'Content-Type': 'application/json',
   },
+  paramsSerializer: (params) => {
+    const parts = []
+    for (const [key, val] of Object.entries(params)) {
+      if (Array.isArray(val)) {
+        val.forEach(v => parts.push(`${key}=${encodeURIComponent(v)}`))
+      } else if (val != null) {
+        parts.push(`${key}=${encodeURIComponent(val)}`)
+      }
+    }
+    return parts.join('&')
+  },
 })
 
 export default client

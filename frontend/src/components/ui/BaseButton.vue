@@ -29,19 +29,19 @@ const props = defineProps({
 const hover = ref(false)
 
 const VARIANTS = {
-  primary:          { bg: '#38BDF8',     fg: '#0B1120',  border: '#38BDF8',     hover: '#5fcdfa' },
-  secondary:        { bg: 'transparent', fg: '#DCDCDC',  border: '#3C4250',     hover: '#2A2F36' },
-  ghost:            { bg: 'transparent', fg: '#DCDCDC',  border: 'transparent', hover: '#2A2F36' },
-  accentOutline:    { bg: 'transparent', fg: '#38BDF8',  border: '#38BDF8',     hover: 'rgba(56,189,248,0.08)' },
-  destructive:      { bg: 'transparent', fg: '#FF6B68',  border: '#3C4250',     hover: 'rgba(255,107,104,0.08)' },
-  destructiveSolid: { bg: '#FF6B68',     fg: '#FFFFFF',  border: '#FF6B68',     hover: '#ff8784' },
-  danger:           { bg: 'transparent', fg: '#FF6B68',  border: '#3C4250',     hover: 'rgba(255,107,104,0.08)' },
+  primary:          { bg: '#FFFFFF',     fg: '#111111',  border: '#FFFFFF',     hover: '#E8E8E8' },
+  secondary:        { bg: 'transparent', fg: '#FFFFFF',  border: '#2E2E2E',     hover: '#242424' },
+  ghost:            { bg: 'transparent', fg: '#FFFFFF',  border: 'transparent', hover: '#242424' },
+  accentOutline:    { bg: 'transparent', fg: '#FF6400',  border: '#FF6400',     hover: 'rgba(255,100,0,0.08)' },
+  destructive:      { bg: 'transparent', fg: '#E84040',  border: '#2E2E2E',     hover: 'rgba(232,64,64,0.08)' },
+  destructiveSolid: { bg: '#E84040',     fg: '#FFFFFF',  border: '#E84040',     hover: '#F05050' },
+  danger:           { bg: 'transparent', fg: '#E84040',  border: '#2E2E2E',     hover: 'rgba(232,64,64,0.08)' },
 }
 
 const SIZES = {
-  sm: { h: 24, px: 10, fs: 12, ic: 12 },
-  md: { h: 28, px: 12, fs: 13, ic: 14 },
-  lg: { h: 36, px: 16, fs: 13, ic: 14 },
+  sm: { h: 26, px: 10, fs: 12, ic: 12 },
+  md: { h: 30, px: 12, fs: 13, ic: 14 },
+  lg: { h: 38, px: 18, fs: 14, ic: 14 },
 }
 
 const iconSize = computed(() => SIZES[props.size]?.ic || 14)
@@ -52,13 +52,13 @@ const btnStyle = computed(() => {
   return {
     height: s.h + 'px',
     padding: `0 ${s.px}px`,
-    borderRadius: '4px',
+    borderRadius: '8px',
     background: hover.value && !props.disabled ? v.hover : v.bg,
     color: v.fg,
     border: `1px solid ${v.border}`,
     fontFamily: 'inherit',
     fontSize: s.fs + 'px',
-    fontWeight: props.variant === 'primary' ? 600 : 500,
+    fontWeight: 600,
     display: 'inline-flex',
     alignItems: 'center',
     justifyContent: 'center',

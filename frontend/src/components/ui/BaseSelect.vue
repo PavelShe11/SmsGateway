@@ -13,7 +13,7 @@
         {{ opt.label ?? opt }}
       </option>
     </select>
-    <AppIcon name="chevronDown" :size="12" color="#8A9199" :style="{ position: 'absolute', right: '8px', pointerEvents: 'none' }"/>
+    <AppIcon name="chevronDown" :size="12" color="#666666" :style="{ position: 'absolute', right: '8px', pointerEvents: 'none' }"/>
   </label>
 </template>
 
@@ -36,12 +36,12 @@ const focused = ref(false)
 
 const wrapStyle = computed(() => ({
   position: 'relative',
-  height: '28px',
+  height: '30px',
   display: 'inline-flex',
   alignItems: 'center',
-  borderRadius: '4px',
-  background: '#1B1F24',
-  border: `1px solid ${focused.value ? '#38BDF8' : '#3C4250'}`,
+  borderRadius: '8px',
+  background: '#202020',
+  border: `1px solid ${focused.value ? '#FF6400' : '#2E2E2E'}`,
   width: props.full ? '100%' : props.width,
   cursor: props.disabled ? 'not-allowed' : 'pointer',
   opacity: props.disabled ? 0.5 : 1,
@@ -56,7 +56,7 @@ const selectStyle = {
   border: 'none',
   outline: 'none',
   background: 'transparent',
-  color: '#DCDCDC',
+  color: '#FFFFFF',
   fontFamily: 'inherit',
   fontSize: '13px',
   fontWeight: 500,

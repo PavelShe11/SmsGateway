@@ -1,12 +1,6 @@
 <template>
-  <div>
-    <div style="font-size:18px;font-weight:600;color:#DCDCDC;letter-spacing:-0.01em">Enter verification code</div>
-    <div style="font-size:12px;color:#8A9199;margin-top:6px;line-height:1.5">
-      We sent a code to <span style="color:#DCDCDC;font-family:'JetBrains Mono',monospace">{{ email }}</span>
-    </div>
-
-    <div style="margin-top:20px;display:flex;flex-direction:column;gap:12px">
-      <div @paste.prevent="onPaste" style="display:flex;gap:6px">
+  <div style="display:flex;flex-direction:column;gap:12px">
+    <div @paste.prevent="onPaste" style="display:flex;gap:6px">
         <input
           v-for="(_, i) in 6"
           :key="i"
@@ -22,27 +16,26 @@
         />
       </div>
 
-      <p v-if="error" style="color:#FF6B68;font-size:11px;font-family:'JetBrains Mono',monospace;display:flex;align-items:center;gap:5px;margin:0">
+      <p v-if="error" style="color:#E84040;font-size:11px;font-family:'JetBrains Mono',monospace;display:flex;align-items:center;gap:5px;margin:0">
         <AppIcon name="alertTriangle" :size="11" color="currentColor"/> {{ error }}
       </p>
 
-      <div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;color:#8A9199;font-family:'JetBrains Mono',monospace">
-        <span>{{ resendCooldown > 0 ? `Expires in ${formatCd(resendCooldown)}` : 'Code expired' }}</span>
-        <button :disabled="resendCooldown > 90 || loading" @click="emit('resend')" :style="{
-          background:'transparent',border:'none',cursor: resendCooldown > 90 ? 'not-allowed' : 'pointer',
-          color: resendCooldown > 90 ? '#5C6370' : '#38BDF8',
-          fontFamily:'\'Inter\',system-ui,sans-serif',fontSize:'11px',fontWeight:600,padding:0
-        }">Resend</button>
-      </div>
-
-      <BaseButton variant="primary" size="lg" full :disabled="!isFull || loading" @click="submit">
-        {{ loading ? 'Verifying...' : 'Verify and continue' }}
-      </BaseButton>
-
-      <button @click="emit('back')" style="background:transparent;border:none;cursor:pointer;color:#8A9199;font-size:11px;font-family:inherit;padding:4px 0;text-align:center">
-        ← Use a different email
-      </button>
+    <div style="display:flex;align-items:center;justify-content:space-between;font-size:12px;color:#666666;font-family:'JetBrains Mono',monospace">
+      <span>{{ resendCooldown > 0 ? formatCd(resendCooldown) : 'Код истёк' }}</span>
+      <button :disabled="resendCooldown > 90 || loading" @click="emit('resend')" :style="{
+        background:'transparent',border:'none',cursor: resendCooldown > 90 ? 'not-allowed' : 'pointer',
+        color: resendCooldown > 90 ? '#3A3A3A' : '#FF6400',
+        fontFamily:'\'Manrope\',system-ui,sans-serif',fontSize:'12px',fontWeight:600,padding:0
+      }">Выслать снова</button>
     </div>
+
+    <BaseButton variant="primary" size="lg" full :disabled="!isFull || loading" @click="submit">
+      {{ loading ? 'Проверка...' : 'Войти' }}
+    </BaseButton>
+
+    <button @click="emit('back')" style="background:transparent;border:none;cursor:pointer;color:#666666;font-size:12px;font-family:inherit;padding:4px 0;text-align:center">
+      ← Другой email
+    </button>
   </div>
 </template>
 
@@ -91,15 +84,15 @@ function getInputStyle(i) {
   return {
     flex: 1,
     minWidth: 0,
-    height: '44px',
+    height: '52px',
     textAlign: 'center',
-    background: '#1B1F24',
-    border: `1px solid ${props.error ? '#FF6B68' : (digits.value[i] ? '#3C4250' : '#2B313A')}`,
-    borderRadius: '4px',
-    color: '#DCDCDC',
+    background: '#161616',
+    border: `1px solid ${props.error ? '#E84040' : (digits.value[i] ? '#2E2E2E' : '#242424')}`,
+    borderRadius: '10px',
+    color: '#FFFFFF',
     fontFamily: "'JetBrains Mono', monospace",
-    fontSize: '18px',
-    fontWeight: 600,
+    fontSize: '22px',
+    fontWeight: 700,
     outline: 'none',
   }
 }

@@ -1,13 +1,10 @@
 <template>
-  <div style="position:relative" ref="container">
+  <div style="position:relative;display:inline-flex" ref="container">
     <button @click="toggleOpen" :style="btnStyle" @mouseenter="hovered = true" @mouseleave="hovered = false">
-      <AppIcon name="clock" :size="13" :color="enabled ? '#38BDF8' : '#8A9199'"/>
-      <template v-if="enabled">
-        <span :style="{ fontFamily: 'inherit', fontSize: '13px', fontWeight: 500, color: '#38BDF8' }">
-          {{ selectedOpt.label }} · {{ countdown }}s
-        </span>
-        <AppIcon name="chevronDown" :size="11" color="#8A9199"/>
-      </template>
+      <AppIcon name="clock" :size="13" :color="enabled ? '#FF6400' : '#666666'"/>
+      <span v-if="enabled" :style="{ fontFamily: '\'JetBrains Mono\', monospace', fontSize: '12px', fontWeight: 600, color: '#FF6400' }">
+        {{ selectedOpt.label }} · {{ countdown }}s
+      </span>
     </button>
 
     <Teleport to="body">
@@ -20,13 +17,14 @@
           @mouseleave="dropHovered = null"
           :style="optStyle(opt.value)"
         >
-          <AppIcon
-            v-if="(opt.value === null ? !enabled : (enabled && selectedValue === opt.value))"
-            name="check"
-            :size="12"
-            color="#38BDF8"
-          />
-          <span v-else style="width:12px;display:inline-block"/>
+          <span style="width:16px;display:inline-flex;align-items:center;flex-shrink:0">
+            <AppIcon
+              v-if="(opt.value === null ? !enabled : (enabled && selectedValue === opt.value))"
+              name="check"
+              :size="13"
+              color="#FF6400"
+            />
+          </span>
           <span>{{ opt.label }}</span>
         </div>
       </div>
@@ -155,16 +153,15 @@ const dropdownStyle = computed(() => ({
   position:        'fixed',
   top:             `${container.value?.getBoundingClientRect().bottom + 4}px`,
   right:           `${window.innerWidth - (container.value?.getBoundingClientRect().right ?? 0)}px`,
-  background:      '#1E293B',
-  border:          '1px solid #3C4250',
-  borderRadius:    '6px',
-  padding:         '4px',
+  background:      '#202020',
+  border:          '1px solid #2E2E2E',
+  borderRadius:    '10px',
+  padding:         '4px 0',
   zIndex:          9999,
-  minWidth:        '130px',
-  boxShadow:       '0 8px 24px rgba(0,0,0,0.4)',
+  minWidth:        '150px',
+  boxShadow:       '0 8px 28px rgba(0,0,0,0.5)',
   display:         'flex',
   flexDirection:   'column',
-  gap:             '1px',
 }))
 
 function optStyle(value) {
@@ -173,30 +170,28 @@ function optStyle(value) {
   const isHovered  = dropHovered.value === key
   const isSelected = isOff ? !enabled.value : (enabled.value && selectedValue.value === value)
   return {
+    width:        '100%',
+    height:       '34px',
+    padding:      '0 14px',
     display:      'flex',
     alignItems:   'center',
-    gap:          '8px',
-    padding:      '5px 10px',
-    borderRadius: '4px',
+    gap:          '10px',
     cursor:       'pointer',
+    fontFamily:   "'Manrope', system-ui, sans-serif",
     fontSize:     '13px',
-    color:        isSelected ? '#38BDF8' : '#DCDCDC',
-    background:   isHovered ? '#2A2F36' : 'transparent',
-    fontWeight:   isSelected ? 600 : 400,
-    marginTop:    isOff ? 0 : (value === 1 ? '3px' : 0),
-    borderTop:    (value === 1) ? '1px solid #2B313A' : 'none',
-    paddingTop:   (value === 1) ? '8px' : '5px',
+    color:        isSelected ? '#FF6400' : '#FFFFFF',
+    background:   isHovered ? '#242424' : 'transparent',
+    fontWeight:   isSelected ? 700 : 400,
   }
 }
 
 const btnStyle = computed(() => ({
-  height:       '28px',
-  width:        enabled.value ? undefined : '28px',
-  padding:      enabled.value ? '0 10px' : '0',
-  borderRadius: '4px',
-  background:   hovered.value ? '#2A2F36' : 'transparent',
-  border:       `1px solid ${enabled.value ? 'rgba(56,189,248,0.4)' : '#3C4250'}`,
-  color:        '#DCDCDC',
+  height:       '30px',
+  padding:      enabled.value ? '0 10px' : '0 8px',
+  borderRadius: '8px',
+  background:   open.value ? '#242424' : 'transparent',
+  border:       `1px solid ${enabled.value ? 'rgba(255,100,0,0.33)' : '#2E2E2E'}`,
+  color:        enabled.value ? '#FF6400' : '#666666',
   fontFamily:   'inherit',
   cursor:       'pointer',
   display:      'inline-flex',
@@ -205,7 +200,7 @@ const btnStyle = computed(() => ({
   gap:          '6px',
   whiteSpace:   'nowrap',
   flexShrink:   0,
-  transition:   'background 80ms, border-color 80ms',
+  transition:   'all 80ms',
 }))
 
 onMounted(() => {

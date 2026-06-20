@@ -16,9 +16,9 @@ import AppIcon from './AppIcon.vue'
 const { toasts } = useToast()
 
 const COLORS = {
-  ok:    '#6A8759',
-  warn:  '#CC7832',
-  error: '#FF6B68',
+  ok:    '#3ECF6A',
+  warn:  '#F59E0B',
+  error: '#E84040',
 }
 
 function colorFor(kind) {
@@ -36,13 +36,13 @@ function getToastStyle(t) {
     minWidth: '240px',
     maxWidth: '360px',
     padding: '8px 10px',
-    background: '#1E293B',
-    border: '1px solid #3C4250',
-    borderLeft: `2px solid ${colorFor(t.kind)}`,
-    borderRadius: '4px',
+    background: '#202020',
+    border: '1px solid #2E2E2E',
+    borderLeft: `3px solid ${colorFor(t.kind)}`,
+    borderRadius: '10px',
     fontFamily: 'inherit',
     fontSize: '12px',
-    color: '#DCDCDC',
+    color: '#FFFFFF',
     display: 'flex',
     alignItems: 'center',
     gap: '8px',
