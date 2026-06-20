@@ -21,7 +21,7 @@
             <span>{{ messageText.length }}/300</span>
           </div>
         </div>
-        <BaseSelect v-model="selectedDevice" :options="deviceOptions" :placeholder="noDevices ? 'Нет устройств' : 'Авто'" full :disabled="noDevices"/>
+        <BaseSelect v-model="selectedDevice" :options="deviceOptions" full :disabled="noDevices"/>
         <BaseSelect v-model="selectedSim" :options="simOptions" full/>
         <BaseButton variant="primary" icon="send" :disabled="!canSend" @click="handleSend">
           Отправить
@@ -342,7 +342,7 @@ const hasInactiveOnly = computed(() => !noDevices.value && onlineDevices.value.e
 const canSend = computed(() => phoneNumber.value && messageText.value && !overLimit.value && !noDevices.value)
 
 const deviceOptions = computed(() => [
-  { value: '', label: 'Auto' },
+  { value: '', label: 'Авто' },
   ...onlineDevices.value.map(d => ({
     value: d.device_id,
     label: d.name + (d.queue > 0 ? ` (${d.queue})` : ''),
@@ -354,7 +354,6 @@ const simOptions = computed(() => {
   if (!dev || !dev.sim_list?.length) return [{ value: '-2', label: 'Авто' }]
   return [
     { value: '-2', label: 'Авто' },
-    { value: '-1', label: 'Любая SIM' },
     ...dev.sim_list.filter(s => s.id).map(s => ({ value: s.id, label: `Слот ${s.slot} · ${s.operator || ''}` })),
   ]
 })

@@ -64,6 +64,14 @@ table { border-collapse: collapse; width: 100%; }
   .az-menu-btn { display: none !important; }
 }
 
+/* Back-breadcrumb button */
+.az-back-crumb { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 13px 0 9px; border: 1px solid #242424; background: transparent; border-radius: 999px; color: #999; font-family: 'Manrope', sans-serif; font-size: 13px; font-weight: 700; cursor: pointer; transition: background .12s, color .12s, border-color .12s; flex-shrink: 0; }
+.az-back-crumb:hover { background: #202020; color: #FFF; border-color: #2E2E2E; }
+.az-back-crumb:focus-visible { outline: 2px solid #FF6400; outline-offset: 2px; }
+.az-back-crumb svg { transition: transform .14s; }
+.az-back-crumb:hover svg { transform: translateX(-3px); }
+.az-back-crumb:active { transform: translateY(0.5px); }
+
 /* Statusbar — horizontal scroll on narrow */
 .az-statusbar { overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
 .az-statusbar::-webkit-scrollbar { display: none; }

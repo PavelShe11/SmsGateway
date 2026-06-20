@@ -34,10 +34,30 @@
               @mouseleave="e => e.currentTarget.style.background = 'transparent'">
               <AppIcon :name="drawerOpen ? 'x' : 'menu'" :size="18" color="currentColor"/>
             </button>
-            <div style="flex:1;display:flex;align-items:baseline;gap:8px;min-width:0">
+            <!-- device-detail breadcrumb: [< устройства] / Title -->
+            <template v-if="topbar.shortId">
+              <button class="az-back-crumb" @click="router.push('/devices')">
+                <AppIcon name="chevronLeft" :size="14" color="currentColor"/>
+                устройства
+              </button>
+              <span style="font-size:16px;color:#3A3A3A;font-weight:300;flex-shrink:0">/</span>
+              <span style="font-size:18px;font-weight:900;color:#FFFFFF;letter-spacing:-0.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ topbar.title }}</span>
+              <span style="flex:1"/>
+              <span style="font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:600;color:#666666;flex-shrink:0">{{ topbar.shortId }}</span>
+              <span v-if="topbar.isOnline !== null" style="display:inline-flex;align-items:center;gap:5px;flex-shrink:0">
+                <span :style="{ width:'7px', height:'7px', borderRadius:'50%', background: topbar.isOnline ? '#3ECF6A' : '#666666' }"/>
+                <span :style="{ fontFamily:'\'JetBrains Mono\',monospace', fontSize:'12px', fontWeight:600, color: topbar.isOnline ? '#3ECF6A' : '#666666' }">{{ topbar.isOnline ? 'online' : 'offline' }}</span>
+              </span>
+            </template>
+
+            <!-- normal left title -->
+            <div v-else style="flex:1;display:flex;align-items:baseline;gap:8px;min-width:0">
               <span v-if="topbar.italic" style="font-size:13px;font-style:italic;color:#666666;font-weight:500;white-space:nowrap">{{ topbar.italic }}</span>
               <span v-if="topbar.title" style="font-size:18px;font-weight:900;color:#FFFFFF;letter-spacing:-0.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ topbar.title }}</span>
             </div>
+
+            <!-- portal for page-level topbar actions (e.g. AutoRefreshControl) -->
+            <div id="az-topbar-extra" style="display:contents"/>
           </div>
 
           <!-- Page content -->
@@ -78,7 +98,7 @@
 
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useDevicesStore } from '../../stores/devices'
 import AppSidebar from './AppSidebar.vue'
 import AppIcon from '../ui/AppIcon.vue'
@@ -86,6 +106,7 @@ import ToastHost from '../ui/ToastHost.vue'
 import SettingsModal from '../ui/SettingsModal.vue'
 
 const route = useRoute()
+const router = useRouter()
 const devicesStore = useDevicesStore()
 const settingsOpen = ref(false)
 const drawerOpen = ref(false)
@@ -109,7 +130,12 @@ const topbar = computed(() => {
   if (name === 'device-detail') {
     const id = route.params.id
     const dev = devicesStore.devices.find(d => d.device_id === id)
-    return { italic: 'устройства', title: dev?.name || '...' }
+    return {
+      italic: 'устройства',
+      title: dev?.name || '...',
+      shortId: '#' + String(id || '').slice(0, 6),
+      isOnline: dev ? dev.is_online : null,
+    }
   }
   return ROUTE_META[name] || { italic: '', title: '' }
 })

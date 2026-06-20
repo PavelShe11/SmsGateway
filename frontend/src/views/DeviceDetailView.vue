@@ -1,6 +1,11 @@
 <template>
   <div style="flex:1;display:flex;flex-direction:column;background:#191919;color:#FFFFFF;min-height:0">
 
+    <Teleport to="#az-topbar-extra">
+      <AutoRefreshControl storageKey="device-detail" @refresh="load()"/>
+      <BaseButton variant="secondary" icon="refresh" @click="load()">Обновить</BaseButton>
+    </Teleport>
+
     <div v-if="!d" style="flex:1;padding:24px;font-family:'JetBrains Mono',monospace;color:#666666">
       // загрузка...
     </div>
@@ -223,6 +228,7 @@ import BaseInput from '../components/ui/BaseInput.vue'
 import BaseSelect from '../components/ui/BaseSelect.vue'
 import BaseToggle from '../components/ui/BaseToggle.vue'
 import JbConfirm from '../components/ui/JbConfirm.vue'
+import AutoRefreshControl from '../components/ui/AutoRefreshControl.vue'
 import { emitToast } from '../composables/useToast'
 
 const route = useRoute()
