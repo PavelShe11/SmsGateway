@@ -1,5 +1,5 @@
 <template>
-  <div style="flex:1;background:#161616;border:1px solid #242424;border-radius:10px;overflow:auto">
+  <div style="flex:1;background:#202020;border:1px solid #242424;border-radius:10px;overflow:auto">
     <table v-if="recentSms.length" style="width:100%;border-collapse:collapse;font-family:inherit;font-size:12px">
       <thead>
         <tr style="background:#141414">

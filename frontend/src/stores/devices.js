@@ -34,5 +34,10 @@ export const useDevicesStore = defineStore('devices', () => {
     devices.value = devices.value.filter(d => d.device_id !== device_id)
   }
 
-  return { devices, loading, error, fetchDevices, updateDevice, removeDevice }
+  function syncDevice(fresh) {
+    const idx = devices.value.findIndex(d => d.device_id === fresh.device_id)
+    if (idx !== -1) devices.value[idx] = { ...devices.value[idx], ...fresh }
+  }
+
+  return { devices, loading, error, fetchDevices, updateDevice, removeDevice, syncDevice }
 })

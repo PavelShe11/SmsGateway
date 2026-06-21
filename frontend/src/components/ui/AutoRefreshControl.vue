@@ -1,10 +1,19 @@
 <template>
-  <div style="position:relative;display:inline-flex" ref="container">
+  <div :style="{ position:'relative', display: menu ? 'flex' : 'inline-flex', width: menu ? '100%' : 'auto' }" ref="container">
     <button @click="toggleOpen" :style="btnStyle" @mouseenter="hovered = true" @mouseleave="hovered = false">
-      <AppIcon name="clock" :size="13" :color="enabled ? '#FF6400' : '#666666'"/>
-      <span v-if="enabled" :style="{ fontFamily: '\'JetBrains Mono\', monospace', fontSize: '12px', fontWeight: 600, color: '#FF6400' }">
-        {{ selectedOpt.label }} · {{ countdown }}s
-      </span>
+      <template v-if="menu">
+        <AppIcon name="clock" :size="14" color="#666666"/>
+        <span style="flex:1;text-align:left">Авто-обновление</span>
+        <span :style="{ fontFamily: '\'JetBrains Mono\', monospace', fontSize: '12px', color: enabled ? '#FFFFFF' : '#666666' }">
+          {{ enabled ? `${selectedOpt.label} · ${countdown}s` : 'Off' }}
+        </span>
+      </template>
+      <template v-else>
+        <AppIcon name="clock" :size="13" :color="enabled ? '#FF6400' : '#666666'"/>
+        <span v-if="enabled" :style="{ fontFamily: '\'JetBrains Mono\', monospace', fontSize: '12px', fontWeight: 600, color: '#FF6400' }">
+          {{ selectedOpt.label }} · {{ countdown }}s
+        </span>
+      </template>
     </button>
 
     <Teleport to="body">
@@ -38,6 +47,7 @@ import AppIcon from './AppIcon.vue'
 
 const props = defineProps({
   storageKey: { type: String, required: true },
+  menu:       { type: Boolean, default: false },
 })
 
 const emit = defineEmits(['refresh'])
@@ -69,22 +79,20 @@ const selectedOpt = computed(() =>
 )
 
 // ── persistence ──────────────────────────────────────────────────────────
+// interval preference → localStorage (survives sessions)
+// enabled state      → sessionStorage (resets on tab close)
 function save() {
   try {
-    localStorage.setItem(STORAGE_KEY.value, JSON.stringify({
-      enabled:  enabled.value,
-      interval: selectedValue.value,
-    }))
+    localStorage.setItem(STORAGE_KEY.value, String(selectedValue.value))
+    sessionStorage.setItem(STORAGE_KEY.value, enabled.value ? '1' : '0')
   } catch {}
 }
 
 function load() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY.value)
-    if (!raw) return
-    const parsed = JSON.parse(raw)
-    selectedValue.value = parsed.interval ?? 30
-    if (parsed.enabled) startTimer()
+    const interval = parseInt(localStorage.getItem(STORAGE_KEY.value) || '')
+    if (interval > 0) selectedValue.value = interval
+    if (sessionStorage.getItem(STORAGE_KEY.value) === '1') startTimer()
   } catch {}
 }
 
@@ -185,31 +193,71 @@ function optStyle(value) {
   }
 }
 
-const btnStyle = computed(() => ({
-  height:       '30px',
-  padding:      enabled.value ? '0 10px' : '0 8px',
-  borderRadius: '8px',
-  background:   open.value ? '#242424' : 'transparent',
-  border:       `1px solid ${enabled.value ? 'rgba(255,100,0,0.33)' : '#2E2E2E'}`,
-  color:        enabled.value ? '#FF6400' : '#666666',
-  fontFamily:   'inherit',
-  cursor:       'pointer',
-  display:      'inline-flex',
-  alignItems:   'center',
-  justifyContent: 'center',
-  gap:          '6px',
-  whiteSpace:   'nowrap',
-  flexShrink:   0,
-  transition:   'all 80ms',
-}))
+const btnStyle = computed(() => {
+  if (props.menu) {
+    return {
+      width:        '100%',
+      height:       '36px',
+      padding:      '0 14px',
+      borderRadius: '0',
+      background:   open.value ? '#242424' : 'transparent',
+      border:       'none',
+      color:        '#FFFFFF',
+      fontFamily:   'inherit',
+      fontSize:     '13px',
+      cursor:       'pointer',
+      display:      'flex',
+      alignItems:   'center',
+      justifyContent: 'flex-start',
+      gap:          '10px',
+      whiteSpace:   'nowrap',
+      transition:   'background 80ms',
+    }
+  }
+  return {
+    height:       '30px',
+    padding:      enabled.value ? '0 10px' : '0 8px',
+    borderRadius: '8px',
+    background:   open.value ? '#242424' : 'transparent',
+    border:       `1px solid ${enabled.value ? 'rgba(255,100,0,0.33)' : '#2E2E2E'}`,
+    color:        enabled.value ? '#FF6400' : '#666666',
+    fontFamily:   'inherit',
+    cursor:       'pointer',
+    display:      'inline-flex',
+    alignItems:   'center',
+    justifyContent: 'center',
+    gap:          '6px',
+    whiteSpace:   'nowrap',
+    flexShrink:   0,
+    transition:   'all 80ms',
+  }
+})
+
+function onVisibilityChange() {
+  if (!enabled.value) return
+  if (document.hidden) {
+    if (timer) { clearInterval(timer); timer = null }
+  } else {
+    countdown.value = selectedValue.value
+    timer = setInterval(() => {
+      countdown.value--
+      if (countdown.value <= 0) {
+        emit('refresh')
+        countdown.value = selectedValue.value
+      }
+    }, 1000)
+  }
+}
 
 onMounted(() => {
   load()
   document.addEventListener('click', onDocClick, { capture: true })
+  document.addEventListener('visibilitychange', onVisibilityChange)
 })
 
 onBeforeUnmount(() => {
   stopTimer()
   document.removeEventListener('click', onDocClick, { capture: true })
+  document.removeEventListener('visibilitychange', onVisibilityChange)
 })
 </script>

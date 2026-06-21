@@ -2,15 +2,40 @@
   <div style="flex:1;display:flex;flex-direction:column;background:#191919;color:#FFFFFF;min-height:0">
 
     <Teleport to="#az-topbar-extra">
-      <AutoRefreshControl storageKey="device-detail" @refresh="load()"/>
-      <BaseButton variant="secondary" icon="refresh" @click="load()">Обновить</BaseButton>
+      <template v-if="!actionsCompact">
+        <AutoRefreshControl storageKey="device-detail" @refresh="load()"/>
+        <BaseButton variant="secondary" icon="refresh" @click="load()">Обновить</BaseButton>
+      </template>
+      <template v-else>
+        <div ref="overflowBtnEl" data-overflow-root style="display:inline-flex;flex-shrink:0">
+          <button data-overflow-root @click="overflowOpen = !overflowOpen"
+            style="width:30px;height:30px;border-radius:8px;border:1px solid #2E2E2E;background:transparent;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;color:#666666;transition:background 80ms"
+            @mouseenter="e=>e.currentTarget.style.background='#242424'"
+            @mouseleave="e=>e.currentTarget.style.background='transparent'">
+            <AppIcon name="moreVertical" :size="16" color="currentColor"/>
+          </button>
+        </div>
+        <Teleport to="body">
+          <div v-if="overflowOpen" data-overflow-root :style="overflowMenuStyle">
+            <div @click="load(); overflowOpen=false"
+              style="height:36px;padding:0 14px;display:flex;align-items:center;gap:10px;cursor:pointer;font-size:13px;color:#FFFFFF;transition:background 80ms"
+              @mouseenter="e=>e.currentTarget.style.background='#242424'"
+              @mouseleave="e=>e.currentTarget.style.background='transparent'">
+              <AppIcon name="refresh" :size="14" color="#666666"/>
+              Обновить
+            </div>
+            <div style="height:1px;background:#2E2E2E;margin:2px 0"/>
+            <AutoRefreshControl storageKey="device-detail" menu @refresh="load()"/>
+          </div>
+        </Teleport>
+      </template>
     </Teleport>
 
     <div v-if="!d" style="flex:1;padding:24px;font-family:'JetBrains Mono',monospace;color:#666666">
       // загрузка...
     </div>
 
-    <div v-else style="flex:1;overflow:auto;padding:20px;display:flex;flex-direction:column;gap:16px">
+    <div v-else style="flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:20px;display:flex;flex-direction:column;gap:16px">
 
       <!-- KPI strip -->
       <div class="az-grid-4">
@@ -41,7 +66,7 @@
       </div>
 
       <!-- Settings + SIM cards -->
-      <div class="az-grid-2 az-cards-row">
+      <div class="az-grid-2">
         <div style="background:#202020;border:1px solid #242424;border-radius:10px;padding:16px">
           <SectionHead>Настройки</SectionHead>
 
@@ -73,18 +98,17 @@
               <div style="font-size:13px;font-weight:600;color:#FFFFFF">Ёмкость очереди</div>
               <div style="font-size:11px;color:#666666;margin-top:2px">Макс. количество SMS, которые могут ожидать отправки на этом устройстве.</div>
             </div>
-            <div style="display:flex;align-items:center;gap:10px">
+            <div style="display:inline-flex;align-items:center;gap:6px;font-family:'JetBrains Mono',monospace;font-size:12px;color:#666666;white-space:nowrap;flex-shrink:0">
+              <span>{{ d.queue }} /</span>
               <BaseInput
                 type="number"
                 mono
+                :min="0"
                 :model-value="String(queueCapacity)"
-                :style="{ width: '80px' }"
+                :style="{ width: '60px' }"
                 @update:modelValue="onQueueCapInput"
                 @blur="commitQueueCap"
               />
-              <span v-if="queueCapacity > 0" style="font-family:'JetBrains Mono',monospace;font-size:12px;color:#666666;white-space:nowrap">
-                {{ d.queue }} / {{ queueCapacity }}
-              </span>
             </div>
           </div>
 
@@ -164,7 +188,8 @@
           </template>
         </SectionHead>
 
-        <table v-if="recentSms.length" style="width:100%;border-collapse:collapse;font-family:inherit;font-size:12px">
+        <div class="az-noscroll-x">
+        <table v-if="recentSms.length" style="min-width:560px;width:100%;border-collapse:collapse;font-family:inherit;font-size:12px">
           <thead>
             <tr>
               <th :style="thStyle">ВРЕМЯ</th>
@@ -189,7 +214,8 @@
             </tr>
           </tbody>
         </table>
-        <div v-else style="font-size:13px;color:#666666;padding:8px 4px">Сообщений нет.</div>
+        </div>
+        <div v-if="!recentSms.length" style="font-size:13px;color:#666666;padding:8px 4px">Сообщений нет.</div>
       </div>
     </div>
 
@@ -215,7 +241,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, watch, reactive } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, watch, inject } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useDevicesStore } from '../stores/devices'
 import { useSmsStore } from '../stores/sms'
@@ -229,6 +255,7 @@ import BaseSelect from '../components/ui/BaseSelect.vue'
 import BaseToggle from '../components/ui/BaseToggle.vue'
 import JbConfirm from '../components/ui/JbConfirm.vue'
 import AutoRefreshControl from '../components/ui/AutoRefreshControl.vue'
+import AppIcon from '../components/ui/AppIcon.vue'
 import { emitToast } from '../composables/useToast'
 
 const route = useRoute()
@@ -278,11 +305,36 @@ function commitWeight() {
 
 const deviceId = computed(() => route.params.id)
 
+const topbarW = inject('topbarW', ref(1000))
+const actionsCompact = computed(() => topbarW.value < 500)
+
+const overflowOpen  = ref(false)
+const overflowBtnEl = ref(null)
+const overflowMenuStyle = computed(() => {
+  const rect = overflowBtnEl.value?.getBoundingClientRect()
+  if (!rect) return { display: 'none' }
+  return {
+    position: 'fixed',
+    top:      `${rect.bottom + 4}px`,
+    right:    `${window.innerWidth - rect.right}px`,
+    background:   '#202020',
+    border:       '1px solid #2E2E2E',
+    borderRadius: '10px',
+    zIndex:       9999,
+    minWidth:     '190px',
+    boxShadow:    '0 8px 28px rgba(0,0,0,0.5)',
+    padding:      '4px 0',
+  }
+})
+function onDocClickOverflow(e) {
+  if (!overflowOpen.value) return
+  if (!e.target.closest('[data-overflow-root]')) overflowOpen.value = false
+}
+
 async function load() {
   try {
     d.value = await getDevice(deviceId.value)
-    loadQueueCap()
-    loadWeights()
+    store.syncDevice(d.value)
   } catch (e) {
     router.push('/devices')
   }
@@ -419,6 +471,13 @@ watch(deviceId, load)
 
 onMounted(() => {
   load()
+  loadQueueCap()
+  loadWeights()
   if (!smsStore.smsList.length) smsStore.fetchSms()
+  document.addEventListener('click', onDocClickOverflow, { capture: true })
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('click', onDocClickOverflow, { capture: true })
 })
 </script>

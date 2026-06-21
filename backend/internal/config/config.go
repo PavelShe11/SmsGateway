@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"strings"
 )
 
 const Version = "1.0.0"
@@ -37,9 +38,10 @@ type SMTPConfig struct {
 }
 
 type HTTPConfig struct {
-	Port     string
-	ApiURL   string
-	PanelURL string
+	Port         string
+	ApiURL       string
+	PanelURL     string
+	CookieSecure bool
 }
 
 func Load() *Config {
@@ -59,11 +61,17 @@ func Load() *Config {
 			Password: requireEnv("SMTP_PASS"),
 			From:     requireEnv("SMTP_FROM"),
 		},
-		HTTP: HTTPConfig{
-			Port:     getEnv("SERVER_PORT", "8080"),
-			ApiURL:   requireEnv("API_URL"),
-			PanelURL: getEnv("PANEL_URL", ""),
-		},
+		HTTP: loadHTTPConfig(),
+	}
+}
+
+func loadHTTPConfig() HTTPConfig {
+	apiURL := requireEnv("API_URL")
+	return HTTPConfig{
+		Port:         getEnv("SERVER_PORT", "8080"),
+		ApiURL:       apiURL,
+		PanelURL:     getEnv("PANEL_URL", ""),
+		CookieSecure: strings.HasPrefix(apiURL, "https://"),
 	}
 }
 

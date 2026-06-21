@@ -7,6 +7,8 @@
       :placeholder="placeholder"
       :disabled="disabled"
       :maxlength="maxlength"
+      :min="min"
+      :max="max"
       :style="inputStyle"
       @input="$emit('update:modelValue', $event.target.value)"
       @focus="focused = true"
@@ -30,6 +32,8 @@ const props = defineProps({
   full:        { type: Boolean, default: false },
   disabled:    { type: Boolean, default: false },
   maxlength:   { type: Number, default: undefined },
+  min:         { type: Number, default: undefined },
+  max:         { type: Number, default: undefined },
 })
 
 defineEmits(['update:modelValue', 'enter'])

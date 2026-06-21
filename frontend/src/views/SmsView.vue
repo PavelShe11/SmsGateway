@@ -51,7 +51,7 @@
     </div>
 
     <!-- Table -->
-    <div ref="tableContainer" style="flex:1;min-height:0;overflow:auto;background:#202020">
+    <div ref="tableContainer" style="flex:1;min-height:0;overflow:auto;background:#161616">
       <EmptyState v-if="!sms.smsList.length"
         text="// нет сообщений по этим фильтрам"
         hint="Попробуйте сбросить поиск или фильтр по статусу."/>
@@ -82,7 +82,7 @@
           <tr v-for="r in sms.smsList" :key="r.id"
             @click="onRowClick(r)"
             @mouseenter="hovered = r.id" @mouseleave="hovered = null"
-            :style="{ background: selected.has(r.id) ? 'rgba(255,100,0,0.07)' : (hovered === r.id ? '#242424' : 'transparent'), cursor: 'pointer' }">
+            :style="{ background: selected.has(r.id) ? 'rgba(255,100,0,0.12)' : (hovered === r.id ? '#242424' : 'transparent'), cursor: 'pointer' }">
             <td :style="{ ...tdStyle, width: '32px', paddingRight: 0 }">
               <BaseCheckbox :checked="selected.has(r.id)" @click="toggleSel(r.id)"/>
             </td>
@@ -381,21 +381,19 @@ const statusTabs = computed(() => [
 const thStyle = {
   textAlign: 'left',
   padding: '6px 12px',
-  height: '26px',
+  height: '36px',
   fontSize: '10px',
   fontWeight: 600,
-  color: '#666666',
+  color: '#555555',
   textTransform: 'uppercase',
   letterSpacing: '0.06em',
-  borderBottom: '1px solid #242424',
   whiteSpace: 'nowrap',
 }
 
 const tdStyle = {
   padding: '6px 12px',
-  borderBottom: '1px solid #242424',
   color: '#FFFFFF',
-  height: '28px',
+  height: '44px',
 }
 
 const actionBtnStyle = {

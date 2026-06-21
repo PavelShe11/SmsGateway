@@ -41,7 +41,6 @@ services:
       PANEL_URL: ${PANEL_URL}
       API_URL: ${API_URL}
       DEBUG: ${DEBUG:-false}
-      COOKIE_SECURE: ${COOKIE_SECURE:-false}
     depends_on:
       sms-gateway-db:
         condition: service_healthy
@@ -78,7 +77,7 @@ services:
       target: final
     container_name: sms-gateway-panel
     environment:
-      API_URL: ${API_URL}
+      API_URL: /api
     restart: unless-stopped
     networks:
       - shared-network

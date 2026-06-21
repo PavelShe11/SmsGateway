@@ -21,18 +21,19 @@ type AuthService interface {
 }
 
 type AuthHandler struct {
-	svc AuthService
-	log *zap.Logger
+	svc          AuthService
+	log          *zap.Logger
+	cookieSecure bool
 }
 
-func NewAuthHandler(svc AuthService, log *zap.Logger) *AuthHandler {
+func NewAuthHandler(svc AuthService, log *zap.Logger, cookieSecure bool) *AuthHandler {
 	return &AuthHandler{
-		svc: svc,
-		log: log.Named("auth-handler"),
+		svc:          svc,
+		log:          log.Named("auth-handler"),
+		cookieSecure: cookieSecure,
 	}
 }
 
-// ── Request / Response structs ────────────────────────────────────────────────
 
 type sendCodeRequest struct {
 	Email string `json:"email" binding:"required,email" example:"user@example.com"`
@@ -42,8 +43,6 @@ type verifyCodeRequest struct {
 	Email string `json:"email" binding:"required,email" example:"user@example.com"`
 	Code  string `json:"code" binding:"required,len=6" example:"123456"`
 }
-
-// ── Handlers ──────────────────────────────────────────────────────────────────
 
 // SendCode godoc
 //
@@ -106,9 +105,8 @@ func (h *AuthHandler) VerifyCode(c *gin.Context) {
 		return
 	}
 
-	secure := isSecureRequest(c.Request)
-	sameSite := http.SameSiteLaxMode
-	if secure {
+	sameSite := http.SameSiteDefaultMode
+	if h.cookieSecure {
 		sameSite = http.SameSiteNoneMode
 	}
 	http.SetCookie(c.Writer, &http.Cookie{
@@ -117,7 +115,7 @@ func (h *AuthHandler) VerifyCode(c *gin.Context) {
 		MaxAge:   int((30 * 24 * time.Hour).Seconds()),
 		Path:     "/",
 		HttpOnly: true,
-		Secure:   secure,
+		Secure:   h.cookieSecure,
 		SameSite: sameSite,
 	})
 	c.Status(http.StatusOK)
@@ -135,9 +133,8 @@ func (h *AuthHandler) VerifyCode(c *gin.Context) {
 func (h *AuthHandler) Logout(c *gin.Context) {
 	token, _ := c.Cookie("session")
 	_ = h.svc.Logout(c.Request.Context(), token)
-	secure := isSecureRequest(c.Request)
-	sameSite := http.SameSiteLaxMode
-	if secure {
+	sameSite := http.SameSiteDefaultMode
+	if h.cookieSecure {
 		sameSite = http.SameSiteNoneMode
 	}
 	http.SetCookie(c.Writer, &http.Cookie{
@@ -146,14 +143,9 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 		MaxAge:   -1,
 		Path:     "/",
 		HttpOnly: true,
-		Secure:   secure,
+		Secure:   h.cookieSecure,
 		SameSite: sameSite,
 	})
 	c.Status(http.StatusNoContent)
 }
 
-// isSecureRequest возвращает true если запрос пришёл по HTTPS.
-// Проверяет TLS напрямую и заголовок X-Forwarded-Proto (для reverse proxy).
-func isSecureRequest(r *http.Request) bool {
-	return r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"
-}

@@ -1,28 +1,29 @@
 <template>
-  <div style="flex:1;background:#161616;border:1px solid #242424;border-radius:10px;overflow:auto">
+  <div style="flex:1;background:#202020;border:1px solid #242424;border-radius:10px;overflow:auto">
     <template v-if="devices.length">
       <div v-for="d in devices" :key="d.device_id"
         @click="$router.push(`/devices/${d.device_id}`)"
         @mouseenter="hovered = d.device_id" @mouseleave="hovered = null"
         :style="{
-          position: 'relative', padding: '8px 12px 8px 14px',
+          padding: '10px 14px',
           borderBottom: '1px solid #242424',
           background: hovered === d.device_id ? '#242424' : 'transparent',
-          cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '10px'
+          cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '10px',
+          transition: 'background 80ms',
         }">
+        <span :style="{
+          width: '7px', height: '7px', borderRadius: '50%', flexShrink: 0,
+          background: d.is_online ? '#3ECF6A' : '#3A3A3A',
+        }"/>
         <div style="flex:1;min-width:0">
-          <div style="font-size:12px;color:#FFFFFF;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ d.name }}</div>
-          <div style="font-size:10px;color:#666666;font-family:'JetBrains Mono',monospace;margin-top:2px">
-            {{ d.is_online ? 'online' : 'offline' }}
+          <div style="font-size:13px;font-weight:600;color:#FFFFFF;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ d.name }}</div>
+          <div style="font-size:11px;color:#666666;font-family:'JetBrains Mono',monospace;margin-top:2px">
+            <span>{{ d.is_online ? 'online' : `offline · ${timeAgo(d.last_online_date)}` }}</span>
             <span v-if="d.queue > 0" style="color:#F59E0B"> · {{ d.queue }} queued</span>
           </div>
         </div>
-        <span :style="{
-          fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px',
-          color: batteryColor(d.battery),
-          display: 'inline-flex', alignItems: 'center', gap: '3px'
-        }">
-          <AppIcon :name="d.is_charging ? 'zap' : 'battery'" :size="11" color="currentColor"/>{{ d.battery }}%
+        <span :style="{ fontFamily: '\'JetBrains Mono\', monospace', fontSize: '12px', color: batteryColor(d.battery) }">
+          {{ d.battery != null ? `${d.battery}%` : '—' }}
         </span>
       </div>
     </template>
@@ -32,7 +33,6 @@
 
 <script setup>
 import { ref } from 'vue'
-import AppIcon from '../ui/AppIcon.vue'
 import EmptyState from '../ui/EmptyState.vue'
 
 defineProps({ devices: { type: Array, required: true } })
@@ -44,5 +44,14 @@ function batteryColor(b) {
   if (b <= 20) return '#E84040'
   if (b <= 50) return '#F59E0B'
   return '#3ECF6A'
+}
+
+function timeAgo(ts) {
+  if (!ts) return 'never'
+  const sec = Math.floor(Date.now() / 1000) - ts
+  if (sec < 60) return 'just now'
+  if (sec < 3600) return `${Math.floor(sec / 60)} min ago`
+  if (sec < 86400) return `${Math.floor(sec / 3600)} h ago`
+  return `${Math.floor(sec / 86400)} days ago`
 }
 </script>
