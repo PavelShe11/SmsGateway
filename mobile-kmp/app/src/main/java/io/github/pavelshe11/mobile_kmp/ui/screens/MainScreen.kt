@@ -84,23 +84,13 @@ private fun RowScope.NavTab(
     onClick: () -> Unit,
     icon: @Composable (Dp, Color) -> Unit,
 ) {
-    val color = if (isActive) Accent else TextMuted
+    val color = if (isActive) TextPrimary else TextMuted
     Box(
         modifier = Modifier
             .weight(1f)
             .height(64.dp)
             .clickable(onClick = onClick),
     ) {
-        if (isActive) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .width(36.dp)
-                    .height(3.dp)
-                    .clip(CircleShape)
-                    .background(Accent),
-            )
-        }
         Column(
             modifier = Modifier.fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -108,7 +98,7 @@ private fun RowScope.NavTab(
         ) {
             icon(22.dp, color)
             Spacer(Modifier.height(4.dp))
-            Text(label, fontSize = 11.sp, fontWeight = if (isActive) FontWeight.W700 else FontWeight.W500, color = color)
+            Text(label, fontSize = 11.sp, fontWeight = if (isActive) FontWeight.W800 else FontWeight.W500, color = color)
         }
     }
 }

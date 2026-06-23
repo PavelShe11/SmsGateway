@@ -77,14 +77,7 @@ internal fun SettingsScreenContent(
             .statusBarsPadding()
             .verticalScroll(rememberScrollState()),
     ) {
-        Text(
-            "Настройки",
-            fontSize = 28.sp,
-            fontWeight = FontWeight.W900,
-            letterSpacing = (-0.6).sp,
-            color = TextPrimary,
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
-        )
+        ScreenHeader(superText = "агент", title = "Настройки")
         Column(
             modifier = Modifier.padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp),

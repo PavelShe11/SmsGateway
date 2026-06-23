@@ -10,6 +10,7 @@ import io.github.pavelshe11.mobile_kmp.data.DeviceInfo
 import io.github.pavelshe11.mobile_kmp.data.GatewayWsClient
 import io.github.pavelshe11.mobile_kmp.data.GatewayWsClient.Status
 import io.github.pavelshe11.mobile_kmp.data.SendSmsTask
+import io.github.pavelshe11.mobile_kmp.data.SmsActivityItem
 import io.github.pavelshe11.mobile_kmp.data.SmsSender
 import io.github.pavelshe11.mobile_kmp.data.SmsRepository
 import io.github.pavelshe11.mobile_kmp.data.ServerConfig
@@ -42,6 +43,7 @@ interface GatewayStore : Store<GatewayStore.Intent, GatewayStore.State, Nothing>
         val isSendingEnabled: Boolean = true,
         val queueCount: Int = 0,
         val serverUrl: String = "",
+        val recentActivity: List<SmsActivityItem> = emptyList(),
     )
 }
 
@@ -52,6 +54,7 @@ private sealed interface GatewayMsg {
     data class SendingEnabledUpdated(val isActive: Boolean) : GatewayMsg
     data class QueueCountUpdated(val count: Int) : GatewayMsg
     data class ServerUrlUpdated(val url: String) : GatewayMsg
+    data class RecentActivityUpdated(val items: List<SmsActivityItem>) : GatewayMsg
 }
 
 private class GatewayExecutor(
@@ -75,6 +78,13 @@ private class GatewayExecutor(
             smsSender.activeSendsCount.collect { count: Int ->
                 withContext(Dispatchers.Main) {
                     dispatch(GatewayMsg.QueueCountUpdated(count))
+                }
+            }
+        }
+        scope.launch {
+            smsSender.recentActivity.collect { items ->
+                withContext(Dispatchers.Main) {
+                    dispatch(GatewayMsg.RecentActivityUpdated(items))
                 }
             }
         }
@@ -191,6 +201,7 @@ private object GatewayReducer : Reducer<GatewayStore.State, GatewayMsg> {
         is GatewayMsg.SendingEnabledUpdated -> copy(isSendingEnabled = msg.isActive)
         is GatewayMsg.QueueCountUpdated -> copy(queueCount = msg.count)
         is GatewayMsg.ServerUrlUpdated -> copy(serverUrl = msg.url)
+        is GatewayMsg.RecentActivityUpdated -> copy(recentActivity = msg.items)
     }
 }
 

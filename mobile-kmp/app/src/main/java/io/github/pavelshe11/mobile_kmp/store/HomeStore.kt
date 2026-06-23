@@ -13,13 +13,15 @@ import dev.zacsweers.metro.Inject
 interface MainStore : Store<MainStore.Intent, MainStore.State, MainStore.Label> {
 
     sealed interface Intent {
-        data object Reconnect : Intent
+        data object StartConnection : Intent
+        data object StopConnection : Intent
         data object OpenControlPanel : Intent
     }
 
     @Serializable
     data class State(
         val isConnected: Boolean = false,
+        val connectionRequested: Boolean = false,
         val isSendingEnabled: Boolean = true,
         val queueCount: Int = 0,
         val serverUrl: String = "",
@@ -33,6 +35,7 @@ interface MainStore : Store<MainStore.Intent, MainStore.State, MainStore.Label> 
 
 private sealed interface MainMsg {
     data class GatewayStateUpdated(val isConnected: Boolean) : MainMsg
+    data class ConnectionRequestedChanged(val connectionRequested: Boolean) : MainMsg
     data class PanelUrlUpdated(val url: String) : MainMsg
     data class ServerUrlUpdated(val url: String) : MainMsg
     data class SendingEnabledUpdated(val isActive: Boolean) : MainMsg
@@ -47,6 +50,7 @@ private class MainExecutor(
         scope.launch {
             gatewayStore.states.collect { gs ->
                 dispatch(MainMsg.GatewayStateUpdated(gs.isConnected))
+                dispatch(MainMsg.ConnectionRequestedChanged(gs.connectionRequested))
                 dispatch(MainMsg.PanelUrlUpdated(gs.panelUrl))
                 dispatch(MainMsg.ServerUrlUpdated(gs.serverUrl))
                 dispatch(MainMsg.SendingEnabledUpdated(gs.isSendingEnabled))
@@ -57,10 +61,8 @@ private class MainExecutor(
 
     override fun executeIntent(intent: MainStore.Intent) {
         when (intent) {
-            MainStore.Intent.Reconnect -> {
-                gatewayStore.accept(GatewayStore.Intent.StopConnection)
-                gatewayStore.accept(GatewayStore.Intent.StartConnection)
-            }
+            MainStore.Intent.StartConnection -> gatewayStore.accept(GatewayStore.Intent.StartConnection)
+            MainStore.Intent.StopConnection -> gatewayStore.accept(GatewayStore.Intent.StopConnection)
             MainStore.Intent.OpenControlPanel -> publish(MainStore.Label.OpenControlPanel(state().panelUrl))
         }
     }
@@ -69,6 +71,7 @@ private class MainExecutor(
 private object MainReducer : Reducer<MainStore.State, MainMsg> {
     override fun MainStore.State.reduce(msg: MainMsg): MainStore.State = when (msg) {
         is MainMsg.GatewayStateUpdated -> copy(isConnected = msg.isConnected)
+        is MainMsg.ConnectionRequestedChanged -> copy(connectionRequested = msg.connectionRequested)
         is MainMsg.PanelUrlUpdated -> copy(panelUrl = msg.url)
         is MainMsg.ServerUrlUpdated -> copy(serverUrl = msg.url)
         is MainMsg.SendingEnabledUpdated -> copy(isSendingEnabled = msg.isActive)
@@ -89,7 +92,7 @@ class MainStoreFactory(
             reducer = MainReducer,
         ) {}.also {
             stateKeeper.register(NAME_STATE, MainStore.State.serializer()) {
-                it.state.copy(isConnected = false)
+                it.state.copy(isConnected = false, connectionRequested = false)
             }
         }
 

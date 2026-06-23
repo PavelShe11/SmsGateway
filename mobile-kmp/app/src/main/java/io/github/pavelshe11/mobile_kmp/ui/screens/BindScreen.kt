@@ -147,12 +147,12 @@ private fun BindScreenContent(
             BindMethod.entries.forEach { m ->
                 val active = method == m
                 val bgColor by animateColorAsState(
-                    if (active) Accent else Color.Transparent,
+                    if (active) SurfaceHi else Color.Transparent,
                     animationSpec = tween(150),
                     label = "tab_bg",
                 )
                 val textColor by animateColorAsState(
-                    if (active) Background else TextSecondary,
+                    if (active) TextPrimary else TextSecondary,
                     animationSpec = tween(150),
                     label = "tab_text",
                 )
@@ -162,6 +162,10 @@ private fun BindScreenContent(
                         .height(40.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(bgColor)
+                        .then(
+                            if (active) Modifier.border(1.dp, Border, RoundedCornerShape(10.dp))
+                            else Modifier
+                        )
                         .clickable { method = m },
                     contentAlignment = Alignment.Center,
                 ) {

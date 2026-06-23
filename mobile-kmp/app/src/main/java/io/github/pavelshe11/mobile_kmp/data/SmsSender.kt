@@ -39,9 +39,34 @@ class SmsSender(
     private val _activeSendsCount = MutableStateFlow(0)
     val activeSendsCount: StateFlow<Int> = _activeSendsCount.asStateFlow()
 
+    private val _recentActivity = MutableStateFlow<List<SmsActivityItem>>(emptyList())
+    val recentActivity: StateFlow<List<SmsActivityItem>> = _recentActivity.asStateFlow()
+
+    private fun updateActivity(id: String, status: SmsActivityStatus, error: String? = null) {
+        _recentActivity.update { current ->
+            val updated = current.toMutableList()
+            val idx = updated.indexOfFirst { it.id == id }
+            if (idx >= 0) {
+                updated[idx] = updated[idx].copy(status = status, error = error)
+            } else {
+                updated.add(0, SmsActivityItem(id = id, phone = "", text = "", status = status, error = error))
+            }
+            updated.take(50)
+        }
+    }
+
     fun send(task: SendSmsTask) {
         scope.launch {
             _activeSendsCount.update { it + 1 }
+            _recentActivity.update { current ->
+                val item = SmsActivityItem(
+                    id = task.smsId,
+                    phone = task.phoneNumber,
+                    text = task.message,
+                    status = SmsActivityStatus.PROCESSING,
+                )
+                listOf(item) + current.take(49)
+            }
             smsRepository.reportSmsStatus(task.smsId, "processing")
 
             val sentAction = "$ACTION_SENT.${task.smsId}"
@@ -53,6 +78,11 @@ class SmsSender(
                     val ok = resultCode == Activity.RESULT_OK
                     val slot = resolveActualSlot(task.toSim)
                     _activeSendsCount.update { count: Int -> (count - 1).coerceAtLeast(0) }
+                    updateActivity(
+                        task.smsId,
+                        if (ok) SmsActivityStatus.SENT else SmsActivityStatus.SEND_ERROR,
+                        if (ok) null else "Result code: $resultCode",
+                    )
                     scope.launch {
                         smsRepository.reportSmsStatus(
                             task.smsId,
@@ -69,6 +99,11 @@ class SmsSender(
                     ctx.unregisterReceiver(this)
                     val ok = resultCode == Activity.RESULT_OK
                     val slot = resolveActualSlot(task.toSim)
+                    updateActivity(
+                        task.smsId,
+                        if (ok) SmsActivityStatus.DELIVERED else SmsActivityStatus.DELIVERY_ERROR,
+                        if (ok) null else "Result code: $resultCode",
+                    )
                     scope.launch {
                         smsRepository.reportSmsStatus(
                             task.smsId,
@@ -107,6 +142,7 @@ class SmsSender(
                 context.unregisterReceiver(sentReceiver)
                 context.unregisterReceiver(deliveredReceiver)
                 smsRepository.reportSmsStatus(task.smsId, "send_error", e.message, resolveActualSlot(task.toSim))
+                updateActivity(task.smsId, SmsActivityStatus.SEND_ERROR, e.message)
                 _activeSendsCount.update { (it - 1).coerceAtLeast(0) }
             }
         }

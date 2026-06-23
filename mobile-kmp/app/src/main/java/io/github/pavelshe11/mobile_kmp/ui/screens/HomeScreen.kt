@@ -6,6 +6,8 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.rememberScrollState
@@ -17,6 +19,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -25,11 +31,15 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.pavelshe11.mobile_kmp.data.SmsActivityItem
 import io.github.pavelshe11.mobile_kmp.decompose.HomeComponent
 import io.github.pavelshe11.mobile_kmp.store.MainStore
 import io.github.pavelshe11.mobile_kmp.ui.theme.*
@@ -37,6 +47,7 @@ import io.github.pavelshe11.mobile_kmp.ui.theme.*
 @Composable
 fun HomeScreen(component: HomeComponent) {
     val state by component.state.collectAsState()
+    val recentActivity by component.recentActivity.collectAsState()
     val context = LocalContext.current
     LaunchedEffect(component) {
         component.openUrlEvent.collect { url ->
@@ -45,140 +56,254 @@ fun HomeScreen(component: HomeComponent) {
     }
     HomeScreenContent(
         state = state,
+        recentActivity = recentActivity,
         onOpenControlPanel = { component.onIntent(MainStore.Intent.OpenControlPanel) },
-        onReconnect = { component.onIntent(MainStore.Intent.Reconnect) },
+        onToggleConnection = component::onToggleConnection,
     )
 }
 
 @Composable
 internal fun HomeScreenContent(
     state: MainStore.State,
+    recentActivity: List<SmsActivityItem> = emptyList(),
     onOpenControlPanel: () -> Unit = {},
-    onReconnect: () -> Unit = {},
+    onToggleConnection: () -> Unit = {},
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Background)
-            .statusBarsPadding()
-            .verticalScroll(rememberScrollState()),
-    ) {
-        Text(
-            text = "Агент",
-            fontSize = 28.sp,
-            fontWeight = FontWeight.W900,
-            letterSpacing = (-0.6).sp,
-            color = TextPrimary,
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
-        )
+    var queueSheetVisible by remember { mutableStateOf(false) }
+    Box(modifier = Modifier.fillMaxSize()) {
         Column(
-            modifier = Modifier.padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Background)
+                .statusBarsPadding()
+                .verticalScroll(rememberScrollState()),
         ) {
-            ConnectionCard(isConnected = state.isConnected, serverUrl = state.serverUrl, onReconnect = onReconnect)
-            SendingCard(isSendingEnabled = state.isSendingEnabled)
-            QueueCard(queueCount = state.queueCount)
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(
-                onClick = onOpenControlPanel,
-                enabled = state.panelUrl.isNotEmpty(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp),
-                shape = CircleShape,
-                border = androidx.compose.foundation.BorderStroke(1.5.dp, if (state.panelUrl.isNotEmpty()) Accent else Border),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = if (state.panelUrl.isNotEmpty()) Accent else TextMuted),
+            ScreenHeader(superText = "агент", title = "Главная")
+            Column(
+                modifier = Modifier.padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(
-                    "Открыть панель управления",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.W700,
-                    letterSpacing = (-0.2).sp
+                ConnectionCard(
+                    isConnected = state.isConnected,
+                    connectionRequested = state.connectionRequested,
+                    serverUrl = state.serverUrl,
+                    onToggleConnection = onToggleConnection,
                 )
-                Spacer(Modifier.width(8.dp))
-                ExternalLinkIcon(size = 18.dp, color = Accent)
+                SendingCard(isSendingEnabled = state.isSendingEnabled)
+                QueueCard(
+                    queueCount = state.queueCount,
+                    onClick = { queueSheetVisible = true },
+                )
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = onOpenControlPanel,
+                    enabled = state.panelUrl.isNotEmpty(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Surface,
+                        contentColor = TextPrimary,
+                        disabledContainerColor = Surface,
+                        disabledContentColor = TextMuted,
+                    ),
+                    border = BorderStroke(1.dp, Border),
+                ) {
+                    Text(
+                        "Открыть панель управления",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.W700,
+                        letterSpacing = (-0.2).sp
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    ExternalLinkIcon(size = 18.dp, color = if (state.panelUrl.isNotEmpty()) TextPrimary else TextMuted)
+                }
+                Spacer(Modifier.height(8.dp))
             }
-            Spacer(Modifier.height(8.dp))
+        }
+        if (queueSheetVisible) {
+            QueueSheet(
+                items = recentActivity,
+                onClose = { queueSheetVisible = false },
+            )
         }
     }
 }
 
 @Composable
-private fun ConnectionCard(isConnected: Boolean, serverUrl: String, onReconnect: () -> Unit) {
-    val statusColor = if (isConnected) Success else TextMuted
-    val infiniteTransition = rememberInfiniteTransition(label = "ring")
-    val ringScale by infiniteTransition.animateFloat(
-        initialValue = 1f, targetValue = 2.6f,
-        animationSpec = infiniteRepeatable(tween(2000, easing = LinearEasing)),
-        label = "ring_scale",
+private fun ConnectionCard(
+    isConnected: Boolean,
+    connectionRequested: Boolean,
+    serverUrl: String,
+    onToggleConnection: () -> Unit,
+) {
+    val isConnecting = connectionRequested && !isConnected
+
+    val angle by rememberInfiniteTransition(label = "gradient").animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing)),
+        label = "angle",
     )
-    val ringAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.6f, targetValue = 0f,
-        animationSpec = infiniteRepeatable(tween(2000, easing = LinearEasing)),
-        label = "ring_alpha",
-    )
-    StatusCard {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+
+    val cornerDp = 12.dp
+    val strokeWidthDp = 1.5.dp
+    val statusText = when {
+        isConnected -> "Online"
+        isConnecting -> "Подключение"
+        else -> "Offline"
+    }
+    val dotColor = when {
+        isConnected -> Success
+        isConnecting -> Accent
+        else -> Offline
+    }
+    val dotPulse = isConnecting
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .drawBehind {
+                val corner = cornerDp.toPx()
+                val sw = strokeWidthDp.toPx()
+                val half = sw / 2f
+                if (isConnecting) {
+                    rotate(angle, pivot = center) {
+                        drawRoundRect(
+                            brush = Brush.sweepGradient(
+                                listOf(
+                                    Color.Transparent,
+                                    Color.Transparent,
+                                    Accent,
+                                    Accent,
+                                    Color.Transparent,
+                                )
+                            ),
+                            topLeft = Offset(half, half),
+                            size = Size(size.width - sw, size.height - sw),
+                            cornerRadius = CornerRadius(corner),
+                            style = Stroke(width = sw),
+                        )
+                    }
+                } else {
+                    drawRoundRect(
+                        color = Border,
+                        topLeft = Offset(half, half),
+                        size = Size(size.width - sw, size.height - sw),
+                        cornerRadius = CornerRadius(corner),
+                        style = Stroke(width = sw),
+                    )
+                }
+            }
+            .padding(strokeWidthDp)
+            .clip(RoundedCornerShape(cornerDp - 1.dp))
+            .background(Surface),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
         ) {
             Text(
-                "СОЕДИНЕНИЕ С СЕРВЕРОМ",
+                "СОЕДИНЕНИЕ",
                 fontSize = 11.sp,
                 fontWeight = FontWeight.W700,
-                letterSpacing = 0.7.sp,
-                color = TextSecondary
+                letterSpacing = 0.06.sp,
+                color = TextSecondary,
             )
         }
-        Spacer(Modifier.height(4.dp))
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(14.dp)) {
-                    if (isConnected) {
-                        Canvas(modifier = Modifier.size(14.dp)) {
-                            drawCircle(
-                                color = statusColor.copy(alpha = ringAlpha),
-                                radius = (size.minDimension / 2) * ringScale
-                            )
-                        }
-                    }
-                    Box(modifier = Modifier
-                        .size(14.dp)
-                        .clip(CircleShape)
-                        .background(statusColor))
-                }
-                Text(
-                    if (isConnected) "Online" else "Offline",
-                    fontSize = 32.sp,
-                    fontWeight = FontWeight.W900,
-                    letterSpacing = (-0.8).sp,
-                    color = TextPrimary
-                )
-            }
+        HorizontalDivider(color = BorderSoft, thickness = 1.dp, modifier = Modifier.padding(top = 42.dp))
 
-            IconButton(onReconnect) {
-                RefreshIcon(size = 16.dp, color = TextMuted)
+        Row(
+            modifier = Modifier
+                .padding(top = 43.dp)
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(11.dp),
+                ) {
+                    val dotAlpha by rememberInfiniteTransition(label = "dot").animateFloat(
+                        initialValue = 1f,
+                        targetValue = 0.2f,
+                        animationSpec = if (dotPulse) infiniteRepeatable(tween(1000, easing = LinearEasing), RepeatMode.Reverse)
+                        else infiniteRepeatable(tween(1)),
+                        label = "dot_alpha",
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(dotColor.copy(alpha = if (dotPulse) dotAlpha else 1f))
+                    )
+                    Text(
+                        statusText,
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.W900,
+                        letterSpacing = (-0.03 * 28).sp,
+                        color = if (isConnected) TextPrimary else TextSecondary,
+                    )
+                }
+                if (serverUrl.isNotEmpty()) {
+                    Text(
+                        serverUrl,
+                        fontSize = 12.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.W600,
+                        color = TextMuted,
+                        letterSpacing = 0.01.sp,
+                        modifier = Modifier.padding(top = 11.dp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
+            PowerButton(
+                isOnline = isConnected,
+                isConnecting = isConnecting,
+                onClick = onToggleConnection,
+            )
         }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            serverUrl,
-            fontSize = 12.sp, fontWeight = FontWeight.W600, color = TextMuted,
-        )
+    }
+}
+
+@Composable
+private fun PowerButton(isOnline: Boolean, isConnecting: Boolean, onClick: () -> Unit) {
+    val iconColor = if (isOnline) TextSecondary else TextPrimary
+    val borderColor = when {
+        isOnline -> Border
+        isConnecting -> Accent.copy(alpha = 0.32f)
+        else -> TextPrimary
+    }
+    val showStop = isOnline || isConnecting
+
+    OutlinedButton(
+        onClick = onClick,
+        modifier = Modifier.size(62.dp),
+        shape = CircleShape,
+        border = BorderStroke(1.dp, borderColor),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = Color.Transparent,
+            contentColor = iconColor,
+        ),
+        contentPadding = PaddingValues(0.dp),
+    ) {
+        if (showStop) {
+            StopIcon(size = 28.dp, color = iconColor)
+        } else {
+            PlayIcon(size = 28.dp, color = iconColor)
+        }
     }
 }
 
 @Composable
 private fun SendingCard(isSendingEnabled: Boolean) {
-    val iconBg = if (isSendingEnabled) AccentMuted else SurfaceLight
+    val iconBg = if (isSendingEnabled) AccentMuted else SurfaceHi
     val iconColor = if (isSendingEnabled) Accent else TextMuted
     StatusCard {
         Row(
@@ -226,14 +351,14 @@ private fun SendingCard(isSendingEnabled: Boolean) {
 }
 
 @Composable
-private fun QueueCard(queueCount: Int) {
+private fun QueueCard(queueCount: Int, onClick: () -> Unit) {
     val infiniteTransition = rememberInfiniteTransition(label = "pulse")
     val dotAlpha by infiniteTransition.animateFloat(
         initialValue = 1f, targetValue = 0.3f,
         animationSpec = infiniteRepeatable(tween(750, easing = LinearEasing), RepeatMode.Reverse),
         label = "dot_alpha",
     )
-    StatusCard {
+    StatusCard(modifier = Modifier.clickable(onClick = onClick)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -277,7 +402,7 @@ private fun QueueCard(queueCount: Int) {
                         modifier = Modifier
                             .size(48.dp)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(if (queueCount > 0) AccentMuted else SurfaceLight),
+                            .background(if (queueCount > 0) AccentMuted else SurfaceHi),
                         contentAlignment = Alignment.Center,
                     ) {
                         BoltIcon(size = 22.dp, color = if (queueCount > 0) Accent else TextMuted)
@@ -312,13 +437,14 @@ private fun QueueCard(queueCount: Int) {
 }
 
 @Composable
-internal fun StatusCard(content: @Composable ColumnScope.() -> Unit) {
+internal fun StatusCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(Surface)
             .border(1.dp, BorderSoft, RoundedCornerShape(16.dp))
+            .then(modifier)
             .padding(horizontal = 20.dp, vertical = 12.dp),
         content = content,
     )
@@ -344,7 +470,57 @@ internal fun ReadonlyToggle(on: Boolean) {
     }
 }
 
+@Composable
+internal fun ScreenHeader(superText: String, title: String) {
+    Column(modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 8.dp, bottom = 14.dp)) {
+        Text(
+            text = superText,
+            fontSize = 11.sp,
+            fontStyle = FontStyle.Italic,
+            fontWeight = FontWeight.W500,
+            letterSpacing = 0.04.sp,
+            color = TextMuted,
+            modifier = Modifier.padding(bottom = 3.dp),
+        )
+        Text(
+            text = title,
+            fontSize = 26.sp,
+            fontWeight = FontWeight.W900,
+            letterSpacing = (-0.78).sp,
+            lineHeight = 28.6.sp,
+            color = TextPrimary,
+        )
+    }
+}
+
 // ─── Canvas Icons ─────────────────────────────────────────────────────────────
+
+@Composable
+internal fun StopIcon(size: Dp, color: Color) {
+    Canvas(modifier = Modifier.size(size)) {
+        val s = size.toPx() / 24f
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(7f * s, 7f * s),
+            size = Size(10f * s, 10f * s),
+            cornerRadius = CornerRadius(2.5f * s),
+        )
+    }
+}
+
+@Composable
+internal fun PlayIcon(size: Dp, color: Color) {
+    Canvas(modifier = Modifier.size(size)) {
+        val s = size.toPx() / 24f
+        val path = Path().apply {
+            moveTo(8f * s, 5.5f * s)
+            lineTo(8f * s, 18.5f * s)
+            lineTo(19f * s, 12f * s)
+            close()
+        }
+        drawPath(path, color = color)
+    }
+}
 
 @Composable
 internal fun RefreshIcon(size: Dp, color: Color) {
