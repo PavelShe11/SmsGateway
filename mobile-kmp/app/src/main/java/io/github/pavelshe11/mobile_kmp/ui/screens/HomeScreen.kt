@@ -8,6 +8,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.rememberScrollState
@@ -95,12 +98,21 @@ internal fun HomeScreenContent(
                     onClick = { queueSheetVisible = true },
                 )
                 Spacer(Modifier.height(8.dp))
+                val panelBtnSource = remember { MutableInteractionSource() }
+                val panelBtnPressed by panelBtnSource.collectIsPressedAsState()
+                val panelBtnScale by animateFloatAsState(
+                    targetValue = if (panelBtnPressed) 0.98f else 1f,
+                    animationSpec = tween(50),
+                    label = "btn_scale",
+                )
                 Button(
                     onClick = onOpenControlPanel,
                     enabled = state.panelUrl.isNotEmpty(),
+                    interactionSource = panelBtnSource,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(56.dp),
+                        .height(52.dp)
+                        .graphicsLayer(scaleX = panelBtnScale, scaleY = panelBtnScale),
                     shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Surface,
@@ -112,9 +124,9 @@ internal fun HomeScreenContent(
                 ) {
                     Text(
                         "Открыть панель управления",
-                        fontSize = 16.sp,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.W700,
-                        letterSpacing = (-0.2).sp
+                        letterSpacing = (-0.15).sp,
                     )
                     Spacer(Modifier.width(8.dp))
                     ExternalLinkIcon(size = 18.dp, color = if (state.panelUrl.isNotEmpty()) TextPrimary else TextMuted)

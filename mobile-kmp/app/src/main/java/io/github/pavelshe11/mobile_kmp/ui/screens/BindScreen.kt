@@ -5,7 +5,17 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.ui.layout.layout
+import kotlin.math.roundToInt
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,9 +33,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.tooling.preview.Preview
@@ -49,6 +62,15 @@ private fun BindScreenContent(
 ) {
     var method by remember { mutableStateOf(BindMethod.Paste) }
     var link by remember { mutableStateOf("") }
+    val pagerState = rememberPagerState(pageCount = { BindMethod.entries.size })
+
+    LaunchedEffect(method) {
+        val page = BindMethod.entries.indexOf(method)
+        if (pagerState.currentPage != page) pagerState.animateScrollToPage(page)
+    }
+    LaunchedEffect(pagerState.currentPage) {
+        method = BindMethod.entries[pagerState.currentPage]
+    }
     val context = LocalContext.current
     var cameraGranted by remember {
         mutableStateOf(
@@ -115,86 +137,100 @@ private fun BindScreenContent(
                 color = TextPrimary,
             )
             Spacer(Modifier.height(8.dp))
+
             Text(
-                text = "Откройте веб-панель, нажмите ",
+                text = buildAnnotatedString {
+                    withStyle(SpanStyle(color = TextSecondary)) {
+                        append("Откройте веб-панель, нажмите ")
+                    }
+                    withStyle(SpanStyle(fontWeight = FontWeight.W700, color = TextPrimary)) {
+                        append("\"Connect device\"")
+                    }
+                    withStyle(SpanStyle(color = TextSecondary)) {
+                        append(" и используйте ссылку или QR-код.")
+                    }
+                },
                 fontSize = 13.sp,
-                color = TextSecondary,
-                lineHeight = 20.sp,
-            )
-            Text(
-                text = "\"Connect device\"",
-                fontSize = 13.sp,
-                fontWeight = FontWeight.W700,
-                color = TextPrimary,
-                lineHeight = 20.sp,
-            )
-            Text(
-                text = " и используйте ссылку или QR-код.",
-                fontSize = 13.sp,
-                color = TextSecondary,
                 lineHeight = 20.sp,
             )
         }
 
-        Row(
+        val pillOffset = pagerState.currentPage + pagerState.currentPageOffsetFraction
+
+        Box(
             modifier = Modifier
                 .padding(horizontal = 24.dp)
+                .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
                 .background(Surface)
                 .border(1.dp, BorderSoft, RoundedCornerShape(14.dp))
                 .padding(4.dp),
         ) {
-            BindMethod.entries.forEach { m ->
-                val active = method == m
-                val bgColor by animateColorAsState(
-                    if (active) SurfaceHi else Color.Transparent,
-                    animationSpec = tween(150),
-                    label = "tab_bg",
-                )
-                val textColor by animateColorAsState(
-                    if (active) TextPrimary else TextSecondary,
-                    animationSpec = tween(150),
-                    label = "tab_text",
-                )
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(40.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(bgColor)
-                        .then(
-                            if (active) Modifier.border(1.dp, Border, RoundedCornerShape(10.dp))
-                            else Modifier
+            // Sliding pill — layout modifier делит ширину и выставляет offset без BoxWithConstraints
+            Box(
+                modifier = Modifier
+                    .height(40.dp)
+                    .layout { measurable, constraints ->
+                        val tabWidth = constraints.maxWidth / BindMethod.entries.size
+                        val placeable = measurable.measure(
+                            constraints.copy(minWidth = tabWidth, maxWidth = tabWidth)
                         )
-                        .clickable { method = m },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = if (m == BindMethod.Paste) "Вставить ссылку" else "Сканировать QR",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.W700,
-                        color = textColor,
+                        layout(constraints.maxWidth, placeable.height) {
+                            placeable.placeRelative((tabWidth * pillOffset).roundToInt(), 0)
+                        }
+                    }
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(SurfaceHi)
+                    .border(1.dp, Border, RoundedCornerShape(10.dp)),
+            )
+
+            Row(modifier = Modifier.fillMaxWidth()) {
+                BindMethod.entries.forEach { m ->
+                    val active = method == m
+                    val textColor by animateColorAsState(
+                        if (active) TextPrimary else TextSecondary,
+                        animationSpec = tween(150),
+                        label = "tab_text",
                     )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp)
+                            .clickable { method = m },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = if (m == BindMethod.Paste) "Вставить ссылку" else "Сканировать QR",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.W700,
+                            color = textColor,
+                        )
+                    }
                 }
             }
         }
 
         Spacer(Modifier.height(16.dp))
 
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .padding(horizontal = 24.dp),
-        ) {
-            when (method) {
-                BindMethod.Paste -> LinkInputField(
-                    value = link,
-                    onValueChange = { link = it },
-                    enabled = !state.isLoading,
-                )
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.weight(1f),
+            userScrollEnabled = false,
+            verticalAlignment = Alignment.Top,
+        ) { page ->
+            when (BindMethod.entries[page]) {
+                BindMethod.Paste -> Box(modifier = Modifier.padding(horizontal = 24.dp)) {
+                    LinkInputField(
+                        value = link,
+                        onValueChange = { link = it },
+                        enabled = !state.isLoading,
+                    )
+                }
                 BindMethod.Qr -> {
                     Box(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -202,9 +238,9 @@ private fun BindScreenContent(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(220.dp)
+                                    .border(1.5.dp, Border, RoundedCornerShape(20.dp))
                                     .clip(RoundedCornerShape(20.dp))
-                                    .background(Color(0xFF010B1A))
-                                    .border(1.5.dp, Border, RoundedCornerShape(20.dp)),
+                                    .background(Color.Black),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 if (cameraGranted) {
@@ -239,18 +275,27 @@ private fun BindScreenContent(
             when (method) {
                 BindMethod.Paste -> {
                     val canConnect = link.trim().length > 10
+                    val interactionSource = remember { MutableInteractionSource() }
+                    val pressed by interactionSource.collectIsPressedAsState()
+                    val scale by animateFloatAsState(
+                        targetValue = if (pressed) 0.98f else 1f,
+                        animationSpec = tween(50),
+                        label = "btn_scale",
+                    )
                     Button(
                         onClick = { onIntent(BindStore.Intent.Bind(link)) },
                         enabled = canConnect && !state.isLoading,
+                        interactionSource = interactionSource,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(56.dp),
-                        shape = CircleShape,
+                            .height(52.dp)
+                            .graphicsLayer(scaleX = scale, scaleY = scale),
+                        shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = Accent,
+                            containerColor = TextPrimary,
                             contentColor = Background,
-                            disabledContainerColor = Accent.copy(alpha = 0.4f),
-                            disabledContentColor = Background.copy(alpha = 0.4f),
+                            disabledContainerColor = TextPrimary.copy(alpha = 0.35f),
+                            disabledContentColor = Background.copy(alpha = 0.35f),
                         ),
                     ) {
                         if (state.isLoading) {
@@ -261,29 +306,39 @@ private fun BindScreenContent(
                             )
                         } else {
                             Text(
-                                "Подключить  →",
-                                fontSize = 16.sp,
+                                "Подключить",
+                                fontSize = 15.sp,
                                 fontWeight = FontWeight.W700,
-                                letterSpacing = (-0.2).sp,
+                                letterSpacing = (-0.15).sp,
                             )
                         }
                     }
                 }
                 BindMethod.Qr -> {
                     if (!cameraGranted) {
+                        val interactionSource = remember { MutableInteractionSource() }
+                        val pressed by interactionSource.collectIsPressedAsState()
+                        val scale by animateFloatAsState(
+                            targetValue = if (pressed) 0.98f else 1f,
+                            animationSpec = tween(50),
+                            label = "btn_scale",
+                        )
                         OutlinedButton(
                             onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                            interactionSource = interactionSource,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(56.dp),
-                            shape = CircleShape,
-                            border = androidx.compose.foundation.BorderStroke(1.5.dp, Accent),
+                                .height(52.dp)
+                                .graphicsLayer(scaleX = scale, scaleY = scale),
+                            shape = RoundedCornerShape(10.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Accent),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = Accent),
                         ) {
                             Text(
                                 "Разрешить доступ к камере",
-                                fontSize = 16.sp,
+                                fontSize = 15.sp,
                                 fontWeight = FontWeight.W700,
+                                letterSpacing = (-0.15).sp,
                             )
                         }
                     } else if (state.isLoading) {
@@ -292,11 +347,11 @@ private fun BindScreenContent(
                             enabled = false,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(56.dp),
-                            shape = CircleShape,
+                                .height(52.dp),
+                            shape = RoundedCornerShape(10.dp),
                             colors = ButtonDefaults.buttonColors(
-                                disabledContainerColor = Accent.copy(alpha = 0.4f),
-                                disabledContentColor = Background.copy(alpha = 0.4f),
+                                disabledContainerColor = TextPrimary.copy(alpha = 0.35f),
+                                disabledContentColor = Background.copy(alpha = 0.35f),
                             ),
                         ) {
                             CircularProgressIndicator(
@@ -336,15 +391,18 @@ private fun LinkInputField(
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ChainLinkIcon(
-                size = 18.dp,
-                color = if (focused) Accent else TextMuted,
+            Icon(
+                imageVector = Icons.Default.Link,
+                contentDescription = null,
+                tint = TextMuted,
+                modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(10.dp))
             BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
                 enabled = enabled,
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(TextPrimary),
                 modifier = Modifier
                     .weight(1f)
                     .height(36.dp)
@@ -402,21 +460,6 @@ private fun PlugIcon(size: androidx.compose.ui.unit.Dp, color: Color) {
         drawRect(color = color, topLeft = androidx.compose.ui.geometry.Offset(14f * sc, 0f), size = androidx.compose.ui.geometry.Size(pw, 7f * sc))
         drawRoundRect(color = color, topLeft = androidx.compose.ui.geometry.Offset(4f * sc, 6f * sc), size = androidx.compose.ui.geometry.Size(16f * sc, 11f * sc), cornerRadius = androidx.compose.ui.geometry.CornerRadius(4f * sc), style = androidx.compose.ui.graphics.drawscope.Stroke(width = pw))
         drawRect(color = color, topLeft = androidx.compose.ui.geometry.Offset(11f * sc, 16f * sc), size = androidx.compose.ui.geometry.Size(pw, 6f * sc))
-    }
-}
-
-@Composable
-private fun ChainLinkIcon(size: androidx.compose.ui.unit.Dp, color: Color) {
-    Canvas(modifier = Modifier.size(size)) {
-        val sc = size.toPx() / 18f
-        val lW = 10f * sc
-        val lH = 7f * sc
-        val bW = maxOf(1f, 1.8f * sc)
-        val totalW = 15f * sc  // 5 + 10
-        val ox = (this.size.width - totalW) / 2f
-        val oy = (this.size.height - lH) / 2f
-        drawRoundRect(color = color, topLeft = androidx.compose.ui.geometry.Offset(ox, oy), size = androidx.compose.ui.geometry.Size(lW, lH), cornerRadius = androidx.compose.ui.geometry.CornerRadius(lH / 2), style = androidx.compose.ui.graphics.drawscope.Stroke(width = bW))
-        drawRoundRect(color = color, topLeft = androidx.compose.ui.geometry.Offset(ox + 5f * sc, oy), size = androidx.compose.ui.geometry.Size(lW, lH), cornerRadius = androidx.compose.ui.geometry.CornerRadius(lH / 2), style = androidx.compose.ui.graphics.drawscope.Stroke(width = bW))
     }
 }
 

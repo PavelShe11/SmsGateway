@@ -3,6 +3,7 @@ package io.github.pavelshe11.mobile_kmp
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -39,6 +40,9 @@ class MainActivity : ComponentActivity() {
                 }
             },
         )
+        enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(
+            scrim = android.graphics.Color.TRANSPARENT,
+        ))
 
         setContent {
             SmsGatewayTheme {

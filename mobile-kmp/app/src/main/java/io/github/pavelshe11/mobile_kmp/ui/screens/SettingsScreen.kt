@@ -18,7 +18,12 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.ui.graphics.Color
@@ -133,7 +138,7 @@ private fun ServerSection(
                             color = TextPrimary,
                             fontFamily = FontFamily.Monospace,
                         ),
-                        cursorBrush = SolidColor(Accent),
+                        cursorBrush = SolidColor(TextPrimary),
                         modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused },
                     )
                 }
@@ -161,18 +166,22 @@ private fun ServerSection(
                         color = if (saved) Success else TextSecondary,
                     )
                 }
+                val saveSource = remember { MutableInteractionSource() }
+                val savePressed by saveSource.collectIsPressedAsState()
+                val saveScale by animateFloatAsState(if (savePressed) 0.98f else 1f, tween(50), label = "save_scale")
                 OutlinedButton(
                     onClick = onSaveUrl,
                     enabled = !saved,
-                    modifier = Modifier.height(44.dp),
-                    shape = CircleShape,
+                    interactionSource = saveSource,
+                    modifier = Modifier.height(42.dp).graphicsLayer(scaleX = saveScale, scaleY = saveScale),
+                    shape = RoundedCornerShape(10.dp),
                     border = androidx.compose.foundation.BorderStroke(1.dp, if (saved) Border else Accent),
                     colors = ButtonDefaults.outlinedButtonColors(
                         contentColor = Accent,
                         disabledContentColor = TextMuted,
                     ),
                 ) {
-                    Text("Сохранить", fontSize = 14.sp, fontWeight = FontWeight.W700)
+                    Text("Сохранить", fontSize = 13.sp, fontWeight = FontWeight.W700)
                 }
             }
         }
@@ -197,16 +206,20 @@ private fun DeviceSection(deviceName: String, agentId: String, appVersion: Strin
 @Composable
 private fun UnbindSection(onConfirm: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        val unbindSource = remember { MutableInteractionSource() }
+        val unbindPressed by unbindSource.collectIsPressedAsState()
+        val unbindScale by animateFloatAsState(if (unbindPressed) 0.98f else 1f, tween(50), label = "unbind_scale")
         OutlinedButton(
             onClick = onConfirm,
-            modifier = Modifier.fillMaxWidth().height(56.dp),
-            shape = CircleShape,
-            border = androidx.compose.foundation.BorderStroke(1.5.dp, Error),
+            interactionSource = unbindSource,
+            modifier = Modifier.fillMaxWidth().height(52.dp).graphicsLayer(scaleX = unbindScale, scaleY = unbindScale),
+            shape = RoundedCornerShape(10.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Error),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = Error),
         ) {
             LogoutIcon(size = 18.dp, color = Error)
             Spacer(Modifier.width(8.dp))
-            Text("Отвязать устройство", fontSize = 16.sp, fontWeight = FontWeight.W700)
+            Text("Отвязать устройство", fontSize = 15.sp, fontWeight = FontWeight.W700)
         }
         Spacer(Modifier.height(8.dp))
         Text("Устройство будет отвязано. Очередь SMS будет отменена.", fontSize = 12.sp, color = TextSecondary, textAlign = TextAlign.Center, lineHeight = 18.sp)
@@ -272,23 +285,31 @@ private fun UnbindConfirmSheet(onCancel: () -> Unit, onConfirm: () -> Unit) {
             )
             Spacer(Modifier.height(20.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val cancelSource = remember { MutableInteractionSource() }
+                val cancelPressed by cancelSource.collectIsPressedAsState()
+                val cancelScale by animateFloatAsState(if (cancelPressed) 0.98f else 1f, tween(50), label = "cancel_scale")
                 OutlinedButton(
                     onClick = onCancel,
-                    modifier = Modifier.weight(1f).height(56.dp),
-                    shape = CircleShape,
+                    interactionSource = cancelSource,
+                    modifier = Modifier.weight(1f).height(52.dp).graphicsLayer(scaleX = cancelScale, scaleY = cancelScale),
+                    shape = RoundedCornerShape(10.dp),
                     border = BorderStroke(1.dp, Border),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary),
                 ) {
-                    Text("Отмена", fontSize = 16.sp, fontWeight = FontWeight.W700)
+                    Text("Отмена", fontSize = 15.sp, fontWeight = FontWeight.W700)
                 }
+                val confirmSource = remember { MutableInteractionSource() }
+                val confirmPressed by confirmSource.collectIsPressedAsState()
+                val confirmScale by animateFloatAsState(if (confirmPressed) 0.98f else 1f, tween(50), label = "confirm_scale")
                 OutlinedButton(
                     onClick = onConfirm,
-                    modifier = Modifier.weight(1f).height(56.dp),
-                    shape = CircleShape,
-                    border = BorderStroke(1.5.dp, Error),
+                    interactionSource = confirmSource,
+                    modifier = Modifier.weight(1f).height(52.dp).graphicsLayer(scaleX = confirmScale, scaleY = confirmScale),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, Error),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Error),
                 ) {
-                    Text("Отвязать", fontSize = 16.sp, fontWeight = FontWeight.W700)
+                    Text("Отвязать", fontSize = 15.sp, fontWeight = FontWeight.W700)
                 }
             }
         }
