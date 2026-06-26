@@ -38,7 +38,10 @@ class BindComponent(
     init {
         scope.launch {
             store.labels.collect { label ->
-                if (label is BindStore.Label.Bound) onBound()
+                when (label) {
+                    BindStore.Label.Bound -> onBound()
+                    is BindStore.Label.QrScanned -> Unit
+                }
             }
         }
     }

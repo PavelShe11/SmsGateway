@@ -14,19 +14,27 @@ import kotlinx.serialization.Serializable
 
 interface BindStore : Store<BindStore.Intent, BindStore.State, BindStore.Label> {
 
+    enum class BindMethod { Paste, Qr }
+
     sealed interface Intent {
         data class Bind(val url: String) : Intent
         data object ClearError : Intent
+        data class SetMode(val mode: BindMethod) : Intent
+        data class QrDetected(val url: String) : Intent
+        data class SetLink(val link: String) : Intent
     }
 
     @Serializable
     data class State(
         val isLoading: Boolean = false,
         val error: String? = null,
+        val mode: BindMethod = BindMethod.Paste,
+        val link: String = "",
     )
 
     sealed interface Label {
         data object Bound : Label
+        data class QrScanned(val url: String) : Label
     }
 }
 
@@ -35,6 +43,8 @@ private sealed interface Result {
     data object Success : Result
     data class Error(val message: String) : Result
     data object ErrorCleared : Result
+    data class ModeChanged(val mode: BindStore.BindMethod) : Result
+    data class LinkChanged(val link: String) : Result
 }
 
 private class BindExecutor(
@@ -46,6 +56,13 @@ private class BindExecutor(
         when (intent) {
             is BindStore.Intent.Bind -> doBind(intent.url)
             BindStore.Intent.ClearError -> dispatch(Result.ErrorCleared)
+            is BindStore.Intent.SetMode -> dispatch(Result.ModeChanged(intent.mode))
+            is BindStore.Intent.SetLink -> dispatch(Result.LinkChanged(intent.link))
+            is BindStore.Intent.QrDetected -> {
+                dispatch(Result.ModeChanged(BindStore.BindMethod.Paste))
+                dispatch(Result.LinkChanged(intent.url))
+                publish(BindStore.Label.QrScanned(intent.url))
+            }
         }
     }
 
@@ -76,6 +93,8 @@ private object BindReducer : Reducer<BindStore.State, Result> {
         Result.Success      -> copy(isLoading = false)
         is Result.Error     -> copy(isLoading = false, error = msg.message)
         Result.ErrorCleared -> copy(error = null)
+        is Result.ModeChanged -> copy(mode = msg.mode)
+        is Result.LinkChanged -> copy(link = msg.link)
     }
 }
 

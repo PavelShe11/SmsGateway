@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -46,8 +47,7 @@ import androidx.core.content.ContextCompat
 import io.github.pavelshe11.mobile_kmp.decompose.BindComponent
 import io.github.pavelshe11.mobile_kmp.store.BindStore
 import io.github.pavelshe11.mobile_kmp.ui.theme.*
-
-private enum class BindMethod { Paste, Qr }
+import kotlinx.coroutines.flow.SharedFlow
 
 @Composable
 fun BindScreen(component: BindComponent) {
@@ -60,17 +60,19 @@ private fun BindScreenContent(
     state: BindStore.State,
     onIntent: (BindStore.Intent) -> Unit,
 ) {
-    var method by remember { mutableStateOf(BindMethod.Paste) }
-    var link by remember { mutableStateOf("") }
-    val pagerState = rememberPagerState(pageCount = { BindMethod.entries.size })
+    val pagerState = rememberPagerState(pageCount = { BindStore.BindMethod.entries.size })
+    val keyboardController = LocalSoftwareKeyboardController.current
 
-    LaunchedEffect(method) {
-        val page = BindMethod.entries.indexOf(method)
+    LaunchedEffect(state.mode) {
+        val page = BindStore.BindMethod.entries.indexOf(state.mode)
         if (pagerState.currentPage != page) pagerState.animateScrollToPage(page)
+        if (state.mode == BindStore.BindMethod.Qr) keyboardController?.hide()
     }
     LaunchedEffect(pagerState.currentPage) {
-        method = BindMethod.entries[pagerState.currentPage]
+        val newMode = BindStore.BindMethod.entries[pagerState.currentPage]
+        if (newMode != state.mode) onIntent(BindStore.Intent.SetMode(newMode))
     }
+
     val context = LocalContext.current
     var cameraGranted by remember {
         mutableStateOf(
@@ -166,12 +168,11 @@ private fun BindScreenContent(
                 .border(1.dp, BorderSoft, RoundedCornerShape(14.dp))
                 .padding(4.dp),
         ) {
-            // Sliding pill — layout modifier делит ширину и выставляет offset без BoxWithConstraints
             Box(
                 modifier = Modifier
                     .height(40.dp)
                     .layout { measurable, constraints ->
-                        val tabWidth = constraints.maxWidth / BindMethod.entries.size
+                        val tabWidth = constraints.maxWidth / BindStore.BindMethod.entries.size
                         val placeable = measurable.measure(
                             constraints.copy(minWidth = tabWidth, maxWidth = tabWidth)
                         )
@@ -185,8 +186,8 @@ private fun BindScreenContent(
             )
 
             Row(modifier = Modifier.fillMaxWidth()) {
-                BindMethod.entries.forEach { m ->
-                    val active = method == m
+                BindStore.BindMethod.entries.forEach { m ->
+                    val active = state.mode == m
                     val textColor by animateColorAsState(
                         if (active) TextPrimary else TextSecondary,
                         animationSpec = tween(150),
@@ -196,11 +197,11 @@ private fun BindScreenContent(
                         modifier = Modifier
                             .weight(1f)
                             .height(40.dp)
-                            .clickable { method = m },
+                            .clickable { onIntent(BindStore.Intent.SetMode(m)) },
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = if (m == BindMethod.Paste) "Вставить ссылку" else "Сканировать QR",
+                            text = if (m == BindStore.BindMethod.Paste) "Вставить ссылку" else "Сканировать QR",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.W700,
                             color = textColor,
@@ -218,15 +219,15 @@ private fun BindScreenContent(
             userScrollEnabled = false,
             verticalAlignment = Alignment.Top,
         ) { page ->
-            when (BindMethod.entries[page]) {
-                BindMethod.Paste -> Box(modifier = Modifier.padding(horizontal = 24.dp)) {
+            when (BindStore.BindMethod.entries[page]) {
+                BindStore.BindMethod.Paste -> Box(modifier = Modifier.padding(horizontal = 24.dp)) {
                     LinkInputField(
-                        value = link,
-                        onValueChange = { link = it },
+                        value = state.link,
+                        onValueChange = { onIntent(BindStore.Intent.SetLink(it)) },
                         enabled = !state.isLoading,
                     )
                 }
-                BindMethod.Qr -> {
+                BindStore.BindMethod.Qr -> {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -247,7 +248,7 @@ private fun BindScreenContent(
                                     QrScannerView(
                                         modifier = Modifier.fillMaxSize(),
                                         scanKey = state.isLoading || state.error != null,
-                                        onQrDetected = { url -> onIntent(BindStore.Intent.Bind(url)) },
+                                        onQrDetected = { url -> onIntent(BindStore.Intent.QrDetected(url)) },
                                     )
                                 } else {
                                     Text("QR", fontSize = 40.sp, color = Accent.copy(alpha = 0.35f))
@@ -272,9 +273,9 @@ private fun BindScreenContent(
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 36.dp, top = 16.dp),
         ) {
-            when (method) {
-                BindMethod.Paste -> {
-                    val canConnect = link.trim().length > 10
+            when (state.mode) {
+                BindStore.BindMethod.Paste -> {
+                    val canConnect = state.link.trim().length > 10
                     val interactionSource = remember { MutableInteractionSource() }
                     val pressed by interactionSource.collectIsPressedAsState()
                     val scale by animateFloatAsState(
@@ -283,7 +284,7 @@ private fun BindScreenContent(
                         label = "btn_scale",
                     )
                     Button(
-                        onClick = { onIntent(BindStore.Intent.Bind(link)) },
+                        onClick = { onIntent(BindStore.Intent.Bind(state.link)) },
                         enabled = canConnect && !state.isLoading,
                         interactionSource = interactionSource,
                         modifier = Modifier
@@ -314,7 +315,7 @@ private fun BindScreenContent(
                         }
                     }
                 }
-                BindMethod.Qr -> {
+                BindStore.BindMethod.Qr -> {
                     if (!cameraGranted) {
                         val interactionSource = remember { MutableInteractionSource() }
                         val pressed by interactionSource.collectIsPressedAsState()
