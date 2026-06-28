@@ -16,9 +16,9 @@ import com.arkivanov.decompose.defaultComponentContext
 import com.arkivanov.decompose.extensions.compose.stack.Children
 import com.arkivanov.decompose.extensions.compose.stack.animation.stackAnimation
 import com.arkivanov.decompose.extensions.compose.subscribeAsState
-import io.github.pavelshe11.mobile_kmp.decompose.RootComponent
-import io.github.pavelshe11.mobile_kmp.ui.screens.BindScreen
-import io.github.pavelshe11.mobile_kmp.ui.screens.MainScreen
+import io.github.pavelshe11.mobile_kmp.screens.bind.BindScreen
+import io.github.pavelshe11.mobile_kmp.screens.main.MainScreen
+import io.github.pavelshe11.mobile_kmp.screens.root.RootComponent
 import io.github.pavelshe11.mobile_kmp.ui.theme.SmsGatewayTheme
 
 class MainActivity : ComponentActivity() {

@@ -1,4 +1,4 @@
-package io.github.pavelshe11.mobile_kmp.ui.screens
+package io.github.pavelshe11.mobile_kmp.screens.settings
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -41,22 +41,22 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.pavelshe11.mobile_kmp.decompose.SettingsComponent
-import io.github.pavelshe11.mobile_kmp.store.SettingsStore
+import io.github.pavelshe11.mobile_kmp.store.GatewayStore
+import io.github.pavelshe11.mobile_kmp.screens.home.ScreenHeader
 import io.github.pavelshe11.mobile_kmp.ui.theme.*
 
 @Composable
 fun SettingsScreen(component: SettingsComponent) {
     val state by component.state.collectAsState()
-    val urlError by component.urlError.collectAsState()
     val confirmSlot by component.confirmSheet.subscribeAsState()
 
     SettingsScreenContent(
         state = state,
-        urlError = urlError,
+        urlDraft = state.urlDraft,
+        urlError = state.urlError,
         onUnbind = component::showConfirmSheet,
-        onUrlDraftChange = { component.onIntent(SettingsStore.Intent.UpdateDraftUrl(it)) },
-        onSaveUrl = { component.onIntent(SettingsStore.Intent.SaveServerUrl) },
+        onUrlDraftChange = component::onUrlDraftChange,
+        onSaveUrl = component::onSaveUrl,
     )
 
     confirmSlot.child?.instance?.also { confirmComponent ->
@@ -69,7 +69,8 @@ fun SettingsScreen(component: SettingsComponent) {
 
 @Composable
 internal fun SettingsScreenContent(
-    state: SettingsStore.State,
+    state: GatewayStore.State,
+    urlDraft: String = "",
     urlError: String? = null,
     onUnbind: () -> Unit,
     onUrlDraftChange: (String) -> Unit,
@@ -89,7 +90,7 @@ internal fun SettingsScreenContent(
         ) {
             ServerSection(
                 serverUrl = state.serverUrl,
-                urlDraft = state.urlDraft,
+                urlDraft = urlDraft,
                 urlError = urlError,
                 onUrlDraftChange = onUrlDraftChange,
                 onSaveUrl = onSaveUrl,
@@ -175,7 +176,7 @@ private fun ServerSection(
                     interactionSource = saveSource,
                     modifier = Modifier.height(42.dp).graphicsLayer(scaleX = saveScale, scaleY = saveScale),
                     shape = RoundedCornerShape(10.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, if (saved) Border else Accent),
+                    border = BorderStroke(1.dp, if (saved) Border else Accent),
                     colors = ButtonDefaults.outlinedButtonColors(
                         contentColor = Accent,
                         disabledContentColor = TextMuted,
@@ -185,7 +186,7 @@ private fun ServerSection(
                 }
             }
         }
-        Text("URL веб-панели, к которой подключён агент.", fontSize = 12.sp, color = TextSecondary, lineHeight = 18.sp, modifier = Modifier.padding(top = 6.dp, start = 4.dp))
+        Text("URL api, к которому подключён агент.", fontSize = 12.sp, color = TextSecondary, lineHeight = 18.sp, modifier = Modifier.padding(top = 6.dp, start = 4.dp))
     }
 }
 
@@ -214,7 +215,7 @@ private fun UnbindSection(onConfirm: () -> Unit) {
             interactionSource = unbindSource,
             modifier = Modifier.fillMaxWidth().height(52.dp).graphicsLayer(scaleX = unbindScale, scaleY = unbindScale),
             shape = RoundedCornerShape(10.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Error),
+            border = BorderStroke(1.dp, Error),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = Error),
         ) {
             LogoutIcon(size = 18.dp, color = Error)
@@ -367,7 +368,7 @@ internal fun LogoutIcon(size: Dp, color: Color) {
 @Composable
 private fun PreviewSettings() {
     SmsGatewayTheme {
-        SettingsScreenContent(state = SettingsStore.State(), onUnbind = {}, onUrlDraftChange = {}, onSaveUrl = {})
+        SettingsScreenContent(state = GatewayStore.State(), urlDraft = "", onUnbind = {}, onUrlDraftChange = {}, onSaveUrl = {})
     }
 }
 

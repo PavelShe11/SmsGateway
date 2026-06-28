@@ -15,7 +15,7 @@ import io.github.pavelshe11.mobile_kmp.data.GatewayWsClient
 import io.github.pavelshe11.mobile_kmp.data.SmsSender
 import io.github.pavelshe11.mobile_kmp.data.SmsQueue
 import io.github.pavelshe11.mobile_kmp.data.SmsRepository
-import io.github.pavelshe11.mobile_kmp.decompose.RootComponent
+import io.github.pavelshe11.mobile_kmp.screens.root.RootComponent
 import io.github.pavelshe11.mobile_kmp.store.GatewayStore
 import io.github.pavelshe11.mobile_kmp.store.createGatewayStore
 import java.io.File
@@ -35,8 +35,6 @@ interface AppGraph {
     val rootComponentFactory: RootComponent.Factory
     val storage: AppStorage
     val gatewayStore: GatewayStore
-    val smsSender: SmsSender
-    val gatewayApiClient: GatewayApiClient
     val smsRepository: SmsRepository
 
     @Provides
@@ -75,7 +73,8 @@ interface AppGraph {
         deviceInfo: DeviceInfo,
         smsSender: SmsSender,
         smsRepository: SmsRepository,
-    ): GatewayStore = storeFactory.createGatewayStore(wsClient, storage, deviceInfo, smsSender, smsRepository)
+        apiClient: GatewayApiClient,
+    ): GatewayStore = storeFactory.createGatewayStore(wsClient, storage, deviceInfo, smsSender, smsRepository, apiClient)
 
     @DependencyGraph.Factory
     fun interface Factory {

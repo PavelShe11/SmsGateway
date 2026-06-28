@@ -1,4 +1,4 @@
-package io.github.pavelshe11.mobile_kmp.ui.screens
+package io.github.pavelshe11.mobile_kmp.screens.bind
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.graphics.graphicsLayer
@@ -31,7 +32,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.SpanStyle
@@ -43,11 +49,10 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.core.content.ContextCompat
-import io.github.pavelshe11.mobile_kmp.decompose.BindComponent
 import io.github.pavelshe11.mobile_kmp.store.BindStore
 import io.github.pavelshe11.mobile_kmp.ui.theme.*
-import kotlinx.coroutines.flow.SharedFlow
 
 @Composable
 fun BindScreen(component: BindComponent) {
@@ -332,7 +337,7 @@ private fun BindScreenContent(
                                 .height(52.dp)
                                 .graphicsLayer(scaleX = scale, scaleY = scale),
                             shape = RoundedCornerShape(10.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, Accent),
+                            border = BorderStroke(1.dp, Accent),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = Accent),
                         ) {
                             Text(
@@ -403,7 +408,7 @@ private fun LinkInputField(
                 value = value,
                 onValueChange = onValueChange,
                 enabled = enabled,
-                cursorBrush = androidx.compose.ui.graphics.SolidColor(TextPrimary),
+                cursorBrush = SolidColor(TextPrimary),
                 modifier = Modifier
                     .weight(1f)
                     .height(36.dp)
@@ -453,14 +458,14 @@ private fun LinkInputField(
 }
 
 @Composable
-private fun PlugIcon(size: androidx.compose.ui.unit.Dp, color: Color) {
+private fun PlugIcon(size: Dp, color: Color) {
     Canvas(modifier = Modifier.size(size)) {
         val sc = size.toPx() / 24f
         val pw = maxOf(2f, 2f * sc)
-        drawRect(color = color, topLeft = androidx.compose.ui.geometry.Offset(9f * sc, 0f), size = androidx.compose.ui.geometry.Size(pw, 7f * sc))
-        drawRect(color = color, topLeft = androidx.compose.ui.geometry.Offset(14f * sc, 0f), size = androidx.compose.ui.geometry.Size(pw, 7f * sc))
-        drawRoundRect(color = color, topLeft = androidx.compose.ui.geometry.Offset(4f * sc, 6f * sc), size = androidx.compose.ui.geometry.Size(16f * sc, 11f * sc), cornerRadius = androidx.compose.ui.geometry.CornerRadius(4f * sc), style = androidx.compose.ui.graphics.drawscope.Stroke(width = pw))
-        drawRect(color = color, topLeft = androidx.compose.ui.geometry.Offset(11f * sc, 16f * sc), size = androidx.compose.ui.geometry.Size(pw, 6f * sc))
+        drawRect(color = color, topLeft = Offset(9f * sc, 0f), size = Size(pw, 7f * sc))
+        drawRect(color = color, topLeft = Offset(14f * sc, 0f), size = Size(pw, 7f * sc))
+        drawRoundRect(color = color, topLeft = Offset(4f * sc, 6f * sc), size = Size(16f * sc, 11f * sc), cornerRadius = CornerRadius(4f * sc), style = Stroke(width = pw))
+        drawRect(color = color, topLeft = Offset(11f * sc, 16f * sc), size = Size(pw, 6f * sc))
     }
 }
 

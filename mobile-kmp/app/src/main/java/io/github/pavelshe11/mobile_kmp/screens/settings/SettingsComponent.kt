@@ -1,4 +1,4 @@
-package io.github.pavelshe11.mobile_kmp.decompose
+package io.github.pavelshe11.mobile_kmp.screens.settings
 
 import com.arkivanov.decompose.ComponentContext
 import com.arkivanov.decompose.router.slot.ChildSlot
@@ -8,27 +8,21 @@ import com.arkivanov.decompose.router.slot.childSlot
 import com.arkivanov.decompose.router.slot.dismiss
 import com.arkivanov.decompose.value.Value
 import com.arkivanov.essenty.lifecycle.coroutines.coroutineScope
-import com.arkivanov.mvikotlin.core.instancekeeper.getStore
 import com.arkivanov.mvikotlin.extensions.coroutines.labels
 import com.arkivanov.mvikotlin.extensions.coroutines.stateFlow
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import io.github.pavelshe11.mobile_kmp.store.GatewayStore
-import io.github.pavelshe11.mobile_kmp.store.SettingsStore
-import io.github.pavelshe11.mobile_kmp.store.SettingsStoreFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
 @AssistedInject
 class SettingsComponent(
     @Assisted componentContext: ComponentContext,
-    private val settingsStoreFactory: SettingsStoreFactory,
     private val gatewayStore: GatewayStore,
     @Assisted private val onUnbound: () -> Unit,
 ) : ComponentContext by componentContext {
@@ -39,10 +33,6 @@ class SettingsComponent(
     }
 
     private val scope = coroutineScope(Dispatchers.Main + SupervisorJob())
-
-    private val store = instanceKeeper.getStore {
-        settingsStoreFactory.create(stateKeeper)
-    }
 
     @Serializable
     private data object ConfirmSheetConfig
@@ -59,37 +49,30 @@ class SettingsComponent(
             onDismiss = confirmSheetNav::dismiss,
             onConfirm = {
                 confirmSheetNav.dismiss()
-                store.accept(SettingsStore.Intent.Unbind)
+                gatewayStore.accept(GatewayStore.Intent.Unbind)
             },
         )
     }
 
     fun showConfirmSheet() = confirmSheetNav.activate(ConfirmSheetConfig)
 
-    val state: StateFlow<SettingsStore.State> = store.stateFlow(scope)
-
-    private val _urlError = MutableStateFlow<String?>(null)
-    val urlError: StateFlow<String?> = _urlError.asStateFlow()
+    val state: StateFlow<GatewayStore.State> = gatewayStore.stateFlow(scope)
 
     init {
         scope.launch {
-            store.labels.collect { label ->
+            gatewayStore.labels.collect { label ->
                 when (label) {
-                    is SettingsStore.Label.Unbound -> onUnbound()
-                    is SettingsStore.Label.ServerUrlSaved -> reconnectGateway()
-                    is SettingsStore.Label.UrlValidationError -> _urlError.value = label.message
+                    is GatewayStore.Label.Unbound -> onUnbound()
                 }
             }
         }
     }
 
-    private fun reconnectGateway() {
-        gatewayStore.accept(GatewayStore.Intent.StopConnection)
-        gatewayStore.accept(GatewayStore.Intent.StartConnection)
+    fun onUrlDraftChange(url: String) {
+        gatewayStore.accept(GatewayStore.Intent.UpdateUrlDraft(url))
     }
 
-    fun onIntent(intent: SettingsStore.Intent) {
-        if (intent is SettingsStore.Intent.UpdateDraftUrl) _urlError.value = null
-        store.accept(intent)
+    fun onSaveUrl() {
+        gatewayStore.accept(GatewayStore.Intent.SaveServerUrl(gatewayStore.state.urlDraft))
     }
 }

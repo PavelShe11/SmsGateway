@@ -1,0 +1,36 @@
+package io.github.pavelshe11.mobile_kmp.screens.queue
+
+import com.arkivanov.decompose.ComponentContext
+import com.arkivanov.essenty.lifecycle.coroutines.coroutineScope
+import com.arkivanov.mvikotlin.extensions.coroutines.stateFlow
+import dev.zacsweers.metro.Assisted
+import dev.zacsweers.metro.AssistedFactory
+import dev.zacsweers.metro.AssistedInject
+import io.github.pavelshe11.mobile_kmp.data.SmsActivityItem
+import io.github.pavelshe11.mobile_kmp.store.GatewayStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+
+@AssistedInject
+class QueueComponent(
+    @Assisted componentContext: ComponentContext,
+    @Assisted val onClose: () -> Unit,
+    gatewayStore: GatewayStore,
+) : ComponentContext by componentContext {
+
+    @AssistedFactory
+    fun interface Factory {
+        fun create(componentContext: ComponentContext, onClose: () -> Unit): QueueComponent
+    }
+
+    private val scope = coroutineScope(Dispatchers.Main + SupervisorJob())
+
+    val recentActivity: StateFlow<List<SmsActivityItem>> =
+        gatewayStore.stateFlow(scope)
+            .map { it.recentActivity }
+            .stateIn(scope, SharingStarted.Eagerly, emptyList())
+}

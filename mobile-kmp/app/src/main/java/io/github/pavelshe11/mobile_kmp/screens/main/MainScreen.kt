@@ -1,15 +1,13 @@
-package io.github.pavelshe11.mobile_kmp.ui.screens
+package io.github.pavelshe11.mobile_kmp.screens.main
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -23,7 +21,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.arkivanov.decompose.extensions.compose.stack.Children
 import com.arkivanov.decompose.extensions.compose.subscribeAsState
-import io.github.pavelshe11.mobile_kmp.decompose.MainComponent
+import io.github.pavelshe11.mobile_kmp.screens.home.HomeScreen
+import io.github.pavelshe11.mobile_kmp.screens.settings.SettingsScreen
 import io.github.pavelshe11.mobile_kmp.ui.theme.*
 
 @Composable

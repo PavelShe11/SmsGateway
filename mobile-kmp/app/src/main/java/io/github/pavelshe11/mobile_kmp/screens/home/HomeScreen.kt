@@ -1,4 +1,4 @@
-package io.github.pavelshe11.mobile_kmp.ui.screens
+package io.github.pavelshe11.mobile_kmp.screens.home
 
 import android.content.Intent
 import android.net.Uri
@@ -42,103 +42,95 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.pavelshe11.mobile_kmp.data.SmsActivityItem
-import io.github.pavelshe11.mobile_kmp.decompose.HomeComponent
-import io.github.pavelshe11.mobile_kmp.store.MainStore
+import com.arkivanov.decompose.extensions.compose.subscribeAsState
+import io.github.pavelshe11.mobile_kmp.store.GatewayStore
+import io.github.pavelshe11.mobile_kmp.screens.queue.QueueSheet
 import io.github.pavelshe11.mobile_kmp.ui.theme.*
 
 @Composable
 fun HomeScreen(component: HomeComponent) {
     val state by component.state.collectAsState()
-    val recentActivity by component.recentActivity.collectAsState()
+    val queueSlot by component.queueSheet.subscribeAsState()
     val context = LocalContext.current
-    LaunchedEffect(component) {
-        component.openUrlEvent.collect { url ->
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-        }
+    Box(modifier = Modifier.fillMaxSize()) {
+        HomeScreenContent(
+            state = state,
+            onOpenControlPanel = {
+                val url = state.panelUrl
+                if (url.isNotEmpty()) context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            },
+            onToggleConnection = component::onToggleConnection,
+            onOpenQueue = component::showQueue,
+        )
+        queueSlot.child?.instance?.let { QueueSheet(it) }
     }
-    HomeScreenContent(
-        state = state,
-        recentActivity = recentActivity,
-        onOpenControlPanel = { component.onIntent(MainStore.Intent.OpenControlPanel) },
-        onToggleConnection = component::onToggleConnection,
-    )
 }
 
 @Composable
 internal fun HomeScreenContent(
-    state: MainStore.State,
-    recentActivity: List<SmsActivityItem> = emptyList(),
+    state: GatewayStore.State,
     onOpenControlPanel: () -> Unit = {},
     onToggleConnection: () -> Unit = {},
+    onOpenQueue: () -> Unit = {},
 ) {
-    var queueSheetVisible by remember { mutableStateOf(false) }
-    Box(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Background)
+            .statusBarsPadding()
+            .verticalScroll(rememberScrollState()),
+    ) {
+        ScreenHeader(superText = "агент", title = "Главная")
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Background)
-                .statusBarsPadding()
-                .verticalScroll(rememberScrollState()),
+            modifier = Modifier.padding(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            ScreenHeader(superText = "агент", title = "Главная")
-            Column(
-                modifier = Modifier.padding(horizontal = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                ConnectionCard(
-                    isConnected = state.isConnected,
-                    connectionRequested = state.connectionRequested,
-                    serverUrl = state.serverUrl,
-                    onToggleConnection = onToggleConnection,
-                )
-                SendingCard(isSendingEnabled = state.isSendingEnabled)
-                QueueCard(
-                    queueCount = state.queueCount,
-                    onClick = { queueSheetVisible = true },
-                )
-                Spacer(Modifier.height(8.dp))
-                val panelBtnSource = remember { MutableInteractionSource() }
-                val panelBtnPressed by panelBtnSource.collectIsPressedAsState()
-                val panelBtnScale by animateFloatAsState(
-                    targetValue = if (panelBtnPressed) 0.98f else 1f,
-                    animationSpec = tween(50),
-                    label = "btn_scale",
-                )
-                Button(
-                    onClick = onOpenControlPanel,
-                    enabled = state.panelUrl.isNotEmpty(),
-                    interactionSource = panelBtnSource,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .graphicsLayer(scaleX = panelBtnScale, scaleY = panelBtnScale),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Surface,
-                        contentColor = TextPrimary,
-                        disabledContainerColor = Surface,
-                        disabledContentColor = TextMuted,
-                    ),
-                    border = BorderStroke(1.dp, Border),
-                ) {
-                    Text(
-                        "Открыть панель управления",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.W700,
-                        letterSpacing = (-0.15).sp,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    ExternalLinkIcon(size = 18.dp, color = if (state.panelUrl.isNotEmpty()) TextPrimary else TextMuted)
-                }
-                Spacer(Modifier.height(8.dp))
-            }
-        }
-        if (queueSheetVisible) {
-            QueueSheet(
-                items = recentActivity,
-                onClose = { queueSheetVisible = false },
+            ConnectionCard(
+                isConnected = state.isConnected,
+                connectionRequested = state.connectionRequested,
+                serverUrl = state.serverUrl,
+                onToggleConnection = onToggleConnection,
             )
+            SendingCard(isSendingEnabled = state.isSendingEnabled)
+            QueueCard(
+                queueCount = state.queueCount,
+                onClick = onOpenQueue,
+            )
+            Spacer(Modifier.height(8.dp))
+            val panelBtnSource = remember { MutableInteractionSource() }
+            val panelBtnPressed by panelBtnSource.collectIsPressedAsState()
+            val panelBtnScale by animateFloatAsState(
+                targetValue = if (panelBtnPressed) 0.98f else 1f,
+                animationSpec = tween(50),
+                label = "btn_scale",
+            )
+            Button(
+                onClick = onOpenControlPanel,
+                enabled = state.panelUrl.isNotEmpty(),
+                interactionSource = panelBtnSource,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .graphicsLayer(scaleX = panelBtnScale, scaleY = panelBtnScale),
+                shape = RoundedCornerShape(10.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Surface,
+                    contentColor = TextPrimary,
+                    disabledContainerColor = Surface,
+                    disabledContentColor = TextMuted,
+                ),
+                border = BorderStroke(1.dp, Border),
+            ) {
+                Text(
+                    "Открыть панель управления",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.W700,
+                    letterSpacing = (-0.15).sp,
+                )
+                Spacer(Modifier.width(8.dp))
+                ExternalLinkIcon(size = 18.dp, color = if (state.panelUrl.isNotEmpty()) TextPrimary else TextMuted)
+            }
+            Spacer(Modifier.height(8.dp))
         }
     }
 }
@@ -463,26 +455,6 @@ internal fun StatusCard(modifier: Modifier = Modifier, content: @Composable Colu
 }
 
 @Composable
-internal fun ReadonlyToggle(on: Boolean) {
-    Box(
-        modifier = Modifier
-            .width(48.dp)
-            .height(28.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (on) Accent else TextMuted.copy(alpha = 0.5f))
-    ) {
-        Box(
-            modifier = Modifier
-                .padding(3.dp)
-                .size(22.dp)
-                .align(if (on) Alignment.CenterEnd else Alignment.CenterStart)
-                .clip(CircleShape)
-                .background(if (on) Background else Surface)
-        )
-    }
-}
-
-@Composable
 internal fun ScreenHeader(superText: String, title: String) {
     Column(modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 8.dp, bottom = 14.dp)) {
         Text(
@@ -531,39 +503,6 @@ internal fun PlayIcon(size: Dp, color: Color) {
             close()
         }
         drawPath(path, color = color)
-    }
-}
-
-@Composable
-internal fun RefreshIcon(size: Dp, color: Color) {
-    Canvas(modifier = Modifier.size(size)) {
-        val s = size.toPx() / 24f
-        drawArc(
-            color = color, startAngle = 210f, sweepAngle = 140f, useCenter = false,
-            topLeft = Offset(3f * s, 3f * s), size = Size(18f * s, 18f * s),
-            style = Stroke(width = 1.8f * s, cap = StrokeCap.Round)
-        )
-        val p1 = Path().apply {
-            moveTo(20f * s, 4f * s); lineTo(20f * s, 9f * s); lineTo(15f * s, 9f * s)
-        }
-        drawPath(
-            p1,
-            color = color,
-            style = Stroke(width = 1.8f * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        )
-        drawArc(
-            color = color, startAngle = 30f, sweepAngle = 140f, useCenter = false,
-            topLeft = Offset(3f * s, 3f * s), size = Size(18f * s, 18f * s),
-            style = Stroke(width = 1.8f * s, cap = StrokeCap.Round)
-        )
-        val p2 = Path().apply {
-            moveTo(4f * s, 20f * s); lineTo(4f * s, 15f * s); lineTo(9f * s, 15f * s)
-        }
-        drawPath(
-            p2,
-            color = color,
-            style = Stroke(width = 1.8f * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        )
     }
 }
 
@@ -640,7 +579,7 @@ internal fun ExternalLinkIcon(size: Dp, color: Color) {
 private fun PreviewHomeOnline() {
     SmsGatewayTheme {
         HomeScreenContent(
-            state = MainStore.State(
+            state = GatewayStore.State(
                 isConnected = true,
                 isSendingEnabled = true,
                 queueCount = 3,
@@ -656,7 +595,7 @@ private fun PreviewHomeOnline() {
 private fun PreviewHomeOffline() {
     SmsGatewayTheme {
         HomeScreenContent(
-            state = MainStore.State(
+            state = GatewayStore.State(
                 isConnected = false,
                 isSendingEnabled = false,
                 queueCount = 0,

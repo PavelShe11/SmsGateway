@@ -1,6 +1,7 @@
-package io.github.pavelshe11.mobile_kmp.ui.screens
+package io.github.pavelshe11.mobile_kmp.screens.queue
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,26 +17,30 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.github.pavelshe11.mobile_kmp.data.SmsActivityItem
 import io.github.pavelshe11.mobile_kmp.data.SmsActivityStatus
+import io.github.pavelshe11.mobile_kmp.screens.settings.CheckIcon
 import io.github.pavelshe11.mobile_kmp.ui.theme.*
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 @Composable
-fun QueueSheet(
-    items: List<SmsActivityItem>,
-    onClose: () -> Unit,
-) {
-    BackHandler(onBack = onClose)
+fun QueueSheet(component: QueueComponent) {
+    val recentActivity by component.recentActivity.collectAsState()
+    BackHandler(onBack = component.onClose)
     var selected by remember { mutableStateOf<SmsActivityItem?>(null) }
 
     Box(
@@ -65,11 +70,11 @@ fun QueueSheet(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
-                            items.size.toString(),
+                            recentActivity.size.toString(),
                             fontSize = 34.sp,
                             fontWeight = FontWeight.W900,
                             letterSpacing = (-1.36).sp,
-                            color = if (items.isNotEmpty()) Accent else TextSecondary,
+                            color = if (recentActivity.isNotEmpty()) Accent else TextSecondary,
                         )
                         Text(
                             "SMS",
@@ -86,7 +91,7 @@ fun QueueSheet(
                         .clip(CircleShape)
                         .background(Surface)
                         .border(1.dp, Border, CircleShape)
-                        .clickable(onClick = onClose),
+                        .clickable(onClick = component.onClose),
                     contentAlignment = Alignment.Center,
                 ) {
                     CloseIcon(size = 15.dp, color = TextSecondary)
@@ -95,7 +100,7 @@ fun QueueSheet(
 
             HorizontalDivider(color = Border, thickness = 1.dp)
 
-            if (items.isEmpty()) {
+            if (recentActivity.isEmpty()) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
@@ -113,7 +118,7 @@ fun QueueSheet(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(horizontal = 22.dp, vertical = 0.dp),
                 ) {
-                    items(items) { item ->
+                    items(recentActivity) { item ->
                         QueueItemRow(item = item, onClick = { selected = item })
                     }
                 }
@@ -366,31 +371,33 @@ private fun formatAge(createdAt: Long): String {
 
 // Canvas icons for QueueScreen
 @Composable
-private fun CloseIcon(size: androidx.compose.ui.unit.Dp, color: Color) {
-    androidx.compose.foundation.Canvas(modifier = Modifier.size(size)) {
+private fun CloseIcon(size: Dp, color: Color) {
+    Canvas(modifier = Modifier.size(size)) {
         val s = size.toPx() / 24f
-        val path = androidx.compose.ui.graphics.Path().apply {
+        val path = Path().apply {
             moveTo(6f * s, 6f * s); lineTo(18f * s, 18f * s)
             moveTo(18f * s, 6f * s); lineTo(6f * s, 18f * s)
         }
-        drawPath(path, color = color, style = androidx.compose.ui.graphics.drawscope.Stroke(
+        drawPath(path, color = color, style = Stroke(
             width = 2.5f * s,
-            cap = androidx.compose.ui.graphics.StrokeCap.Round,
-        ))
+            cap = StrokeCap.Round,
+        )
+        )
     }
 }
 
 @Composable
-private fun ChevronRightIcon(size: androidx.compose.ui.unit.Dp, color: Color) {
-    androidx.compose.foundation.Canvas(modifier = Modifier.size(size)) {
+private fun ChevronRightIcon(size: Dp, color: Color) {
+    Canvas(modifier = Modifier.size(size)) {
         val s = size.toPx() / 24f
-        val path = androidx.compose.ui.graphics.Path().apply {
+        val path = Path().apply {
             moveTo(9f * s, 18f * s); lineTo(15f * s, 12f * s); lineTo(9f * s, 6f * s)
         }
-        drawPath(path, color = color, style = androidx.compose.ui.graphics.drawscope.Stroke(
+        drawPath(path, color = color, style = Stroke(
             width = 2f * s,
-            cap = androidx.compose.ui.graphics.StrokeCap.Round,
-            join = androidx.compose.ui.graphics.StrokeJoin.Round,
-        ))
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round,
+        )
+        )
     }
 }

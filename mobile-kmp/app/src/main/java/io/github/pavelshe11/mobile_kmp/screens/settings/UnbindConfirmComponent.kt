@@ -1,4 +1,4 @@
-package io.github.pavelshe11.mobile_kmp.decompose
+package io.github.pavelshe11.mobile_kmp.screens.settings
 
 import com.arkivanov.decompose.ComponentContext
 

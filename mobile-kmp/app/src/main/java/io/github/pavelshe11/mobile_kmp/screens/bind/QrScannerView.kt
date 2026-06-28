@@ -1,4 +1,4 @@
-package io.github.pavelshe11.mobile_kmp.ui.screens
+package io.github.pavelshe11.mobile_kmp.screens.bind
 
 import androidx.camera.compose.CameraXViewfinder
 import androidx.camera.core.CameraSelector
@@ -42,38 +42,37 @@ fun QrScannerView(
 
     val imageAnalysis = remember {
         val barcodeScanner = BarcodeScanning.getClient()
-        ImageAnalysis.Builder()
-            .setResolutionSelector(
-                ResolutionSelector.Builder()
-                    .setResolutionStrategy(ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY)
-                    .build()
-            )
+        val resolutionSelector = ResolutionSelector.Builder()
+            .setResolutionStrategy(ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY)
+            .build()
+
+        val analysis = ImageAnalysis.Builder()
+            .setResolutionSelector(resolutionSelector)
             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-            .build().also { analysis ->
-                analysis.setAnalyzer(executor) { imageProxy ->
-                    val mediaImage = imageProxy.image
-                    if (mediaImage != null && !scanned.value) {
-                        barcodeScanner.process(
-                            InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
-                        )
-                            .addOnSuccessListener { barcodes ->
-                                barcodes
-                                    .firstOrNull { it.format == Barcode.FORMAT_QR_CODE }
-                                    ?.rawValue
-                                    ?.takeIf { it.isNotBlank() }
-                                    ?.let { url ->
-                                        if (!scanned.value) {
-                                            scanned.value = true
-                                            onQrDetected(url)
-                                        }
-                                    }
-                            }
-                            .addOnCompleteListener { imageProxy.close() }
-                    } else {
-                        imageProxy.close()
+            .build()
+
+        analysis.setAnalyzer(executor) { imageProxy ->
+            val mediaImage = imageProxy.image
+            if (mediaImage == null || scanned.value) {
+                imageProxy.close()
+                return@setAnalyzer
+            }
+            
+            val inputImage = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
+            barcodeScanner.process(inputImage)
+                .addOnSuccessListener { barcodes ->
+                    val qrValue = barcodes
+                        .firstOrNull { it.format == Barcode.FORMAT_QR_CODE }
+                        ?.rawValue
+                        ?.takeIf { it.isNotBlank() }
+                    if (qrValue != null && !scanned.value) {
+                        scanned.value = true
+                        onQrDetected(qrValue)
                     }
                 }
-            }
+                .addOnCompleteListener { imageProxy.close() }
+        }
+        analysis
     }
 
     DisposableEffect(lifecycleOwner) {

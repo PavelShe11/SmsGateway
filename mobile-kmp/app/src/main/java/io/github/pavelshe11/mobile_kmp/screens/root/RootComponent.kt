@@ -1,4 +1,4 @@
-package io.github.pavelshe11.mobile_kmp.decompose
+package io.github.pavelshe11.mobile_kmp.screens.root
 
 import com.arkivanov.decompose.ComponentContext
 import com.arkivanov.decompose.router.stack.ChildStack
@@ -13,6 +13,8 @@ import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import io.github.pavelshe11.mobile_kmp.data.AppStorage
+import io.github.pavelshe11.mobile_kmp.screens.bind.BindComponent
+import io.github.pavelshe11.mobile_kmp.screens.main.MainComponent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
