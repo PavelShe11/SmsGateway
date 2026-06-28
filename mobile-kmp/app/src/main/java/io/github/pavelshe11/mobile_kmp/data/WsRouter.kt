@@ -21,21 +21,17 @@ internal data class IncomingWsMessage(
 )
 
 class WsRouter {
-    private val handlers = mutableMapOf<String, (JsonElement) -> Unit>()
+    private val handlers = mutableMapOf<String, suspend (JsonElement, GatewayWsClient) -> Unit>()
 
-    /** Регистрирует обработчик для события. Возвращает WsRouter для fluent-цепочки. */
-    fun on(event: String, handler: (JsonElement) -> Unit): WsRouter {
+    fun on(event: String, handler: suspend (JsonElement, GatewayWsClient) -> Unit): WsRouter {
         handlers[event] = handler
         return this
     }
 
-    internal fun route(message: IncomingWsMessage) {
+    internal suspend fun route(message: IncomingWsMessage, client: GatewayWsClient) {
         val handler = handlers[message.event]
-        if (handler != null) {
-            handler(message.data)
-        } else {
-            Log.w(TAG, "Unknown WS event: ${message.event}")
-        }
+        if (handler != null) handler(message.data, client)
+        else Log.w(TAG, "Unknown WS event: ${message.event}")
     }
 
     companion object {

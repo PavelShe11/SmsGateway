@@ -21,6 +21,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,9 +34,16 @@ import io.ktor.websocket.Frame
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlin.time.Duration.Companion.milliseconds
 
 @Inject
-class GatewayWsClient(private val http: HttpClient) {
+class GatewayWsClient(
+    private val http: HttpClient,
+    private val handler: GatewayWsHandler,
+    private val deviceInfo: DeviceInfo,
+) {
+
+    val router: WsRouter = handler.buildRouter()
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -94,49 +102,46 @@ class GatewayWsClient(private val http: HttpClient) {
     suspend fun connect(
         apiUrl: String,
         token: String,
-        router: WsRouter,
-        onClose: () -> Unit = {},
     ) {
         mutex.withLock {
             if (session?.isActive == true) {
                 return
-            } else {
-                session = http.webSocketSession {
-                    url(apiUrl)
-                    url {
-                        protocol =
-                            if (protocol == URLProtocol.HTTPS) URLProtocol.WSS else URLProtocol.WS
-                        appendPathSegments("ws", encodeSlash = true)
-                    }
-                    header("X-Device-Token", token)
-                }.apply {
-                    coroutineScope.launch {
-                        try {
-                            for (frame in incoming) {
-                                Log.d(TAG, "<- $frame")
-                                if (frame !is Frame.Text) continue
-                                val text = String(frame.data, Charsets.UTF_8)
-                                runCatching {
-                                    val msg = json.decodeFromString<IncomingWsMessage>(text)
-                                    router.route(msg)
-                                }.onFailure { Log.w(TAG, "Failed to parse WS message: $text", it) }
-                            }
-                        } catch (ex: CancellationException) {
-                            throw ex
-                        } catch (ex: Exception) {
-                            Log.d(TAG, "WS closed: ${ex.message}")
-                            onClose()
-                        } finally {
-                            mutex.withLock {
-                                session = null
-                                _status.update { Status.DISABLE }
-                            }
+            }
+
+            session = http.webSocketSession {
+                url(apiUrl)
+                url {
+                    protocol = if (protocol == URLProtocol.HTTPS) URLProtocol.WSS else URLProtocol.WS
+                    appendPathSegments("ws", encodeSlash = true)
+                }
+                header("X-Device-Token", token)
+            }.apply {
+                coroutineScope.launch {
+                    try {
+                        for (frame in incoming) {
+                            Log.d(TAG, "<- $frame")
+                            if (frame !is Frame.Text) continue
+                            val text = String(frame.data, Charsets.UTF_8)
+                            runCatching {
+                                val msg = json.decodeFromString<IncomingWsMessage>(text)
+                                router.route(msg, this@GatewayWsClient)
+                            }.onFailure { Log.w(TAG, "Failed to parse WS message: $text", it) }
+                        }
+                    } catch (ex: CancellationException) {
+                        throw ex
+                    } catch (ex: Exception) {
+                        Log.d(TAG, "WS closed: ${ex.message}")
+                    } finally {
+                        mutex.withLock {
+                            session = null
+                            _status.update { Status.DISABLE }
                         }
                     }
                 }
-                _status.update { Status.CONNECTED }
-                Log.d(TAG, "new ws session")
             }
+            _status.update { Status.CONNECTED }
+            coroutineScope.launch { runHeartbeat() }
+            Log.d(TAG, "new ws session")
         }
     }
 
@@ -154,5 +159,20 @@ class GatewayWsClient(private val http: HttpClient) {
     suspend fun send(command: Command) {
         Log.d(TAG, "-> ${command.wsMessage}")
         session?.sendSerialized(command.wsMessage)
+    }
+
+    private suspend fun runHeartbeat() {
+        while (status.value == Status.CONNECTED) {
+            send(
+                Command.Heartbeat(
+                    battery = deviceInfo.getBatteryLevel(),
+                    isCharging = deviceInfo.isCharging(),
+                    simList = deviceInfo.getSimList().map { SimInfo(it.slot, it.operator) },
+                    agentVersion = deviceInfo.getAppVersion(),
+                    androidVersion = deviceInfo.getAndroidVersion(),
+                )
+            )
+            delay(30_000.milliseconds)
+        }
     }
 }

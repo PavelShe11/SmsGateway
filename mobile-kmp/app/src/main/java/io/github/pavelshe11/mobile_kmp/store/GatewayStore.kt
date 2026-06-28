@@ -11,16 +11,9 @@ import io.github.pavelshe11.mobile_kmp.data.DeviceInfo
 import io.github.pavelshe11.mobile_kmp.data.GatewayApiClient
 import io.github.pavelshe11.mobile_kmp.data.GatewayWsClient
 import io.github.pavelshe11.mobile_kmp.data.GatewayWsClient.Status
-import io.github.pavelshe11.mobile_kmp.data.SendSmsTask
 import io.github.pavelshe11.mobile_kmp.data.SmsActivityItem
 import io.github.pavelshe11.mobile_kmp.data.SmsSender
 import io.github.pavelshe11.mobile_kmp.data.SmsRepository
-import io.github.pavelshe11.mobile_kmp.data.ServerConfig
-import io.github.pavelshe11.mobile_kmp.data.DeviceState
-import io.github.pavelshe11.mobile_kmp.data.WsRouter
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -88,12 +81,16 @@ private sealed interface GatewayAction {
     ) : GatewayAction
     data class QueueCountChanged(val count: Int) : GatewayAction
     data class RecentActivityChanged(val items: List<SmsActivityItem>) : GatewayAction
+    data class PanelUrlChanged(val url: String) : GatewayAction
+    data class SendingEnabledChanged(val isEnabled: Boolean) : GatewayAction
+    data object ConnectionEstablished : GatewayAction
 }
 
 private class GatewayBootstrapper(
     private val storage: AppStorage,
     private val deviceInfo: DeviceInfo,
     private val smsSender: SmsSender,
+    private val wsClient: GatewayWsClient,
 ) : CoroutineBootstrapper<GatewayAction>() {
     override fun invoke() {
         scope.launch {
@@ -113,14 +110,29 @@ private class GatewayBootstrapper(
                 dispatch(GatewayAction.RecentActivityChanged(items))
             }
         }
+        scope.launch {
+            storage.panelUrl.collect { url ->
+                if (url != null) dispatch(GatewayAction.PanelUrlChanged(url))
+            }
+        }
+        scope.launch {
+            storage.isSendingEnabled.collect { enabled ->
+                dispatch(GatewayAction.SendingEnabledChanged(enabled))
+            }
+        }
+        scope.launch {
+            wsClient.status.collect { status ->
+                if (status == Status.CONNECTED) {
+                    dispatch(GatewayAction.ConnectionEstablished)
+                }
+            }
+        }
     }
 }
 
 private class GatewayExecutor(
     private val wsClient: GatewayWsClient,
     private val storage: AppStorage,
-    private val deviceInfo: DeviceInfo,
-    private val smsSender: SmsSender,
     private val smsRepository: SmsRepository,
     private val apiClient: GatewayApiClient,
 ) : CoroutineExecutor<GatewayStore.Intent, GatewayAction, GatewayStore.State, GatewayMsg, GatewayStore.Label>() {
@@ -129,7 +141,6 @@ private class GatewayExecutor(
         const val TAG = "GatewayExecutor"
     }
 
-    private val json = Json { ignoreUnknownKeys = true }
     private val mutex = Mutex()
 
     override fun executeAction(action: GatewayAction) {
@@ -139,6 +150,9 @@ private class GatewayExecutor(
             )
             is GatewayAction.QueueCountChanged -> dispatch(GatewayMsg.QueueCountUpdated(action.count))
             is GatewayAction.RecentActivityChanged -> dispatch(GatewayMsg.RecentActivityUpdated(action.items))
+            is GatewayAction.PanelUrlChanged -> dispatch(GatewayMsg.PanelUrlUpdated(action.url))
+            is GatewayAction.SendingEnabledChanged -> dispatch(GatewayMsg.SendingEnabledUpdated(action.isEnabled))
+            is GatewayAction.ConnectionEstablished -> scope.launch { smsRepository.syncAll() }
         }
     }
 
@@ -155,82 +169,35 @@ private class GatewayExecutor(
         }
     }
 
-    //TODO: Очень плохой метод.
-    // 1) Нужно роутинг WS вынести в отдельную сущность и переработать логику в этой части.
-    // 2) Нужно отказаться от цикла (Здесь цикл повторно проверяет параметры от которых зависит подключение и при их корректность выполняет подключение, нужно переработать через реактивность)
-    // 3) Нужно вынести heartbeat (А лучше подумать над тем, как сделать его реактивным)
-    // final: Этот метод должен только пытаться создать соединение и обрабатываться ошибки связанные с ним
     private fun startConnection() {
+        dispatch(GatewayMsg.ConnectionRequestedChanged(true))
         scope.launch(Dispatchers.Default) {
             mutex.withLock {
-                if (wsClient.status.value == Status.CONNECTED) {
-                    return@withLock
-                }
-                withContext(Dispatchers.Main) {
-                    dispatch(GatewayMsg.ConnectionRequestedChanged(true))
-                }
+                if (wsClient.status.value == Status.CONNECTED) return@withLock
                 while (state().connectionRequested) {
                     val token = storage.deviceToken.first()
                     val apiUrl = storage.serverUrl.first()
                     if (token == null || apiUrl == null) {
-                        delay(5_000)
+                        delay(5_000.milliseconds)
                         continue
                     }
                     withContext(Dispatchers.Main) {
                         dispatch(GatewayMsg.ServerUrlUpdated(apiUrl))
                     }
-
                     try {
-                        val router = WsRouter()
-                            .on("task:send_sms") { data ->
-                                val task = json.decodeFromJsonElement<SendSmsTask>(data)
-                                smsSender.send(task)
-                            }.on("server:config") { data: JsonElement ->
-                                val config = json.decodeFromJsonElement<ServerConfig>(data)
-                                scope.launch {
-                                    storage.savePanelUrl(config.panelUrl)
-                                    if (config.version.isNotEmpty()) storage.saveServerVersion(config.version)
-                                    withContext(Dispatchers.Main) {
-                                        dispatch(GatewayMsg.PanelUrlUpdated(config.panelUrl))
-                                    }
-                                }
-                            }.on("server:device_state") { data: JsonElement ->
-                                val state = json.decodeFromJsonElement<DeviceState>(data)
-                                scope.launch {
-                                    withContext(Dispatchers.Main) {
-                                        dispatch(GatewayMsg.SendingEnabledUpdated(state.isActive))
-                                    }
-                                }
-                            }.on("command:restart") { _: JsonElement ->
-                                scope.launch { wsClient.disconnect() }
-                            }
-                        wsClient.connect(apiUrl, token, router)
+                        wsClient.connect(apiUrl, token)
                         withContext(Dispatchers.Main) {
                             dispatch(GatewayMsg.ConnectionChanged(true))
                         }
-                        scope.launch { smsRepository.syncAll() }
-                        while (wsClient.status.value == Status.CONNECTED) {
-                            wsClient.send(
-                                GatewayWsClient.Command.Heartbeat(
-                                    battery = deviceInfo.getBatteryLevel(),
-                                    isCharging = deviceInfo.isCharging(),
-                                    simList = deviceInfo.getSimList().map {
-                                        GatewayWsClient.SimInfo(it.slot, it.operator)
-                                    },
-                                    agentVersion = deviceInfo.getAppVersion(),
-                                    androidVersion = deviceInfo.getAndroidVersion(),
-                                )
-                            )
-                            delay(30_000.milliseconds)
-                        }
+                        wsClient.status.first { it == Status.DISABLE }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
                         // connection lost — wait before reconnecting
-                    }
-
-                    withContext(Dispatchers.Main) {
-                        dispatch(GatewayMsg.ConnectionChanged(false))
+                    } finally {
+                        withContext(Dispatchers.Main) {
+                            dispatch(GatewayMsg.ConnectionChanged(false))
+                        }
                     }
                     delay(5_000.milliseconds)
                 }
@@ -324,9 +291,9 @@ fun StoreFactory.createGatewayStore(
     object : GatewayStore, Store<GatewayStore.Intent, GatewayStore.State, GatewayStore.Label> by create(
         name = "GatewayStore",
         initialState = GatewayStore.State(),
-        bootstrapper = GatewayBootstrapper(storage, deviceInfo, smsSender),
+        bootstrapper = GatewayBootstrapper(storage, deviceInfo, smsSender, wsClient),
         executorFactory = {
-            GatewayExecutor(wsClient, storage, deviceInfo, smsSender, smsRepository, apiClient)
+            GatewayExecutor(wsClient, storage, smsRepository, apiClient)
         },
         reducer = GatewayReducer,
     ) {}

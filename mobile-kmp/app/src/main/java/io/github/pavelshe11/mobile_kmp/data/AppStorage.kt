@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import dev.zacsweers.metro.Inject
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -24,6 +25,7 @@ class AppStorage(private val context: Context) {
         private val KEY_SHORT_DEVICE_ID = stringPreferencesKey("short_device_id")
         private val KEY_PANEL_URL       = stringPreferencesKey("panel_url")
         private val KEY_SERVER_VERSION  = stringPreferencesKey("server_version")
+        private val KEY_SENDING_ENABLED = booleanPreferencesKey("sending_enabled")
     }
 
     val serverUrl: Flow<String?>      = context.dataStore.data.map { it[KEY_SERVER_URL] }.distinctUntilChanged()
@@ -33,6 +35,9 @@ class AppStorage(private val context: Context) {
     val shortDeviceId: Flow<String?>  = context.dataStore.data.map { it[KEY_SHORT_DEVICE_ID] }.distinctUntilChanged()
     val panelUrl: Flow<String?>       = context.dataStore.data.map { it[KEY_PANEL_URL] }.distinctUntilChanged()
     val serverVersion: Flow<String?>  = context.dataStore.data.map { it[KEY_SERVER_VERSION] }.distinctUntilChanged()
+    val isSendingEnabled: Flow<Boolean> = context.dataStore.data
+        .map { it[KEY_SENDING_ENABLED] ?: true }
+        .distinctUntilChanged()
 
     suspend fun saveServerUrl(url: String) {
         context.dataStore.edit { it[KEY_SERVER_URL] = url }
@@ -60,6 +65,10 @@ class AppStorage(private val context: Context) {
 
     suspend fun saveServerVersion(version: String) {
         context.dataStore.edit { it[KEY_SERVER_VERSION] = version }
+    }
+
+    suspend fun saveSendingEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[KEY_SENDING_ENABLED] = enabled }
     }
 
     suspend fun clearDevice() {
