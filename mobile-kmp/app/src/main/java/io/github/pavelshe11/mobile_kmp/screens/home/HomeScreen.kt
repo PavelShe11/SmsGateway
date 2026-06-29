@@ -159,14 +159,12 @@ private fun ConnectionCard(
         else -> Offline
     }
 
-    // Outer Box: clips gradient and shows 1.5dp border at edges
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(cornerDp))
             .background(Border)
     ) {
-        // Spinning gradient overlay — visible only at the 1.5dp edge gap
         if (isConnecting) {
             Box(
                 modifier = Modifier
@@ -189,7 +187,6 @@ private fun ConnectionCard(
             )
         }
 
-        // Inner card: inset 1.5dp to reveal the gradient/border at edges
         Column(
             modifier = Modifier
                 .padding(1.dp)
@@ -197,7 +194,6 @@ private fun ConnectionCard(
                 .clip(RoundedCornerShape(cornerDp - 1.5.dp))
                 .background(Surface)
         ) {
-            // Header
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -211,8 +207,7 @@ private fun ConnectionCard(
                     color = TextSecondary,
                 )
             }
-            HorizontalDivider(color = BorderSoft, thickness = 1.dp)
-            // Body
+            HorizontalDivider(color = Border, thickness = 1.dp)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -474,8 +469,6 @@ internal fun ScreenHeader(superText: String, title: String) {
     }
 }
 
-// ─── Canvas Icons ─────────────────────────────────────────────────────────────
-
 @Composable
 internal fun StopIcon(size: Dp, color: Color) {
     Canvas(modifier = Modifier.size(size)) {
@@ -585,8 +578,6 @@ internal fun ChevronRightIcon(size: Dp, color: Color) {
         )
     }
 }
-
-// ─── Preview ──────────────────────────────────────────────────────────────────
 
 @Preview(showBackground = true, showSystemUi = true, name = "Home — Online · Queue 3")
 @Composable

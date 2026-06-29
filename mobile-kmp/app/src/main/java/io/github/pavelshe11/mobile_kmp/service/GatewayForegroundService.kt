@@ -53,6 +53,6 @@ class GatewayForegroundService : Service() {
     private fun buildNotification(): Notification =
         Notification.Builder(this, CHANNEL_ID)
             .setContentTitle("Синхронизация с сервером")
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_status_bar)
             .build()
 }
