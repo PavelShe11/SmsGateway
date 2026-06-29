@@ -1,6 +1,5 @@
 package io.github.pavelshe11.mobile_kmp.screens.queue
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -10,7 +9,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -29,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.arkivanov.decompose.extensions.compose.subscribeAsState
 import io.github.pavelshe11.mobile_kmp.data.SmsActivityItem
 import io.github.pavelshe11.mobile_kmp.data.SmsActivityStatus
 import io.github.pavelshe11.mobile_kmp.screens.settings.CheckIcon
@@ -37,23 +40,27 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QueueSheet(component: QueueComponent) {
     val recentActivity by component.recentActivity.collectAsState()
-    BackHandler(onBack = component.onClose)
-    var selected by remember { mutableStateOf<SmsActivityItem?>(null) }
+    val detailSlot by component.detailSheet.subscribeAsState()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Background)
+    ModalBottomSheet(
+        onDismissRequest = component.onClose,
+        sheetState = sheetState,
+        containerColor = Background,
+        tonalElevation = 0.dp,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        dragHandle = null,
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
             // Header
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 22.dp, end = 22.dp, top = 16.dp, bottom = 14.dp),
+                    .padding(start = 22.dp, end = 22.dp, top = 8.dp, bottom = 14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Bottom,
             ) {
@@ -118,29 +125,34 @@ fun QueueSheet(component: QueueComponent) {
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(horizontal = 22.dp, vertical = 0.dp),
                 ) {
-                    items(recentActivity) { item ->
-                        QueueItemRow(item = item, onClick = { selected = item })
+                    items(recentActivity, key = { it.id }) { item ->
+                        QueueItemRow(
+                            item = item,
+                            modifier = Modifier.animateItem(),
+                            onClick = { component.showDetail(item) },
+                        )
                     }
                 }
             }
         }
 
-        selected?.let { item ->
-            QueueDetail(item = item, onClose = { selected = null })
+        detailSlot.child?.instance?.also { detail ->
+            QueueDetail(item = detail.item, onClose = detail.onClose)
         }
     }
 }
 
 @Composable
-private fun QueueItemRow(item: SmsActivityItem, onClick: () -> Unit) {
+private fun QueueItemRow(item: SmsActivityItem, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val (statusColor, statusLabel) = statusStyle(item.status)
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 14.dp),
-    ) {
+    Column(modifier = modifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(vertical = 14.dp),
+        ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -218,8 +230,9 @@ private fun QueueItemRow(item: SmsActivityItem, onClick: () -> Unit) {
                 fontWeight = FontWeight.W500,
             )
         }
+        }
+        HorizontalDivider(color = BorderSoft, thickness = 1.dp)
     }
-    HorizontalDivider(color = BorderSoft, thickness = 1.dp)
 }
 
 @Composable

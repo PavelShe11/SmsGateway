@@ -99,8 +99,11 @@ internal fun SettingsScreenContent(
             UnbindSection(onConfirm = onUnbind)
             Spacer(Modifier.height(16.dp))
         }
+        Spacer(Modifier.height(64.dp))
+        Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
     }
 }
+
 
 @Composable
 private fun ServerSection(

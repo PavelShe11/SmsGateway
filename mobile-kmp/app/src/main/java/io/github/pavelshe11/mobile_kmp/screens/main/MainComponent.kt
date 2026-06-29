@@ -1,6 +1,11 @@
 package io.github.pavelshe11.mobile_kmp.screens.main
 
 import com.arkivanov.decompose.ComponentContext
+import com.arkivanov.decompose.router.slot.ChildSlot
+import com.arkivanov.decompose.router.slot.SlotNavigation
+import com.arkivanov.decompose.router.slot.activate
+import com.arkivanov.decompose.router.slot.childSlot
+import com.arkivanov.decompose.router.slot.dismiss
 import com.arkivanov.decompose.router.stack.ChildStack
 import com.arkivanov.decompose.router.stack.StackNavigation
 import com.arkivanov.decompose.router.stack.bringToFront
@@ -10,6 +15,7 @@ import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import io.github.pavelshe11.mobile_kmp.screens.home.HomeComponent
+import io.github.pavelshe11.mobile_kmp.screens.queue.QueueComponent
 import io.github.pavelshe11.mobile_kmp.screens.settings.SettingsComponent
 import kotlinx.serialization.Serializable
 
@@ -19,6 +25,7 @@ class MainComponent(
     @Assisted private val onUnbound: () -> Unit,
     private val homeFactory: HomeComponent.Factory,
     private val settingsFactory: SettingsComponent.Factory,
+    private val queueFactory: QueueComponent.Factory,
 ) : ComponentContext by componentContext {
 
     @AssistedFactory
@@ -47,11 +54,25 @@ class MainComponent(
         childFactory = ::createChild,
     )
 
+    @Serializable
+    private data object QueueConfig
+
+    private val queueSheetNav = SlotNavigation<QueueConfig>()
+
+    val queueSheet: Value<ChildSlot<*, QueueComponent>> = childSlot(
+        source = queueSheetNav,
+        serializer = null,
+        handleBackButton = true,
+    ) { _, ctx ->
+        queueFactory.create(ctx, onClose = queueSheetNav::dismiss)
+    }
+
+    fun showQueue() = queueSheetNav.activate(QueueConfig)
     fun showHome() = nav.bringToFront(Config.Home)
     fun showSettings() = nav.bringToFront(Config.Settings)
 
     private fun createChild(config: Config, ctx: ComponentContext): Child = when (config) {
-        Config.Home -> Child.Home(homeFactory.create(ctx))
+        Config.Home -> Child.Home(homeFactory.create(ctx, onShowQueue = ::showQueue))
         Config.Settings -> Child.Settings(settingsFactory.create(ctx, onUnbound))
     }
 }

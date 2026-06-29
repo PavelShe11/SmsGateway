@@ -49,9 +49,7 @@ class RootComponent(
     }
 
     private val nav = StackNavigation<Config>()
-
-    enum class NavDirection { FORWARD, BACKWARD }
-
+    
     private val _animationsEnabled = MutableValue(false)
     val animationsEnabled: Value<Boolean> = _animationsEnabled
 

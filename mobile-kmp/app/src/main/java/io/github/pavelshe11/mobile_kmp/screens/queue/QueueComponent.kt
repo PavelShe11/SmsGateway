@@ -1,6 +1,12 @@
 package io.github.pavelshe11.mobile_kmp.screens.queue
 
 import com.arkivanov.decompose.ComponentContext
+import com.arkivanov.decompose.router.slot.ChildSlot
+import com.arkivanov.decompose.router.slot.SlotNavigation
+import com.arkivanov.decompose.router.slot.activate
+import com.arkivanov.decompose.router.slot.childSlot
+import com.arkivanov.decompose.router.slot.dismiss
+import com.arkivanov.decompose.value.Value
 import com.arkivanov.essenty.lifecycle.coroutines.coroutineScope
 import com.arkivanov.mvikotlin.extensions.coroutines.stateFlow
 import dev.zacsweers.metro.Assisted
@@ -33,4 +39,22 @@ class QueueComponent(
         gatewayStore.stateFlow(scope)
             .map { it.recentActivity }
             .stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    private data class DetailConfig(val item: SmsActivityItem)
+
+    private val detailNav = SlotNavigation<DetailConfig>()
+
+    val detailSheet: Value<ChildSlot<*, QueueDetailComponent>> = childSlot(
+        source = detailNav,
+        serializer = null,
+        handleBackButton = true,
+    ) { config, ctx ->
+        QueueDetailComponent(
+            componentContext = ctx,
+            item = config.item,
+            onClose = detailNav::dismiss,
+        )
+    }
+
+    fun showDetail(item: SmsActivityItem) = detailNav.activate(DetailConfig(item))
 }

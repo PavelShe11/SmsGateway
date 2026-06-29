@@ -42,28 +42,22 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.arkivanov.decompose.extensions.compose.subscribeAsState
 import io.github.pavelshe11.mobile_kmp.store.GatewayStore
-import io.github.pavelshe11.mobile_kmp.screens.queue.QueueSheet
 import io.github.pavelshe11.mobile_kmp.ui.theme.*
 
 @Composable
 fun HomeScreen(component: HomeComponent) {
     val state by component.state.collectAsState()
-    val queueSlot by component.queueSheet.subscribeAsState()
     val context = LocalContext.current
-    Box(modifier = Modifier.fillMaxSize()) {
-        HomeScreenContent(
-            state = state,
-            onOpenControlPanel = {
-                val url = state.panelUrl
-                if (url.isNotEmpty()) context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-            },
-            onToggleConnection = component::onToggleConnection,
-            onOpenQueue = component::showQueue,
-        )
-        queueSlot.child?.instance?.let { QueueSheet(it) }
-    }
+    HomeScreenContent(
+        state = state,
+        onOpenControlPanel = {
+            val url = state.panelUrl
+            if (url.isNotEmpty()) context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        },
+        onToggleConnection = component::onToggleConnection,
+        onOpenQueue = component.onShowQueue,
+    )
 }
 
 @Composable
@@ -132,6 +126,8 @@ internal fun HomeScreenContent(
             }
             Spacer(Modifier.height(8.dp))
         }
+        Spacer(Modifier.height(64.dp))
+        Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
     }
 }
 

@@ -22,27 +22,29 @@ import androidx.compose.ui.unit.sp
 import com.arkivanov.decompose.extensions.compose.stack.Children
 import com.arkivanov.decompose.extensions.compose.subscribeAsState
 import io.github.pavelshe11.mobile_kmp.screens.home.HomeScreen
+import io.github.pavelshe11.mobile_kmp.screens.queue.QueueSheet
 import io.github.pavelshe11.mobile_kmp.screens.settings.SettingsScreen
 import io.github.pavelshe11.mobile_kmp.ui.theme.*
 
 @Composable
 fun MainScreen(component: MainComponent) {
     val stack by component.stack.subscribeAsState()
+    val queueSlot by component.queueSheet.subscribeAsState()
     val active = stack.active.instance
-    Column(modifier = Modifier.fillMaxSize().background(Background)) {
-        Box(modifier = Modifier.weight(1f)) {
-            Children(stack) { child ->
-                when (val instance = child.instance) {
-                    is MainComponent.Child.Home     -> HomeScreen(instance.component)
-                    is MainComponent.Child.Settings -> SettingsScreen(instance.component)
-                }
+    Box(modifier = Modifier.fillMaxSize().background(Background)) {
+        Children(stack) { child ->
+            when (val instance = child.instance) {
+                is MainComponent.Child.Home     -> HomeScreen(instance.component)
+                is MainComponent.Child.Settings -> SettingsScreen(instance.component)
             }
         }
         BottomNavBar(
             isHomeActive = active is MainComponent.Child.Home,
             onHomeClick = component::showHome,
             onSettingsClick = component::showSettings,
+            modifier = Modifier.align(Alignment.BottomStart),
         )
+        queueSlot.child?.instance?.also { QueueSheet(it) }
     }
 }
 
@@ -51,9 +53,10 @@ private fun BottomNavBar(
     isHomeActive: Boolean,
     onHomeClick: () -> Unit,
     onSettingsClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .background(Background)
             .drawBehind {
