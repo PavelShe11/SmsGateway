@@ -82,8 +82,8 @@ internal fun HomeScreenContent(
     ) {
         ScreenHeader(superText = "агент", title = "Главная")
         Column(
-            modifier = Modifier.padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(horizontal = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             ConnectionCard(
                 isConnected = state.isConnected,
@@ -96,7 +96,7 @@ internal fun HomeScreenContent(
                 queueCount = state.queueCount,
                 onClick = onOpenQueue,
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(1.dp))
             val panelBtnSource = remember { MutableInteractionSource() }
             val panelBtnPressed by panelBtnSource.collectIsPressedAsState()
             val panelBtnScale by animateFloatAsState(
@@ -139,10 +139,11 @@ internal fun HomeScreenContent(
 private fun ConnectionCard(
     isConnected: Boolean,
     connectionRequested: Boolean,
-    serverUrl: String,
+    serverUrl: String?,
     onToggleConnection: () -> Unit,
 ) {
     val isConnecting = connectionRequested && !isConnected
+    val cornerDp = 12.dp
 
     val angle by rememberInfiniteTransition(label = "gradient").animateFloat(
         initialValue = 0f,
@@ -151,8 +152,6 @@ private fun ConnectionCard(
         label = "angle",
     )
 
-    val cornerDp = 12.dp
-    val strokeWidthDp = 1.5.dp
     val statusText = when {
         isConnected -> "Online"
         isConnecting -> "Подключение"
@@ -163,115 +162,113 @@ private fun ConnectionCard(
         isConnecting -> Accent
         else -> Offline
     }
-    val dotPulse = isConnecting
 
+    // Outer Box: clips gradient and shows 1.5dp border at edges
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .drawBehind {
-                val corner = cornerDp.toPx()
-                val sw = strokeWidthDp.toPx()
-                val half = sw / 2f
-                if (isConnecting) {
-                    rotate(angle, pivot = center) {
-                        drawRoundRect(
-                            brush = Brush.sweepGradient(
-                                listOf(
-                                    Color.Transparent,
-                                    Color.Transparent,
-                                    Accent,
-                                    Accent,
-                                    Color.Transparent,
-                                )
-                            ),
-                            topLeft = Offset(half, half),
-                            size = Size(size.width - sw, size.height - sw),
-                            cornerRadius = CornerRadius(corner),
-                            style = Stroke(width = sw),
-                        )
-                    }
-                } else {
-                    drawRoundRect(
-                        color = Border,
-                        topLeft = Offset(half, half),
-                        size = Size(size.width - sw, size.height - sw),
-                        cornerRadius = CornerRadius(corner),
-                        style = Stroke(width = sw),
-                    )
-                }
-            }
-            .padding(strokeWidthDp)
-            .clip(RoundedCornerShape(cornerDp - 1.dp))
-            .background(Surface),
+            .clip(RoundedCornerShape(cornerDp))
+            .background(Border)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-        ) {
-            Text(
-                "СОЕДИНЕНИЕ",
-                fontSize = 11.sp,
-                fontWeight = FontWeight.W700,
-                letterSpacing = 0.06.sp,
-                color = TextSecondary,
+        // Spinning gradient overlay — visible only at the 1.5dp edge gap
+        if (isConnecting) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .drawBehind {
+                        val r = maxOf(size.width, size.height)
+                        val gradient = Brush.sweepGradient(
+                            0.00f to Color.Transparent,
+                            0.25f to Accent,
+                            0.50f to Color.Transparent,
+                            1.00f to Color.Transparent,
+                        )
+                        rotate(angle, pivot = center) {
+                            drawCircle(brush = gradient, radius = r)
+                        }
+                        rotate(angle + 180f, pivot = center) {
+                            drawCircle(brush = gradient, radius = r)
+                        }
+                    }
             )
         }
-        HorizontalDivider(color = BorderSoft, thickness = 1.dp, modifier = Modifier.padding(top = 42.dp))
 
-        Row(
+        // Inner card: inset 1.5dp to reveal the gradient/border at edges
+        Column(
             modifier = Modifier
-                .padding(top = 43.dp)
+                .padding(1.dp)
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                .clip(RoundedCornerShape(cornerDp - 1.5.dp))
+                .background(Surface)
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(11.dp),
-                ) {
-                    val dotAlpha by rememberInfiniteTransition(label = "dot").animateFloat(
-                        initialValue = 1f,
-                        targetValue = 0.2f,
-                        animationSpec = if (dotPulse) infiniteRepeatable(tween(1000, easing = LinearEasing), RepeatMode.Reverse)
-                        else infiniteRepeatable(tween(1)),
-                        label = "dot_alpha",
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(10.dp)
-                            .clip(CircleShape)
-                            .background(dotColor.copy(alpha = if (dotPulse) dotAlpha else 1f))
-                    )
-                    Text(
-                        statusText,
-                        fontSize = 28.sp,
-                        fontWeight = FontWeight.W900,
-                        letterSpacing = (-0.03 * 28).sp,
-                        color = if (isConnected) TextPrimary else TextSecondary,
-                    )
-                }
-                if (serverUrl.isNotEmpty()) {
-                    Text(
-                        serverUrl,
-                        fontSize = 12.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.W600,
-                        color = TextMuted,
-                        letterSpacing = 0.01.sp,
-                        modifier = Modifier.padding(top = 11.dp),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+            // Header
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+            ) {
+                Text(
+                    "СОЕДИНЕНИЕ",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.W700,
+                    letterSpacing = 0.06.sp,
+                    color = TextSecondary,
+                )
             }
-            PowerButton(
-                isOnline = isConnected,
-                isConnecting = isConnecting,
-                onClick = onToggleConnection,
-            )
+            HorizontalDivider(color = BorderSoft, thickness = 1.dp)
+            // Body
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(11.dp),
+                    ) {
+                        val dotAlpha by rememberInfiniteTransition(label = "dot").animateFloat(
+                            initialValue = 1f,
+                            targetValue = 0.2f,
+                            animationSpec = infiniteRepeatable(tween(1000, easing = LinearEasing), RepeatMode.Reverse),
+                            label = "dot_alpha",
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(dotColor.copy(alpha = if (isConnecting) dotAlpha else 1f))
+                        )
+                        Text(
+                            statusText,
+                            fontSize = 28.sp,
+                            fontWeight = FontWeight.W900,
+                            letterSpacing = (-0.84).sp,
+                            color = if (isConnected) TextPrimary else TextSecondary,
+                        )
+                    }
+                    if (!serverUrl.isNullOrEmpty()) {
+                        Text(
+                            serverUrl,
+                            fontSize = 12.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.W600,
+                            color = TextMuted,
+                            letterSpacing = 0.01.sp,
+                            modifier = Modifier.padding(top = 11.dp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                PowerButton(
+                    isOnline = isConnected,
+                    isConnecting = isConnecting,
+                    onClick = onToggleConnection,
+                )
+            }
         }
     }
 }
@@ -307,50 +304,49 @@ private fun PowerButton(isOnline: Boolean, isConnecting: Boolean, onClick: () ->
 
 @Composable
 private fun SendingCard(isSendingEnabled: Boolean) {
-    val iconBg = if (isSendingEnabled) AccentMuted else SurfaceHi
-    val iconColor = if (isSendingEnabled) Accent else TextMuted
     StatusCard {
         Row(
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Box(
                 modifier = Modifier
-                    .padding(top = 8.dp)
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(iconBg), contentAlignment = Alignment.Center
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(SurfaceHi),
+                contentAlignment = Alignment.Center,
             ) {
-                PulseIcon(size = 20.dp, color = iconColor)
+                PulseIcon(size = 18.dp, color = if (isSendingEnabled) Accent else TextMuted)
             }
-            Column {
-                Row {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            "ОТПРАВКА SMS",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.W700,
-                            letterSpacing = 0.7.sp,
-                            color = TextSecondary
-                        )
-                        Text(
-                            if (isSendingEnabled) "Включена" else "Отключена",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.W800,
-                            letterSpacing = (-0.3).sp,
-                            color = TextPrimary
-                        )
-                    }
-                    Switch(isSendingEnabled, {}, enabled = false)
-                }
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    "Управляется из веб-панели",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.W500,
-                    color = TextMuted
+                    "ОТПРАВКА SMS",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.W700,
+                    letterSpacing = 0.7.sp,
+                    color = TextSecondary,
+                )
+                Text(
+                    if (isSendingEnabled) "Включена" else "Отключена",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.W800,
+                    letterSpacing = (-0.3).sp,
+                    color = TextPrimary,
                 )
             }
+            Switch(checked = isSendingEnabled, onCheckedChange = null, enabled = false)
         }
+        HorizontalDivider(color = Border, thickness = 1.dp)
+        Text(
+            "Управляется из веб-панели",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.W500,
+            color = TextMuted,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+        )
     }
 }
 
@@ -363,65 +359,71 @@ private fun QueueCard(queueCount: Int, onClick: () -> Unit) {
         label = "dot_alpha",
     )
     StatusCard(modifier = Modifier.clickable(onClick = onClick)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Bottom
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
         ) {
-            Column {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
                     "В ОЧЕРЕДИ",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.W700,
                     letterSpacing = 0.7.sp,
-                    color = TextSecondary
+                    color = TextSecondary,
                 )
+                ChevronRightIcon(size = 14.dp, color = TextMuted)
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom,
+            ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.Bottom,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            queueCount.toString(),
-                            fontSize = 56.sp,
-                            fontWeight = FontWeight.W900,
-                            letterSpacing = (-2).sp,
-                            color = if (queueCount > 0) Accent else TextSecondary,
-                        )
-                        Text(
-                            "SMS",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.W700,
-                            color = TextSecondary,
-                            letterSpacing = (-0.3).sp,
-                            modifier = Modifier.padding(bottom = 6.dp)
-                        )
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (queueCount > 0) AccentMuted else SurfaceHi),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        BoltIcon(size = 22.dp, color = if (queueCount > 0) Accent else TextMuted)
-                    }
+                    Text(
+                        queueCount.toString(),
+                        fontSize = 56.sp,
+                        fontWeight = FontWeight.W900,
+                        letterSpacing = (-2).sp,
+                        lineHeight = 50.sp,
+                        color = if (queueCount > 0) Accent else TextSecondary,
+                    )
+                    Text(
+                        "SMS",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.W700,
+                        color = TextSecondary,
+                        letterSpacing = (-0.3).sp,
+                        modifier = Modifier.padding(bottom = 4.dp),
+                    )
                 }
-
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(SurfaceHi),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    BoltIcon(size = 20.dp, color = if (queueCount > 0) Accent else TextMuted)
+                }
             }
         }
         if (queueCount > 0) {
-            Spacer(Modifier.height(4.dp))
-            HorizontalDivider(color = BorderSoft, thickness = 1.dp)
-            Spacer(Modifier.height(8.dp))
+            HorizontalDivider(color = Border, thickness = 1.dp)
             Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
                 Box(
                     modifier = Modifier
@@ -433,7 +435,7 @@ private fun QueueCard(queueCount: Int, onClick: () -> Unit) {
                     "Обработка...",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.W600,
-                    color = TextSecondary
+                    color = TextSecondary,
                 )
             }
         }
@@ -445,11 +447,10 @@ internal fun StatusCard(modifier: Modifier = Modifier, content: @Composable Colu
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(Surface)
-            .border(1.dp, BorderSoft, RoundedCornerShape(16.dp))
-            .then(modifier)
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .border(1.dp, Border, RoundedCornerShape(12.dp))
+            .then(modifier),
         content = content,
     )
 }
@@ -568,6 +569,23 @@ internal fun ExternalLinkIcon(size: Dp, color: Color) {
             box,
             color = color,
             style = Stroke(width = 1.8f * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+    }
+}
+
+@Composable
+internal fun ChevronRightIcon(size: Dp, color: Color) {
+    Canvas(modifier = Modifier.size(size)) {
+        val s = size.toPx() / 24f
+        val path = Path().apply {
+            moveTo(9f * s, 18f * s)
+            lineTo(15f * s, 12f * s)
+            lineTo(9f * s, 6f * s)
+        }
+        drawPath(
+            path,
+            color = color,
+            style = Stroke(width = 2.2f * s, cap = StrokeCap.Round, join = StrokeJoin.Round),
         )
     }
 }

@@ -17,7 +17,9 @@ import io.github.pavelshe11.mobile_kmp.data.SmsRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.zip
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -40,7 +42,7 @@ interface GatewayStore : Store<GatewayStore.Intent, GatewayStore.State, GatewayS
         val panelUrl: String = "",
         val isSendingEnabled: Boolean = true,
         val queueCount: Int = 0,
-        val serverUrl: String = "",
+        val serverUrl: String? = null,
         val recentActivity: List<SmsActivityItem> = emptyList(),
         val deviceName: String = "",
         val agentId: String = "",
@@ -60,10 +62,9 @@ private sealed interface GatewayMsg {
     data class PanelUrlUpdated(val url: String) : GatewayMsg
     data class SendingEnabledUpdated(val isActive: Boolean) : GatewayMsg
     data class QueueCountUpdated(val count: Int) : GatewayMsg
-    data class ServerUrlUpdated(val url: String) : GatewayMsg
     data class RecentActivityUpdated(val items: List<SmsActivityItem>) : GatewayMsg
     data class DeviceInfoLoaded(
-        val serverUrl: String,
+        val serverUrl: String?,
         val deviceName: String,
         val agentId: String,
         val appVersion: String,
@@ -74,7 +75,7 @@ private sealed interface GatewayMsg {
 
 private sealed interface GatewayAction {
     data class DeviceInfoLoaded(
-        val serverUrl: String,
+        val serverUrl: String?,
         val deviceName: String,
         val agentId: String,
         val appVersion: String,
@@ -94,11 +95,14 @@ private class GatewayBootstrapper(
 ) : CoroutineBootstrapper<GatewayAction>() {
     override fun invoke() {
         scope.launch {
-            val serverUrl = storage.serverUrl.first() ?: ""
-            val deviceName = storage.deviceName.first() ?: ""
-            val agentId = storage.shortDeviceId.first() ?: ""
-            val appVersion = deviceInfo.getAppVersion()
-            dispatch(GatewayAction.DeviceInfoLoaded(serverUrl, deviceName, agentId, appVersion))
+            combine(
+                storage.serverUrl,
+                storage.deviceName,
+                storage.shortDeviceId,
+            ) { serverUrl, deviceName, agentId ->
+                val appVersion = deviceInfo.getAppVersion()
+                GatewayAction.DeviceInfoLoaded(serverUrl, deviceName ?: "", agentId ?: "", appVersion)
+            }.collect(::dispatch)
         }
         scope.launch {
             smsSender.activeSendsCount.collect { count ->
@@ -176,13 +180,10 @@ private class GatewayExecutor(
                 if (wsClient.status.value == Status.CONNECTED) return@withLock
                 while (state().connectionRequested) {
                     val token = storage.deviceToken.first()
-                    val apiUrl = storage.serverUrl.first()
+                    val apiUrl = state().serverUrl
                     if (token == null || apiUrl == null) {
                         delay(5_000.milliseconds)
                         continue
-                    }
-                    withContext(Dispatchers.Main) {
-                        dispatch(GatewayMsg.ServerUrlUpdated(apiUrl))
                     }
                     try {
                         wsClient.connect(apiUrl, token)
@@ -266,14 +267,13 @@ private object GatewayReducer : Reducer<GatewayStore.State, GatewayMsg> {
         is GatewayMsg.PanelUrlUpdated -> copy(panelUrl = msg.url)
         is GatewayMsg.SendingEnabledUpdated -> copy(isSendingEnabled = msg.isActive)
         is GatewayMsg.QueueCountUpdated -> copy(queueCount = msg.count)
-        is GatewayMsg.ServerUrlUpdated -> copy(serverUrl = msg.url)
         is GatewayMsg.RecentActivityUpdated -> copy(recentActivity = msg.items)
         is GatewayMsg.DeviceInfoLoaded -> copy(
             serverUrl = msg.serverUrl,
             deviceName = msg.deviceName,
             agentId = msg.agentId,
             appVersion = msg.appVersion,
-            urlDraft = msg.serverUrl,
+            urlDraft = msg.serverUrl ?: "",
         )
         is GatewayMsg.UrlDraftUpdated -> copy(urlDraft = msg.url)
         is GatewayMsg.UrlErrorUpdated -> copy(urlError = msg.error)

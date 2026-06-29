@@ -2,8 +2,6 @@ package io.github.pavelshe11.mobile_kmp.di
 
 import android.content.Context
 import com.arkivanov.mvikotlin.core.store.StoreFactory
-import com.arkivanov.mvikotlin.logging.store.LoggingStoreFactory
-import com.arkivanov.mvikotlin.main.store.DefaultStoreFactory
 import dev.zacsweers.metro.DependencyGraph
 import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.SingleIn
@@ -38,9 +36,7 @@ interface AppGraph {
     val smsRepository: SmsRepository
 
     @Provides
-    fun provideStoreFactory(): StoreFactory =
-        if (BuildConfig.DEBUG) LoggingStoreFactory(DefaultStoreFactory())
-        else DefaultStoreFactory()
+    fun provideStoreFactory(): StoreFactory = createStoreFactory()
 
     @Provides
     fun provideHttpClient(): HttpClient = HttpClient(OkHttp) {

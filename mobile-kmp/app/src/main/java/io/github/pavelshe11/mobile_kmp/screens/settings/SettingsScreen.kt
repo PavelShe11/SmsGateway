@@ -89,7 +89,7 @@ internal fun SettingsScreenContent(
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
             ServerSection(
-                serverUrl = state.serverUrl,
+                serverUrl = state.serverUrl ?: "",
                 urlDraft = urlDraft,
                 urlError = urlError,
                 onUrlDraftChange = onUrlDraftChange,
