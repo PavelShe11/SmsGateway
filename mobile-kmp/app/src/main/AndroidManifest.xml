@@ -34,7 +34,8 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:theme="@style/Theme.Mobilekmp"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Mobilekmp.Splash"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -45,6 +46,11 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="smsgateway" android:host="connect" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="smsgateway" android:host="queue" />
             </intent-filter>
         </activity>
         <service
@@ -66,6 +72,15 @@
             android:permission="android.permission.BROADCAST_SMS">
             <intent-filter android:priority="1000">
                 <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".receiver.NotificationActionReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="io.github.pavelshe11.mobile_kmp.ACTION_CONNECT" />
+                <action android:name="io.github.pavelshe11.mobile_kmp.ACTION_DISCONNECT" />
             </intent-filter>
         </receiver>
     </application>

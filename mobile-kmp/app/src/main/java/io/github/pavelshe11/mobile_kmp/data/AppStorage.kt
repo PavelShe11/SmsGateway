@@ -6,6 +6,8 @@ import dev.zacsweers.metro.Inject
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -26,6 +28,9 @@ class AppStorage(private val context: Context) {
         private val KEY_PANEL_URL       = stringPreferencesKey("panel_url")
         private val KEY_SERVER_VERSION  = stringPreferencesKey("server_version")
         private val KEY_SENDING_ENABLED = booleanPreferencesKey("sending_enabled")
+        private val KEY_CONNECTION_REQUESTED = booleanPreferencesKey("connection_requested")
+        private val KEY_QUEUE_CAPACITY = intPreferencesKey("queue_capacity")
+        private val KEY_SEND_DELAY_MS  = longPreferencesKey("send_delay_ms")
     }
 
     val serverUrl: Flow<String?>      = context.dataStore.data.map { it[KEY_SERVER_URL] }.distinctUntilChanged()
@@ -34,10 +39,14 @@ class AppStorage(private val context: Context) {
     val deviceId: Flow<String?>       = context.dataStore.data.map { it[KEY_DEVICE_ID] }.distinctUntilChanged()
     val shortDeviceId: Flow<String?>  = context.dataStore.data.map { it[KEY_SHORT_DEVICE_ID] }.distinctUntilChanged()
     val panelUrl: Flow<String?>       = context.dataStore.data.map { it[KEY_PANEL_URL] }.distinctUntilChanged()
-    val serverVersion: Flow<String?>  = context.dataStore.data.map { it[KEY_SERVER_VERSION] }.distinctUntilChanged()
     val isSendingEnabled: Flow<Boolean> = context.dataStore.data
         .map { it[KEY_SENDING_ENABLED] ?: true }
         .distinctUntilChanged()
+    val connectionRequested: Flow<Boolean> = context.dataStore.data
+        .map { it[KEY_CONNECTION_REQUESTED] ?: false }
+        .distinctUntilChanged()
+    val queueCapacity: Flow<Int>  = context.dataStore.data.map { it[KEY_QUEUE_CAPACITY] ?: 0 }.distinctUntilChanged()
+    val sendDelayMs: Flow<Long>   = context.dataStore.data.map { it[KEY_SEND_DELAY_MS] ?: 0L }.distinctUntilChanged()
 
     suspend fun saveServerUrl(url: String) {
         context.dataStore.edit { it[KEY_SERVER_URL] = url }
@@ -63,12 +72,20 @@ class AppStorage(private val context: Context) {
         context.dataStore.edit { it[KEY_PANEL_URL] = url }
     }
 
-    suspend fun saveServerVersion(version: String) {
-        context.dataStore.edit { it[KEY_SERVER_VERSION] = version }
-    }
-
     suspend fun saveSendingEnabled(enabled: Boolean) {
         context.dataStore.edit { it[KEY_SENDING_ENABLED] = enabled }
+    }
+
+    suspend fun saveConnectionRequested(value: Boolean) {
+        context.dataStore.edit { it[KEY_CONNECTION_REQUESTED] = value }
+    }
+
+    suspend fun saveQueueCapacity(value: Int) {
+        context.dataStore.edit { it[KEY_QUEUE_CAPACITY] = value }
+    }
+
+    suspend fun saveSendDelayMs(value: Long) {
+        context.dataStore.edit { it[KEY_SEND_DELAY_MS] = value }
     }
 
     suspend fun clearDevice() {

@@ -3,4 +3,9 @@
     <style name="Theme.Mobilekmp" parent="android:Theme.Material.Light.NoActionBar" >
         <item name="android:backgroundTint">#000000</item>
     </style>
+    <style name="Theme.Mobilekmp.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#000000</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="postSplashScreenTheme">@style/Theme.Mobilekmp</item>
+    </style>
 </resources>

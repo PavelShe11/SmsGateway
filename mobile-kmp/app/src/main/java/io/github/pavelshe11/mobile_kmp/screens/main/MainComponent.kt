@@ -1,5 +1,6 @@
 package io.github.pavelshe11.mobile_kmp.screens.main
 
+import android.content.Intent
 import com.arkivanov.decompose.ComponentContext
 import com.arkivanov.decompose.router.slot.ChildSlot
 import com.arkivanov.decompose.router.slot.SlotNavigation
@@ -65,6 +66,12 @@ class MainComponent(
         handleBackButton = true,
     ) { _, ctx ->
         queueFactory.create(ctx, onClose = queueSheetNav::dismiss)
+    }
+
+    fun handleIntent(intent: Intent?) {
+        when (intent?.data?.toString()) {
+            "smsgateway://queue" -> showQueue()
+        }
     }
 
     fun showQueue() = queueSheetNav.activate(QueueConfig)

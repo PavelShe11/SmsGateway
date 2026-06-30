@@ -1,5 +1,6 @@
 package io.github.pavelshe11.mobile_kmp.screens.bind
 
+import android.content.Intent
 import com.arkivanov.decompose.ComponentContext
 import com.arkivanov.essenty.lifecycle.coroutines.coroutineScope
 import com.arkivanov.mvikotlin.core.instancekeeper.getStore
@@ -45,6 +46,8 @@ class BindComponent(
             }
         }
     }
+
+    fun handleIntent(intent: Intent?) = Unit
 
     fun onIntent(intent: BindStore.Intent) = store.accept(intent)
 }

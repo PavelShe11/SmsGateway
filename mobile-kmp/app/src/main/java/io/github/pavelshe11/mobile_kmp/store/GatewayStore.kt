@@ -42,6 +42,8 @@ interface GatewayStore : Store<GatewayStore.Intent, GatewayStore.State, GatewayS
         val panelUrl: String = "",
         val isSendingEnabled: Boolean = true,
         val queueCount: Int = 0,
+        val queueCapacity: Int = 0,
+        val sendDelayMs: Long = 0L,
         val serverUrl: String? = null,
         val recentActivity: List<SmsActivityItem> = emptyList(),
         val deviceName: String = "",
@@ -62,6 +64,8 @@ private sealed interface GatewayMsg {
     data class PanelUrlUpdated(val url: String) : GatewayMsg
     data class SendingEnabledUpdated(val isActive: Boolean) : GatewayMsg
     data class QueueCountUpdated(val count: Int) : GatewayMsg
+    data class QueueCapacityUpdated(val capacity: Int) : GatewayMsg
+    data class SendDelayMsUpdated(val delayMs: Long) : GatewayMsg
     data class RecentActivityUpdated(val items: List<SmsActivityItem>) : GatewayMsg
     data class DeviceInfoLoaded(
         val serverUrl: String?,
@@ -85,6 +89,9 @@ private sealed interface GatewayAction {
     data class PanelUrlChanged(val url: String) : GatewayAction
     data class SendingEnabledChanged(val isEnabled: Boolean) : GatewayAction
     data object ConnectionEstablished : GatewayAction
+    data class ConnectionRequestedRestored(val value: Boolean) : GatewayAction
+    data class QueueCapacityChanged(val capacity: Int) : GatewayAction
+    data class SendDelayMsChanged(val delayMs: Long) : GatewayAction
 }
 
 private class GatewayBootstrapper(
@@ -131,6 +138,16 @@ private class GatewayBootstrapper(
                 }
             }
         }
+        scope.launch {
+            val requested = storage.connectionRequested.first()
+            dispatch(GatewayAction.ConnectionRequestedRestored(requested))
+        }
+        scope.launch {
+            storage.queueCapacity.collect { dispatch(GatewayAction.QueueCapacityChanged(it)) }
+        }
+        scope.launch {
+            storage.sendDelayMs.collect { dispatch(GatewayAction.SendDelayMsChanged(it)) }
+        }
     }
 }
 
@@ -157,6 +174,9 @@ private class GatewayExecutor(
             is GatewayAction.PanelUrlChanged -> dispatch(GatewayMsg.PanelUrlUpdated(action.url))
             is GatewayAction.SendingEnabledChanged -> dispatch(GatewayMsg.SendingEnabledUpdated(action.isEnabled))
             is GatewayAction.ConnectionEstablished -> scope.launch { smsRepository.syncAll() }
+            is GatewayAction.ConnectionRequestedRestored -> if (action.value) startConnection()
+            is GatewayAction.QueueCapacityChanged -> dispatch(GatewayMsg.QueueCapacityUpdated(action.capacity))
+            is GatewayAction.SendDelayMsChanged   -> dispatch(GatewayMsg.SendDelayMsUpdated(action.delayMs))
         }
     }
 
@@ -174,6 +194,8 @@ private class GatewayExecutor(
     }
 
     private fun startConnection() {
+        if (state().connectionRequested) return
+        scope.launch { storage.saveConnectionRequested(true) }
         dispatch(GatewayMsg.ConnectionRequestedChanged(true))
         scope.launch(Dispatchers.Default) {
             mutex.withLock {
@@ -208,6 +230,7 @@ private class GatewayExecutor(
     }
 
     private suspend fun stopConnection() {
+        storage.saveConnectionRequested(false)
         dispatch(GatewayMsg.ConnectionRequestedChanged(false))
         wsClient.disconnect()
         withContext(Dispatchers.Main) {
@@ -234,6 +257,7 @@ private class GatewayExecutor(
     }
 
     private suspend fun unbind() {
+        storage.saveConnectionRequested(false)
         dispatch(GatewayMsg.ConnectionRequestedChanged(false))
         wsClient.disconnect()
         withContext(Dispatchers.Main) {
@@ -267,6 +291,8 @@ private object GatewayReducer : Reducer<GatewayStore.State, GatewayMsg> {
         is GatewayMsg.PanelUrlUpdated -> copy(panelUrl = msg.url)
         is GatewayMsg.SendingEnabledUpdated -> copy(isSendingEnabled = msg.isActive)
         is GatewayMsg.QueueCountUpdated -> copy(queueCount = msg.count)
+        is GatewayMsg.QueueCapacityUpdated -> copy(queueCapacity = msg.capacity)
+        is GatewayMsg.SendDelayMsUpdated   -> copy(sendDelayMs = msg.delayMs)
         is GatewayMsg.RecentActivityUpdated -> copy(recentActivity = msg.items)
         is GatewayMsg.DeviceInfoLoaded -> copy(
             serverUrl = msg.serverUrl,

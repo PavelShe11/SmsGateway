@@ -1,6 +1,7 @@
 package io.github.pavelshe11.mobile_kmp
 
 import android.app.Application
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import androidx.lifecycle.Lifecycle
@@ -19,19 +20,34 @@ class SmsGatewayApp : Application() {
     override fun onCreate() {
         super.onCreate()
         graph = createGraphFactory<AppGraph.Factory>().create(this)
-        observeDeviceToken()
+        observeConnectionState()
+        observeDeviceBound()
     }
 
-    private fun observeDeviceToken() {
+    private fun observeDeviceBound() {
         val lifecycleOwner = ProcessLifecycleOwner.get()
         lifecycleOwner.lifecycleScope.launch {
             lifecycleOwner.repeatOnLifecycle(Lifecycle.State.CREATED) {
                 graph.storage.deviceToken.collect { token ->
+                    if (token == null) {
+                        getSystemService(NotificationManager::class.java)
+                            .cancel(GatewayForegroundService.NOTIFICATION_ID)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun observeConnectionState() {
+        val lifecycleOwner = ProcessLifecycleOwner.get()
+        lifecycleOwner.lifecycleScope.launch {
+            lifecycleOwner.repeatOnLifecycle(Lifecycle.State.CREATED) {
+                graph.storage.connectionRequested.collect { requested ->
                     val serviceIntent = Intent(this@SmsGatewayApp, GatewayForegroundService::class.java)
-                    if (token.isNullOrEmpty()) {
-                        stopService(serviceIntent)
-                    } else {
+                    if (requested) {
                         startForegroundService(serviceIntent)
+                    } else {
+                        stopService(serviceIntent)
                     }
                 }
             }
