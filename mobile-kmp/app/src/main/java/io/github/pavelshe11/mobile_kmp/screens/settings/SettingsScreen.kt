@@ -18,8 +18,13 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -41,6 +46,19 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.app.role.RoleManager
+import android.content.Intent
+import android.os.Build
+import android.provider.Telephony
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import com.arkivanov.essenty.lifecycle.Lifecycle
 import io.github.pavelshe11.mobile_kmp.store.GatewayStore
 import io.github.pavelshe11.mobile_kmp.screens.home.ScreenHeader
 import io.github.pavelshe11.mobile_kmp.ui.theme.*
@@ -49,6 +67,30 @@ import io.github.pavelshe11.mobile_kmp.ui.theme.*
 fun SettingsScreen(component: SettingsComponent) {
     val state by component.state.collectAsState()
     val confirmSlot by component.confirmSheet.subscribeAsState()
+    val context = LocalContext.current
+
+    fun checkDefault(): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            context.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_SMS)
+        } else {
+            Telephony.Sms.getDefaultSmsPackage(context) == context.packageName
+        }
+
+    var isDefaultSmsApp by remember { mutableStateOf(checkDefault()) }
+
+    DisposableEffect(Unit) {
+        val callbacks = object : Lifecycle.Callbacks {
+            override fun onResume() { isDefaultSmsApp = checkDefault() }
+        }
+        component.lifecycle.subscribe(callbacks)
+        onDispose { component.lifecycle.unsubscribe(callbacks) }
+    }
+
+    val roleLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        isDefaultSmsApp = checkDefault()
+    }
 
     SettingsScreenContent(
         state = state,
@@ -57,6 +99,18 @@ fun SettingsScreen(component: SettingsComponent) {
         onUnbind = component::showConfirmSheet,
         onUrlDraftChange = component::onUrlDraftChange,
         onSaveUrl = component::onSaveUrl,
+        isDefaultSmsApp = isDefaultSmsApp,
+        onSetAsDefaultSmsApp = {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val roleManager = context.getSystemService(RoleManager::class.java)
+                roleLauncher.launch(roleManager.createRequestRoleIntent(RoleManager.ROLE_SMS))
+            } else {
+                roleLauncher.launch(
+                    Intent(Telephony.Sms.Intents.ACTION_CHANGE_DEFAULT)
+                        .putExtra(Telephony.Sms.Intents.EXTRA_PACKAGE_NAME, context.packageName)
+                )
+            }
+        },
     )
 
     confirmSlot.child?.instance?.also { confirmComponent ->
@@ -75,6 +129,8 @@ internal fun SettingsScreenContent(
     onUnbind: () -> Unit,
     onUrlDraftChange: (String) -> Unit,
     onSaveUrl: () -> Unit,
+    isDefaultSmsApp: Boolean = false,
+    onSetAsDefaultSmsApp: () -> Unit = {},
 ) {
     Column(
         modifier = Modifier
@@ -96,6 +152,13 @@ internal fun SettingsScreenContent(
                 onSaveUrl = onSaveUrl,
             )
             DeviceSection(deviceName = state.deviceName, agentId = state.agentId, appVersion = state.appVersion)
+            AnimatedVisibility(
+                visible = !isDefaultSmsApp,
+                enter = expandVertically(animationSpec = tween(300)) + fadeIn(animationSpec = tween(300)),
+                exit = shrinkVertically(animationSpec = tween(300)) + fadeOut(animationSpec = tween(200)),
+            ) {
+                DefaultSmsSection(onSetAsDefault = onSetAsDefaultSmsApp)
+            }
             UnbindSection(onConfirm = onUnbind)
             Spacer(Modifier.height(16.dp))
         }
@@ -204,6 +267,45 @@ private fun DeviceSection(deviceName: String, agentId: String, appVersion: Strin
             HorizontalDivider(color = BorderSoft, thickness = 1.dp)
             SettingsRow(label = "Версия приложения", value = appVersion)
         }
+    }
+}
+
+@Composable
+private fun DefaultSmsSection(onSetAsDefault: () -> Unit) {
+    Column {
+        SectionLabel("SMS приложение по умолчанию")
+        SettingsCard {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Не установлено",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.W600,
+                    color = TextSecondary,
+                )
+                OutlinedButton(
+                    onClick = onSetAsDefault,
+                    modifier = Modifier.height(42.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, Accent),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Accent),
+                ) {
+                    Text("Установить", fontSize = 13.sp, fontWeight = FontWeight.W700)
+                }
+            }
+        }
+        Text(
+            "Позволяет отправлять SMS без системных ограничений по частоте.",
+            fontSize = 12.sp,
+            color = TextSecondary,
+            lineHeight = 18.sp,
+            modifier = Modifier.padding(top = 6.dp, start = 4.dp),
+        )
     }
 }
 
@@ -371,7 +473,15 @@ internal fun LogoutIcon(size: Dp, color: Color) {
 @Composable
 private fun PreviewSettings() {
     SmsGatewayTheme {
-        SettingsScreenContent(state = GatewayStore.State(), urlDraft = "", onUnbind = {}, onUrlDraftChange = {}, onSaveUrl = {})
+        SettingsScreenContent(
+            state = GatewayStore.State(),
+            urlDraft = "",
+            onUnbind = {},
+            onUrlDraftChange = {},
+            onSaveUrl = {},
+            isDefaultSmsApp = false,
+            onSetAsDefaultSmsApp = {},
+        )
     }
 }
 
