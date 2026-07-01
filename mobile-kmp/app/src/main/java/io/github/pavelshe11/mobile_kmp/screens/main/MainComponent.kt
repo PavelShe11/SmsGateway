@@ -71,6 +71,7 @@ class MainComponent(
     fun handleIntent(intent: Intent?) {
         when (intent?.data?.toString()) {
             "smsgateway://queue" -> showQueue()
+            "smsgateway://home" -> showHome()
         }
     }
 

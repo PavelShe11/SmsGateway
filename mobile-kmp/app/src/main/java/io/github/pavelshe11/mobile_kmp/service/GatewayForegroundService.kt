@@ -24,6 +24,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
 import androidx.core.net.toUri
+import kotlin.time.Duration.Companion.milliseconds
 
 class GatewayForegroundService : Service() {
 
@@ -66,7 +67,7 @@ class GatewayForegroundService : Service() {
         val stateFlow = appGraph.gatewayStore.stateFlow(scope)
         scope.launch {
             stateFlow
-                .debounce(750)
+                .debounce(750.milliseconds)
                 .collect { state -> applyState(state) }
         }
     }
@@ -95,7 +96,7 @@ class GatewayForegroundService : Service() {
             while (true) {
                 notificationManager().notify(NOTIFICATION_ID, buildConnectingNotification(dotCount))
                 dotCount = dotCount % 3 + 1
-                delay(1_000)
+                delay(1_000.milliseconds)
             }
         }
     }
@@ -145,7 +146,7 @@ class GatewayForegroundService : Service() {
 
 
     private fun contentIntent(): PendingIntent {
-        val intent = Intent(Intent.ACTION_VIEW, "smsgateway://queue".toUri()).apply {
+        val intent = Intent(Intent.ACTION_VIEW, "smsgateway://home".toUri()).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
         return PendingIntent.getActivity(this, 2, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)

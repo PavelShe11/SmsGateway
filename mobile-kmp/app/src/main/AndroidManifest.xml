@@ -50,7 +50,9 @@
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <data android:scheme="smsgateway" android:host="queue" />
+                <data android:scheme="smsgateway" />
+                <data android:host="queue" />
+                <data android:host="home" />
             </intent-filter>
         </activity>
         <service
