@@ -4,6 +4,7 @@ import android.app.Application
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.lifecycleScope
@@ -19,6 +20,7 @@ class SmsGatewayApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        Log.d("SmsGatewayApp", "onCreate")
         graph = createGraphFactory<AppGraph.Factory>().create(this)
         observeConnectionState()
         observeDeviceBound()
@@ -40,14 +42,22 @@ class SmsGatewayApp : Application() {
 
     private fun observeConnectionState() {
         val lifecycleOwner = ProcessLifecycleOwner.get()
+        // startForegroundService requires app to be in foreground (Android 12+)
+        lifecycleOwner.lifecycleScope.launch {
+            lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                graph.storage.connectionRequested.collect { requested ->
+                    if (requested) {
+                        startForegroundService(Intent(this@SmsGatewayApp, GatewayForegroundService::class.java))
+                    }
+                }
+            }
+        }
+        // stopService is allowed from background (needed for notification disconnect action)
         lifecycleOwner.lifecycleScope.launch {
             lifecycleOwner.repeatOnLifecycle(Lifecycle.State.CREATED) {
                 graph.storage.connectionRequested.collect { requested ->
-                    val serviceIntent = Intent(this@SmsGatewayApp, GatewayForegroundService::class.java)
-                    if (requested) {
-                        startForegroundService(serviceIntent)
-                    } else {
-                        stopService(serviceIntent)
+                    if (!requested) {
+                        stopService(Intent(this@SmsGatewayApp, GatewayForegroundService::class.java))
                     }
                 }
             }

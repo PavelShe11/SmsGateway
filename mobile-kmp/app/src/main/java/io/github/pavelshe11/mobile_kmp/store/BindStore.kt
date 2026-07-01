@@ -77,6 +77,7 @@ private class BindExecutor(
                     storage.saveDeviceToken(body.deviceToken)
                     storage.saveServerUrl(body.apiUrl)
                     storage.saveDeviceName(deviceName)
+                    storage.saveConnectionRequested(true)
                     dispatch(Result.Success)
                     publish(BindStore.Label.Bound)
                 }

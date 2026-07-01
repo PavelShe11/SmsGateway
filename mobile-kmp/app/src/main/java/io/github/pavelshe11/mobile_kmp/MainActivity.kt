@@ -50,16 +50,11 @@ class MainActivity : ComponentActivity() {
 
         val originalIntent = intent
 
-        if (savedInstanceState != null) {
-            root = createRoot(navConfig = Main)
+        lifecycleScope.launch {
+            val navConfig = if (appGraph.storage.deviceToken.first().isNullOrEmpty()) Bind else Main
+            root = createRoot(navConfig = navConfig)
+            root.handleIntent(originalIntent)
             isReady = true
-        } else {
-            lifecycleScope.launch {
-                val navConfig = if (appGraph.storage.deviceToken.first().isNullOrEmpty()) Main else Bind
-                root = createRoot(navConfig = navConfig)
-                root.handleIntent(originalIntent)
-                isReady = true
-            }
         }
 
         setContent {
