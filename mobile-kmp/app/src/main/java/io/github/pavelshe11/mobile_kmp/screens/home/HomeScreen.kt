@@ -1,7 +1,14 @@
 package io.github.pavelshe11.mobile_kmp.screens.home
 
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.role.RoleManager
 import android.content.Intent
-import android.net.Uri
+import android.content.pm.PackageManager
+import android.os.Build
+import android.provider.Telephony
+import androidx.core.content.ContextCompat
+import io.github.pavelshe11.mobile_kmp.ui.compose.rememberOnResumeState
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -34,7 +41,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,16 +53,43 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.pavelshe11.mobile_kmp.store.GatewayStore
 import io.github.pavelshe11.mobile_kmp.ui.theme.*
+import androidx.core.net.toUri
 
 @Composable
 fun HomeScreen(component: HomeComponent) {
     val state by component.state.collectAsState()
     val context = LocalContext.current
+    val riskAccepted by component.isRiskAccepted.collectAsState()
+
+    val smsGranted = component.rememberOnResumeState { ctx ->
+        ContextCompat.checkSelfPermission(ctx, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED
+    }
+    val phoneGranted = component.rememberOnResumeState { ctx ->
+        ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
+    }
+    val notifGranted = component.rememberOnResumeState { ctx ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        else true
+    }
+    val isDefault = component.rememberOnResumeState { ctx ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+            ctx.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_SMS)
+        else
+            Telephony.Sms.getDefaultSmsPackage(ctx) == ctx.packageName
+    }
+
+    val mandatoryGranted = riskAccepted && smsGranted
+    val allGranted = mandatoryGranted && phoneGranted && notifGranted && isDefault
+
     HomeScreenContent(
         state = state,
+        mandatoryGranted = mandatoryGranted,
+        allGranted = allGranted,
+        onShowPermissions = component.onShowPermissions,
         onOpenControlPanel = {
             val url = state.panelUrl
-            if (url.isNotEmpty()) context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            if (url.isNotEmpty()) context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
         },
         onToggleConnection = component::onToggleConnection,
         onOpenQueue = component.onShowQueue,
@@ -63,6 +99,9 @@ fun HomeScreen(component: HomeComponent) {
 @Composable
 internal fun HomeScreenContent(
     state: GatewayStore.State,
+    mandatoryGranted: Boolean = true,
+    allGranted: Boolean = true,
+    onShowPermissions: () -> Unit = {},
     onOpenControlPanel: () -> Unit = {},
     onToggleConnection: () -> Unit = {},
     onOpenQueue: () -> Unit = {},
@@ -84,6 +123,9 @@ internal fun HomeScreenContent(
                 connectionRequested = state.connectionRequested,
                 serverUrl = state.serverUrl,
                 onToggleConnection = onToggleConnection,
+                mandatoryGranted = mandatoryGranted,
+                allGranted = allGranted,
+                onShowPermissions = onShowPermissions,
             )
             SendingCard(isSendingEnabled = state.isSendingEnabled)
             QueueCard(
@@ -137,6 +179,9 @@ private fun ConnectionCard(
     connectionRequested: Boolean,
     serverUrl: String?,
     onToggleConnection: () -> Unit,
+    mandatoryGranted: Boolean = true,
+    allGranted: Boolean = true,
+    onShowPermissions: () -> Unit = {},
 ) {
     val isConnecting = connectionRequested && !isConnected
     val cornerDp = 12.dp
@@ -258,16 +303,89 @@ private fun ConnectionCard(
                     isOnline = isConnected,
                     isConnecting = isConnecting,
                     onClick = onToggleConnection,
+                    enabled = mandatoryGranted,
                 )
+            }
+            if (!mandatoryGranted) {
+                HorizontalDivider(color = Border, thickness = 1.dp)
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Text("⚠", fontSize = 13.sp, color = Error, modifier = Modifier.padding(top = 1.dp))
+                        Text(
+                            buildAnnotatedString {
+                                withStyle(androidx.compose.ui.text.SpanStyle(color = Error, fontWeight = FontWeight.W800)) {
+                                    append("Нет обязательных разрешений. ")
+                                }
+                                withStyle(androidx.compose.ui.text.SpanStyle(color = TextSecondary)) {
+                                    append("Необходимо подтвердить риски и выдать доступ к SMS.")
+                                }
+                            },
+                            fontSize = 12.5.sp,
+                            lineHeight = 18.sp,
+                            fontWeight = FontWeight.W600,
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onShowPermissions,
+                        modifier = Modifier.fillMaxWidth().height(42.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, Error),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Error),
+                    ) {
+                        Text("Дать разрешения", fontSize = 13.sp, fontWeight = FontWeight.W700)
+                    }
+                }
+            } else if (!allGranted) {
+                HorizontalDivider(color = Border, thickness = 1.dp)
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Text("⚠", fontSize = 13.sp, color = Warning, modifier = Modifier.padding(top = 1.dp))
+                        Text(
+                            buildAnnotatedString {
+                                withStyle(androidx.compose.ui.text.SpanStyle(color = Warning, fontWeight = FontWeight.W800)) {
+                                    append("Не все разрешения выданы. ")
+                                }
+                                withStyle(androidx.compose.ui.text.SpanStyle(color = TextSecondary)) {
+                                    append("Некоторые функции могут быть ограничены.")
+                                }
+                            },
+                            fontSize = 12.5.sp,
+                            lineHeight = 18.sp,
+                            fontWeight = FontWeight.W600,
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onShowPermissions,
+                        modifier = Modifier.fillMaxWidth().height(42.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, Warning),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Warning),
+                    ) {
+                        Text("Дать разрешения", fontSize = 13.sp, fontWeight = FontWeight.W700)
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun PowerButton(isOnline: Boolean, isConnecting: Boolean, onClick: () -> Unit) {
-    val iconColor = if (isOnline) TextSecondary else TextPrimary
+private fun PowerButton(isOnline: Boolean, isConnecting: Boolean, onClick: () -> Unit, enabled: Boolean = true) {
+    val iconColor = if (!enabled) TextMuted else if (isOnline) TextSecondary else TextPrimary
     val borderColor = when {
+        !enabled -> Border
         isOnline -> Border
         isConnecting -> Accent.copy(alpha = 0.32f)
         else -> TextPrimary
@@ -276,12 +394,15 @@ private fun PowerButton(isOnline: Boolean, isConnecting: Boolean, onClick: () ->
 
     OutlinedButton(
         onClick = onClick,
+        enabled = enabled,
         modifier = Modifier.size(62.dp),
         shape = CircleShape,
         border = BorderStroke(1.dp, borderColor),
         colors = ButtonDefaults.outlinedButtonColors(
             containerColor = Color.Transparent,
             contentColor = iconColor,
+            disabledContentColor = TextMuted,
+            disabledContainerColor = Color.Transparent,
         ),
         contentPadding = PaddingValues(0.dp),
     ) {

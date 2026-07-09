@@ -6,26 +6,39 @@ import com.arkivanov.mvikotlin.extensions.coroutines.stateFlow
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
+import io.github.pavelshe11.mobile_kmp.data.AppStorage
+import io.github.pavelshe11.mobile_kmp.screens.permissions.PermissionsComponent
 import io.github.pavelshe11.mobile_kmp.store.GatewayStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 
 @AssistedInject
 class HomeComponent(
     @Assisted componentContext: ComponentContext,
-    @Assisted val onShowQueue: () -> Unit,
+    @Assisted("queue") val onShowQueue: () -> Unit,
+    @Assisted("permissions") val onShowPermissions: () -> Unit,
     private val gatewayStore: GatewayStore,
+    private val storage: AppStorage,
 ) : ComponentContext by componentContext {
 
     @AssistedFactory
     fun interface Factory {
-        fun create(componentContext: ComponentContext, onShowQueue: () -> Unit): HomeComponent
+        fun create(
+            componentContext: ComponentContext,
+            @Assisted("queue") onShowQueue: () -> Unit,
+            @Assisted("permissions") onShowPermissions: () -> Unit,
+        ): HomeComponent
     }
 
     private val scope = coroutineScope(Dispatchers.Main + SupervisorJob())
 
     val state: StateFlow<GatewayStore.State> = gatewayStore.stateFlow(scope)
+
+    val isRiskAccepted: StateFlow<Boolean> = storage.riskAccepted
+        .stateIn(scope, SharingStarted.Eagerly, false)
 
     fun onToggleConnection() {
         val s = gatewayStore.state

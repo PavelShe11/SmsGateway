@@ -52,18 +52,47 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.core.content.ContextCompat
 import io.github.pavelshe11.mobile_kmp.store.BindStore
+import io.github.pavelshe11.mobile_kmp.ui.compose.rememberOnResumeState
 import io.github.pavelshe11.mobile_kmp.ui.theme.*
 
 @Composable
 fun BindScreen(component: BindComponent) {
     val state by component.state.collectAsState()
-    BindScreenContent(state = state, onIntent = component::onIntent)
+    val riskAccepted by component.isRiskAccepted.collectAsState()
+    val smsGranted = component.rememberOnResumeState { ctx ->
+        ContextCompat.checkSelfPermission(ctx, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED
+    }
+    val mandatoryGranted = riskAccepted && smsGranted
+    var pendingBind by remember { mutableStateOf(false) }
+
+    LaunchedEffect(riskAccepted, smsGranted) {
+        if (pendingBind && mandatoryGranted && !state.isLoading) {
+            pendingBind = false
+            component.onIntent(BindStore.Intent.Bind(state.link))
+        }
+    }
+
+    BindScreenContent(
+        state = state,
+        mandatoryGranted = mandatoryGranted,
+        onIntent = component::onIntent,
+        onConnectClick = { link ->
+            if (mandatoryGranted) {
+                component.onIntent(BindStore.Intent.Bind(link))
+            } else {
+                pendingBind = true
+                component.onShowPermissions()
+            }
+        },
+    )
 }
 
 @Composable
 private fun BindScreenContent(
     state: BindStore.State,
+    mandatoryGranted: Boolean = true,
     onIntent: (BindStore.Intent) -> Unit,
+    onConnectClick: (link: String) -> Unit = { onIntent(BindStore.Intent.Bind(it)) },
 ) {
     val pagerState = rememberPagerState(pageCount = { BindStore.BindMethod.entries.size })
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -289,7 +318,7 @@ private fun BindScreenContent(
                         label = "btn_scale",
                     )
                     Button(
-                        onClick = { onIntent(BindStore.Intent.Bind(state.link)) },
+                        onClick = { onConnectClick(state.link) },
                         enabled = canConnect && !state.isLoading,
                         interactionSource = interactionSource,
                         modifier = Modifier

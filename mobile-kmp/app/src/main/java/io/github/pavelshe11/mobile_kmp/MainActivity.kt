@@ -8,9 +8,14 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -23,6 +28,7 @@ import com.arkivanov.decompose.extensions.compose.stack.animation.stackAnimation
 import com.arkivanov.decompose.extensions.compose.subscribeAsState
 import io.github.pavelshe11.mobile_kmp.screens.bind.BindScreen
 import io.github.pavelshe11.mobile_kmp.screens.main.MainScreen
+import io.github.pavelshe11.mobile_kmp.screens.permissions.PermissionsScreen
 import io.github.pavelshe11.mobile_kmp.screens.root.RootComponent
 import io.github.pavelshe11.mobile_kmp.screens.root.RootComponent.Config.Bind
 import io.github.pavelshe11.mobile_kmp.screens.root.RootComponent.Config.Main
@@ -62,16 +68,35 @@ class MainActivity : ComponentActivity() {
             SmsGatewayTheme {
                 val focusManager = LocalFocusManager.current
                 val stack by root.stack.subscribeAsState()
-                Children(
+                val permissionsSlot by root.permissionsSlot.subscribeAsState()
+                val permComponent = permissionsSlot.child?.instance
+
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .pointerInput(Unit) { detectTapGestures { focusManager.clearFocus() } },
-                    stack = stack,
-                    animation = stackAnimation(),
-                ) { child ->
-                    when (val instance = child.instance) {
-                        is RootComponent.Child.Bind -> BindScreen(instance.component)
-                        is RootComponent.Child.Main -> MainScreen(instance.component)
+                ) {
+                    Children(
+                        modifier = Modifier.fillMaxSize(),
+                        stack = stack,
+                        animation = stackAnimation(),
+                    ) { child ->
+                        when (val instance = child.instance) {
+                            is RootComponent.Child.Bind -> BindScreen(instance.component)
+                            is RootComponent.Child.Main -> MainScreen(instance.component)
+                        }
+                    }
+                }
+
+                @OptIn(ExperimentalMaterial3Api::class)
+                if (permComponent != null) {
+                    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                    ModalBottomSheet(
+                        onDismissRequest = permComponent::finish,
+                        sheetState = sheetState,
+                        dragHandle = null,
+                    ) {
+                        PermissionsScreen(permComponent)
                     }
                 }
             }

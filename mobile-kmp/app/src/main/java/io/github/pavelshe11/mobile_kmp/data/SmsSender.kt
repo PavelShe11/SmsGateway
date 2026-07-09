@@ -160,15 +160,31 @@ class SmsSender(
     }
 
     private fun resolveSmsManager(toSim: Int): SmsManager {
-        val default = context.getSystemService(SmsManager::class.java)!!
+        val default = getDefaultSmsManager()
         if (toSim < 0) return default
         return try {
             val sm = context.getSystemService(SubscriptionManager::class.java) ?: return default
             val sub = sm.activeSubscriptionInfoList?.firstOrNull { it.simSlotIndex == toSim }
                 ?: return default
-            default.createForSubscriptionId(sub.subscriptionId)
+            getSmsManagerForSubscriptionId(sub.subscriptionId)
         } catch (_: SecurityException) {
             default
         }
     }
+
+    private fun getDefaultSmsManager(): SmsManager =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            context.getSystemService(SmsManager::class.java)!!
+        } else {
+            @Suppress("DEPRECATION")
+            SmsManager.getDefault()
+        }
+
+    private fun getSmsManagerForSubscriptionId(subId: Int): SmsManager =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            context.getSystemService(SmsManager::class.java)!!.createForSubscriptionId(subId)
+        } else {
+            @Suppress("DEPRECATION")
+            SmsManager.getSmsManagerForSubscriptionId(subId)
+        }
 }

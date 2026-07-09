@@ -24,13 +24,20 @@ import kotlinx.serialization.Serializable
 class SettingsComponent(
     @Assisted componentContext: ComponentContext,
     private val gatewayStore: GatewayStore,
-    @Assisted private val onUnbound: () -> Unit,
+    @Assisted("unbound") private val onUnbound: () -> Unit,
+    @Assisted("permissions") private val onShowSettingsDefaultApp: () -> Unit,
 ) : ComponentContext by componentContext {
 
     @AssistedFactory
     fun interface Factory {
-        fun create(componentContext: ComponentContext, onUnbound: () -> Unit): SettingsComponent
+        fun create(
+            componentContext: ComponentContext,
+            @Assisted("unbound") onUnbound: () -> Unit,
+            @Assisted("permissions") onShowSettingsDefaultApp: () -> Unit,
+        ): SettingsComponent
     }
+
+    fun showSettingsDefaultApp() = onShowSettingsDefaultApp()
 
     private val scope = coroutineScope(Dispatchers.Main + SupervisorJob())
 

@@ -11,6 +11,7 @@ import io.github.pavelshe11.mobile_kmp.data.DeviceInfo
 import io.github.pavelshe11.mobile_kmp.data.GatewayApiClient
 import io.github.pavelshe11.mobile_kmp.data.GatewayWsClient
 import io.github.pavelshe11.mobile_kmp.data.SmsSender
+import io.github.pavelshe11.mobile_kmp.data.SmsPermissionChecker
 import io.github.pavelshe11.mobile_kmp.data.SmsQueue
 import io.github.pavelshe11.mobile_kmp.data.SmsRepository
 import io.github.pavelshe11.mobile_kmp.screens.root.RootComponent
@@ -70,7 +71,8 @@ interface AppGraph {
         smsSender: SmsSender,
         smsRepository: SmsRepository,
         apiClient: GatewayApiClient,
-    ): GatewayStore = storeFactory.createGatewayStore(wsClient, storage, deviceInfo, smsSender, smsRepository, apiClient)
+        smsPermissionChecker: SmsPermissionChecker,
+    ): GatewayStore = storeFactory.createGatewayStore(wsClient, storage, deviceInfo, smsSender, smsRepository, apiClient, smsPermissionChecker)
 
     @DependencyGraph.Factory
     fun interface Factory {

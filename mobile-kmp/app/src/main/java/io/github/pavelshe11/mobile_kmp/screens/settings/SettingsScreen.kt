@@ -47,19 +47,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.app.role.RoleManager
-import android.content.Intent
 import android.os.Build
 import android.provider.Telephony
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
-import com.arkivanov.essenty.lifecycle.Lifecycle
 import io.github.pavelshe11.mobile_kmp.store.GatewayStore
+import io.github.pavelshe11.mobile_kmp.ui.compose.rememberOnResumeState
 import io.github.pavelshe11.mobile_kmp.screens.home.ScreenHeader
 import io.github.pavelshe11.mobile_kmp.ui.theme.*
 
@@ -67,29 +59,12 @@ import io.github.pavelshe11.mobile_kmp.ui.theme.*
 fun SettingsScreen(component: SettingsComponent) {
     val state by component.state.collectAsState()
     val confirmSlot by component.confirmSheet.subscribeAsState()
-    val context = LocalContext.current
-
-    fun checkDefault(): Boolean =
+    val isDefaultSmsApp = component.rememberOnResumeState { ctx ->
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            context.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_SMS)
+            ctx.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_SMS)
         } else {
-            Telephony.Sms.getDefaultSmsPackage(context) == context.packageName
+            Telephony.Sms.getDefaultSmsPackage(ctx) == ctx.packageName
         }
-
-    var isDefaultSmsApp by remember { mutableStateOf(checkDefault()) }
-
-    DisposableEffect(Unit) {
-        val callbacks = object : Lifecycle.Callbacks {
-            override fun onResume() { isDefaultSmsApp = checkDefault() }
-        }
-        component.lifecycle.subscribe(callbacks)
-        onDispose { component.lifecycle.unsubscribe(callbacks) }
-    }
-
-    val roleLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) {
-        isDefaultSmsApp = checkDefault()
     }
 
     SettingsScreenContent(
@@ -100,17 +75,7 @@ fun SettingsScreen(component: SettingsComponent) {
         onUrlDraftChange = component::onUrlDraftChange,
         onSaveUrl = component::onSaveUrl,
         isDefaultSmsApp = isDefaultSmsApp,
-        onSetAsDefaultSmsApp = {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val roleManager = context.getSystemService(RoleManager::class.java)
-                roleLauncher.launch(roleManager.createRequestRoleIntent(RoleManager.ROLE_SMS))
-            } else {
-                roleLauncher.launch(
-                    Intent(Telephony.Sms.Intents.ACTION_CHANGE_DEFAULT)
-                        .putExtra(Telephony.Sms.Intents.EXTRA_PACKAGE_NAME, context.packageName)
-                )
-            }
-        },
+        onSetAsDefaultSmsApp = component::showSettingsDefaultApp,
     )
 
     confirmSlot.child?.instance?.also { confirmComponent ->
@@ -422,8 +387,6 @@ private fun UnbindConfirmSheet(onCancel: () -> Unit, onConfirm: () -> Unit) {
     }
 }
 
-// ─── Canvas Icons ─────────────────────────────────────────────────────────────
-
 @Composable
 internal fun ServerIcon(size: Dp, color: Color) {
     Canvas(modifier = Modifier.size(size)) {
@@ -466,8 +429,6 @@ internal fun LogoutIcon(size: Dp, color: Color) {
         drawPath(line, color = color, style = Stroke(width = 1.8f * s, cap = StrokeCap.Round))
     }
 }
-
-// ─── Preview ──────────────────────────────────────────────────────────────────
 
 @Preview(showBackground = true, showSystemUi = true, name = "Settings Tab")
 @Composable

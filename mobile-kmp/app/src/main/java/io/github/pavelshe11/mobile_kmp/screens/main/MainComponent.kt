@@ -16,6 +16,7 @@ import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import io.github.pavelshe11.mobile_kmp.screens.home.HomeComponent
+import io.github.pavelshe11.mobile_kmp.screens.permissions.PermissionsComponent
 import io.github.pavelshe11.mobile_kmp.screens.queue.QueueComponent
 import io.github.pavelshe11.mobile_kmp.screens.settings.SettingsComponent
 import kotlinx.serialization.Serializable
@@ -23,7 +24,8 @@ import kotlinx.serialization.Serializable
 @AssistedInject
 class MainComponent(
     @Assisted componentContext: ComponentContext,
-    @Assisted private val onUnbound: () -> Unit,
+    @Assisted("unbound") private val onUnbound: () -> Unit,
+    @Assisted("permissions") private val onShowPermissions: (PermissionsComponent.Config) -> Unit,
     private val homeFactory: HomeComponent.Factory,
     private val settingsFactory: SettingsComponent.Factory,
     private val queueFactory: QueueComponent.Factory,
@@ -31,7 +33,11 @@ class MainComponent(
 
     @AssistedFactory
     fun interface Factory {
-        fun create(componentContext: ComponentContext, onUnbound: () -> Unit): MainComponent
+        fun create(
+            componentContext: ComponentContext,
+            @Assisted("unbound") onUnbound: () -> Unit,
+            @Assisted("permissions") onShowPermissions: (PermissionsComponent.Config) -> Unit,
+        ): MainComponent
     }
 
     @Serializable
@@ -80,7 +86,15 @@ class MainComponent(
     fun showSettings() = nav.bringToFront(Config.Settings)
 
     private fun createChild(config: Config, ctx: ComponentContext): Child = when (config) {
-        Config.Home -> Child.Home(homeFactory.create(ctx, onShowQueue = ::showQueue))
-        Config.Settings -> Child.Settings(settingsFactory.create(ctx, onUnbound))
+        Config.Home -> Child.Home(homeFactory.create(
+            ctx,
+            onShowQueue = ::showQueue,
+            onShowPermissions = { onShowPermissions(PermissionsComponent.Config.Risk) }
+        ))
+        Config.Settings -> Child.Settings(settingsFactory.create(
+            ctx,
+            onUnbound,
+            onShowSettingsDefaultApp = { onShowPermissions(PermissionsComponent.Config.Default) }
+        ))
     }
 }

@@ -10,6 +10,7 @@ import io.github.pavelshe11.mobile_kmp.data.AppStorage
 import io.github.pavelshe11.mobile_kmp.data.DeviceInfo
 import io.github.pavelshe11.mobile_kmp.data.GatewayApiClient
 import io.github.pavelshe11.mobile_kmp.data.GatewayWsClient
+import io.github.pavelshe11.mobile_kmp.data.SmsPermissionChecker
 import io.github.pavelshe11.mobile_kmp.data.GatewayWsClient.Status
 import io.github.pavelshe11.mobile_kmp.data.SmsActivityItem
 import io.github.pavelshe11.mobile_kmp.data.SmsSender
@@ -19,7 +20,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.zip
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -156,6 +156,7 @@ private class GatewayExecutor(
     private val storage: AppStorage,
     private val smsRepository: SmsRepository,
     private val apiClient: GatewayApiClient,
+    private val smsPermissionChecker: SmsPermissionChecker,
 ) : CoroutineExecutor<GatewayStore.Intent, GatewayAction, GatewayStore.State, GatewayMsg, GatewayStore.Label>() {
 
     companion object {
@@ -203,7 +204,9 @@ private class GatewayExecutor(
                 while (state().connectionRequested) {
                     val token = storage.deviceToken.first()
                     val apiUrl = state().serverUrl
-                    if (token == null || apiUrl == null) {
+                    val riskAccepted = storage.riskAccepted.first()
+                    val smsGranted = smsPermissionChecker.isGranted()
+                    if (token == null || apiUrl == null || !riskAccepted || !smsGranted) {
                         delay(5_000.milliseconds)
                         continue
                     }
@@ -313,13 +316,14 @@ fun StoreFactory.createGatewayStore(
     smsSender: SmsSender,
     smsRepository: SmsRepository,
     apiClient: GatewayApiClient,
+    smsPermissionChecker: SmsPermissionChecker,
 ): GatewayStore =
     object : GatewayStore, Store<GatewayStore.Intent, GatewayStore.State, GatewayStore.Label> by create(
         name = "GatewayStore",
         initialState = GatewayStore.State(),
         bootstrapper = GatewayBootstrapper(storage, deviceInfo, smsSender, wsClient),
         executorFactory = {
-            GatewayExecutor(wsClient, storage, smsRepository, apiClient)
+            GatewayExecutor(wsClient, storage, smsRepository, apiClient, smsPermissionChecker)
         },
         reducer = GatewayReducer,
     ) {}
