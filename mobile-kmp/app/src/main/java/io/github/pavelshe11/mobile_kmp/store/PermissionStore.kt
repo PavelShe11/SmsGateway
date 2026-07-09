@@ -1,5 +1,6 @@
 package io.github.pavelshe11.mobile_kmp.store
 
+import com.arkivanov.essenty.statekeeper.StateKeeper
 import com.arkivanov.mvikotlin.core.store.Reducer
 import com.arkivanov.mvikotlin.core.store.Store
 import com.arkivanov.mvikotlin.core.store.StoreFactory
@@ -8,9 +9,11 @@ import com.arkivanov.mvikotlin.extensions.coroutines.CoroutineExecutor
 import io.github.pavelshe11.mobile_kmp.data.AppStorage
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
 
 interface PermissionStore : Store<PermissionStore.Intent, PermissionStore.State, Nothing> {
 
+    @Serializable
     data class State(val riskAccepted: Boolean = false)
 
     sealed interface Intent {
@@ -61,12 +64,17 @@ private object PermissionReducer : Reducer<PermissionStore.State, Msg> {
     }
 }
 
-fun StoreFactory.createPermissionStore(storage: AppStorage): PermissionStore =
+private const val NAME_STORE = "PermissionStore"
+private const val NAME_STATE = "PermissionStoreState"
+
+fun StoreFactory.createPermissionStore(storage: AppStorage, stateKeeper: StateKeeper): PermissionStore =
     object : PermissionStore,
         Store<PermissionStore.Intent, PermissionStore.State, Nothing> by create(
-            name = "PermissionStore",
-            initialState = PermissionStore.State(),
+            name = NAME_STORE,
+            initialState = stateKeeper.consume(NAME_STATE, PermissionStore.State.serializer()) ?: PermissionStore.State(),
             bootstrapper = PermissionBootstrapper(storage),
             executorFactory = { PermissionExecutor(storage) },
             reducer = PermissionReducer,
-        ) {}
+        ) {}.also {
+            stateKeeper.register(NAME_STATE, PermissionStore.State.serializer()) { it.state }
+        }

@@ -63,7 +63,7 @@ class PermissionsComponent(
     }
 
     private val scope = coroutineScope(Dispatchers.Main + SupervisorJob())
-    private val store: PermissionStore = storeFactory.createPermissionStore(storage)
+    private val store: PermissionStore = storeFactory.createPermissionStore(storage, stateKeeper)
     private val pagesNav = PagesNavigation<Config>()
 
     val pages: Value<ChildPages<Config, Child>> = childPages(
