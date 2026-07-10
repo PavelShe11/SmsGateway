@@ -5,14 +5,11 @@ import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
-import io.ktor.client.request.header
 import io.ktor.client.request.patch
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
-import io.ktor.http.ContentType
 import io.ktor.http.URLBuilder
 import io.ktor.http.appendPathSegments
-import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -54,7 +51,7 @@ private data class ReceiveSmsRequest(
 @Inject
 class GatewayApiClient(private val http: HttpClient) {
 
-    suspend fun bind(connectUrl: String, deviceName: String): Result<BindResponse> = runCatching {
+    suspend fun bindDevice(connectUrl: String, deviceName: String): Result<BindResponse> = runCatching {
         val url = URLBuilder(connectUrl.trim()).apply {
             parameters.append("name", deviceName)
         }.buildString()
@@ -66,44 +63,31 @@ class GatewayApiClient(private val http: HttpClient) {
         response.body<BindResponse>()
     }
 
-    suspend fun deleteDevice(
-        apiUrl: String,
-        deviceId: String,
-        deviceToken: String
-    ): Result<Unit> = runCatching {
-        val url = URLBuilder(apiUrl).appendPathSegments("devices", deviceId).buildString()
-        val response = http.delete(url) {
-            header("X-Device-Token", deviceToken)
+    suspend fun unboundDevice(deviceId: String): Result<Unit> = runCatching {
+        val response = http.delete {
+            url { appendPathSegments("devices", deviceId) }
         }
         check(response.status.isSuccess()) { "HTTP ${response.status.value}" }
     }
 
-    suspend fun reportSmsStatus(
-        apiUrl: String,
-        deviceToken: String,
+    suspend fun updateSmsStatus(
         smsId: String,
-        status: String,
+        status: SmsStatus,
         error: String? = null,
         simSlot: Int? = null,
     ): Result<Unit> = runCatching {
-        val url = URLBuilder(apiUrl).appendPathSegments("sms", smsId).buildString()
-        val response = http.patch(url) {
-            header("X-Device-Token", deviceToken)
-            contentType(ContentType.Application.Json)
-            setBody(SmsStatusRequest(status, error, simSlot))
+        val response = http.patch {
+            url { appendPathSegments("sms", smsId) }
+            setBody(SmsStatusRequest(status.value, error, simSlot))
         }
         check(response.status.isSuccess()) { "HTTP ${response.status.value}" }
     }
 
-    suspend fun receiveSmsAll(
-        apiUrl: String,
-        deviceToken: String,
+    suspend fun sendSmsAll(
         items: List<PendingIncomingSms>,
     ): Result<Unit> = runCatching {
-        val url = URLBuilder(apiUrl).appendPathSegments("sms", "receive").buildString()
-        val response = http.post(url) {
-            header("X-Device-Token", deviceToken)
-            contentType(ContentType.Application.Json)
+        val response = http.post {
+            url { appendPathSegments("sms", "receive") }
             setBody(ReceiveSmsRequest(items.map { ReceiveSmsItem(it.message, it.phoneNumber, it.simSlot) }))
         }
         check(response.status.isSuccess()) { "HTTP ${response.status.value}" }

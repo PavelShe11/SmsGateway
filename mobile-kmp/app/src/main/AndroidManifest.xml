@@ -123,6 +123,22 @@
                 <action android:name="io.github.pavelshe11.mobile_kmp.ACTION_DISCONNECT" />
             </intent-filter>
         </receiver>
+
+        <receiver
+            android:name=".receiver.SmsSentReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="io.github.pavelshe11.SMS_SENT" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".receiver.SmsDeliveredReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="io.github.pavelshe11.SMS_DELIVERED" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

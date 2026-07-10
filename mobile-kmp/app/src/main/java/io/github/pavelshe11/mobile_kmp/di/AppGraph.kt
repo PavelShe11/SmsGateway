@@ -7,10 +7,10 @@ import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.SingleIn
 import io.github.pavelshe11.mobile_kmp.BuildConfig
 import io.github.pavelshe11.mobile_kmp.data.AppStorage
+import io.github.pavelshe11.mobile_kmp.data.DeviceAuthPlugin
 import io.github.pavelshe11.mobile_kmp.data.DeviceInfo
 import io.github.pavelshe11.mobile_kmp.data.GatewayApiClient
 import io.github.pavelshe11.mobile_kmp.data.GatewayWsClient
-import io.github.pavelshe11.mobile_kmp.data.SmsSender
 import io.github.pavelshe11.mobile_kmp.data.SmsPermissionChecker
 import io.github.pavelshe11.mobile_kmp.data.SmsQueue
 import io.github.pavelshe11.mobile_kmp.data.SmsRepository
@@ -21,8 +21,11 @@ import java.io.File
 import io.ktor.client.*
 import io.ktor.client.engine.okhttp.*
 import io.ktor.client.plugins.contentnegotiation.*
+import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.plugins.logging.*
 import io.ktor.client.plugins.websocket.WebSockets
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.KotlinxWebsocketSerializationConverter
 import io.ktor.serialization.kotlinx.json.*
 import kotlinx.serialization.json.Json
@@ -40,7 +43,7 @@ interface AppGraph {
     fun provideStoreFactory(): StoreFactory = createStoreFactory()
 
     @Provides
-    fun provideHttpClient(): HttpClient = HttpClient(OkHttp) {
+    fun provideHttpClient(storage: AppStorage): HttpClient = HttpClient(OkHttp) {
         if (BuildConfig.DEBUG) {
             install(Logging) {
                 logger = Logger.DEFAULT
@@ -53,6 +56,12 @@ interface AppGraph {
         }
         install(ContentNegotiation) {
             json(Json { ignoreUnknownKeys = true })
+        }
+        defaultRequest {
+            contentType(ContentType.Application.Json)
+        }
+        install(DeviceAuthPlugin) {
+            this.storage = storage
         }
     }
 
@@ -68,11 +77,10 @@ interface AppGraph {
         wsClient: GatewayWsClient,
         storage: AppStorage,
         deviceInfo: DeviceInfo,
-        smsSender: SmsSender,
         smsRepository: SmsRepository,
         apiClient: GatewayApiClient,
         smsPermissionChecker: SmsPermissionChecker,
-    ): GatewayStore = storeFactory.createGatewayStore(wsClient, storage, deviceInfo, smsSender, smsRepository, apiClient, smsPermissionChecker)
+    ): GatewayStore = storeFactory.createGatewayStore(wsClient, storage, deviceInfo, smsRepository, apiClient, smsPermissionChecker)
 
     @DependencyGraph.Factory
     fun interface Factory {

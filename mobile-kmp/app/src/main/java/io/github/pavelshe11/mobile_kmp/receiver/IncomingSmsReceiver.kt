@@ -45,7 +45,7 @@ class IncomingSmsReceiver : BroadcastReceiver() {
         val smsRepository = context.appGraph.smsRepository
 
         scope.launch {
-            smsRepository.reportIncomingSms(phoneNumber = sender, message = body, simSlot = simSlot)
+            smsRepository.saveIncomingSms(phoneNumber = sender, message = body, simSlot = simSlot)
             Log.d(TAG, "Incoming SMS from $sender processed (slot=$simSlot)")
         }
     }

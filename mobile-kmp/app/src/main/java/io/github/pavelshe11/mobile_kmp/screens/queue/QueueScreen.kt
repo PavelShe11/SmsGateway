@@ -33,7 +33,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.arkivanov.decompose.extensions.compose.subscribeAsState
 import io.github.pavelshe11.mobile_kmp.data.SmsActivityItem
-import io.github.pavelshe11.mobile_kmp.data.SmsActivityStatus
+import io.github.pavelshe11.mobile_kmp.data.SmsStatus
 import io.github.pavelshe11.mobile_kmp.screens.settings.CheckIcon
 import io.github.pavelshe11.mobile_kmp.ui.theme.*
 import java.text.SimpleDateFormat
@@ -364,13 +364,24 @@ private fun DetailSection(label: String, content: @Composable () -> Unit) {
     }
 }
 
-private fun statusStyle(status: SmsActivityStatus): Pair<Color, String> = when (status) {
-    SmsActivityStatus.PROCESSING     -> Pair(Color(0xFFF59E0B), "В ожидании")
-    SmsActivityStatus.SENT           -> Pair(Color(0xFF666666), "Отправлено")
-    SmsActivityStatus.DELIVERED      -> Pair(Color(0xFF3ECF6A), "Доставлено")
-    SmsActivityStatus.SEND_ERROR     -> Pair(Color(0xFFE84040), "Ошибка отправки")
-    SmsActivityStatus.DELIVERY_ERROR -> Pair(Color(0xFFE84040), "Ошибка доставки")
+private fun SmsStatus.label(): String = when (this) {
+    SmsStatus.PROCESSING     -> "В ожидании"
+    SmsStatus.SENT           -> "Отправлено"
+    SmsStatus.DELIVERED      -> "Доставлено"
+    SmsStatus.SEND_ERROR     -> "Ошибка отправки"
+    SmsStatus.DELIVERY_ERROR -> "Ошибка доставки"
 }
+
+private fun statusStyle(status: SmsStatus): Pair<Color, String> = Pair(
+    when (status) {
+        SmsStatus.PROCESSING     -> Color(0xFFF59E0B)
+        SmsStatus.SENT           -> Color(0xFF666666)
+        SmsStatus.DELIVERED      -> Color(0xFF3ECF6A)
+        SmsStatus.SEND_ERROR,
+        SmsStatus.DELIVERY_ERROR -> Color(0xFFE84040)
+    },
+    status.label(),
+)
 
 private fun formatAge(createdAt: Long): String {
     val diff = System.currentTimeMillis() - createdAt

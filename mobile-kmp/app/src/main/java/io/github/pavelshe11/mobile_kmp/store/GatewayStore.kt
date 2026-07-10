@@ -13,7 +13,6 @@ import io.github.pavelshe11.mobile_kmp.data.GatewayWsClient
 import io.github.pavelshe11.mobile_kmp.data.SmsPermissionChecker
 import io.github.pavelshe11.mobile_kmp.data.GatewayWsClient.Status
 import io.github.pavelshe11.mobile_kmp.data.SmsActivityItem
-import io.github.pavelshe11.mobile_kmp.data.SmsSender
 import io.github.pavelshe11.mobile_kmp.data.SmsRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -97,7 +96,7 @@ private sealed interface GatewayAction {
 private class GatewayBootstrapper(
     private val storage: AppStorage,
     private val deviceInfo: DeviceInfo,
-    private val smsSender: SmsSender,
+    private val smsRepository: SmsRepository,
     private val wsClient: GatewayWsClient,
 ) : CoroutineBootstrapper<GatewayAction>() {
     override fun invoke() {
@@ -112,12 +111,8 @@ private class GatewayBootstrapper(
             }.collect(::dispatch)
         }
         scope.launch {
-            smsSender.activeSendsCount.collect { count ->
-                dispatch(GatewayAction.QueueCountChanged(count))
-            }
-        }
-        scope.launch {
-            smsSender.recentActivity.collect { items ->
+            smsRepository.activity.collect { items ->
+                dispatch(GatewayAction.QueueCountChanged(items.count { it.status.isPending }))
                 dispatch(GatewayAction.RecentActivityChanged(items))
             }
         }
@@ -266,11 +261,9 @@ private class GatewayExecutor(
         withContext(Dispatchers.Main) {
             dispatch(GatewayMsg.ConnectionChanged(false))
         }
-        val apiUrl = storage.serverUrl.first()
         val deviceId = storage.deviceId.first()
-        val token = storage.deviceToken.first()
-        if (apiUrl != null && deviceId != null && token != null) {
-            apiClient.deleteDevice(apiUrl, deviceId, token)
+        if (deviceId != null) {
+            apiClient.unboundDevice(deviceId)
         }
         storage.clearDevice()
         publish(GatewayStore.Label.Unbound)
@@ -313,7 +306,6 @@ fun StoreFactory.createGatewayStore(
     wsClient: GatewayWsClient,
     storage: AppStorage,
     deviceInfo: DeviceInfo,
-    smsSender: SmsSender,
     smsRepository: SmsRepository,
     apiClient: GatewayApiClient,
     smsPermissionChecker: SmsPermissionChecker,
@@ -321,7 +313,7 @@ fun StoreFactory.createGatewayStore(
     object : GatewayStore, Store<GatewayStore.Intent, GatewayStore.State, GatewayStore.Label> by create(
         name = "GatewayStore",
         initialState = GatewayStore.State(),
-        bootstrapper = GatewayBootstrapper(storage, deviceInfo, smsSender, wsClient),
+        bootstrapper = GatewayBootstrapper(storage, deviceInfo, smsRepository, wsClient),
         executorFactory = {
             GatewayExecutor(wsClient, storage, smsRepository, apiClient, smsPermissionChecker)
         },

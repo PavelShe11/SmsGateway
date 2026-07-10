@@ -70,7 +70,7 @@ private class BindExecutor(
         scope.launch {
             dispatch(Result.Loading)
             val deviceName = Build.MODEL
-            apiClient.bind(connectUrl, deviceName)
+            apiClient.bindDevice(connectUrl, deviceName)
                 .onSuccess { body ->
                     storage.saveDeviceId(body.deviceId)
                     storage.saveShortDeviceId(body.shortDeviceId)

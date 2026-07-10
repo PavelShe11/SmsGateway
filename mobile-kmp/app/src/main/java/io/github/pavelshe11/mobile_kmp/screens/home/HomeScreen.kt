@@ -72,15 +72,9 @@ fun HomeScreen(component: HomeComponent) {
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         else true
     }
-    val isDefault = component.rememberOnResumeState { ctx ->
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
-            ctx.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_SMS)
-        else
-            Telephony.Sms.getDefaultSmsPackage(ctx) == ctx.packageName
-    }
 
     val mandatoryGranted = riskAccepted && smsGranted
-    val allGranted = mandatoryGranted && phoneGranted && notifGranted && isDefault
+    val allGranted = mandatoryGranted && phoneGranted && notifGranted
 
     HomeScreenContent(
         state = state,
