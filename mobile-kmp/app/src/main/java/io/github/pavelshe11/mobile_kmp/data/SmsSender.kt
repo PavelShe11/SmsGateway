@@ -29,12 +29,14 @@ class SmsSender(
 
     fun send(task: SendSmsTask) {
         scope.launch {
-            launch { smsRepository.updateSmsStatus(
-                task.smsId,
-                SmsStatus.PROCESSING,
-                phone = task.phoneNumber,
-                text = task.message
-            ) }
+            launch {
+                smsRepository.updateSmsStatus(
+                    task.smsId,
+                    SmsStatus.PROCESSING,
+                    phone = task.phoneNumber,
+                    text = task.message
+                )
+            }
 
             val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_ONE_SHOT
             val taskExtras: Intent.() -> Unit = {
@@ -85,8 +87,9 @@ class SmsSender(
         if (toSim < 0) return default
         return try {
             val sm = context.getSystemService(SubscriptionManager::class.java) ?: return default
-            val sub = sm.activeSubscriptionInfoList?.firstOrNull { it.simSlotIndex == toSim }
-                ?: return default
+            val sub = sm.activeSubscriptionInfoList?.firstOrNull {
+                it.simSlotIndex == toSim
+            } ?: return default
             getSmsManagerForSubscriptionId(sub.subscriptionId)
         } catch (_: SecurityException) {
             default
@@ -97,7 +100,6 @@ class SmsSender(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             context.getSystemService(SmsManager::class.java)!!
         } else {
-            @Suppress("DEPRECATION")
             SmsManager.getDefault()
         }
 
@@ -105,7 +107,6 @@ class SmsSender(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             context.getSystemService(SmsManager::class.java)!!.createForSubscriptionId(subId)
         } else {
-            @Suppress("DEPRECATION")
             SmsManager.getSmsManagerForSubscriptionId(subId)
         }
 }

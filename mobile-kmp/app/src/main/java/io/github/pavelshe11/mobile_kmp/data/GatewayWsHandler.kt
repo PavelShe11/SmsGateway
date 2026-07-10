@@ -29,7 +29,6 @@ class GatewayWsHandler(
         val config = json.decodeFromJsonElement<ServerConfig>(data)
         storage.savePanelUrl(config.panelUrl)
         if (config.queueCapacity > 0) storage.saveQueueCapacity(config.queueCapacity)
-        if (config.sendDelayMs > 0) storage.saveSendDelayMs(config.sendDelayMs)
     }
 
     private suspend fun deviceState(data: JsonElement, client: GatewayWsClient) {

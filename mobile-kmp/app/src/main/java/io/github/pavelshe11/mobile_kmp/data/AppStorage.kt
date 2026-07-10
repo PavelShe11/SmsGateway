@@ -29,7 +29,6 @@ class AppStorage(private val context: Context) {
         private val KEY_SENDING_ENABLED = booleanPreferencesKey("sending_enabled")
         private val KEY_CONNECTION_REQUESTED = booleanPreferencesKey("connection_requested")
         private val KEY_QUEUE_CAPACITY = intPreferencesKey("queue_capacity")
-        private val KEY_SEND_DELAY_MS  = longPreferencesKey("send_delay_ms")
         private val KEY_RISK_ACCEPTED  = booleanPreferencesKey("risk_accepted")
     }
 
@@ -46,7 +45,6 @@ class AppStorage(private val context: Context) {
         .map { it[KEY_CONNECTION_REQUESTED] ?: false }
         .distinctUntilChanged()
     val queueCapacity: Flow<Int>  = context.dataStore.data.map { it[KEY_QUEUE_CAPACITY] ?: 0 }.distinctUntilChanged()
-    val sendDelayMs: Flow<Long>   = context.dataStore.data.map { it[KEY_SEND_DELAY_MS] ?: 0L }.distinctUntilChanged()
     val riskAccepted: Flow<Boolean> = context.dataStore.data.map { it[KEY_RISK_ACCEPTED] ?: false }.distinctUntilChanged()
 
     suspend fun saveServerUrl(url: String) {
@@ -83,10 +81,6 @@ class AppStorage(private val context: Context) {
 
     suspend fun saveQueueCapacity(value: Int) {
         context.dataStore.edit { it[KEY_QUEUE_CAPACITY] = value }
-    }
-
-    suspend fun saveSendDelayMs(value: Long) {
-        context.dataStore.edit { it[KEY_SEND_DELAY_MS] = value }
     }
 
     suspend fun saveRiskAccepted(value: Boolean) {

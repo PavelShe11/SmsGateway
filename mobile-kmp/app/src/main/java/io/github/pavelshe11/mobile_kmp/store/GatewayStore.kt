@@ -140,9 +140,6 @@ private class GatewayBootstrapper(
         scope.launch {
             storage.queueCapacity.collect { dispatch(GatewayAction.QueueCapacityChanged(it)) }
         }
-        scope.launch {
-            storage.sendDelayMs.collect { dispatch(GatewayAction.SendDelayMsChanged(it)) }
-        }
     }
 }
 
