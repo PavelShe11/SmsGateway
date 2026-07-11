@@ -1,13 +1,8 @@
 package io.github.pavelshe11.mobile_kmp.screens.home
 
-import android.Manifest
 import android.annotation.SuppressLint
-import android.app.role.RoleManager
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
-import android.provider.Telephony
-import androidx.core.content.ContextCompat
+import io.github.pavelshe11.mobile_kmp.appGraph
 import io.github.pavelshe11.mobile_kmp.ui.compose.rememberOnResumeState
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
@@ -61,17 +56,9 @@ fun HomeScreen(component: HomeComponent) {
     val context = LocalContext.current
     val riskAccepted by component.isRiskAccepted.collectAsState()
 
-    val smsGranted = component.rememberOnResumeState { ctx ->
-        ContextCompat.checkSelfPermission(ctx, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED
-    }
-    val phoneGranted = component.rememberOnResumeState { ctx ->
-        ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
-    }
-    val notifGranted = component.rememberOnResumeState { ctx ->
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
-            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        else true
-    }
+    val smsGranted = component.rememberOnResumeState { ctx -> ctx.appGraph.smsPermissionChecker.isSmsGranted() }
+    val phoneGranted = component.rememberOnResumeState { ctx -> ctx.appGraph.smsPermissionChecker.isPhoneGranted() }
+    val notifGranted = component.rememberOnResumeState { ctx -> ctx.appGraph.smsPermissionChecker.isNotificationsGranted() }
 
     val mandatoryGranted = riskAccepted && smsGranted
     val allGranted = mandatoryGranted && phoneGranted && notifGranted

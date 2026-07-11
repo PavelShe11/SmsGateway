@@ -9,6 +9,7 @@ import io.github.pavelshe11.mobile_kmp.di.AppGraph
 class SmsRepository(
     private val queue: SmsQueue,
     private val apiClient: GatewayApiClient,
+    private val systemInboxWriter: SystemInboxWriter,
 ) {
     private val terminalStatuses = setOf(SmsStatus.SENT, SmsStatus.SEND_ERROR, SmsStatus.DELIVERED, SmsStatus.DELIVERY_ERROR)
 
@@ -35,6 +36,7 @@ class SmsRepository(
     }
 
     suspend fun saveIncomingSms(phoneNumber: String, message: String, simSlot: Int?) {
+        systemInboxWriter.writeIfDefault(phoneNumber, message, simSlot)
         val item = PendingIncomingSms(phoneNumber, message, simSlot)
         apiClient.sendSmsAll(listOf(item))
             .onFailure { queue.addIncoming(item) }

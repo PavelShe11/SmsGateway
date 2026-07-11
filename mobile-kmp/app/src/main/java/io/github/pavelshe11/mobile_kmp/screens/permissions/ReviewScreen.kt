@@ -1,10 +1,7 @@
 package io.github.pavelshe11.mobile_kmp.screens.permissions
 
-import android.Manifest
-import android.app.role.RoleManager
-import android.content.pm.PackageManager
 import android.os.Build
-import android.provider.Telephony
+import io.github.pavelshe11.mobile_kmp.appGraph
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,7 +19,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import io.github.pavelshe11.mobile_kmp.screens.home.ChevronRightIcon
 import io.github.pavelshe11.mobile_kmp.screens.settings.CheckIcon
 import io.github.pavelshe11.mobile_kmp.ui.compose.rememberOnResumeState
@@ -33,22 +29,11 @@ internal fun ReviewScreen(component: ReviewComponent, canFinish: Boolean) {
     val state by component.state.collectAsState()
     val actions = component.jumpActions
 
-    val smsGranted = component.rememberOnResumeState { ctx ->
-        ContextCompat.checkSelfPermission(ctx, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED
-    }
-    val phoneGranted = component.rememberOnResumeState { ctx ->
-        ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
-    }
-    val notifGranted = component.rememberOnResumeState { ctx ->
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
-            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        else true
-    }
+    val smsGranted = component.rememberOnResumeState { ctx -> ctx.appGraph.smsPermissionChecker.isSmsGranted() }
+    val phoneGranted = component.rememberOnResumeState { ctx -> ctx.appGraph.smsPermissionChecker.isPhoneGranted() }
+    val notifGranted = component.rememberOnResumeState { ctx -> ctx.appGraph.smsPermissionChecker.isNotificationsGranted() }
     val isDefault = component.rememberOnResumeState { ctx ->
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
-            ctx.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_SMS)
-        else
-            Telephony.Sms.getDefaultSmsPackage(ctx) == ctx.packageName
+        ctx.appGraph.smsPermissionChecker.isDefaultSmsApp()
     }
 
     data class Row(
@@ -91,7 +76,7 @@ internal fun ReviewScreen(component: ReviewComponent, canFinish: Boolean) {
                 .border(1.dp, Border, RoundedCornerShape(12.dp)),
         ) {
             rows.forEachIndexed { idx, row ->
-                androidx.compose.foundation.layout.Row(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable(onClick = row.onJump)
@@ -100,7 +85,7 @@ internal fun ReviewScreen(component: ReviewComponent, canFinish: Boolean) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        androidx.compose.foundation.layout.Row(
+                        Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
@@ -127,7 +112,7 @@ internal fun ReviewScreen(component: ReviewComponent, canFinish: Boolean) {
 
         if (!canFinish) {
             Spacer(Modifier.height(14.dp))
-            androidx.compose.foundation.layout.Row(
+            Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {

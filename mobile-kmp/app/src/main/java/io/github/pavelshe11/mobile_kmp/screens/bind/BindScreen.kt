@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.core.content.ContextCompat
+import io.github.pavelshe11.mobile_kmp.appGraph
 import io.github.pavelshe11.mobile_kmp.store.BindStore
 import io.github.pavelshe11.mobile_kmp.ui.compose.rememberOnResumeState
 import io.github.pavelshe11.mobile_kmp.ui.theme.*
@@ -59,9 +60,7 @@ import io.github.pavelshe11.mobile_kmp.ui.theme.*
 fun BindScreen(component: BindComponent) {
     val state by component.state.collectAsState()
     val riskAccepted by component.isRiskAccepted.collectAsState()
-    val smsGranted = component.rememberOnResumeState { ctx ->
-        ContextCompat.checkSelfPermission(ctx, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED
-    }
+    val smsGranted = component.rememberOnResumeState { ctx -> ctx.appGraph.smsPermissionChecker.isSmsGranted() }
     val mandatoryGranted = riskAccepted && smsGranted
     var pendingBind by remember { mutableStateOf(false) }
 

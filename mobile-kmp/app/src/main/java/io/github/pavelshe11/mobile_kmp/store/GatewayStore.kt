@@ -197,7 +197,7 @@ private class GatewayExecutor(
                     val token = storage.deviceToken.first()
                     val apiUrl = state().serverUrl
                     val riskAccepted = storage.riskAccepted.first()
-                    val smsGranted = smsPermissionChecker.isGranted()
+                    val smsGranted = smsPermissionChecker.isSmsGranted()
                     if (token == null || apiUrl == null || !riskAccepted || !smsGranted) {
                         delay(5_000.milliseconds)
                         continue

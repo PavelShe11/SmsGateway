@@ -2,7 +2,6 @@ package io.github.pavelshe11.mobile_kmp.screens.permissions
 
 import android.Manifest
 import android.os.Build
-import android.content.pm.PackageManager
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -27,8 +26,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import com.arkivanov.decompose.extensions.compose.subscribeAsState
+import io.github.pavelshe11.mobile_kmp.appGraph
 import io.github.pavelshe11.mobile_kmp.screens.home.ChevronRightIcon
 import io.github.pavelshe11.mobile_kmp.ui.compose.rememberOnResumeState
 import io.github.pavelshe11.mobile_kmp.ui.theme.*
@@ -42,9 +41,7 @@ fun PermissionsScreen(component: PermissionsComponent) {
     val configs = remember(pagesState.items) { pagesState.items.map { it.configuration } }
     val currentConfig = configs.getOrNull(selectedIndex)
 
-    val smsGranted = component.rememberOnResumeState { ctx ->
-        ContextCompat.checkSelfPermission(ctx, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED
-    }
+    val smsGranted = component.rememberOnResumeState { ctx -> ctx.appGraph.smsPermissionChecker.isSmsGranted() }
     val canFinish = riskAccepted && smsGranted
 
     val pagerState = rememberPagerState(

@@ -46,10 +46,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import android.app.role.RoleManager
-import android.os.Build
-import android.provider.Telephony
 import androidx.compose.runtime.getValue
+import io.github.pavelshe11.mobile_kmp.appGraph
 import io.github.pavelshe11.mobile_kmp.store.GatewayStore
 import io.github.pavelshe11.mobile_kmp.ui.compose.rememberOnResumeState
 import io.github.pavelshe11.mobile_kmp.screens.home.ScreenHeader
@@ -60,11 +58,7 @@ fun SettingsScreen(component: SettingsComponent) {
     val state by component.state.collectAsState()
     val confirmSlot by component.confirmSheet.subscribeAsState()
     val isDefaultSmsApp = component.rememberOnResumeState { ctx ->
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ctx.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_SMS)
-        } else {
-            Telephony.Sms.getDefaultSmsPackage(ctx) == ctx.packageName
-        }
+        ctx.appGraph.smsPermissionChecker.isDefaultSmsApp()
     }
 
     SettingsScreenContent(

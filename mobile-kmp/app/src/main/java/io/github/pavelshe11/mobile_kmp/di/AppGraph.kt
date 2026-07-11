@@ -14,6 +14,7 @@ import io.github.pavelshe11.mobile_kmp.data.GatewayWsClient
 import io.github.pavelshe11.mobile_kmp.data.SmsPermissionChecker
 import io.github.pavelshe11.mobile_kmp.data.SmsQueue
 import io.github.pavelshe11.mobile_kmp.data.SmsRepository
+import io.github.pavelshe11.mobile_kmp.data.SystemInboxWriter
 import io.github.pavelshe11.mobile_kmp.screens.root.RootComponent
 import io.github.pavelshe11.mobile_kmp.store.GatewayStore
 import io.github.pavelshe11.mobile_kmp.store.createGatewayStore
@@ -38,6 +39,7 @@ interface AppGraph {
     val storage: AppStorage
     val gatewayStore: GatewayStore
     val smsRepository: SmsRepository
+    val smsPermissionChecker: SmsPermissionChecker
 
     @Provides
     fun provideStoreFactory(): StoreFactory = createStoreFactory()

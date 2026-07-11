@@ -1,10 +1,8 @@
 package io.github.pavelshe11.mobile_kmp.receiver
 
-import android.app.role.RoleManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.provider.Telephony
 import android.telephony.SubscriptionManager
 import android.util.Log
@@ -37,13 +35,7 @@ class IncomingSmsReceiver : BroadcastReceiver() {
         if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION &&
             intent.action != Telephony.Sms.Intents.SMS_DELIVER_ACTION) return
 
-        val isDefault = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ctx.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_SMS)
-        } else {
-            Telephony.Sms.getDefaultSmsPackage(ctx) == ctx.packageName
-        }
-
-        if (intent.action == Telephony.Sms.Intents.SMS_RECEIVED_ACTION && isDefault) return
+        if (intent.action == Telephony.Sms.Intents.SMS_RECEIVED_ACTION && ctx.appGraph.smsPermissionChecker.isDefaultSmsApp()) return
 
         val messages = Telephony.Sms.Intents.getMessagesFromIntent(intent)
         if (messages.isNullOrEmpty()) return
