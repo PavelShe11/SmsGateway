@@ -22,6 +22,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import androidx.core.net.toUri
 import kotlin.time.Duration.Companion.milliseconds
@@ -46,8 +47,12 @@ class GatewayForegroundService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, initial)
         }
-        appGraph.gatewayStore.accept(GatewayStore.Intent.StartConnection)
-        observeState()
+        scope.launch {
+            val requested = appGraph.storage.connectionRequested.first()
+            if (!requested) { stopSelf(); return@launch }
+            appGraph.gatewayStore.accept(GatewayStore.Intent.StartConnection)
+            observeState()
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
@@ -56,8 +61,7 @@ class GatewayForegroundService : Service() {
         appGraph.gatewayStore.accept(GatewayStore.Intent.StopConnection)
         dotJob?.cancel()
         scope.cancel()
-        notificationManager().notify(NOTIFICATION_ID, buildDisconnectedNotification())
-        stopForeground(STOP_FOREGROUND_DETACH)
+        stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }
 

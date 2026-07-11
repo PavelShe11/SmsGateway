@@ -42,17 +42,17 @@ class SmsGatewayApp : Application() {
 
     private fun observeConnectionState() {
         val lifecycleOwner = ProcessLifecycleOwner.get()
-        // startForegroundService requires app to be in foreground (Android 12+)
         lifecycleOwner.lifecycleScope.launch {
             lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 graph.storage.connectionRequested.collect { requested ->
-                    if (requested) {
+                    if (requested && graph.smsPermissionChecker.isSmsGranted()) {
                         startForegroundService(Intent(this@SmsGatewayApp, GatewayForegroundService::class.java))
+                    } else if (requested) {
+                        graph.storage.saveConnectionRequested(false)
                     }
                 }
             }
         }
-        // stopService is allowed from background (needed for notification disconnect action)
         lifecycleOwner.lifecycleScope.launch {
             lifecycleOwner.repeatOnLifecycle(Lifecycle.State.CREATED) {
                 graph.storage.connectionRequested.collect { requested ->
