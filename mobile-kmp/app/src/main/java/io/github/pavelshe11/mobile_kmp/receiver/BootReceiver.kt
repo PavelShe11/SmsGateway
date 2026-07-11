@@ -8,20 +8,30 @@ import io.github.pavelshe11.mobile_kmp.service.GatewayForegroundService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+        val pendingResult = goAsync()
         val appGraph = context.appGraph
-        if (!appGraph.smsPermissionChecker.isSmsGranted()) {
-            val pendingResult = goAsync()
-            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-                try { appGraph.storage.saveConnectionRequested(false) }
-                finally { pendingResult.finish() }
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try {
+                val requested = appGraph.storage.connectionRequested.first()
+                if (!requested) return@launch
+                val riskAccepted = appGraph.storage.riskAccepted.first()
+                if (riskAccepted && appGraph.smsPermissionChecker.isSmsGranted()) {
+                    withContext(Dispatchers.Main) {
+                        context.startForegroundService(Intent(context, GatewayForegroundService::class.java))
+                    }
+                } else {
+                    appGraph.storage.saveConnectionRequested(false)
+                }
+            } finally {
+                pendingResult.finish()
             }
-            return
         }
-        context.startForegroundService(Intent(context, GatewayForegroundService::class.java))
     }
 }
