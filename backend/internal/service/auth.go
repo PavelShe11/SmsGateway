@@ -158,7 +158,6 @@ func (s *AuthService) VerifyCode(ctx context.Context, email, code string) (strin
 		return "", fmt.Errorf("create session: %w", err)
 	}
 
-	s.log.Debug("OTP code verified successfully", zap.String("token", token))
 	s.log.Info("session created successfully", zap.String("email", email), zap.String("user_id", user.ID.String()))
 	return token, nil
 }

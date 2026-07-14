@@ -26,7 +26,8 @@ SET status = $1, error_message = $2, updated_at = NOW()
 WHERE id = $3 AND user_id = $4;
 
 -- name: UpdateSmsDeviceTook :exec
-UPDATE sms SET device_took_id = $1, sim_took_id = $2, status = $3, error_message = $4, updated_at = NOW() WHERE id = $5;
+UPDATE sms SET device_took_id = $1, sim_took_id = $2, status = $3, error_message = $4, updated_at = NOW()
+WHERE id = $5 AND device_took_id = $1;
 
 -- name: DeleteSms :exec
 DELETE FROM sms WHERE id = $1 AND user_id = $2;

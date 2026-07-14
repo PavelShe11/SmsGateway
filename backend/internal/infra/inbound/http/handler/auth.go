@@ -21,17 +21,26 @@ type AuthService interface {
 }
 
 type AuthHandler struct {
-	svc          AuthService
-	log          *zap.Logger
-	cookieSecure bool
+	svc AuthService
+	log *zap.Logger
 }
 
-func NewAuthHandler(svc AuthService, log *zap.Logger, cookieSecure bool) *AuthHandler {
+func NewAuthHandler(svc AuthService, log *zap.Logger) *AuthHandler {
 	return &AuthHandler{
-		svc:          svc,
-		log:          log.Named("auth-handler"),
-		cookieSecure: cookieSecure,
+		svc: svc,
+		log: log.Named("auth-handler"),
 	}
+}
+
+// isRequestSecure определяет, пришёл ли конкретный запрос по HTTPS — по заголовку X-Forwarded-Proto
+// (конвенция, которую выставляет любой reverse-proxy: Traefik, Nginx, ingress) с фолбэком на TLS
+// самого соединения. Какие схемы вообще доходят до приложения — решает proxy, а не сервис, поэтому
+// схема определяется на каждый запрос заново, а не берётся из конфига, зафиксированного при старте.
+func isRequestSecure(r *http.Request) bool {
+	if r.TLS != nil {
+		return true
+	}
+	return r.Header.Get("X-Forwarded-Proto") == "https"
 }
 
 
@@ -105,18 +114,14 @@ func (h *AuthHandler) VerifyCode(c *gin.Context) {
 		return
 	}
 
-	sameSite := http.SameSiteDefaultMode
-	if h.cookieSecure {
-		sameSite = http.SameSiteNoneMode
-	}
 	http.SetCookie(c.Writer, &http.Cookie{
 		Name:     "session",
 		Value:    token,
 		MaxAge:   int((30 * 24 * time.Hour).Seconds()),
 		Path:     "/",
 		HttpOnly: true,
-		Secure:   h.cookieSecure,
-		SameSite: sameSite,
+		Secure:   isRequestSecure(c.Request),
+		SameSite: http.SameSiteLaxMode,
 	})
 	c.Status(http.StatusOK)
 }
@@ -133,18 +138,14 @@ func (h *AuthHandler) VerifyCode(c *gin.Context) {
 func (h *AuthHandler) Logout(c *gin.Context) {
 	token, _ := c.Cookie("session")
 	_ = h.svc.Logout(c.Request.Context(), token)
-	sameSite := http.SameSiteDefaultMode
-	if h.cookieSecure {
-		sameSite = http.SameSiteNoneMode
-	}
 	http.SetCookie(c.Writer, &http.Cookie{
 		Name:     "session",
 		Value:    "",
 		MaxAge:   -1,
 		Path:     "/",
 		HttpOnly: true,
-		Secure:   h.cookieSecure,
-		SameSite: sameSite,
+		Secure:   isRequestSecure(c.Request),
+		SameSite: http.SameSiteLaxMode,
 	})
 	c.Status(http.StatusNoContent)
 }

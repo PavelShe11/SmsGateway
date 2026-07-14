@@ -148,7 +148,7 @@ func (d *diContainer) AuthService() *service.AuthService {
 
 func (d *diContainer) AuthHandler() *handler.AuthHandler {
 	if d.authHandler == nil {
-		d.authHandler = handler.NewAuthHandler(d.AuthService(), d.Logger(), d.Config().HTTP.CookieSecure)
+		d.authHandler = handler.NewAuthHandler(d.AuthService(), d.Logger())
 	}
 	return d.authHandler
 }
@@ -272,6 +272,7 @@ func (d *diContainer) WsHandler() *ws.Handler {
 func (d *diContainer) Router() *inboundhttp.Router {
 	if d.router == nil {
 		r := inboundhttp.NewRouter(
+			d.Config().HTTP.AllowedOrigins,
 			middleware.Auth(
 				d.AuthService(),
 				d.ApiKeyService(),
@@ -285,6 +286,7 @@ func (d *diContainer) Router() *inboundhttp.Router {
 				d.DeviceService(),
 				d.Logger(),
 			),
+			middleware.DeviceIDScope(),
 			d.AuthHandler(),
 			d.SmsHandler(),
 			d.ApiKeyHandler(),

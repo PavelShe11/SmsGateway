@@ -574,7 +574,8 @@ func (q *Queries) ResetProcessingSmsForDevice(ctx context.Context, deviceTookID 
 }
 
 const updateSmsDeviceTook = `-- name: UpdateSmsDeviceTook :exec
-UPDATE sms SET device_took_id = $1, sim_took_id = $2, status = $3, error_message = $4, updated_at = NOW() WHERE id = $5
+UPDATE sms SET device_took_id = $1, sim_took_id = $2, status = $3, error_message = $4, updated_at = NOW()
+WHERE id = $5 AND device_took_id = $1
 `
 
 type UpdateSmsDeviceTookParams struct {

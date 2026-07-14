@@ -18,9 +18,11 @@ type Router struct {
 }
 
 func NewRouter(
+	allowedOrigins []string,
 	authMiddleware gin.HandlerFunc,
 	sessionAuthMiddleware gin.HandlerFunc,
 	deviceTokenMiddleware gin.HandlerFunc,
+	deviceIDScope gin.HandlerFunc,
 	authHandler *handler.AuthHandler,
 	smsHandler *handler.SmsHandler,
 	apiKeyHandler *handler.ApiKeyHandler,
@@ -31,8 +33,16 @@ func NewRouter(
 ) *Router {
 	g := gin.Default()
 
+	allowed := make(map[string]struct{}, len(allowedOrigins))
+	for _, o := range allowedOrigins {
+		allowed[o] = struct{}{}
+	}
+
 	g.Use(cors.New(cors.Config{
-		AllowOriginFunc:  func(origin string) bool { return true },
+		AllowOriginFunc: func(origin string) bool {
+			_, ok := allowed[origin]
+			return ok
+		},
 		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
 		AllowHeaders:     []string{"Origin", "Content-Type", "Authorization", "X-Api-Key"},
 		AllowCredentials: true,
@@ -96,17 +106,17 @@ func NewRouter(
 	deviceGroup.Use(authMiddleware)
 	{
 		deviceGroup.GET("", devicesHandler.GetAllDevices)
-		deviceGroup.GET("/:device_id", devicesHandler.GetDevice)
-		deviceGroup.PATCH("/:device_id", devicesHandler.EditDevice)
+		deviceGroup.GET("/:device_id", deviceIDScope, devicesHandler.GetDevice)
+		deviceGroup.PATCH("/:device_id", deviceIDScope, devicesHandler.EditDevice)
 	}
 
-	g.DELETE("/devices/:device_id", deviceOrUserAuth(deviceTokenMiddleware, authMiddleware), devicesHandler.DeleteDevice)
+	g.DELETE("/devices/:device_id", deviceOrUserAuth(deviceTokenMiddleware, authMiddleware), deviceIDScope, devicesHandler.DeleteDevice)
 
 	bindingGroup := g.Group("/devices")
 	bindingGroup.Use(sessionAuthMiddleware)
 	{
 		bindingGroup.POST("/connect-link", devicesHandler.CreateConnectLink)
-		bindingGroup.POST("/:device_id/restart", devicesHandler.RestartDevice)
+		bindingGroup.POST("/:device_id/restart", deviceIDScope, devicesHandler.RestartDevice)
 	}
 
 	g.GET("/stats", authMiddleware, statsHandler.Get)

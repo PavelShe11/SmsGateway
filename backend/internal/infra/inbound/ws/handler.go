@@ -29,10 +29,6 @@ type SmsDispatcher interface {
 	DispatchNextSmsForDevice(ctx context.Context, device *entity.Device)
 }
 
-var upgrader = websocket.Upgrader{
-	CheckOrigin: func(r *http.Request) bool { return true },
-}
-
 type wsMessage struct {
 	Event string          `json:"event"`
 	Data  json.RawMessage `json:"data"`
@@ -44,10 +40,31 @@ type Handler struct {
 	hub       *Hub
 	log       *zap.Logger
 	cfg       *config.Config
+	upgrader  websocket.Upgrader
 }
 
 func NewHandler(deviceSvc DeviceService, smsSvc SmsDispatcher, hub *Hub, log *zap.Logger, cfg *config.Config) *Handler {
-	return &Handler{deviceSvc: deviceSvc, smsSvc: smsSvc, hub: hub, log: log.Named("ws-handler"), cfg: cfg}
+	allowed := make(map[string]struct{}, len(cfg.HTTP.AllowedOrigins))
+	for _, o := range cfg.HTTP.AllowedOrigins {
+		allowed[o] = struct{}{}
+	}
+	return &Handler{
+		deviceSvc: deviceSvc,
+		smsSvc:    smsSvc,
+		hub:       hub,
+		log:       log.Named("ws-handler"),
+		cfg:       cfg,
+		upgrader: websocket.Upgrader{
+			CheckOrigin: func(r *http.Request) bool {
+				origin := r.Header.Get("Origin")
+				if origin == "" {
+					return true // не-браузерный клиент (мобильное устройство)
+				}
+				_, ok := allowed[origin]
+				return ok
+			},
+		},
+	}
 }
 
 // ServeWS godoc
@@ -85,7 +102,7 @@ func (h *Handler) ServeWS(c *gin.Context) {
 		return
 	}
 
-	conn, err := upgrader.Upgrade(c.Writer, c.Request, nil)
+	conn, err := h.upgrader.Upgrade(c.Writer, c.Request, nil)
 	if err != nil {
 		h.log.Warn("ws upgrade failed", zap.Error(err))
 		return

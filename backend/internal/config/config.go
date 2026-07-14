@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"net/url"
 	"os"
 	"strings"
 )
@@ -38,10 +39,10 @@ type SMTPConfig struct {
 }
 
 type HTTPConfig struct {
-	Port         string
-	ApiURL       string
-	PanelURL     string
-	CookieSecure bool
+	Port           string
+	ApiURL         string
+	PanelURL       string
+	AllowedOrigins []string
 }
 
 func Load() *Config {
@@ -67,12 +68,69 @@ func Load() *Config {
 
 func loadHTTPConfig() HTTPConfig {
 	apiURL := requireEnv("API_URL")
+	panelURL := getEnv("PANEL_URL", "")
 	return HTTPConfig{
-		Port:         getEnv("SERVER_PORT", "8080"),
-		ApiURL:       apiURL,
-		PanelURL:     getEnv("PANEL_URL", ""),
-		CookieSecure: strings.HasPrefix(apiURL, "https://"),
+		Port:           getEnv("SERVER_PORT", "8080"),
+		ApiURL:         apiURL,
+		PanelURL:       panelURL,
+		AllowedOrigins: buildAllowedOrigins(panelURL, getEnv("ALLOWED_ORIGINS", "")),
 	}
+}
+
+// buildAllowedOrigins формирует список доверенных Origin для CORS. Для PANEL_URL добавляются оба
+// варианта схемы (http и https) — какая схема реально дойдёт до приложения, решает proxy/ingress
+// перед ним, а не сам сервис, поэтому приложение не должно угадывать одну конкретную схему.
+// Источники из ALLOWED_ORIGINS (через запятую) добавляются как есть, без авто-расширения схемы.
+// Дубликаты и пустые значения отбрасываются.
+func buildAllowedOrigins(panelURL, extra string) []string {
+	seen := make(map[string]struct{})
+	var out []string
+	add := func(raw string) {
+		o := normalizeOrigin(raw)
+		if o == "" {
+			return
+		}
+		if _, dup := seen[o]; dup {
+			return
+		}
+		seen[o] = struct{}{}
+		out = append(out, o)
+	}
+	if host := originHost(panelURL); host != "" {
+		add("http://" + host)
+		add("https://" + host)
+	}
+	for _, p := range strings.Split(extra, ",") {
+		add(p)
+	}
+	return out
+}
+
+// originHost извлекает host[:port] из URL панели независимо от указанной в нём схемы.
+func originHost(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	return u.Host
+}
+
+// normalizeOrigin приводит URL к каноничной форме Origin (scheme://host[:port], без пути и слэша) —
+// именно так браузер присылает заголовок Origin.
+func normalizeOrigin(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host
 }
 
 func loadAppConfig() AppConfig {
