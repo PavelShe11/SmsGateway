@@ -7,7 +7,6 @@ import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import io.github.pavelshe11.mobile_kmp.data.AppStorage
-import io.github.pavelshe11.mobile_kmp.screens.permissions.PermissionsComponent
 import io.github.pavelshe11.mobile_kmp.store.GatewayStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
