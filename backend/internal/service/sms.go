@@ -38,13 +38,13 @@ type SmsTransport interface {
 type SmsRepository interface {
 	Create(ctx context.Context, sms *entity.Sms) (*entity.Sms, error)
 	FindByID(ctx context.Context, id, userID uuid.UUID) (*entity.Sms, error)
-	UpdateStatus(ctx context.Context, id, userID uuid.UUID, status string, errMsg *string) error
+	UpdateStatus(ctx context.Context, id, userID uuid.UUID, status entity.SmsStatus, errMsg *string) error
 	Delete(ctx context.Context, id, userID uuid.UUID) error
 	List(ctx context.Context, params ListSmsParams) ([]*entity.Sms, int64, error)
 	CountByStatus(ctx context.Context, userID uuid.UUID) (map[string]int64, error)
 	FindPendingForDevice(ctx context.Context, userID, deviceID uuid.UUID) (*entity.Sms, error)
 	ClaimForDevice(ctx context.Context, smsID, deviceID uuid.UUID) (bool, error)
-	UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, simTookID *uuid.UUID, status string, errMsg *string) error
+	UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, simTookID *uuid.UUID, status entity.SmsStatus, errMsg *string) error
 	CreateIncoming(ctx context.Context, userID, deviceID uuid.UUID, simID *uuid.UUID, phone, message string) (*entity.Sms, error)
 	CreateIncomingBatch(ctx context.Context, userID, deviceID uuid.UUID, items []IncomingItem) error
 }
@@ -66,7 +66,7 @@ func (s *SmsService) Send(ctx context.Context, userID uuid.UUID, message, phoneN
 		Message:     message,
 		PhoneNumber: phoneNumber,
 		Direction:   entity.SmsDirectionOutgoing,
-		Status:      "pending",
+		Status:      entity.SmsStatusPending,
 		DeviceID:    deviceID,
 		SimID:       simID,
 	}
@@ -118,7 +118,7 @@ func (s *SmsService) DispatchNextSmsForDevice(ctx context.Context, device *entit
 			zap.String("sms_id", sms.ID.String()),
 			zap.String("device_id", device.ID.String()),
 			zap.Error(err))
-		_ = s.smsRepo.UpdateStatus(ctx, sms.ID, sms.UserID, "pending", nil)
+		_ = s.smsRepo.UpdateStatus(ctx, sms.ID, sms.UserID, entity.SmsStatusPending, nil)
 		return
 	}
 
@@ -135,16 +135,14 @@ func (s *SmsService) GetByID(ctx context.Context, id, userID uuid.UUID) (*entity
 }
 
 // UpdateStatus обновляет статус SMS.
-func (s *SmsService) UpdateStatus(ctx context.Context, id, userID uuid.UUID, status string, errMsg *string) error {
-	if status == "canceled" {
-		currentSms, err := s.smsRepo.FindByID(ctx, id, userID)
-		if err != nil {
-			s.log.Error("failed to get sms for status check", zap.Error(err))
-			return err
-		}
-		if currentSms.Status != "pending" {
-			return apperr.ErrInvalidSmsStatus
-		}
+func (s *SmsService) UpdateStatus(ctx context.Context, id, userID uuid.UUID, status entity.SmsStatus, errMsg *string) error {
+	currentSms, err := s.smsRepo.FindByID(ctx, id, userID)
+	if err != nil {
+		s.log.Error("failed to get sms for status check", zap.Error(err))
+		return err
+	}
+	if !entity.CanTransition(currentSms.Status, status) {
+		return apperr.ErrInvalidSmsStatus
 	}
 	return s.smsRepo.UpdateStatus(ctx, id, userID, status, errMsg)
 }
@@ -176,7 +174,15 @@ func (s *SmsService) FindPendingForDevice(ctx context.Context, userID, deviceID 
 }
 
 // UpdateDeviceTook обновляет device_took_id, sim_took_id, статус и текст ошибки SMS.
-func (s *SmsService) UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, simTookID *uuid.UUID, status string, errMsg *string) error {
+func (s *SmsService) UpdateDeviceTook(ctx context.Context, smsID, userID, deviceID uuid.UUID, simTookID *uuid.UUID, status entity.SmsStatus, errMsg *string) error {
+	currentSms, err := s.smsRepo.FindByID(ctx, smsID, userID)
+	if err != nil {
+		s.log.Error("failed to get sms for status check", zap.Error(err))
+		return err
+	}
+	if !entity.CanTransition(currentSms.Status, status) {
+		return apperr.ErrInvalidSmsStatus
+	}
 	return s.smsRepo.UpdateDeviceTook(ctx, smsID, deviceID, simTookID, status, errMsg)
 }
 

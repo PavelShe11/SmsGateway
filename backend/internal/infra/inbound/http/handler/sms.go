@@ -18,8 +18,8 @@ import (
 type SmsServiceInterface interface {
 	Send(ctx context.Context, userID uuid.UUID, message, phoneNumber string, deviceID *uuid.UUID, simID *uuid.UUID) (uuid.UUID, error)
 	GetByID(ctx context.Context, id, userID uuid.UUID) (*entity.Sms, error)
-	UpdateStatus(ctx context.Context, id, userID uuid.UUID, status string, errMsg *string) error
-	UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, simTookID *uuid.UUID, status string, errMsg *string) error
+	UpdateStatus(ctx context.Context, id, userID uuid.UUID, status entity.SmsStatus, errMsg *string) error
+	UpdateDeviceTook(ctx context.Context, smsID, userID, deviceID uuid.UUID, simTookID *uuid.UUID, status entity.SmsStatus, errMsg *string) error
 	DispatchNextSmsForDevice(ctx context.Context, device *entity.Device)
 	CreateIncoming(ctx context.Context, userID, deviceID uuid.UUID, simID *uuid.UUID, phone, message string) (*entity.Sms, error)
 	CreateIncomingBatch(ctx context.Context, userID, deviceID uuid.UUID, items []service.IncomingItem) error
@@ -121,7 +121,7 @@ func smsToResponse(s *entity.Sms) smsResponse {
 		Message:        s.Message,
 		PhoneNumber:    s.PhoneNumber,
 		Direction:      string(s.Direction),
-		Status:         s.Status,
+		Status:         string(s.Status),
 		Error:          s.Error,
 		DeviceTookName: s.DeviceTookName,
 		CreatedAt:      s.CreatedAt.Format(time.RFC3339),
@@ -332,7 +332,11 @@ func (h *SmsHandler) UpdateStatus(c *gin.Context) {
 			}
 			simTookID = &parsed
 		}
-		if err := h.svc.UpdateDeviceTook(c.Request.Context(), id, device.ID, simTookID, req.Status, req.Error); err != nil {
+		if err := h.svc.UpdateDeviceTook(c.Request.Context(), id, device.UserID, device.ID, simTookID, entity.SmsStatus(req.Status), req.Error); err != nil {
+			if errors.Is(err, apperr.ErrInvalidSmsStatus) {
+				c.JSON(http.StatusConflict, gin.H{"error": "invalid sms status transition"})
+				return
+			}
 			h.log.Error("update device took failed", zap.String("id", rawID), zap.Error(err))
 			shared.RespondInternalError(c)
 			return
@@ -343,7 +347,7 @@ func (h *SmsHandler) UpdateStatus(c *gin.Context) {
 	}
 
 	userID := c.MustGet("user_id").(uuid.UUID)
-	if err := h.svc.UpdateStatus(c.Request.Context(), id, userID, req.Status, req.Error); err != nil {
+	if err := h.svc.UpdateStatus(c.Request.Context(), id, userID, entity.SmsStatus(req.Status), req.Error); err != nil {
 		if errors.Is(err, apperr.ErrInvalidSmsStatus) {
 			c.JSON(http.StatusConflict, gin.H{"error": "invalid sms status transition"})
 			return

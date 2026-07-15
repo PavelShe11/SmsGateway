@@ -60,7 +60,7 @@ func (r *SmsRepo) Create(ctx context.Context, sms *entity.Sms) (*entity.Sms, err
 		Message:     sms.Message,
 		PhoneNumber: sms.PhoneNumber,
 		Direction:   sqlcdb.SmsDirection(sms.Direction),
-		Status:      sms.Status,
+		Status:      string(sms.Status),
 		DeviceID:    ptrToNullUUID(sms.DeviceID),
 		SimID:       ptrToNullUUID(sms.SimID),
 	})
@@ -73,7 +73,7 @@ func (r *SmsRepo) Create(ctx context.Context, sms *entity.Sms) (*entity.Sms, err
 		Message:      row.Message,
 		PhoneNumber:  row.PhoneNumber,
 		Direction:    entity.SmsDirection(row.Direction),
-		Status:       row.Status,
+		Status:       entity.SmsStatus(row.Status),
 		Error:        nullStringToPtr(row.ErrorMessage),
 		DeviceID:     nullUUIDToPtr(row.DeviceID),
 		DeviceTookID: nullUUIDToPtr(row.DeviceTookID),
@@ -101,7 +101,7 @@ func (r *SmsRepo) FindByID(ctx context.Context, id, userID uuid.UUID) (*entity.S
 		Message:        row.Message,
 		PhoneNumber:    row.PhoneNumber,
 		Direction:      entity.SmsDirection(row.Direction),
-		Status:         row.Status,
+		Status:         entity.SmsStatus(row.Status),
 		Error:          nullStringToPtr(row.ErrorMessage),
 		DeviceID:       nullUUIDToPtr(row.DeviceID),
 		DeviceTookID:   nullUUIDToPtr(row.DeviceTookID),
@@ -114,9 +114,9 @@ func (r *SmsRepo) FindByID(ctx context.Context, id, userID uuid.UUID) (*entity.S
 	}, nil
 }
 
-func (r *SmsRepo) UpdateStatus(ctx context.Context, id, userID uuid.UUID, status string, errMsg *string) error {
+func (r *SmsRepo) UpdateStatus(ctx context.Context, id, userID uuid.UUID, status entity.SmsStatus, errMsg *string) error {
 	return r.q.UpdateSmsStatus(ctx, sqlcdb.UpdateSmsStatusParams{
-		Status:       status,
+		Status:       string(status),
 		ErrorMessage: ptrToNullString(errMsg),
 		ID:           id,
 		UserID:       userID,
@@ -188,7 +188,7 @@ func (r *SmsRepo) List(ctx context.Context, params service.ListSmsParams) ([]*en
 			Message:        row.Message,
 			PhoneNumber:    row.PhoneNumber,
 			Direction:      entity.SmsDirection(row.Direction),
-			Status:         row.Status,
+			Status:         entity.SmsStatus(row.Status),
 			Error:          nullStringToPtr(row.ErrorMessage),
 			DeviceID:       nullUUIDToPtr(row.DeviceID),
 			DeviceTookID:   nullUUIDToPtr(row.DeviceTookID),
@@ -235,7 +235,7 @@ func (r *SmsRepo) FindPendingForDevice(ctx context.Context, userID, deviceID uui
 		Message:      row.Message,
 		PhoneNumber:  row.PhoneNumber,
 		Direction:    entity.SmsDirection(row.Direction),
-		Status:       row.Status,
+		Status:       entity.SmsStatus(row.Status),
 		DeviceID:     nullUUIDToPtr(row.DeviceID),
 		DeviceTookID: nullUUIDToPtr(row.DeviceTookID),
 		SimID:        nullUUIDToPtr(row.SimID),
@@ -257,11 +257,11 @@ func (r *SmsRepo) ClaimForDevice(ctx context.Context, smsID, deviceID uuid.UUID)
 	return n == 1, nil
 }
 
-func (r *SmsRepo) UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, simTookID *uuid.UUID, status string, errMsg *string) error {
+func (r *SmsRepo) UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, simTookID *uuid.UUID, status entity.SmsStatus, errMsg *string) error {
 	return r.q.UpdateSmsDeviceTook(ctx, sqlcdb.UpdateSmsDeviceTookParams{
 		DeviceTookID: uuid.NullUUID{UUID: deviceID, Valid: true},
 		SimTookID:    ptrToNullUUID(simTookID),
-		Status:       status,
+		Status:       string(status),
 		ErrorMessage: ptrToNullString(errMsg),
 		ID:           smsID,
 	})
@@ -284,7 +284,7 @@ func (r *SmsRepo) CreateIncoming(ctx context.Context, userID, deviceID uuid.UUID
 		Message:      row.Message,
 		PhoneNumber:  row.PhoneNumber,
 		Direction:    entity.SmsDirection(row.Direction),
-		Status:       row.Status,
+		Status:       entity.SmsStatus(row.Status),
 		DeviceTookID: &deviceID,
 		SimTookID:    simID,
 		CreatedAt:    row.CreatedAt,
@@ -296,7 +296,7 @@ func (r *SmsRepo) ResetProcessingForDevice(ctx context.Context, deviceID uuid.UU
 	return r.q.ResetProcessingSmsForDevice(ctx, uuid.NullUUID{UUID: deviceID, Valid: true})
 }
 
-func (r *SmsRepo) CountByStatusForPeriod(ctx context.Context, userID uuid.UUID, from *time.Time) (map[string]int64, error) {
+func (r *SmsRepo) CountByStatusForPeriod(ctx context.Context, userID uuid.UUID, from *time.Time) (map[entity.SmsStatus]int64, error) {
 	var fromTime time.Time
 	if from != nil {
 		fromTime = *from
@@ -308,9 +308,9 @@ func (r *SmsRepo) CountByStatusForPeriod(ctx context.Context, userID uuid.UUID, 
 	if err != nil {
 		return nil, err
 	}
-	result := make(map[string]int64, len(rows))
+	result := make(map[entity.SmsStatus]int64, len(rows))
 	for _, row := range rows {
-		result[row.Status] = row.Count
+		result[entity.SmsStatus(row.Status)] = row.Count
 	}
 	return result, nil
 }

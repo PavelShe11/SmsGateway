@@ -9,7 +9,7 @@ import (
 )
 
 type StatsRepository interface {
-	CountByStatusForPeriod(ctx context.Context, userID uuid.UUID, from *time.Time) (map[string]int64, error)
+	CountByStatusForPeriod(ctx context.Context, userID uuid.UUID, from *time.Time) (map[entity.SmsStatus]int64, error)
 	CountIncomingForPeriod(ctx context.Context, userID uuid.UUID, from *time.Time) (int64, error)
 }
 
@@ -88,13 +88,13 @@ func (s *StatsService) Get(ctx context.Context, userID uuid.UUID, period string)
 
 	return StatsResult{
 		Outgoing: OutgoingStats{
-			Pending:       byStatus["pending"],
-			Canceled:      byStatus["canceled"],
-			Processing:    byStatus["processing"],
-			Sent:          byStatus["sent"],
-			Delivered:     byStatus["delivered"],
-			SendError:     byStatus["send_error"],
-			DeliveryError: byStatus["delivery_error"],
+			Pending:       byStatus[entity.SmsStatusPending],
+			Canceled:      byStatus[entity.SmsStatusCanceled],
+			Processing:    byStatus[entity.SmsStatusProcessing],
+			Sent:          byStatus[entity.SmsStatusSent],
+			Delivered:     byStatus[entity.SmsStatusDelivered],
+			SendError:     byStatus[entity.SmsStatusSendError],
+			DeliveryError: byStatus[entity.SmsStatusDeliveryError],
 		},
 		IncomingCount: incomingCount,
 		Devices: DeviceStats{
