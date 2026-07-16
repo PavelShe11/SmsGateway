@@ -19,8 +19,7 @@ type SmsServiceInterface interface {
 	Send(ctx context.Context, userID uuid.UUID, message, phoneNumber string, deviceID *uuid.UUID, simID *uuid.UUID) (uuid.UUID, error)
 	GetByID(ctx context.Context, id, userID uuid.UUID) (*entity.Sms, error)
 	UpdateStatus(ctx context.Context, id, userID uuid.UUID, status entity.SmsStatus, errMsg *string) error
-	UpdateDeviceTook(ctx context.Context, smsID, userID, deviceID uuid.UUID, simTookID *uuid.UUID, status entity.SmsStatus, errMsg *string) error
-	DispatchNextSmsForDevice(ctx context.Context, device *entity.Device)
+	UpdateDeviceTook(ctx context.Context, params service.UpdateDeviceTookParams) error
 	CreateIncoming(ctx context.Context, userID, deviceID uuid.UUID, simID *uuid.UUID, phone, message string) (*entity.Sms, error)
 	CreateIncomingBatch(ctx context.Context, userID, deviceID uuid.UUID, items []service.IncomingItem) error
 	Delete(ctx context.Context, id, userID uuid.UUID) error
@@ -319,41 +318,30 @@ func (h *SmsHandler) UpdateStatus(c *gin.Context) {
 
 	if deviceVal, exists := c.Get("device"); exists {
 		device := deviceVal.(*entity.Device)
-		var simTookID *uuid.UUID
-		if req.SimSlot != nil {
-			if sim, err := h.simFinder.GetByDeviceAndSlot(c.Request.Context(), device.ID, *req.SimSlot); err == nil {
-				simTookID = &sim.ID
-			}
-		} else if req.SimID != nil && *req.SimID != "" {
-			parsed, err := uuid.Parse(*req.SimID)
-			if err != nil {
-				shared.RespondInvalidRequest(c, errInvalidSimID)
-				return
-			}
-			simTookID = &parsed
-		}
-		if err := h.svc.UpdateDeviceTook(c.Request.Context(), id, device.UserID, device.ID, simTookID, entity.SmsStatus(req.Status), req.Error); err != nil {
-			if errors.Is(err, apperr.ErrInvalidSmsStatus) {
-				c.JSON(http.StatusConflict, gin.H{"error": "invalid sms status transition"})
-				return
-			}
-			h.log.Error("update device took failed", zap.String("id", rawID), zap.Error(err))
-			shared.RespondInternalError(c)
-			return
-		}
-		h.svc.DispatchNextSmsForDevice(c.Request.Context(), device)
-		c.Status(http.StatusNoContent)
-		return
+		err = h.svc.UpdateDeviceTook(c.Request.Context(), service.UpdateDeviceTookParams{
+			SmsID:    id,
+			UserID:   device.UserID,
+			DeviceID: device.ID,
+			SimSlot:  req.SimSlot,
+			SimID:    req.SimID,
+			Status:   entity.SmsStatus(req.Status),
+			Error:    req.Error,
+		})
+	} else {
+		userID := c.MustGet("user_id").(uuid.UUID)
+		err = h.svc.UpdateStatus(c.Request.Context(), id, userID, entity.SmsStatus(req.Status), req.Error)
 	}
 
-	userID := c.MustGet("user_id").(uuid.UUID)
-	if err := h.svc.UpdateStatus(c.Request.Context(), id, userID, entity.SmsStatus(req.Status), req.Error); err != nil {
-		if errors.Is(err, apperr.ErrInvalidSmsStatus) {
+	if err != nil {
+		switch {
+		case errors.Is(err, apperr.ErrInvalidSmsStatus):
 			c.JSON(http.StatusConflict, gin.H{"error": "invalid sms status transition"})
-			return
+		case errors.Is(err, apperr.ErrInvalidSimID):
+			shared.RespondInvalidRequest(c, errInvalidSimID)
+		default:
+			h.log.Error("update sms status failed", zap.String("sms_id", rawID), zap.Error(err))
+			shared.RespondInternalError(c)
 		}
-		h.log.Error("update sms status failed", zap.String("sms_id", rawID), zap.Error(err))
-		shared.RespondInternalError(c)
 		return
 	}
 

@@ -16,6 +16,16 @@ type IncomingItem struct {
 	SimID   *uuid.UUID
 }
 
+type UpdateDeviceTookParams struct {
+	SmsID    uuid.UUID
+	UserID   uuid.UUID
+	DeviceID uuid.UUID
+	SimSlot  *int32
+	SimID    *string
+	Status   entity.SmsStatus
+	Error    *string
+}
+
 type ListSmsParams struct {
 	UserID          uuid.UUID
 	Page            int32
@@ -35,6 +45,10 @@ type SmsTransport interface {
 	ConnectedDevicesForUser(userID uuid.UUID) []*entity.Device
 }
 
+type SimFinder interface {
+	GetByDeviceAndSlot(ctx context.Context, deviceID uuid.UUID, slot int32) (entity.Sim, error)
+}
+
 type SmsRepository interface {
 	Create(ctx context.Context, sms *entity.Sms) (*entity.Sms, error)
 	FindByID(ctx context.Context, id, userID uuid.UUID) (*entity.Sms, error)
@@ -52,11 +66,12 @@ type SmsRepository interface {
 type SmsService struct {
 	smsRepo   SmsRepository
 	transport SmsTransport
+	simFinder SimFinder
 	log       *zap.Logger
 }
 
-func NewSmsService(smsRepo SmsRepository, transport SmsTransport, log *zap.Logger) *SmsService {
-	return &SmsService{smsRepo: smsRepo, transport: transport, log: log.Named("sms-service")}
+func NewSmsService(smsRepo SmsRepository, transport SmsTransport, simFinder SimFinder, log *zap.Logger) *SmsService {
+	return &SmsService{smsRepo: smsRepo, transport: transport, simFinder: simFinder, log: log.Named("sms-service")}
 }
 
 // Send создаёт новое исходящее SMS со статусом pending.
@@ -174,16 +189,46 @@ func (s *SmsService) FindPendingForDevice(ctx context.Context, userID, deviceID 
 }
 
 // UpdateDeviceTook обновляет device_took_id, sim_took_id, статус и текст ошибки SMS.
-func (s *SmsService) UpdateDeviceTook(ctx context.Context, smsID, userID, deviceID uuid.UUID, simTookID *uuid.UUID, status entity.SmsStatus, errMsg *string) error {
-	currentSms, err := s.smsRepo.FindByID(ctx, smsID, userID)
+// simSlot имеет приоритет над simID: если резолв по слоту не удался, sim_took_id
+// остаётся не заданным (устройство могло сообщить занятый/несуществующий слот).
+func (s *SmsService) UpdateDeviceTook(ctx context.Context, params UpdateDeviceTookParams) error {
+	simTookID, err := s.resolveSimTookID(ctx, params.DeviceID, params.SimSlot, params.SimID)
+	if err != nil {
+		return err
+	}
+
+	currentSms, err := s.smsRepo.FindByID(ctx, params.SmsID, params.UserID)
 	if err != nil {
 		s.log.Error("failed to get sms for status check", zap.Error(err))
 		return err
 	}
-	if !entity.CanTransition(currentSms.Status, status) {
+	if !entity.CanTransition(currentSms.Status, params.Status) {
 		return apperr.ErrInvalidSmsStatus
 	}
-	return s.smsRepo.UpdateDeviceTook(ctx, smsID, deviceID, simTookID, status, errMsg)
+	if err := s.smsRepo.UpdateDeviceTook(ctx, params.SmsID, params.DeviceID, simTookID, params.Status, params.Error); err != nil {
+		return err
+	}
+
+	s.DispatchNextSmsForDevice(ctx, &entity.Device{ID: params.DeviceID, UserID: params.UserID})
+	return nil
+}
+
+func (s *SmsService) resolveSimTookID(ctx context.Context, deviceID uuid.UUID, simSlot *int32, simID *string) (*uuid.UUID, error) {
+	if simSlot != nil {
+		sim, err := s.simFinder.GetByDeviceAndSlot(ctx, deviceID, *simSlot)
+		if err != nil {
+			return nil, nil
+		}
+		return &sim.ID, nil
+	}
+	if simID != nil && *simID != "" {
+		parsed, err := uuid.Parse(*simID)
+		if err != nil {
+			return nil, apperr.ErrInvalidSimID
+		}
+		return &parsed, nil
+	}
+	return nil, nil
 }
 
 // CreateIncoming создаёт запись входящего SMS.

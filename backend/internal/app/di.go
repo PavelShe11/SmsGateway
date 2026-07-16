@@ -124,7 +124,11 @@ func (d *diContainer) SessionRepo() *repo.SessionRepo {
 
 func (d *diContainer) EmailSender() *sender.Email {
 	if d.emailSender == nil {
-		d.emailSender = sender.NewEmail(d.Config().SMTP, d.Logger(), d.Config().App.Debug)
+		d.emailSender = sender.NewEmail(
+			d.Config().SMTP, 
+			d.Logger(), 
+			d.Config().App.Debug,
+		)
 		closer.Add("email-sender", func(_ context.Context) error {
 			d.emailSender.Close()
 			return nil
@@ -148,7 +152,10 @@ func (d *diContainer) AuthService() *service.AuthService {
 
 func (d *diContainer) AuthHandler() *handler.AuthHandler {
 	if d.authHandler == nil {
-		d.authHandler = handler.NewAuthHandler(d.AuthService(), d.Logger())
+		d.authHandler = handler.NewAuthHandler(
+			d.AuthService(), 
+			d.Logger(),
+		)
 	}
 	return d.authHandler
 }
@@ -176,14 +183,21 @@ func (d *diContainer) ApiKeyRepo() *repo.ApiKeyRepo {
 
 func (d *diContainer) SmsService() *service.SmsService {
 	if d.smsService == nil {
-		d.smsService = service.NewSmsService(d.SmsRepo(), d.WsHub(), d.Logger())
+		d.smsService = service.NewSmsService(
+			d.SmsRepo(), 
+			d.WsHub(), 
+			d.SimRepo(), 
+			d.Logger())
 	}
 	return d.smsService
 }
 
 func (d *diContainer) ApiKeyService() *service.ApiKeyService {
 	if d.apiKeyService == nil {
-		d.apiKeyService = service.NewApiKeyService(d.ApiKeyRepo(), d.Logger())
+		d.apiKeyService = service.NewApiKeyService(
+			d.ApiKeyRepo(), 
+			d.Logger(),
+		)
 	}
 	return d.apiKeyService
 }
@@ -197,14 +211,20 @@ func (d *diContainer) WsHub() *ws.Hub {
 
 func (d *diContainer) SmsHandler() *handler.SmsHandler {
 	if d.smsHandler == nil {
-		d.smsHandler = handler.NewSmsHandler(d.SmsService(), d.SimRepo(), d.Logger())
+		d.smsHandler = handler.NewSmsHandler(
+			d.SmsService(),
+			d.SimRepo(),
+			d.Logger(),
+		)
 	}
 	return d.smsHandler
 }
 
 func (d *diContainer) ApiKeyHandler() *handler.ApiKeyHandler {
 	if d.apiKeyHandler == nil {
-		d.apiKeyHandler = handler.NewApiKeyHandler(d.ApiKeyService(), d.Logger())
+		d.apiKeyHandler = handler.NewApiKeyHandler(
+			d.ApiKeyService(), 
+			d.Logger())
 	}
 	return d.apiKeyHandler
 }
@@ -225,28 +245,47 @@ func (d *diContainer) BindingSessionRepo() *repo.BindingSessionRepo {
 
 func (d *diContainer) DeviceService() *service.DeviceService {
 	if d.deviceService == nil {
-		d.deviceService = service.NewDeviceService(d.DeviceRepo(), d.BindingSessionRepo(), d.SimRepo(), d.SmsRepo(), d.WsHub(), d.Logger())
+		d.deviceService = service.NewDeviceService(
+			d.DeviceRepo(), 
+			d.BindingSessionRepo(), 
+			d.SimRepo(), 
+			d.SmsRepo(), 
+			d.WsHub(), 
+			d.Logger(),
+		)
 	}
 	return d.deviceService
 }
 
 func (d *diContainer) DeviceHandler() *handler.DevicesHandler {
 	if d.deviceHandler == nil {
-		d.deviceHandler = handler.NewDevicesHandler(d.DeviceService(), d.WsHub(), d.SmsService(), d.Config().HTTP.ApiURL, d.Logger())
+		d.deviceHandler = handler.NewDevicesHandler(
+			d.DeviceService(),
+			d.WsHub(),
+			d.SmsService(),
+			d.Config().HTTP.ApiURL,
+			d.Logger(),
+		)
 	}
 	return d.deviceHandler
 }
 
 func (d *diContainer) StatsService() *service.StatsService {
 	if d.statsService == nil {
-		d.statsService = service.NewStatsService(d.SmsRepo(), d.DeviceRepo())
+		d.statsService = service.NewStatsService(
+			d.SmsRepo(), 
+			d.DeviceRepo(),
+		)
 	}
 	return d.statsService
 }
 
 func (d *diContainer) StatsHandler() *handler.StatsHandler {
 	if d.statsHandler == nil {
-		d.statsHandler = handler.NewStatsHandler(d.StatsService(), d.Logger())
+		d.statsHandler = handler.NewStatsHandler(
+			d.StatsService(), 
+			d.Logger(),
+		)
 	}
 	return d.statsHandler
 }
@@ -264,7 +303,13 @@ func (d *diContainer) ConnectHandler() *handler.ConnectHandler {
 
 func (d *diContainer) WsHandler() *ws.Handler {
 	if d.wsHandler == nil {
-		d.wsHandler = ws.NewHandler(d.DeviceService(), d.SmsService(), d.WsHub(), d.Logger(), d.Config())
+		d.wsHandler = ws.NewHandler(
+			d.DeviceService(), 
+			d.SmsService(), 
+			d.WsHub(), 
+			d.Logger(), 
+			d.Config(),
+		)
 	}
 	return d.wsHandler
 }

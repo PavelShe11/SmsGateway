@@ -16,6 +16,7 @@ var (
 	ErrSmsNotFound       = errors.New("sms not found")
 	ErrInvalidSmsStatus  = errors.New("invalid sms status transition")
 	ErrNoDeviceAvailable = errors.New("no device available for sending")
+	ErrInvalidSimID      = errors.New("invalid sim_id format")
 
 	// ApiKey
 	ErrApiKeyInactive = errors.New("api key is inactive")
