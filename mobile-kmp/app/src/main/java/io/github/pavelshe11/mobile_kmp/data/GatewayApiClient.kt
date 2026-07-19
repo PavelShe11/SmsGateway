@@ -4,11 +4,9 @@ import dev.zacsweers.metro.Inject
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.delete
-import io.ktor.client.request.get
 import io.ktor.client.request.patch
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
-import io.ktor.http.URLBuilder
 import io.ktor.http.appendPathSegments
 import io.ktor.http.isSuccess
 import kotlinx.serialization.SerialName
@@ -28,6 +26,13 @@ data class BindResponse(
 
 @Serializable
 private data class ErrorResponse(val error: String? = null)
+
+@Serializable
+private data class BindRequest(
+    val name: String,
+    @SerialName("android_id")
+    val androidId: String,
+)
 
 @Serializable
 private data class SmsStatusRequest(
@@ -51,11 +56,10 @@ private data class ReceiveSmsRequest(
 @Inject
 class GatewayApiClient(private val http: HttpClient) {
 
-    suspend fun bindDevice(connectUrl: String, deviceName: String): Result<BindResponse> = runCatching {
-        val url = URLBuilder(connectUrl.trim()).apply {
-            parameters.append("name", deviceName)
-        }.buildString()
-        val response = http.get(url)
+    suspend fun bindDevice(connectUrl: String, deviceName: String, androidId: String): Result<BindResponse> = runCatching {
+        val response = http.post(connectUrl.trim()) {
+            setBody(BindRequest(deviceName, androidId))
+        }
         check(response.status.isSuccess()) {
             runCatching { response.body<ErrorResponse>().error }.getOrNull()
                 ?: "HTTP ${response.status.value}"

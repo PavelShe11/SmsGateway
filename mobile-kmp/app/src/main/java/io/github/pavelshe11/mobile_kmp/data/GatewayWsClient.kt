@@ -69,6 +69,12 @@ class GatewayWsClient(
     data class SimInfo(
         val slot: Int,
         val operator: String,
+        @SerialName("subscription_id")
+        val subscriptionId: Int,
+        @SerialName("carrier_id")
+        val carrierId: Int?,
+        @SerialName("phone_number")
+        val phoneNumber: String,
     )
 
     @Serializable
@@ -167,7 +173,9 @@ class GatewayWsClient(
                 Command.Heartbeat(
                     battery = deviceInfo.getBatteryLevel(),
                     isCharging = deviceInfo.isCharging(),
-                    simList = deviceInfo.getSimList().map { SimInfo(it.slot, it.operator) },
+                    simList = deviceInfo.getSimList().map {
+                        SimInfo(it.slot, it.operator, it.subscriptionId, it.carrierId, it.phoneNumber)
+                    },
                     agentVersion = deviceInfo.getAppVersion(),
                     androidVersion = deviceInfo.getAndroidVersion(),
                 )

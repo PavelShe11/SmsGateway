@@ -164,6 +164,7 @@
           </SectionHead>
           <div :style="{ display:'flex', flexDirection:'column', gap:'8px', opacity: d.is_online ? 1 : 0.5 }">
             <div v-for="s in (d.sim_list || [])" :key="s.slot"
+              :title="simTooltip(s)"
               style="display:flex;align-items:center;gap:10px;padding:10px;background:#161616;border-radius:8px;border:1px solid #242424">
               <div style="width:32px;height:32px;border-radius:8px;background:#202020;border:1px solid #2E2E2E;display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:14px;font-weight:700;color:#FF6400">
                 {{ s.slot }}
@@ -171,6 +172,7 @@
               <div style="flex:1">
                 <div style="font-size:13px;font-weight:600;color:#FFFFFF">Слот {{ s.slot }}</div>
                 <div style="font-size:11px;color:#666666">{{ s.operator || '—' }}</div>
+                <div v-if="s.phone_number" style="font-size:11px;color:#666666;font-family:'JetBrains Mono',monospace;margin-top:1px">{{ s.phone_number }}</div>
               </div>
               <span v-if="d.is_online" style="font-size:11px;color:#3ECF6A;font-weight:600">сигнал ок</span>
             </div>
@@ -343,7 +345,7 @@ async function load() {
 const simOptions = computed(() => {
   const sims = (d.value?.sim_list || []).map(s => ({
     value: String(s.slot),
-    label: `Слот ${s.slot}${s.operator ? ` · ${s.operator}` : ''}`,
+    label: `Слот ${s.slot}${s.operator ? ` · ${s.operator}` : ''}${s.phone_number ? ` · ${s.phone_number}` : ''}`,
   }))
   return [
     { value: '-2', label: 'Авто' },
@@ -356,6 +358,13 @@ const simSummary = computed(() => {
   if (!sims.length) return 'нет SIM'
   return sims.map(s => s.operator).filter(Boolean).join(' · ') || '—'
 })
+
+function simTooltip(s) {
+  const parts = []
+  if (s.subscription_id != null) parts.push(`Subscription ID: ${s.subscription_id}`)
+  if (s.carrier_id != null) parts.push(`Carrier ID: ${s.carrier_id}`)
+  return parts.join('\n')
+}
 
 const recentSms = computed(() =>
   smsStore.smsList.filter(r => r.device_id === deviceId.value || r.device_took_id === deviceId.value).slice(0, 10)

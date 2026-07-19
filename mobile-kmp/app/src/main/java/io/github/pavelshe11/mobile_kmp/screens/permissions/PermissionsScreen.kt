@@ -133,13 +133,16 @@ private fun PageContent(child: PermissionsComponent.Child, canFinish: Boolean) {
         )
         is PermissionsComponent.Child.Phone -> PermissionScreen(
             component = child.component,
-            permissions = arrayOf(Manifest.permission.READ_PHONE_STATE),
+            permissions = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+                arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_PHONE_NUMBERS)
+            else
+                arrayOf(Manifest.permission.READ_PHONE_STATE),
             icon = { Text("📞", fontSize = 22.sp) },
             tag = "Опционально",
             title = "Телефон",
-            description = "Нужно для определения количества SIM-карт и выбора конкретной SIM для отправки сообщений.",
+            description = "Нужно для определения количества SIM-карт, их номеров и выбора конкретной SIM для отправки сообщений.",
             actionLabel = "Разрешить доступ к телефону",
-            consequence = "выбор SIM в настройках будет недоступен — используется SIM по умолчанию системы.",
+            consequence = "выбор SIM в настройках будет недоступен — используется SIM по умолчанию системы, а привязка SIM к серверу будет менее точной.",
         )
         is PermissionsComponent.Child.Notifications -> PermissionScreen(
             component = child.component,

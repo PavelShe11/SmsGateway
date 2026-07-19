@@ -38,6 +38,7 @@ func mapDevice(row sqlcdb.Device) *entity.Device {
 		CreatedAt:      row.CreatedAt,
 		AgentVersion:   nullStringToPtr(row.AgentVersion),
 		AndroidVersion: nullStringToPtr(row.AndroidVersion),
+		AndroidID:      nullStringToPtr(row.AndroidID),
 	}
 	if row.LastOnlineAt.Valid {
 		d.LastOnlineAt = &row.LastOnlineAt.Time
@@ -63,6 +64,7 @@ func mapDeviceListRow(row sqlcdb.FindAllDevicesByUserIDRow) *entity.Device {
 		CreatedAt:      row.CreatedAt,
 		AgentVersion:   nullStringToPtr(row.AgentVersion),
 		AndroidVersion: nullStringToPtr(row.AndroidVersion),
+		AndroidID:      nullStringToPtr(row.AndroidID),
 	}
 	if row.LastOnlineAt.Valid {
 		d.LastOnlineAt = &row.LastOnlineAt.Time
@@ -88,6 +90,7 @@ func mapDeviceByIDRow(row sqlcdb.FindDeviceByIDRow) *entity.Device {
 		CreatedAt:      row.CreatedAt,
 		AgentVersion:   nullStringToPtr(row.AgentVersion),
 		AndroidVersion: nullStringToPtr(row.AndroidVersion),
+		AndroidID:      nullStringToPtr(row.AndroidID),
 	}
 	if row.LastOnlineAt.Valid {
 		d.LastOnlineAt = &row.LastOnlineAt.Time
@@ -148,12 +151,13 @@ func (r *DeviceRepo) Delete(ctx context.Context, id, userID uuid.UUID) error {
 	})
 }
 
-func (r *DeviceRepo) Create(ctx context.Context, userID uuid.UUID, name, tokenHash, shortID string) (*entity.Device, error) {
+func (r *DeviceRepo) Create(ctx context.Context, userID uuid.UUID, name, tokenHash, shortID, androidID string) (*entity.Device, error) {
 	row, err := r.q.CreateDevice(ctx, sqlcdb.CreateDeviceParams{
 		UserID:    userID,
 		TokenHash: tokenHash,
 		Name:      name,
 		ShortID:   shortID,
+		AndroidID: sql.NullString{String: androidID, Valid: androidID != ""},
 	})
 	if err != nil {
 		return nil, err
@@ -200,6 +204,70 @@ func (r *DeviceRepo) SetOnline(ctx context.Context, id uuid.UUID, isOnline bool)
 		ID:       id,
 		IsOnline: isOnline,
 	})
+}
+
+func mapDeviceByUserIDAndAndroidIDRow(row sqlcdb.FindDeviceByUserIDAndAndroidIDRow) *entity.Device {
+	d := &entity.Device{
+		ID:             row.ID,
+		UserID:         row.UserID,
+		TokenHash:      row.TokenHash,
+		Name:           row.Name,
+		ShortID:        row.ShortID,
+		IsActive:       row.IsActive,
+		ToSim:          row.ToSim,
+		SmsDelay:       row.SmsDelay,
+		Battery:        row.Battery,
+		IsCharging:     row.IsCharging,
+		IsOnline:       row.IsOnline,
+		Queue:          row.Queue,
+		SimList:        entity.ParseSimList(row.SimList),
+		CreatedAt:      row.CreatedAt,
+		AgentVersion:   nullStringToPtr(row.AgentVersion),
+		AndroidVersion: nullStringToPtr(row.AndroidVersion),
+		AndroidID:      nullStringToPtr(row.AndroidID),
+	}
+	if row.LastOnlineAt.Valid {
+		d.LastOnlineAt = &row.LastOnlineAt.Time
+	}
+	return d
+}
+
+func (r *DeviceRepo) FindByUserIDAndAndroidID(ctx context.Context, userID uuid.UUID, androidID string) (*entity.Device, error) {
+	row, err := r.q.FindDeviceByUserIDAndAndroidID(ctx, sqlcdb.FindDeviceByUserIDAndAndroidIDParams{
+		UserID:    userID,
+		AndroidID: sql.NullString{String: androidID, Valid: true},
+	})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, apperr.ErrNotFound
+		}
+		return nil, err
+	}
+	return mapDeviceByUserIDAndAndroidIDRow(row), nil
+}
+
+func (r *DeviceRepo) Rebind(ctx context.Context, id uuid.UUID, tokenHash string) (*entity.Device, error) {
+	row, err := r.q.RebindDevice(ctx, sqlcdb.RebindDeviceParams{
+		ID:        id,
+		TokenHash: tokenHash,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return mapDevice(row), nil
+}
+
+// FindUserIDByDeviceID возвращает владельца устройства. Используется во внутренних,
+// уже аутентифицированных по device_token путях (например heartbeat), где userID ещё не известен.
+func (r *DeviceRepo) FindUserIDByDeviceID(ctx context.Context, deviceID uuid.UUID) (uuid.UUID, error) {
+	userID, err := r.q.GetDeviceUserID(ctx, deviceID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return uuid.Nil, apperr.ErrNotFound
+		}
+		return uuid.Nil, err
+	}
+	return userID, nil
 }
 
 func (r *DeviceRepo) GetStatsSummary(ctx context.Context, userID uuid.UUID) (entity.DeviceStatsSummary, error) {

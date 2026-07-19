@@ -354,7 +354,10 @@ const simOptions = computed(() => {
   if (!dev || !dev.sim_list?.length) return [{ value: '-2', label: 'Авто' }]
   return [
     { value: '-2', label: 'Авто' },
-    ...dev.sim_list.filter(s => s.id).map(s => ({ value: s.id, label: `Слот ${s.slot} · ${s.operator || ''}` })),
+    ...dev.sim_list.filter(s => s.id).map(s => ({
+      value: s.id,
+      label: `Слот ${s.slot} · ${s.operator || ''}${s.phone_number ? ` · ${s.phone_number}` : ''}`,
+    })),
   ]
 })
 

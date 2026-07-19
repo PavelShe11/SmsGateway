@@ -260,6 +260,9 @@ paths:
                   type: string
                   format: uuid
                   description: UUID SIM-карты. Если указан — отправка через конкретную SIM (и соответствующее устройство). Если не указан — устройство использует SIM по умолчанию.
+                from_phone_number:
+                  type: string
+                  description: Номер телефона конкретной SIM-карты отправителя. Взаимоисключающе с device_id и sim_id — сервер сам находит SIM и устройство по номеру.
       responses:
         '200':
           description: SMS принята в очередь
@@ -600,12 +603,13 @@ paths:
   # ─── Connect ─────────────────────────────────────────────────────────────────
 
   /connect/{id}:
-    get:
+    post:
       operationId: connectBind
       tags: [ Connect ]
       summary: Привязка устройства
       description: |
-        Без авторизации. Одноразовая ссылка — создаёт устройство и возвращает токен и URL API.
+        Без авторизации. Одноразовая ссылка — создаёт устройство (или переиспользует существующее по android_id)
+        и возвращает токен и URL API.
       parameters:
         - name: id
           in: path
@@ -614,12 +618,20 @@ paths:
             type: string
             format: uuid
           description: UUID ссылки для подключения
-        - name: name
-          in: query
-          required: true
-          schema:
-            type: string
-          description: Название устройства (модель), передаётся приложением
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ name ]
+              properties:
+                name:
+                  type: string
+                  description: Название устройства (модель), передаётся приложением
+                android_id:
+                  type: string
+                  description: ANDROID_ID устройства (для восстановления привязки после переустановки)
       responses:
         '200':
           description: Устройство создано

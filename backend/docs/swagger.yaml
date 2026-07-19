@@ -26,6 +26,13 @@ definitions:
       expires_at:
         type: integer
     type: object
+  internal_infra_inbound_http_handler.connectRequest:
+    properties:
+      android_id:
+        type: string
+      name:
+        type: string
+    type: object
   internal_infra_inbound_http_handler.connectResponse:
     properties:
       api_url:
@@ -58,6 +65,8 @@ definitions:
   internal_infra_inbound_http_handler.deviceResponse:
     properties:
       agent_version:
+        type: string
+      android_id:
         type: string
       android_version:
         type: string
@@ -188,6 +197,8 @@ definitions:
     properties:
       device_id:
         type: string
+      from_phone_number:
+        type: string
       message:
         type: string
       phone_number:
@@ -200,11 +211,17 @@ definitions:
     type: object
   internal_infra_inbound_http_handler.simResponse:
     properties:
+      carrier_id:
+        type: integer
       id:
         type: string
       operator:
         type: string
+      phone_number:
+        type: string
       slot:
+        type: integer
+      subscription_id:
         type: integer
     type: object
   internal_infra_inbound_http_handler.smsResponse:
@@ -491,18 +508,21 @@ paths:
       tags:
       - Auth
   /connect/{id}:
-    get:
+    post:
+      consumes:
+      - application/json
       parameters:
       - description: UUID ссылки для подключения
         in: path
         name: id
         required: true
         type: string
-      - description: Название устройства (передаётся приложением)
-        in: query
-        name: name
+      - description: Данные устройства
+        in: body
+        name: request
         required: true
-        type: string
+        schema:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.connectRequest'
       produces:
       - application/json
       responses:
@@ -887,6 +907,10 @@ paths:
     post:
       consumes:
       - application/json
+      description: |-
+        Устройство-отправитель можно задать явно через device_id/sim_id, либо указать
+        from_phone_number — номер конкретной SIM-карты; from_phone_number взаимоисключающе
+        с device_id и sim_id. Если ничего не указано, устройство выбирается автоматически.
       parameters:
       - description: Параметры отправки
         in: body

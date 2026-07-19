@@ -20,7 +20,7 @@ type DeviceServiceInterface interface {
 	EditDevice(ctx context.Context, id, userID uuid.UUID, isActive *bool, toSim *int32, smsDelay *int32, name *string) error
 	DeleteDevice(ctx context.Context, id, userID uuid.UUID) error
 	CreateBindingSession(ctx context.Context, userID uuid.UUID) (*entity.DeviceBindingSession, error)
-	BindDeviceByID(ctx context.Context, bindingID uuid.UUID, name string) (*entity.Device, string, error)
+	BindDeviceByID(ctx context.Context, bindingID uuid.UUID, name, androidID string) (*entity.Device, string, error)
 }
 
 /*
@@ -64,9 +64,12 @@ type connectLinkResponse struct {
 }
 
 type simResponse struct {
-	ID       string `json:"id"`
-	Slot     int    `json:"slot"`
-	Operator string `json:"operator"`
+	ID             string  `json:"id"`
+	Slot           int     `json:"slot"`
+	Operator       string  `json:"operator"`
+	SubscriptionID *int64  `json:"subscription_id,omitempty"`
+	CarrierID      *int32  `json:"carrier_id,omitempty"`
+	PhoneNumber    *string `json:"phone_number,omitempty"`
 }
 
 type deviceResponse struct {
@@ -84,12 +87,20 @@ type deviceResponse struct {
 	SimList        []simResponse `json:"sim_list"`
 	AgentVersion   *string       `json:"agent_version"`
 	AndroidVersion *string       `json:"android_version"`
+	AndroidID      *string       `json:"android_id"`
 }
 
 func deviceToResponse(d *entity.Device) deviceResponse {
 	sims := make([]simResponse, 0, len(d.SimList))
 	for _, s := range d.SimList {
-		sims = append(sims, simResponse{ID: s.ID, Slot: s.Slot, Operator: s.Operator})
+		sims = append(sims, simResponse{
+			ID:             s.ID,
+			Slot:           s.Slot,
+			Operator:       s.Operator,
+			SubscriptionID: s.SubscriptionID,
+			CarrierID:      s.CarrierID,
+			PhoneNumber:    s.PhoneNumber,
+		})
 	}
 
 	resp := deviceResponse{
@@ -106,6 +117,7 @@ func deviceToResponse(d *entity.Device) deviceResponse {
 		SimList:        sims,
 		AgentVersion:   d.AgentVersion,
 		AndroidVersion: d.AndroidVersion,
+		AndroidID:      d.AndroidID,
 	}
 	if d.LastOnlineAt != nil {
 		ts := d.LastOnlineAt.Unix()

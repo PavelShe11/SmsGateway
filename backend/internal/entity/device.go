@@ -8,29 +8,33 @@ import (
 )
 
 type SimInfo struct {
-	ID       string `json:"id,omitempty"`
-	Slot     int    `json:"slot"`
-	Operator string `json:"operator"`
+	ID             string  `json:"id,omitempty"`
+	Slot           int     `json:"slot"`
+	Operator       string  `json:"operator"`
+	SubscriptionID *int64  `json:"subscription_id,omitempty"`
+	CarrierID      *int32  `json:"carrier_id,omitempty"`
+	PhoneNumber    *string `json:"phone_number,omitempty"`
 }
 
 type Device struct {
-	ID           uuid.UUID
-	UserID       uuid.UUID
-	TokenHash    string
-	Name         string
-	ShortID      string
-	IsActive     bool
-	ToSim        int32
-	SmsDelay     int32
-	Battery      int32
-	IsCharging   bool
-	IsOnline     bool
-	Queue        int32
+	ID             uuid.UUID
+	UserID         uuid.UUID
+	TokenHash      string
+	Name           string
+	ShortID        string
+	IsActive       bool
+	ToSim          int32
+	SmsDelay       int32
+	Battery        int32
+	IsCharging     bool
+	IsOnline       bool
+	Queue          int32
 	LastOnlineAt   *time.Time
 	SimList        []SimInfo
 	CreatedAt      time.Time
 	AgentVersion   *string
 	AndroidVersion *string
+	AndroidID      *string
 }
 
 type DeviceStatsSummary struct {

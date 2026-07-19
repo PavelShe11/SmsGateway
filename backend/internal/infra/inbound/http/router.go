@@ -48,11 +48,6 @@ func NewRouter(
 		AllowCredentials: true,
 	}))
 
-	// Swagger UI: 4 документа по способу авторизации.
-	// /swagger/all/     — все эндпоинты
-	// /swagger/session/ — только sessionAuth
-	// /swagger/apikey/  — только apiKeyAuth
-	// /swagger/device/  — только deviceToken
 	g.GET("/swagger/all/*any", ginSwagger.WrapHandler(swaggerFiles.Handler, ginSwagger.URL("../doc-all.json")))
 	g.GET("/swagger/session/*any", ginSwagger.WrapHandler(swaggerFiles.Handler, ginSwagger.URL("../doc-session.json")))
 	g.GET("/swagger/apikey/*any", ginSwagger.WrapHandler(swaggerFiles.Handler, ginSwagger.URL("../doc-apikey.json")))
@@ -121,7 +116,7 @@ func NewRouter(
 
 	g.GET("/stats", authMiddleware, statsHandler.Get)
 
-	g.GET("/connect/:id", connectHandler.Handle)
+	g.POST("/connect/:id", connectHandler.Handle)
 
 	g.GET("/ws", wsHandler.ServeWS)
 

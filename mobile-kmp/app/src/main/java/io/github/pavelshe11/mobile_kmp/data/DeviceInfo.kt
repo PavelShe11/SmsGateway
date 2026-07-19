@@ -2,6 +2,9 @@ package io.github.pavelshe11.mobile_kmp.data
 
 import android.content.Context
 import android.os.BatteryManager
+import android.os.Build
+import android.provider.Settings
+import android.telephony.SubscriptionInfo
 import android.telephony.SubscriptionManager
 import dev.zacsweers.metro.Inject
 import io.github.pavelshe11.mobile_kmp.BuildConfig
@@ -11,7 +14,10 @@ class DeviceInfo(private val context: Context) {
 
     data class SimInfo(
         val slot: Int,
-        val operator: String
+        val operator: String,
+        val subscriptionId: Int,
+        val carrierId: Int?,
+        val phoneNumber: String,
     )
 
     fun getBatteryLevel(): Int {
@@ -31,7 +37,10 @@ class DeviceInfo(private val context: Context) {
             sm.activeSubscriptionInfoList.orEmpty().map { info ->
                 SimInfo(
                     info.simSlotIndex,
-                    info.carrierName?.toString() ?: "Unknown"
+                    info.carrierName?.toString() ?: "Unknown",
+                    info.subscriptionId,
+                    getCarrierId(info),
+                    getPhoneNumber(sm, info.subscriptionId),
                 )
             }
         } catch (_: SecurityException) {
@@ -39,8 +48,25 @@ class DeviceInfo(private val context: Context) {
         }
     }
 
+    private fun getCarrierId(info: SubscriptionInfo): Int? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) info.carrierId else null
+
+    private fun getPhoneNumber(sm: SubscriptionManager, subscriptionId: Int): String = try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            sm.getPhoneNumber(subscriptionId)
+        } else {
+            @Suppress("DEPRECATION")
+            sm.getActiveSubscriptionInfo(subscriptionId)?.number ?: ""
+        }
+    } catch (_: SecurityException) {
+        ""
+    }
+
     fun getAppVersion(): String = BuildConfig.VERSION_NAME
 
-    fun getAndroidVersion(): String = android.os.Build.VERSION.RELEASE
+    fun getAndroidVersion(): String = Build.VERSION.RELEASE
+
+    fun getAndroidId(): String =
+        Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID) ?: ""
 
 }

@@ -7,6 +7,7 @@ import com.arkivanov.mvikotlin.core.store.Store
 import com.arkivanov.mvikotlin.core.store.StoreFactory
 import com.arkivanov.mvikotlin.extensions.coroutines.CoroutineExecutor
 import io.github.pavelshe11.mobile_kmp.data.AppStorage
+import io.github.pavelshe11.mobile_kmp.data.DeviceInfo
 import io.github.pavelshe11.mobile_kmp.data.GatewayApiClient
 import dev.zacsweers.metro.Inject
 import kotlinx.coroutines.launch
@@ -50,6 +51,7 @@ private sealed interface Result {
 private class BindExecutor(
     private val storage: AppStorage,
     private val apiClient: GatewayApiClient,
+    private val deviceInfo: DeviceInfo,
 ) : CoroutineExecutor<BindStore.Intent, Nothing, BindStore.State, Result, BindStore.Label>() {
 
     override fun executeIntent(intent: BindStore.Intent) {
@@ -70,7 +72,7 @@ private class BindExecutor(
         scope.launch {
             dispatch(Result.Loading)
             val deviceName = Build.MODEL
-            apiClient.bindDevice(connectUrl, deviceName)
+            apiClient.bindDevice(connectUrl, deviceName, deviceInfo.getAndroidId())
                 .onSuccess { body ->
                     storage.saveDeviceId(body.deviceId)
                     storage.saveShortDeviceId(body.shortDeviceId)
@@ -80,8 +82,7 @@ private class BindExecutor(
                     storage.saveConnectionRequested(true)
                     dispatch(Result.Success)
                     publish(BindStore.Label.Bound)
-                }
-                .onFailure { e ->
+                }.onFailure { e ->
                     dispatch(Result.Error(e.message ?: "Не удалось подключить устройство"))
                 }
         }
@@ -103,13 +104,14 @@ private object BindReducer : Reducer<BindStore.State, Result> {
 class BindStoreFactory(
     private val storage: AppStorage,
     private val apiClient: GatewayApiClient,
+    private val deviceInfo: DeviceInfo,
     private val storeFactory: StoreFactory,
 ) {
     fun create(stateKeeper: StateKeeper): BindStore =
         object : BindStore, Store<BindStore.Intent, BindStore.State, BindStore.Label> by storeFactory.create(
             name = NAME_STORE,
             initialState = stateKeeper.consume(NAME_STATE, BindStore.State.serializer()) ?: BindStore.State(),
-            executorFactory = { BindExecutor(storage, apiClient) },
+            executorFactory = { BindExecutor(storage, apiClient, deviceInfo) },
             reducer = BindReducer,
         ) {}.also {
             stateKeeper.register(NAME_STATE, BindStore.State.serializer()) {

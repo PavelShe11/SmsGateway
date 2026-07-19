@@ -7,65 +7,147 @@ package sqlcdb
 
 import (
 	"context"
+	"database/sql"
 
 	"github.com/google/uuid"
 )
 
 const getSimByDeviceAndSlot = `-- name: GetSimByDeviceAndSlot :one
-SELECT id, device_id, slot, operator FROM sims WHERE device_id = $1 AND slot = $2 LIMIT 1
+SELECT id, user_id, device_id, slot, operator, subscription_id, carrier_id, phone_number FROM sims WHERE device_id = $1 AND slot = $2 LIMIT 1
 `
 
 type GetSimByDeviceAndSlotParams struct {
-	DeviceID uuid.UUID `json:"device_id"`
-	Slot     int32     `json:"slot"`
+	DeviceID uuid.NullUUID `json:"device_id"`
+	Slot     sql.NullInt32 `json:"slot"`
 }
 
-func (q *Queries) GetSimByDeviceAndSlot(ctx context.Context, arg GetSimByDeviceAndSlotParams) (Sim, error) {
+type GetSimByDeviceAndSlotRow struct {
+	ID             uuid.UUID      `json:"id"`
+	UserID         uuid.UUID      `json:"user_id"`
+	DeviceID       uuid.NullUUID  `json:"device_id"`
+	Slot           sql.NullInt32  `json:"slot"`
+	Operator       string         `json:"operator"`
+	SubscriptionID sql.NullInt64  `json:"subscription_id"`
+	CarrierID      sql.NullInt32  `json:"carrier_id"`
+	PhoneNumber    sql.NullString `json:"phone_number"`
+}
+
+func (q *Queries) GetSimByDeviceAndSlot(ctx context.Context, arg GetSimByDeviceAndSlotParams) (GetSimByDeviceAndSlotRow, error) {
 	row := q.db.QueryRowContext(ctx, getSimByDeviceAndSlot, arg.DeviceID, arg.Slot)
-	var i Sim
+	var i GetSimByDeviceAndSlotRow
 	err := row.Scan(
 		&i.ID,
+		&i.UserID,
 		&i.DeviceID,
 		&i.Slot,
 		&i.Operator,
+		&i.SubscriptionID,
+		&i.CarrierID,
+		&i.PhoneNumber,
 	)
 	return i, err
 }
 
 const getSimByID = `-- name: GetSimByID :one
-SELECT id, device_id, slot, operator FROM sims WHERE id = $1 LIMIT 1
+SELECT id, user_id, device_id, slot, operator, subscription_id, carrier_id, phone_number FROM sims WHERE id = $1 LIMIT 1
 `
 
-func (q *Queries) GetSimByID(ctx context.Context, id uuid.UUID) (Sim, error) {
+type GetSimByIDRow struct {
+	ID             uuid.UUID      `json:"id"`
+	UserID         uuid.UUID      `json:"user_id"`
+	DeviceID       uuid.NullUUID  `json:"device_id"`
+	Slot           sql.NullInt32  `json:"slot"`
+	Operator       string         `json:"operator"`
+	SubscriptionID sql.NullInt64  `json:"subscription_id"`
+	CarrierID      sql.NullInt32  `json:"carrier_id"`
+	PhoneNumber    sql.NullString `json:"phone_number"`
+}
+
+func (q *Queries) GetSimByID(ctx context.Context, id uuid.UUID) (GetSimByIDRow, error) {
 	row := q.db.QueryRowContext(ctx, getSimByID, id)
-	var i Sim
+	var i GetSimByIDRow
 	err := row.Scan(
 		&i.ID,
+		&i.UserID,
 		&i.DeviceID,
 		&i.Slot,
 		&i.Operator,
+		&i.SubscriptionID,
+		&i.CarrierID,
+		&i.PhoneNumber,
+	)
+	return i, err
+}
+
+const getSimByUserIDAndPhoneNumber = `-- name: GetSimByUserIDAndPhoneNumber :one
+SELECT id, user_id, device_id, slot, operator, subscription_id, carrier_id, phone_number FROM sims WHERE user_id = $1 AND phone_number = $2 LIMIT 1
+`
+
+type GetSimByUserIDAndPhoneNumberParams struct {
+	UserID      uuid.UUID      `json:"user_id"`
+	PhoneNumber sql.NullString `json:"phone_number"`
+}
+
+type GetSimByUserIDAndPhoneNumberRow struct {
+	ID             uuid.UUID      `json:"id"`
+	UserID         uuid.UUID      `json:"user_id"`
+	DeviceID       uuid.NullUUID  `json:"device_id"`
+	Slot           sql.NullInt32  `json:"slot"`
+	Operator       string         `json:"operator"`
+	SubscriptionID sql.NullInt64  `json:"subscription_id"`
+	CarrierID      sql.NullInt32  `json:"carrier_id"`
+	PhoneNumber    sql.NullString `json:"phone_number"`
+}
+
+func (q *Queries) GetSimByUserIDAndPhoneNumber(ctx context.Context, arg GetSimByUserIDAndPhoneNumberParams) (GetSimByUserIDAndPhoneNumberRow, error) {
+	row := q.db.QueryRowContext(ctx, getSimByUserIDAndPhoneNumber, arg.UserID, arg.PhoneNumber)
+	var i GetSimByUserIDAndPhoneNumberRow
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.DeviceID,
+		&i.Slot,
+		&i.Operator,
+		&i.SubscriptionID,
+		&i.CarrierID,
+		&i.PhoneNumber,
 	)
 	return i, err
 }
 
 const getSimsByDeviceID = `-- name: GetSimsByDeviceID :many
-SELECT id, device_id, slot, operator FROM sims WHERE device_id = $1 ORDER BY slot
+SELECT id, user_id, device_id, slot, operator, subscription_id, carrier_id, phone_number FROM sims WHERE device_id = $1 ORDER BY slot
 `
 
-func (q *Queries) GetSimsByDeviceID(ctx context.Context, deviceID uuid.UUID) ([]Sim, error) {
+type GetSimsByDeviceIDRow struct {
+	ID             uuid.UUID      `json:"id"`
+	UserID         uuid.UUID      `json:"user_id"`
+	DeviceID       uuid.NullUUID  `json:"device_id"`
+	Slot           sql.NullInt32  `json:"slot"`
+	Operator       string         `json:"operator"`
+	SubscriptionID sql.NullInt64  `json:"subscription_id"`
+	CarrierID      sql.NullInt32  `json:"carrier_id"`
+	PhoneNumber    sql.NullString `json:"phone_number"`
+}
+
+func (q *Queries) GetSimsByDeviceID(ctx context.Context, deviceID uuid.NullUUID) ([]GetSimsByDeviceIDRow, error) {
 	rows, err := q.db.QueryContext(ctx, getSimsByDeviceID, deviceID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Sim
+	var items []GetSimsByDeviceIDRow
 	for rows.Next() {
-		var i Sim
+		var i GetSimsByDeviceIDRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.UserID,
 			&i.DeviceID,
 			&i.Slot,
 			&i.Operator,
+			&i.SubscriptionID,
+			&i.CarrierID,
+			&i.PhoneNumber,
 		); err != nil {
 			return nil, err
 		}
@@ -80,28 +162,113 @@ func (q *Queries) GetSimsByDeviceID(ctx context.Context, deviceID uuid.UUID) ([]
 	return items, nil
 }
 
-const upsertSim = `-- name: UpsertSim :one
-INSERT INTO sims (device_id, slot, operator)
-VALUES ($1, $2, $3)
-ON CONFLICT (device_id, slot)
-DO UPDATE SET operator = EXCLUDED.operator
-RETURNING id, device_id, slot, operator
+const upsertSimByPhoneNumber = `-- name: UpsertSimByPhoneNumber :one
+INSERT INTO sims (user_id, device_id, slot, operator, subscription_id, carrier_id, phone_number)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+ON CONFLICT (user_id, phone_number) WHERE phone_number IS NOT NULL
+DO UPDATE SET device_id = EXCLUDED.device_id, slot = EXCLUDED.slot,
+              operator = EXCLUDED.operator, subscription_id = EXCLUDED.subscription_id,
+              carrier_id = EXCLUDED.carrier_id
+RETURNING id, user_id, device_id, slot, operator, subscription_id, carrier_id, phone_number
 `
 
-type UpsertSimParams struct {
-	DeviceID uuid.UUID `json:"device_id"`
-	Slot     int32     `json:"slot"`
-	Operator string    `json:"operator"`
+type UpsertSimByPhoneNumberParams struct {
+	UserID         uuid.UUID      `json:"user_id"`
+	DeviceID       uuid.NullUUID  `json:"device_id"`
+	Slot           sql.NullInt32  `json:"slot"`
+	Operator       string         `json:"operator"`
+	SubscriptionID sql.NullInt64  `json:"subscription_id"`
+	CarrierID      sql.NullInt32  `json:"carrier_id"`
+	PhoneNumber    sql.NullString `json:"phone_number"`
 }
 
-func (q *Queries) UpsertSim(ctx context.Context, arg UpsertSimParams) (Sim, error) {
-	row := q.db.QueryRowContext(ctx, upsertSim, arg.DeviceID, arg.Slot, arg.Operator)
-	var i Sim
+type UpsertSimByPhoneNumberRow struct {
+	ID             uuid.UUID      `json:"id"`
+	UserID         uuid.UUID      `json:"user_id"`
+	DeviceID       uuid.NullUUID  `json:"device_id"`
+	Slot           sql.NullInt32  `json:"slot"`
+	Operator       string         `json:"operator"`
+	SubscriptionID sql.NullInt64  `json:"subscription_id"`
+	CarrierID      sql.NullInt32  `json:"carrier_id"`
+	PhoneNumber    sql.NullString `json:"phone_number"`
+}
+
+// SIM с известным номером: identity = (user_id, phone_number). Переезд SIM на другое
+// устройство/слот того же аккаунта обновляет позицию на месте (тот же id).
+// Для другого аккаунта конфликта не будет — вставится новая строка (см. описание в docs/database.md).
+func (q *Queries) UpsertSimByPhoneNumber(ctx context.Context, arg UpsertSimByPhoneNumberParams) (UpsertSimByPhoneNumberRow, error) {
+	row := q.db.QueryRowContext(ctx, upsertSimByPhoneNumber,
+		arg.UserID,
+		arg.DeviceID,
+		arg.Slot,
+		arg.Operator,
+		arg.SubscriptionID,
+		arg.CarrierID,
+		arg.PhoneNumber,
+	)
+	var i UpsertSimByPhoneNumberRow
 	err := row.Scan(
 		&i.ID,
+		&i.UserID,
 		&i.DeviceID,
 		&i.Slot,
 		&i.Operator,
+		&i.SubscriptionID,
+		&i.CarrierID,
+		&i.PhoneNumber,
+	)
+	return i, err
+}
+
+const upsertSimByPosition = `-- name: UpsertSimByPosition :one
+INSERT INTO sims (user_id, device_id, slot, operator, subscription_id, carrier_id, phone_number)
+VALUES ($1, $2, $3, $4, $5, $6, NULL)
+ON CONFLICT (device_id, slot) WHERE phone_number IS NULL
+DO UPDATE SET operator = EXCLUDED.operator, subscription_id = EXCLUDED.subscription_id,
+              carrier_id = EXCLUDED.carrier_id
+RETURNING id, user_id, device_id, slot, operator, subscription_id, carrier_id, phone_number
+`
+
+type UpsertSimByPositionParams struct {
+	UserID         uuid.UUID     `json:"user_id"`
+	DeviceID       uuid.NullUUID `json:"device_id"`
+	Slot           sql.NullInt32 `json:"slot"`
+	Operator       string        `json:"operator"`
+	SubscriptionID sql.NullInt64 `json:"subscription_id"`
+	CarrierID      sql.NullInt32 `json:"carrier_id"`
+}
+
+type UpsertSimByPositionRow struct {
+	ID             uuid.UUID      `json:"id"`
+	UserID         uuid.UUID      `json:"user_id"`
+	DeviceID       uuid.NullUUID  `json:"device_id"`
+	Slot           sql.NullInt32  `json:"slot"`
+	Operator       string         `json:"operator"`
+	SubscriptionID sql.NullInt64  `json:"subscription_id"`
+	CarrierID      sql.NullInt32  `json:"carrier_id"`
+	PhoneNumber    sql.NullString `json:"phone_number"`
+}
+
+// SIM без известного номера: нет ключа идентичности — работаем по позиции (device_id, slot), как раньше.
+func (q *Queries) UpsertSimByPosition(ctx context.Context, arg UpsertSimByPositionParams) (UpsertSimByPositionRow, error) {
+	row := q.db.QueryRowContext(ctx, upsertSimByPosition,
+		arg.UserID,
+		arg.DeviceID,
+		arg.Slot,
+		arg.Operator,
+		arg.SubscriptionID,
+		arg.CarrierID,
+	)
+	var i UpsertSimByPositionRow
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.DeviceID,
+		&i.Slot,
+		&i.Operator,
+		&i.SubscriptionID,
+		&i.CarrierID,
+		&i.PhoneNumber,
 	)
 	return i, err
 }

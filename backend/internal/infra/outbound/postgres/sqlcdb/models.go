@@ -83,6 +83,7 @@ type Device struct {
 	ShortID        string          `json:"short_id"`
 	AgentVersion   sql.NullString  `json:"agent_version"`
 	AndroidVersion sql.NullString  `json:"android_version"`
+	AndroidID      sql.NullString  `json:"android_id"`
 }
 
 type DeviceBindingSession struct {
@@ -109,10 +110,14 @@ type Session struct {
 }
 
 type Sim struct {
-	ID       uuid.UUID `json:"id"`
-	DeviceID uuid.UUID `json:"device_id"`
-	Slot     int32     `json:"slot"`
-	Operator string    `json:"operator"`
+	ID             uuid.UUID      `json:"id"`
+	DeviceID       uuid.NullUUID  `json:"device_id"`
+	Slot           sql.NullInt32  `json:"slot"`
+	Operator       string         `json:"operator"`
+	SubscriptionID sql.NullInt64  `json:"subscription_id"`
+	CarrierID      sql.NullInt32  `json:"carrier_id"`
+	PhoneNumber    sql.NullString `json:"phone_number"`
+	UserID         uuid.UUID      `json:"user_id"`
 }
 
 type Sm struct {

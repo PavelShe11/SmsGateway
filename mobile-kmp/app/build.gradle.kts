@@ -13,7 +13,7 @@ android {
 
     defaultConfig {
         applicationId = "io.github.pavelshe11.mobile_kmp"
-        minSdk = 26
+        minSdk = 23
         targetSdk = 36
         versionCode = 1
         versionName = "1.0"

@@ -24,8 +24,8 @@ WHERE id = $1 AND user_id = $2;
 DELETE FROM devices WHERE id = $1 AND user_id = $2;
 
 -- name: CreateDevice :one
-INSERT INTO devices (user_id, token_hash, name, short_id)
-VALUES ($1, $2, $3, $4)
+INSERT INTO devices (user_id, token_hash, name, short_id, android_id)
+VALUES ($1, $2, $3, $4, $5)
 RETURNING *;
 
 -- name: FindDeviceByTokenHash :one
@@ -58,3 +58,16 @@ SELECT id, name, battery::int FROM devices
 WHERE user_id = $1
 ORDER BY battery ASC
 LIMIT 1;
+
+-- name: FindDeviceByUserIDAndAndroidID :one
+SELECT d.*,
+  (SELECT COUNT(*) FROM sms s WHERE s.device_id = d.id AND s.status = 'pending')::int AS queue
+FROM devices d
+WHERE d.user_id = $1 AND d.android_id = $2
+LIMIT 1;
+
+-- name: RebindDevice :one
+UPDATE devices SET token_hash = $2 WHERE id = $1 RETURNING *;
+
+-- name: GetDeviceUserID :one
+SELECT user_id FROM devices WHERE id = $1;

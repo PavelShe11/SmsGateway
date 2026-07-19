@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"time"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
@@ -18,8 +19,11 @@ type DeviceRepository interface {
 	FindByID(ctx context.Context, id, userID uuid.UUID) (*entity.Device, error)
 	UpdateSettings(ctx context.Context, id, userID uuid.UUID, isActive *bool, toSim *int32, smsDelay *int32, name *string) error
 	Delete(ctx context.Context, id, userID uuid.UUID) error
-	Create(ctx context.Context, userID uuid.UUID, name, tokenHash, shortID string) (*entity.Device, error)
+	Create(ctx context.Context, userID uuid.UUID, name, tokenHash, shortID, androidID string) (*entity.Device, error)
 	FindByTokenHash(ctx context.Context, tokenHash string) (*entity.Device, error)
+	FindByUserIDAndAndroidID(ctx context.Context, userID uuid.UUID, androidID string) (*entity.Device, error)
+	FindUserIDByDeviceID(ctx context.Context, deviceID uuid.UUID) (uuid.UUID, error)
+	Rebind(ctx context.Context, id uuid.UUID, tokenHash string) (*entity.Device, error)
 	UpdateHeartbeat(ctx context.Context, id uuid.UUID, battery int32, isCharging bool, simList []entity.SimInfo, agentVersion, androidVersion *string) error
 	SetOnline(ctx context.Context, id uuid.UUID, isOnline bool) error
 }
@@ -31,7 +35,7 @@ type BindingSessionRepository interface {
 }
 
 type SimRepository interface {
-	Upsert(ctx context.Context, deviceID uuid.UUID, slot int32, operator string) (entity.Sim, error)
+	Upsert(ctx context.Context, userID, deviceID uuid.UUID, slot int32, operator string, subscriptionID *int64, carrierID *int32, phoneNumber *string) (entity.Sim, error)
 }
 
 type DeviceSmsRepository interface {
@@ -92,8 +96,11 @@ func (s *DeviceService) CreateBindingSession(ctx context.Context, userID uuid.UU
 	return s.bindingRepo.Create(ctx, userID, expiresAt)
 }
 
-// BindDeviceByID валидирует сессию привязки по UUID, создаёт устройство и возвращает plaintext device_token.
-func (s *DeviceService) BindDeviceByID(ctx context.Context, bindingID uuid.UUID, name string) (*entity.Device, string, error) {
+const legacyBuggyAndroidID = "9774d56d682e549c"
+
+// BindDeviceByID валидирует сессию привязки по UUID. Если передан android_id и по нему
+// уже есть устройство этого пользователя — переиспользует его (ротация токена), иначе создаёт новое.
+func (s *DeviceService) BindDeviceByID(ctx context.Context, bindingID uuid.UUID, name, androidID string) (*entity.Device, string, error) {
 	session, err := s.bindingRepo.FindByID(ctx, bindingID)
 	if err != nil {
 		return nil, "", apperr.ErrNotFound
@@ -112,12 +119,27 @@ func (s *DeviceService) BindDeviceByID(ctx context.Context, bindingID uuid.UUID,
 	hash := sha256.Sum256([]byte(plainToken))
 	tokenHash := hex.EncodeToString(hash[:])
 
+	if androidID != "" && androidID != legacyBuggyAndroidID {
+		existing, err := s.deviceRepo.FindByUserIDAndAndroidID(ctx, session.UserID, androidID)
+		if err == nil {
+			rebound, err := s.deviceRepo.Rebind(ctx, existing.ID, tokenHash)
+			if err != nil {
+				return nil, "", err
+			}
+			_ = s.bindingRepo.Delete(ctx, session.ID)
+			return rebound, plainToken, nil
+		}
+		if !errors.Is(err, apperr.ErrNotFound) {
+			return nil, "", err
+		}
+	}
+
 	shortID, err := generateShortID()
 	if err != nil {
 		return nil, "", err
 	}
 
-	device, err := s.deviceRepo.Create(ctx, session.UserID, name, tokenHash, shortID)
+	device, err := s.deviceRepo.Create(ctx, session.UserID, name, tokenHash, shortID, androidID)
 	if err != nil {
 		return nil, "", err
 	}
@@ -136,14 +158,26 @@ func (s *DeviceService) FindByToken(ctx context.Context, token string) (*entity.
 
 // UpdateHeartbeat обновляет статус устройства и upsert SIM-карты в таблицу sims.
 func (s *DeviceService) UpdateHeartbeat(ctx context.Context, deviceID uuid.UUID, battery int32, isCharging bool, simList []entity.SimInfo, agentVersion, androidVersion *string) error {
+	userID, err := s.deviceRepo.FindUserIDByDeviceID(ctx, deviceID)
+	if err != nil {
+		return err
+	}
+
 	enriched := make([]entity.SimInfo, 0, len(simList))
 	for _, sim := range simList {
-		upserted, err := s.simRepo.Upsert(ctx, deviceID, int32(sim.Slot), sim.Operator)
+		upserted, err := s.simRepo.Upsert(ctx, userID, deviceID, int32(sim.Slot), sim.Operator, sim.SubscriptionID, sim.CarrierID, sim.PhoneNumber)
 		if err != nil {
 			s.log.Warn("upsert sim failed", zap.Int("slot", sim.Slot), zap.Error(err))
 			enriched = append(enriched, sim)
 		} else {
-			enriched = append(enriched, entity.SimInfo{ID: upserted.ID.String(), Slot: sim.Slot, Operator: sim.Operator})
+			enriched = append(enriched, entity.SimInfo{
+				ID:             upserted.ID.String(),
+				Slot:           sim.Slot,
+				Operator:       sim.Operator,
+				SubscriptionID: upserted.SubscriptionID,
+				CarrierID:      upserted.CarrierID,
+				PhoneNumber:    upserted.PhoneNumber,
+			})
 		}
 	}
 	return s.deviceRepo.UpdateHeartbeat(ctx, deviceID, battery, isCharging, enriched, agentVersion, androidVersion)

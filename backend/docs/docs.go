@@ -334,7 +334,10 @@ const docTemplate = `{
             }
         },
         "/connect/{id}": {
-            "get": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -351,11 +354,13 @@ const docTemplate = `{
                         "required": true
                     },
                     {
-                        "type": "string",
-                        "description": "Название устройства (передаётся приложением)",
-                        "name": "name",
-                        "in": "query",
-                        "required": true
+                        "description": "Данные устройства",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_infra_inbound_http_handler.connectRequest"
+                        }
                     }
                 ],
                 "responses": {
@@ -800,6 +805,7 @@ const docTemplate = `{
                         "apiKeyAuth": []
                     }
                 ],
+                "description": "Устройство-отправитель можно задать явно через device_id/sim_id, либо указать\nfrom_phone_number — номер конкретной SIM-карты; from_phone_number взаимоисключающе\nс device_id и sim_id. Если ничего не указано, устройство выбирается автоматически.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1144,6 +1150,17 @@ const docTemplate = `{
                 }
             }
         },
+        "internal_infra_inbound_http_handler.connectRequest": {
+            "type": "object",
+            "properties": {
+                "android_id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
         "internal_infra_inbound_http_handler.connectResponse": {
             "type": "object",
             "properties": {
@@ -1193,6 +1210,9 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "agent_version": {
+                    "type": "string"
+                },
+                "android_id": {
                     "type": "string"
                 },
                 "android_version": {
@@ -1396,6 +1416,9 @@ const docTemplate = `{
                 "device_id": {
                     "type": "string"
                 },
+                "from_phone_number": {
+                    "type": "string"
+                },
                 "message": {
                     "type": "string"
                 },
@@ -1410,13 +1433,22 @@ const docTemplate = `{
         "internal_infra_inbound_http_handler.simResponse": {
             "type": "object",
             "properties": {
+                "carrier_id": {
+                    "type": "integer"
+                },
                 "id": {
                     "type": "string"
                 },
                 "operator": {
                     "type": "string"
                 },
+                "phone_number": {
+                    "type": "string"
+                },
                 "slot": {
+                    "type": "integer"
+                },
+                "subscription_id": {
                     "type": "integer"
                 }
             }

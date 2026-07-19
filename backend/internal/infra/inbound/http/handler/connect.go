@@ -14,13 +14,18 @@ import (
 )
 
 type ConnectDeviceService interface {
-	BindDeviceByID(ctx context.Context, bindingID uuid.UUID, name string) (*entity.Device, string, error)
+	BindDeviceByID(ctx context.Context, bindingID uuid.UUID, name, androidID string) (*entity.Device, string, error)
 }
 
 type ConnectHandler struct {
 	svc    ConnectDeviceService
 	apiURL string
 	log    *zap.Logger
+}
+
+type connectRequest struct {
+	Name      string `json:"name"`
+	AndroidID string `json:"android_id"`
 }
 
 type connectResponse struct {
@@ -38,13 +43,14 @@ func NewConnectHandler(svc ConnectDeviceService, apiURL string, log *zap.Logger)
 //
 //	@Summary	Подключение устройства по ссылке
 //	@Tags		connect
+//	@Accept		json
 //	@Produce	json
-//	@Param		id		path		string	true	"UUID ссылки для подключения"
-//	@Param		name	query		string	true	"Название устройства (передаётся приложением)"
+//	@Param		id		path		string			true	"UUID ссылки для подключения"
+//	@Param		request	body		connectRequest	true	"Данные устройства"
 //	@Success	200		{object}	connectResponse
 //	@Failure	400		{object}	shared.ErrorResponse
 //	@Failure	404		{object}	shared.ErrorResponse
-//	@Router		/connect/{id} [get]
+//	@Router		/connect/{id} [post]
 func (h *ConnectHandler) Handle(c *gin.Context) {
 	bindingID, err := uuid.Parse(c.Param("id"))
 	if err != nil {
@@ -52,13 +58,17 @@ func (h *ConnectHandler) Handle(c *gin.Context) {
 		return
 	}
 
-	name := c.Query("name")
-	if name == "" {
+	var req connectRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		shared.RespondInvalidRequest(c, err.Error())
+		return
+	}
+	if req.Name == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "name is required"})
 		return
 	}
 
-	device, plainToken, err := h.svc.BindDeviceByID(c.Request.Context(), bindingID, name)
+	device, plainToken, err := h.svc.BindDeviceByID(c.Request.Context(), bindingID, req.Name, req.AndroidID)
 	if err != nil {
 		if errors.Is(err, apperr.ErrNotFound) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "connect link not found or expired"})

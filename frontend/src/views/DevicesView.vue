@@ -259,7 +259,9 @@ function batteryColor(b) {
 }
 
 function simListText(d) {
-  return (d.sim_list || []).map(s => s.operator || `Слот ${s.slot}`).join(' · ') || '—'
+  return (d.sim_list || [])
+    .map(s => [s.operator || `Слот ${s.slot}`, s.phone_number].filter(Boolean).join(' '))
+    .join(' · ') || '—'
 }
 
 function formatLastSeen(ts, isOnline) {
