@@ -3,6 +3,7 @@ package io.github.pavelshe11.mobile_kmp.receiver
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import androidx.core.content.ContextCompat
 import io.github.pavelshe11.mobile_kmp.appGraph
 import io.github.pavelshe11.mobile_kmp.service.GatewayForegroundService
 import kotlinx.coroutines.CoroutineScope
@@ -24,7 +25,10 @@ class BootReceiver : BroadcastReceiver() {
                 val riskAccepted = appGraph.storage.riskAccepted.first()
                 if (riskAccepted && appGraph.smsPermissionChecker.isSmsGranted()) {
                     withContext(Dispatchers.Main) {
-                        context.startForegroundService(Intent(context, GatewayForegroundService::class.java))
+                        ContextCompat.startForegroundService(
+                            context,
+                            Intent(context, GatewayForegroundService::class.java),
+                        )
                     }
                 } else {
                     appGraph.storage.saveConnectionRequested(false)

@@ -1,7 +1,6 @@
 package io.github.pavelshe11.mobile_kmp.service
 
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
@@ -10,6 +9,10 @@ import android.net.Uri
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import androidx.core.app.NotificationChannelCompat
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.ServiceCompat
 import com.arkivanov.mvikotlin.extensions.coroutines.stateFlow
 import io.github.pavelshe11.mobile_kmp.R
 import io.github.pavelshe11.mobile_kmp.appGraph
@@ -61,7 +64,7 @@ class GatewayForegroundService : Service() {
         appGraph.gatewayStore.accept(GatewayStore.Intent.StopConnection)
         dotJob?.cancel()
         scope.cancel()
-        stopForeground(STOP_FOREGROUND_REMOVE)
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }
 
@@ -156,9 +159,10 @@ class GatewayForegroundService : Service() {
         return PendingIntent.getActivity(this, 2, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
-    private fun baseBuilder() = Notification.Builder(this, CHANNEL_ID)
+    private fun baseBuilder() = NotificationCompat.Builder(this, CHANNEL_ID)
         .setSmallIcon(R.drawable.ic_status_bar)
         .setContentIntent(contentIntent())
+        .setPriority(NotificationCompat.PRIORITY_LOW)
 
     private fun deviceLine(state: GatewayStore.State = appGraph.gatewayStore.state): String {
         val name = state.deviceName.ifEmpty { "устройство" }
@@ -166,7 +170,7 @@ class GatewayForegroundService : Service() {
         return "$name · $id"
     }
 
-    private fun connectAction(): Notification.Action {
+    private fun connectAction(): NotificationCompat.Action {
         val pi = PendingIntent.getBroadcast(
             this, 1,
             Intent(this, NotificationActionReceiver::class.java).apply {
@@ -174,10 +178,10 @@ class GatewayForegroundService : Service() {
             },
             PendingIntent.FLAG_IMMUTABLE,
         )
-        return Notification.Action.Builder(null, "Подключиться", pi).build()
+        return NotificationCompat.Action.Builder(0, "Подключиться", pi).build()
     }
 
-    private fun disconnectAction(): Notification.Action {
+    private fun disconnectAction(): NotificationCompat.Action {
         val pi = PendingIntent.getBroadcast(
             this, 0,
             Intent(this, NotificationActionReceiver::class.java).apply {
@@ -185,17 +189,16 @@ class GatewayForegroundService : Service() {
             },
             PendingIntent.FLAG_IMMUTABLE,
         )
-        return Notification.Action.Builder(null, "Отключиться", pi).build()
+        return NotificationCompat.Action.Builder(0, "Отключиться", pi).build()
     }
 
     private fun notificationManager() = getSystemService(NotificationManager::class.java)
 
     private fun createNotificationChannel() {
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            "SMS Gateway",
-            NotificationManager.IMPORTANCE_LOW,
-        ).apply { description = "Поддерживает соединение с сервером" }
-        notificationManager().createNotificationChannel(channel)
+        val channel = NotificationChannelCompat.Builder(CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_LOW)
+            .setName("SMS Gateway")
+            .setDescription("Поддерживает соединение с сервером")
+            .build()
+        NotificationManagerCompat.from(this).createNotificationChannel(channel)
     }
 }

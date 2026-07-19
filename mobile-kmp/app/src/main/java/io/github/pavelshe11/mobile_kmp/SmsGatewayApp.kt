@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.lifecycleScope
@@ -46,7 +47,10 @@ class SmsGatewayApp : Application() {
             lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 graph.storage.connectionRequested.collect { requested ->
                     if (requested && graph.smsPermissionChecker.isSmsGranted()) {
-                        startForegroundService(Intent(this@SmsGatewayApp, GatewayForegroundService::class.java))
+                        ContextCompat.startForegroundService(
+                            this@SmsGatewayApp,
+                            Intent(this@SmsGatewayApp, GatewayForegroundService::class.java),
+                        )
                     } else if (requested) {
                         graph.storage.saveConnectionRequested(false)
                     }

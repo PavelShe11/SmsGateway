@@ -1,6 +1,7 @@
 package io.github.pavelshe11.mobile_kmp.data
 
 import android.content.Context
+import android.os.Build
 import android.telephony.SubscriptionManager
 
 internal object SmsBroadcast {
@@ -13,6 +14,7 @@ internal object SmsBroadcast {
 
     fun resolveActualSlot(context: Context, toSim: Int): Int? {
         if (toSim >= 0) return toSim
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return null
         return try {
             val sm = context.getSystemService(SubscriptionManager::class.java) ?: return null
             val defaultSubId = SubscriptionManager.getDefaultSmsSubscriptionId()
