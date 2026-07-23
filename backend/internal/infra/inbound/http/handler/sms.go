@@ -24,6 +24,7 @@ type SmsServiceInterface interface {
 	CreateIncomingBatch(ctx context.Context, userID, deviceID uuid.UUID, items []service.IncomingItem) error
 	Delete(ctx context.Context, id, userID uuid.UUID) error
 	List(ctx context.Context, params service.ListSmsParams) ([]*entity.Sms, int64, error)
+	CountByStatus(ctx context.Context, userID uuid.UUID) (map[string]int64, error)
 }
 
 /*
@@ -108,14 +109,44 @@ type smsResponse struct {
 }
 
 type listSmsResponse struct {
-	Pagination paginationResponse `json:"pagination"`
-	SmsList    []smsResponse      `json:"sms_list"`
+	Pagination paginationResponse  `json:"pagination"`
+	Counters   smsCountersResponse `json:"counters"`
+	SmsList    []smsResponse       `json:"sms_list"`
 }
 
 type paginationResponse struct {
 	Page     int32 `json:"page"`
 	PageSize int32 `json:"page_size"`
 	Total    int64 `json:"total"`
+}
+
+// smsCountersResponse — счётчики SMS по статусам за весь аккаунт, без учёта
+// фильтров и пагинации текущего запроса.
+type smsCountersResponse struct {
+	Total         int64 `json:"total"`
+	Pending       int64 `json:"pending"`
+	Processing    int64 `json:"processing"`
+	Sent          int64 `json:"sent"`
+	Delivered     int64 `json:"delivered"`
+	SendError     int64 `json:"send_error"`
+	DeliveryError int64 `json:"delivery_error"`
+	Canceled      int64 `json:"canceled"`
+}
+
+func smsCountersFromMap(byStatus map[string]int64) smsCountersResponse {
+	r := smsCountersResponse{
+		Pending:       byStatus[string(entity.SmsStatusPending)],
+		Processing:    byStatus[string(entity.SmsStatusProcessing)],
+		Sent:          byStatus[string(entity.SmsStatusSent)],
+		Delivered:     byStatus[string(entity.SmsStatusDelivered)],
+		SendError:     byStatus[string(entity.SmsStatusSendError)],
+		DeliveryError: byStatus[string(entity.SmsStatusDeliveryError)],
+		Canceled:      byStatus[string(entity.SmsStatusCanceled)],
+	}
+	for _, count := range byStatus {
+		r.Total += count
+	}
+	return r
 }
 
 func smsToResponse(s *entity.Sms) smsResponse {
@@ -406,6 +437,7 @@ func (h *SmsHandler) Delete(c *gin.Context) {
 // List godoc
 //
 //	@Summary		Список SMS
+//	@Description	Счётчики (counters) считаются по всем SMS аккаунта и не зависят от фильтров и пагинации запроса.
 //	@Tags			sms
 //	@Produce		json
 //	@Param			page		query		int		true	"Номер страницы"
@@ -469,6 +501,13 @@ func (h *SmsHandler) List(c *gin.Context) {
 		return
 	}
 
+	countersByStatus, err := h.svc.CountByStatus(c.Request.Context(), userID)
+	if err != nil {
+		h.log.Error("count sms by status failed", zap.Error(err))
+		shared.RespondInternalError(c)
+		return
+	}
+
 	responses := make([]smsResponse, 0, len(smsList))
 	for _, s := range smsList {
 		responses = append(responses, smsToResponse(s))
@@ -480,6 +519,7 @@ func (h *SmsHandler) List(c *gin.Context) {
 			PageSize: req.PageSize,
 			Total:    total,
 		},
-		SmsList: responses,
+		Counters: smsCountersFromMap(countersByStatus),
+		SmsList:  responses,
 	})
 }

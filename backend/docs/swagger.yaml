@@ -121,6 +121,8 @@ definitions:
     type: object
   internal_infra_inbound_http_handler.listSmsResponse:
     properties:
+      counters:
+        $ref: '#/definitions/internal_infra_inbound_http_handler.smsCountersResponse'
       pagination:
         $ref: '#/definitions/internal_infra_inbound_http_handler.paginationResponse'
       sms_list:
@@ -222,6 +224,25 @@ definitions:
       slot:
         type: integer
       subscription_id:
+        type: integer
+    type: object
+  internal_infra_inbound_http_handler.smsCountersResponse:
+    properties:
+      canceled:
+        type: integer
+      delivered:
+        type: integer
+      delivery_error:
+        type: integer
+      pending:
+        type: integer
+      processing:
+        type: integer
+      send_error:
+        type: integer
+      sent:
+        type: integer
+      total:
         type: integer
     type: object
   internal_infra_inbound_http_handler.smsResponse:
@@ -724,6 +745,8 @@ paths:
       - devices
   /sms:
     get:
+      description: Счётчики (counters) считаются по всем SMS аккаунта и не зависят
+        от фильтров и пагинации запроса.
       parameters:
       - description: Номер страницы
         in: query

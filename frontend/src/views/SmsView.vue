@@ -206,7 +206,7 @@
 </style>
 
 <script setup>
-import { ref, reactive, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { useSmsStore } from '../stores/sms'
 import { useDevicesStore } from '../stores/devices'
 import { STATUS_META } from '../tokens'
@@ -265,7 +265,6 @@ const selectedDevice = ref('')
 const selectedSim = ref('-2')
 const searchQuery = ref('')
 const statusTab = ref('all')
-const statusTotals = reactive({ all: 0, pending: 0, processing: 0, sent: 0, delivered: 0, errors: 0 })
 const dirFilter = ref('all')
 const deviceFilter = ref('')
 const hovered = ref(null)
@@ -373,12 +372,12 @@ const deviceFilterOptions = computed(() => [
 ])
 
 const statusTabs = computed(() => [
-  { id: 'all',        label: 'Все',        count: statusTotals.all },
-  { id: 'pending',    label: 'Pending',    count: statusTotals.pending },
-  { id: 'processing', label: 'Processing', count: statusTotals.processing },
-  { id: 'sent',       label: 'Sent',       count: statusTotals.sent },
-  { id: 'delivered',  label: 'Delivered',  count: statusTotals.delivered },
-  { id: 'errors',     label: 'Errors',     count: statusTotals.errors },
+  { id: 'all',        label: 'Все',        count: sms.counters.total },
+  { id: 'pending',    label: 'Pending',    count: sms.counters.pending },
+  { id: 'processing', label: 'Processing', count: sms.counters.processing },
+  { id: 'sent',       label: 'Sent',       count: sms.counters.sent },
+  { id: 'delivered',  label: 'Delivered',  count: sms.counters.delivered },
+  { id: 'errors',     label: 'Errors',     count: sms.counters.send_error + sms.counters.delivery_error },
 ])
 
 const thStyle = {
@@ -511,25 +510,6 @@ watch(statusTab, (val) => {
   sms.pagination.page = 1
   sms.fetchSms()
 })
-
-// После каждого fetch обновляем statusTotals: для активного таба берём pagination.total,
-// для "all" — дополнительно пересчитываем per-status по текущей странице.
-watch(() => sms.smsList, (list) => {
-  const tab = statusTab.value
-  if (tab === 'all') {
-    statusTotals.all = sms.pagination.total
-    // пересчитываем остальные только если вся выборка помещается на страницу
-    if (list.length === sms.pagination.total) {
-      statusTotals.pending    = list.filter(r => r.status === 'pending').length
-      statusTotals.processing = list.filter(r => r.status === 'processing').length
-      statusTotals.sent       = list.filter(r => r.status === 'sent').length
-      statusTotals.delivered  = list.filter(r => r.status === 'delivered').length
-      statusTotals.errors     = list.filter(r => r.status === 'send_error' || r.status === 'delivery_error').length
-    }
-  } else {
-    statusTotals[tab] = sms.pagination.total
-  }
-}, { deep: false })
 
 watch(dirFilter, (val) => {
   sms.filters.direction = val === 'all' ? null : val

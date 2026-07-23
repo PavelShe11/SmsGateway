@@ -7,6 +7,10 @@ export const useSmsStore = defineStore('sms', () => {
   const loading = ref(false)
   const error = ref(null)
   const pagination = reactive({ total: 0, page: 1, page_size: 20 })
+  const counters = reactive({
+    total: 0, pending: 0, processing: 0, sent: 0, delivered: 0,
+    send_error: 0, delivery_error: 0, canceled: 0,
+  })
   const filters = reactive({
     search: '', status: [], date_from: null, date_to: null,
     direction: null, device: null, sort_desc: true,
@@ -30,6 +34,7 @@ export const useSmsStore = defineStore('sms', () => {
       const data = await getSms(params)
       smsList.value = data.sms_list
       Object.assign(pagination, data.pagination)
+      Object.assign(counters, data.counters)
     } catch (e) {
       error.value = e.response?.data?.error || 'Failed to load SMS'
     } finally {
@@ -55,5 +60,5 @@ export const useSmsStore = defineStore('sms', () => {
     if (s) s.status = 'canceled'
   }
 
-  return { smsList, loading, error, pagination, filters, fetchSms, send, remove, cancel }
+  return { smsList, loading, error, pagination, counters, filters, fetchSms, send, remove, cancel }
 })

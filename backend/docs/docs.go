@@ -691,6 +691,7 @@ const docTemplate = `{
                         "apiKeyAuth": []
                     }
                 ],
+                "description": "Счётчики (counters) считаются по всем SMS аккаунта и не зависят от фильтров и пагинации запроса.",
                 "produces": [
                     "application/json"
                 ],
@@ -1296,6 +1297,9 @@ const docTemplate = `{
         "internal_infra_inbound_http_handler.listSmsResponse": {
             "type": "object",
             "properties": {
+                "counters": {
+                    "$ref": "#/definitions/internal_infra_inbound_http_handler.smsCountersResponse"
+                },
                 "pagination": {
                     "$ref": "#/definitions/internal_infra_inbound_http_handler.paginationResponse"
                 },
@@ -1449,6 +1453,35 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "subscription_id": {
+                    "type": "integer"
+                }
+            }
+        },
+        "internal_infra_inbound_http_handler.smsCountersResponse": {
+            "type": "object",
+            "properties": {
+                "canceled": {
+                    "type": "integer"
+                },
+                "delivered": {
+                    "type": "integer"
+                },
+                "delivery_error": {
+                    "type": "integer"
+                },
+                "pending": {
+                    "type": "integer"
+                },
+                "processing": {
+                    "type": "integer"
+                },
+                "send_error": {
+                    "type": "integer"
+                },
+                "sent": {
+                    "type": "integer"
+                },
+                "total": {
                     "type": "integer"
                 }
             }
