@@ -29,6 +29,15 @@ class SmsSender(
 
     fun send(task: SendSmsTask) {
         scope.launch {
+            launch {
+                smsRepository.updateSmsStatus(
+                    task.smsId,
+                    SmsStatus.PROCESSING,
+                    phone = task.phoneNumber,
+                    text = task.message
+                )
+            }
+
             val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_ONE_SHOT
             val taskExtras: Intent.() -> Unit = {
                 putExtra(SmsBroadcast.EXTRA_SMS_ID, task.smsId)

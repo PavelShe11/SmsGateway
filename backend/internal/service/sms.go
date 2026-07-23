@@ -156,6 +156,9 @@ func (s *SmsService) UpdateStatus(ctx context.Context, id, userID uuid.UUID, sta
 		s.log.Error("failed to get sms for status check", zap.Error(err))
 		return err
 	}
+	if currentSms.Status == status {
+		return nil
+	}
 	if !entity.CanTransition(currentSms.Status, status) {
 		return apperr.ErrInvalidSmsStatus
 	}
@@ -201,6 +204,9 @@ func (s *SmsService) UpdateDeviceTook(ctx context.Context, params UpdateDeviceTo
 	if err != nil {
 		s.log.Error("failed to get sms for status check", zap.Error(err))
 		return err
+	}
+	if currentSms.Status == params.Status {
+		return nil
 	}
 	if !entity.CanTransition(currentSms.Status, params.Status) {
 		return apperr.ErrInvalidSmsStatus
