@@ -139,7 +139,12 @@ func deviceToResponse(d *entity.Device) deviceResponse {
 //	@Security	sessionAuth
 //	@Router		/devices/connect-link [post]
 func (h *DevicesHandler) CreateConnectLink(c *gin.Context) {
-	userID := c.MustGet("user_id").(uuid.UUID)
+	userIDVal, ok := c.Get("user_id")
+	if !ok {
+		shared.RespondUnauthorized(c)
+		return
+	}
+	userID := userIDVal.(uuid.UUID)
 
 	bc, err := h.svc.CreateBindingSession(c.Request.Context(), userID)
 	if err != nil {
@@ -168,7 +173,12 @@ func (h *DevicesHandler) CreateConnectLink(c *gin.Context) {
 //	@Security	apiKeyAuth
 //	@Router		/devices [get]
 func (h *DevicesHandler) GetAllDevices(c *gin.Context) {
-	userID := c.MustGet("user_id").(uuid.UUID)
+	userIDVal, ok := c.Get("user_id")
+	if !ok {
+		shared.RespondUnauthorized(c)
+		return
+	}
+	userID := userIDVal.(uuid.UUID)
 
 	devices, err := h.svc.ListDevices(c.Request.Context(), userID)
 	if err != nil {
@@ -201,7 +211,12 @@ func (h *DevicesHandler) GetAllDevices(c *gin.Context) {
 func (h *DevicesHandler) GetDevice(c *gin.Context) {
 	id := c.MustGet("device_id").(uuid.UUID)
 
-	userID := c.MustGet("user_id").(uuid.UUID)
+	userIDVal, ok := c.Get("user_id")
+	if !ok {
+		shared.RespondUnauthorized(c)
+		return
+	}
+	userID := userIDVal.(uuid.UUID)
 
 	device, err := h.svc.GetByID(c.Request.Context(), id, userID)
 	if err != nil {
@@ -240,7 +255,12 @@ func (h *DevicesHandler) EditDevice(c *gin.Context) {
 		return
 	}
 
-	userID := c.MustGet("user_id").(uuid.UUID)
+	userIDVal, ok := c.Get("user_id")
+	if !ok {
+		shared.RespondUnauthorized(c)
+		return
+	}
+	userID := userIDVal.(uuid.UUID)
 
 	if err := h.svc.EditDevice(c.Request.Context(), id, userID, req.IsActive, req.ToSim, req.SmsDelay, req.Name); err != nil {
 		h.log.Error("edit device failed", zap.String("id", id.String()), zap.Error(err))
@@ -275,8 +295,11 @@ func (h *DevicesHandler) DeleteDevice(c *gin.Context) {
 	if deviceVal, exists := c.Get("device"); exists {
 		device := deviceVal.(*entity.Device)
 		userID = device.UserID
+	} else if userIDVal, exists := c.Get("user_id"); exists {
+		userID = userIDVal.(uuid.UUID)
 	} else {
-		userID = c.MustGet("user_id").(uuid.UUID)
+		shared.RespondUnauthorized(c)
+		return
 	}
 
 	if err := h.svc.DeleteDevice(c.Request.Context(), id, userID); err != nil {
@@ -306,7 +329,12 @@ func (h *DevicesHandler) DeleteDevice(c *gin.Context) {
 func (h *DevicesHandler) RestartDevice(c *gin.Context) {
 	id := c.MustGet("device_id").(uuid.UUID)
 
-	userID := c.MustGet("user_id").(uuid.UUID)
+	userIDVal, ok := c.Get("user_id")
+	if !ok {
+		shared.RespondUnauthorized(c)
+		return
+	}
+	userID := userIDVal.(uuid.UUID)
 
 	if _, err := h.svc.GetByID(c.Request.Context(), id, userID); err != nil {
 		if errors.Is(err, apperr.ErrNotFound) {

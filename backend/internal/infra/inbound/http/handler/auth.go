@@ -136,6 +136,11 @@ func (h *AuthHandler) VerifyCode(c *gin.Context) {
 //	@Security		sessionAuth
 //	@Router			/auth/logout [post]
 func (h *AuthHandler) Logout(c *gin.Context) {
+	if _, ok := c.Get("session_id"); !ok {
+		shared.RespondUnauthorized(c)
+		return
+	}
+
 	token, _ := c.Cookie("session")
 	_ = h.svc.Logout(c.Request.Context(), token)
 	http.SetCookie(c.Writer, &http.Cookie{

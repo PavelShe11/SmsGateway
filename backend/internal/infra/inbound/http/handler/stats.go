@@ -75,7 +75,12 @@ func (h *StatsHandler) Get(c *gin.Context) {
 		period = "24h"
 	}
 
-	userID := c.MustGet("user_id").(uuid.UUID)
+	userIDVal, ok := c.Get("user_id")
+	if !ok {
+		shared.RespondUnauthorized(c)
+		return
+	}
+	userID := userIDVal.(uuid.UUID)
 
 	result, err := h.svc.Get(c.Request.Context(), userID, period)
 	if err != nil {

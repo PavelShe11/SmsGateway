@@ -79,7 +79,12 @@ func apiKeyToResponse(k *entity.ApiKey) apiKeyResponse {
 //	@Security		sessionAuth
 //	@Router			/api-keys [get]
 func (h *ApiKeyHandler) List(c *gin.Context) {
-	userID := c.MustGet("user_id").(uuid.UUID)
+	userIDVal, ok := c.Get("user_id")
+	if !ok {
+		shared.RespondUnauthorized(c)
+		return
+	}
+	userID := userIDVal.(uuid.UUID)
 
 	keys, err := h.svc.ListApiKeys(c.Request.Context(), userID)
 	if err != nil {
@@ -116,7 +121,12 @@ func (h *ApiKeyHandler) Create(c *gin.Context) {
 		return
 	}
 
-	userID := c.MustGet("user_id").(uuid.UUID)
+	userIDVal, ok := c.Get("user_id")
+	if !ok {
+		shared.RespondUnauthorized(c)
+		return
+	}
+	userID := userIDVal.(uuid.UUID)
 
 	key, plainKey, err := h.svc.CreateApiKey(c.Request.Context(), userID, req.Name)
 	if err != nil {
@@ -160,7 +170,12 @@ func (h *ApiKeyHandler) ToggleStatus(c *gin.Context) {
 		return
 	}
 
-	userID := c.MustGet("user_id").(uuid.UUID)
+	userIDVal, ok := c.Get("user_id")
+	if !ok {
+		shared.RespondUnauthorized(c)
+		return
+	}
+	userID := userIDVal.(uuid.UUID)
 
 	if err := h.svc.SetActive(c.Request.Context(), id, userID, req.IsActive); err != nil {
 		h.log.Error("toggle api key status failed", zap.String("id", id.String()), zap.Error(err))
@@ -189,7 +204,12 @@ func (h *ApiKeyHandler) Delete(c *gin.Context) {
 		return
 	}
 
-	userID := c.MustGet("user_id").(uuid.UUID)
+	userIDVal, ok := c.Get("user_id")
+	if !ok {
+		shared.RespondUnauthorized(c)
+		return
+	}
+	userID := userIDVal.(uuid.UUID)
 
 	if err := h.svc.Delete(c.Request.Context(), id, userID); err != nil {
 		h.log.Error("delete api key failed", zap.String("id", id.String()), zap.Error(err))

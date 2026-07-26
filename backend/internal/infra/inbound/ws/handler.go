@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"time"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/config"
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
@@ -14,24 +13,13 @@ import (
 	"go.uber.org/zap"
 )
 
-const (
-	pingInterval = 25 * time.Second
-	pongWait     = 35 * time.Second
-)
-
 type DeviceService interface {
-	FindByToken(ctx context.Context, token string) (*entity.Device, error)
 	UpdateHeartbeat(ctx context.Context, deviceID uuid.UUID, battery int32, isCharging bool, simList []entity.SimInfo, agentVersion, androidVersion *string) error
 	SetOnline(ctx context.Context, deviceID uuid.UUID, isOnline bool) error
 }
 
 type SmsDispatcher interface {
 	DispatchNextSmsForDevice(ctx context.Context, device *entity.Device)
-}
-
-type wsMessage struct {
-	Event string          `json:"event"`
-	Data  json.RawMessage `json:"data"`
 }
 
 type Handler struct {
@@ -88,19 +76,12 @@ func NewHandler(deviceSvc DeviceService, smsSvc SmsDispatcher, hub *Hub, log *za
 //	@Failure		401				"Unauthorized — токен отсутствует или недействителен"
 //	@Router			/ws [get]
 func (h *Handler) ServeWS(c *gin.Context) {
-	token := c.GetHeader("X-Device-Token")
-	if token == "" {
+	deviceVal, ok := c.Get("device")
+	if !ok {
 		c.Status(http.StatusUnauthorized)
 		return
 	}
-
-	ctx := c.Request.Context()
-
-	device, err := h.deviceSvc.FindByToken(ctx, token)
-	if err != nil || device == nil {
-		c.Status(http.StatusUnauthorized)
-		return
-	}
+	device := deviceVal.(*entity.Device)
 
 	conn, err := h.upgrader.Upgrade(c.Writer, c.Request, nil)
 	if err != nil {
@@ -109,61 +90,16 @@ func (h *Handler) ServeWS(c *gin.Context) {
 	}
 	defer conn.Close()
 
-	_ = h.deviceSvc.SetOnline(ctx, device.ID, true)
-	h.hub.Register(device.ID, conn, device)
-	h.hub.SendConfig(device.ID, h.cfg.HTTP.PanelURL, h.cfg.App.Version)
-	h.hub.SendDeviceState(device.ID, device.IsActive)
-	h.log.Info("device connected", zap.String("device_id", device.ID.String()))
-	h.smsSvc.DispatchNextSmsForDevice(ctx, device)
+	router := NewRouter(h.log).On("device:heartbeat", h.handleHeartbeat)
 
-	go func() {
-		ticker := time.NewTicker(pingInterval)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ticker.C:
-				if err := h.hub.SendPing(device.ID); err != nil {
-					return
-				}
-			case <-ctx.Done():
-				return
+	h.hub.Serve(c.Request.Context(), device, conn, h.cfg.HTTP.PanelURL, h.cfg.App.Version, router,
+		func(ctx context.Context, isOnline bool) {
+			_ = h.deviceSvc.SetOnline(ctx, device.ID, isOnline)
+			if isOnline {
+				h.smsSvc.DispatchNextSmsForDevice(ctx, device)
 			}
-		}
-	}()
-
-	defer func() {
-		h.hub.Unregister(device.ID)
-		_ = h.deviceSvc.SetOnline(ctx, device.ID, false)
-	}()
-
-	router := NewRouter(h.log).
-		On("device:heartbeat", h.handleHeartbeat)
-		
-	h.readLoop(ctx, conn, device.ID, router)
-	h.log.Info("device disconnected", zap.String("device_id", device.ID.String()))
-}
-
-func (h *Handler) readLoop(ctx context.Context, conn *websocket.Conn, deviceID uuid.UUID, router *Router) {
-	conn.SetReadDeadline(time.Now().Add(pongWait))
-	conn.SetPongHandler(func(string) error {
-		conn.SetReadDeadline(time.Now().Add(pongWait))
-		return nil
-	})
-
-	for {
-		_, raw, err := conn.ReadMessage()
-		if err != nil {
-			return
-		}
-
-		var msg wsMessage
-		if err := json.Unmarshal(raw, &msg); err != nil {
-			h.log.Warn("invalid ws message", zap.Error(err))
-			continue
-		}
-
-		router.Route(ctx, deviceID, msg)
-	}
+		},
+	)
 }
 
 func (h *Handler) handleHeartbeat(ctx context.Context, deviceID uuid.UUID, data json.RawMessage) {
@@ -181,12 +117,4 @@ func (h *Handler) handleHeartbeat(ctx context.Context, deviceID uuid.UUID, data 
 	if err := h.deviceSvc.UpdateHeartbeat(ctx, deviceID, req.Battery, req.IsCharging, req.SimList, req.AgentVersion, req.AndroidVersion); err != nil {
 		h.log.Error("update heartbeat failed", zap.Error(err))
 	}
-}
-
-func marshalEvent(event string, data any) ([]byte, error) {
-	payload, err := json.Marshal(data)
-	if err != nil {
-		return nil, err
-	}
-	return json.Marshal(wsMessage{Event: event, Data: payload})
 }

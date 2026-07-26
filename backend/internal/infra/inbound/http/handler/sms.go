@@ -207,7 +207,12 @@ func (h *SmsHandler) Send(c *gin.Context) {
 		return
 	}
 
-	userID := c.MustGet("user_id").(uuid.UUID)
+	userIDVal, ok := c.Get("user_id")
+	if !ok {
+		shared.RespondUnauthorized(c)
+		return
+	}
+	userID := userIDVal.(uuid.UUID)
 
 	var deviceID *uuid.UUID
 	if req.DeviceID != nil {
@@ -277,7 +282,12 @@ func (h *SmsHandler) Receive(c *gin.Context) {
 		return
 	}
 
-	device := c.MustGet("device").(*entity.Device)
+	deviceVal, ok := c.Get("device")
+	if !ok {
+		shared.RespondUnauthorized(c)
+		return
+	}
+	device := deviceVal.(*entity.Device)
 
 	items := make([]service.IncomingItem, 0, len(req.Items))
 	for _, item := range req.Items {
@@ -324,7 +334,12 @@ func (h *SmsHandler) Get(c *gin.Context) {
 		return
 	}
 
-	userID := c.MustGet("user_id").(uuid.UUID)
+	userIDVal, ok := c.Get("user_id")
+	if !ok {
+		shared.RespondUnauthorized(c)
+		return
+	}
+	userID := userIDVal.(uuid.UUID)
 
 	sms, err := h.svc.GetByID(c.Request.Context(), id, userID)
 	if err != nil {
@@ -383,9 +398,11 @@ func (h *SmsHandler) UpdateStatus(c *gin.Context) {
 			Status:   entity.SmsStatus(req.Status),
 			Error:    req.Error,
 		})
+	} else if userIDVal, exists := c.Get("user_id"); exists {
+		err = h.svc.UpdateStatus(c.Request.Context(), id, userIDVal.(uuid.UUID), entity.SmsStatus(req.Status), req.Error)
 	} else {
-		userID := c.MustGet("user_id").(uuid.UUID)
-		err = h.svc.UpdateStatus(c.Request.Context(), id, userID, entity.SmsStatus(req.Status), req.Error)
+		shared.RespondUnauthorized(c)
+		return
 	}
 
 	if err != nil {
@@ -423,7 +440,12 @@ func (h *SmsHandler) Delete(c *gin.Context) {
 		return
 	}
 
-	userID := c.MustGet("user_id").(uuid.UUID)
+	userIDVal, ok := c.Get("user_id")
+	if !ok {
+		shared.RespondUnauthorized(c)
+		return
+	}
+	userID := userIDVal.(uuid.UUID)
 
 	if err := h.svc.Delete(c.Request.Context(), id, userID); err != nil {
 		h.log.Error("delete sms failed", zap.String("sms_id", c.Param("sms_id")), zap.Error(err))
@@ -463,7 +485,12 @@ func (h *SmsHandler) List(c *gin.Context) {
 		req.PageSize = 20
 	}
 
-	userID := c.MustGet("user_id").(uuid.UUID)
+	userIDVal, ok := c.Get("user_id")
+	if !ok {
+		shared.RespondUnauthorized(c)
+		return
+	}
+	userID := userIDVal.(uuid.UUID)
 
 	params := service.ListSmsParams{
 		UserID:          userID,

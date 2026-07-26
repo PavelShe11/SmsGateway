@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
-	"github.com/PavelShe11/SmsGateway/backend/internal/infra/shared"
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 )
@@ -15,6 +14,8 @@ type SessionValidator interface {
 	ValidateSession(ctx context.Context, sessionToken string) (*entity.Session, error)
 }
 
+// SessionAuth кладёт user_id/session_id в контекст при валидном session
+// cookie. Решение "достаточно ли этого" — explicit-проверка в хендлере.
 func SessionAuth(svc SessionValidator, log *zap.Logger) gin.HandlerFunc {
 	log = log.Named("session-auth")
 
@@ -22,16 +23,14 @@ func SessionAuth(svc SessionValidator, log *zap.Logger) gin.HandlerFunc {
 		token, err := c.Cookie("session")
 		if err != nil || token == "" {
 			log.Debug("no session cookie")
-			shared.RespondUnauthorized(c)
-			c.Abort()
+			c.Next()
 			return
 		}
 
 		sess, err := svc.ValidateSession(c.Request.Context(), token)
 		if err != nil {
 			log.Debug("session validation failed", zap.Error(err))
-			shared.RespondUnauthorized(c)
-			c.Abort()
+			c.Next()
 			return
 		}
 

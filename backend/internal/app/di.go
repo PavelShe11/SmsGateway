@@ -318,8 +318,7 @@ func (d *diContainer) Router() *inboundhttp.Router {
 	if d.router == nil {
 		r := inboundhttp.NewRouter(
 			d.Config().HTTP.AllowedOrigins,
-			middleware.Auth(
-				d.AuthService(),
+			middleware.ApiKeyAuth(
 				d.ApiKeyService(),
 				d.Logger(),
 			),

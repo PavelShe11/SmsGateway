@@ -19,7 +19,7 @@ type Router struct {
 
 func NewRouter(
 	allowedOrigins []string,
-	authMiddleware gin.HandlerFunc,
+	apiKeyAuthMiddleware gin.HandlerFunc,
 	sessionAuthMiddleware gin.HandlerFunc,
 	deviceTokenMiddleware gin.HandlerFunc,
 	deviceIDScope gin.HandlerFunc,
@@ -76,7 +76,7 @@ func NewRouter(
 	}
 
 	smsGroup := g.Group("/sms")
-	smsGroup.Use(authMiddleware)
+	smsGroup.Use(apiKeyAuthMiddleware, sessionAuthMiddleware)
 	{
 		smsGroup.POST("/send", smsHandler.Send)
 		smsGroup.GET("/:sms_id", smsHandler.Get)
@@ -84,7 +84,7 @@ func NewRouter(
 		smsGroup.DELETE("/:sms_id", smsHandler.Delete)
 	}
 
-	g.PATCH("/sms/:sms_id", deviceOrUserAuth(deviceTokenMiddleware, authMiddleware), smsHandler.UpdateStatus)
+	g.PATCH("/sms/:sms_id", deviceTokenMiddleware, apiKeyAuthMiddleware, sessionAuthMiddleware, smsHandler.UpdateStatus)
 
 	g.POST("/sms/receive", deviceTokenMiddleware, smsHandler.Receive)
 
@@ -98,14 +98,14 @@ func NewRouter(
 	}
 
 	deviceGroup := g.Group("/devices")
-	deviceGroup.Use(authMiddleware)
+	deviceGroup.Use(apiKeyAuthMiddleware, sessionAuthMiddleware)
 	{
 		deviceGroup.GET("", devicesHandler.GetAllDevices)
 		deviceGroup.GET("/:device_id", deviceIDScope, devicesHandler.GetDevice)
 		deviceGroup.PATCH("/:device_id", deviceIDScope, devicesHandler.EditDevice)
 	}
 
-	g.DELETE("/devices/:device_id", deviceOrUserAuth(deviceTokenMiddleware, authMiddleware), deviceIDScope, devicesHandler.DeleteDevice)
+	g.DELETE("/devices/:device_id", deviceTokenMiddleware, apiKeyAuthMiddleware, sessionAuthMiddleware, deviceIDScope, devicesHandler.DeleteDevice)
 
 	bindingGroup := g.Group("/devices")
 	bindingGroup.Use(sessionAuthMiddleware)
@@ -114,25 +114,14 @@ func NewRouter(
 		bindingGroup.POST("/:device_id/restart", deviceIDScope, devicesHandler.RestartDevice)
 	}
 
-	g.GET("/stats", authMiddleware, statsHandler.Get)
+	g.GET("/stats", apiKeyAuthMiddleware, sessionAuthMiddleware, statsHandler.Get)
 
 	g.POST("/connect/:id", connectHandler.Handle)
 
-	g.GET("/ws", wsHandler.ServeWS)
+	g.GET("/ws", deviceTokenMiddleware, wsHandler.ServeWS)
 
 	return &Router{
 		srv: &http.Server{Handler: g},
-	}
-}
-
-// deviceOrUserAuth пробует device token auth, затем fallback на user auth.
-func deviceOrUserAuth(deviceTokenMW, userMW gin.HandlerFunc) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		if c.GetHeader("X-Device-Token") != "" {
-			deviceTokenMW(c)
-		} else {
-			userMW(c)
-		}
 	}
 }
 
