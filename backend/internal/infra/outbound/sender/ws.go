@@ -1,0 +1,93 @@
+package sender
+
+import (
+	"encoding/json"
+
+	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/common/controller"
+	"github.com/google/uuid"
+	"go.uber.org/zap"
+)
+
+func marshalEvent(event string, data any) ([]byte, error) {
+	payload, err := json.Marshal(data)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(controller.Message{Event: event, Data: payload})
+}
+
+// Ws — outbound-адаптер: реализует всё, что бизнес-логика хочет
+// отправить устройству, переводя это в байты через WsController. Не хранит
+// состояние соединений сам, не знает про входящие события.
+type Ws struct {
+	controller *controller.Ws
+	log        *zap.Logger
+}
+
+func NewWs(controller *controller.Ws, log *zap.Logger) *Ws {
+	return &Ws{controller: controller, log: log.Named("ws-sender")}
+}
+
+func (s *Ws) SendRestartCommand(deviceID uuid.UUID) bool {
+	payload, err := marshalEvent("command:restart", nil)
+	if err != nil {
+		s.log.Error("marshal command:restart failed", zap.Error(err))
+		return false
+	}
+	if err := s.controller.Write(deviceID, payload); err != nil {
+		s.log.Warn("write command:restart failed", zap.String("device_id", deviceID.String()), zap.Error(err))
+		return false
+	}
+	return true
+}
+
+func (s *Ws) SendSmsTask(deviceID uuid.UUID, sms *entity.Sms) error {
+	toSim := int32(-2)
+	if sms.ToSimSlot != nil {
+		toSim = *sms.ToSimSlot
+	}
+	simID := ""
+	if sms.SimID != nil {
+		simID = sms.SimID.String()
+	}
+
+	payload, err := marshalEvent("task:send_sms", map[string]any{
+		"sms_id":       sms.ID.String(),
+		"message":      sms.Message,
+		"phone_number": sms.PhoneNumber,
+		"to_sim":       toSim,
+		"sim_id":       simID,
+	})
+	if err != nil {
+		return err
+	}
+	return s.controller.Write(deviceID, payload)
+}
+
+func (s *Ws) SendConfig(deviceID uuid.UUID, panelURL, version string) {
+	payload, err := marshalEvent("server:config", map[string]any{
+		"panel_url": panelURL,
+		"version":   version,
+	})
+	if err != nil {
+		s.log.Error("marshal server:config failed", zap.Error(err))
+		return
+	}
+	if err := s.controller.Write(deviceID, payload); err != nil {
+		s.log.Warn("send server:config failed", zap.String("device_id", deviceID.String()), zap.Error(err))
+	}
+}
+
+func (s *Ws) SendDeviceState(deviceID uuid.UUID, isActive bool) {
+	payload, err := marshalEvent("server:device_state", map[string]any{
+		"is_active": isActive,
+	})
+	if err != nil {
+		s.log.Error("marshal server:device_state failed", zap.Error(err))
+		return
+	}
+	if err := s.controller.Write(deviceID, payload); err != nil {
+		s.log.Warn("send server:device_state failed", zap.String("device_id", deviceID.String()), zap.Error(err))
+	}
+}

@@ -8,7 +8,7 @@ import (
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
-	"github.com/PavelShe11/SmsGateway/backend/internal/infra/shared"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/common"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"go.uber.org/zap"
@@ -23,13 +23,14 @@ type DeviceServiceInterface interface {
 	BindDeviceByID(ctx context.Context, bindingID uuid.UUID, name, androidID string) (*entity.Device, string, error)
 }
 
-/*
-TODO: DeviceHubInterface - вынести в сервис
-*/
-
+// DeviceHubInterface — часть WsHub, нужная HTTP-хендлеру устройств.
 type DeviceHubInterface interface {
-	SendRestartCommand(deviceID uuid.UUID) bool
 	Unregister(deviceID uuid.UUID)
+}
+
+// DeviceSenderInterface — часть sender.Ws, нужная HTTP-хендлеру устройств.
+type DeviceSenderInterface interface {
+	SendRestartCommand(deviceID uuid.UUID) bool
 	SendDeviceState(deviceID uuid.UUID, isActive bool)
 }
 
@@ -40,13 +41,14 @@ type DeviceSmsPusher interface {
 type DevicesHandler struct {
 	svc    DeviceServiceInterface
 	hub    DeviceHubInterface
+	sender DeviceSenderInterface
 	smsSvc DeviceSmsPusher
 	apiURL string
 	log    *zap.Logger
 }
 
-func NewDevicesHandler(svc DeviceServiceInterface, hub DeviceHubInterface, smsSvc DeviceSmsPusher, apiURL string, log *zap.Logger) *DevicesHandler {
-	return &DevicesHandler{svc: svc, hub: hub, smsSvc: smsSvc, apiURL: apiURL, log: log.Named("devices-handler")}
+func NewDevicesHandler(svc DeviceServiceInterface, hub DeviceHubInterface, sender DeviceSenderInterface, smsSvc DeviceSmsPusher, apiURL string, log *zap.Logger) *DevicesHandler {
+	return &DevicesHandler{svc: svc, hub: hub, sender: sender, smsSvc: smsSvc, apiURL: apiURL, log: log.Named("devices-handler")}
 }
 
 // ── Request / Response structs ────────────────────────────────────────
@@ -134,14 +136,14 @@ func deviceToResponse(d *entity.Device) deviceResponse {
 //	@Tags		devices
 //	@Produce	json
 //	@Success	200	{object}	connectLinkResponse
-//	@Failure	401	{object}	shared.ErrorResponse
-//	@Failure	500	{object}	shared.ErrorResponse
+//	@Failure	401	{object}	common.ErrorResponse
+//	@Failure	500	{object}	common.ErrorResponse
 //	@Security	sessionAuth
 //	@Router		/devices/connect-link [post]
 func (h *DevicesHandler) CreateConnectLink(c *gin.Context) {
 	userIDVal, ok := c.Get("user_id")
 	if !ok {
-		shared.RespondUnauthorized(c)
+		common.RespondUnauthorized(c)
 		return
 	}
 	userID := userIDVal.(uuid.UUID)
@@ -149,7 +151,7 @@ func (h *DevicesHandler) CreateConnectLink(c *gin.Context) {
 	bc, err := h.svc.CreateBindingSession(c.Request.Context(), userID)
 	if err != nil {
 		h.log.Error("generate binding code failed", zap.Error(err))
-		shared.RespondInternalError(c)
+		common.RespondInternalError(c)
 		return
 	}
 
@@ -167,15 +169,15 @@ func (h *DevicesHandler) CreateConnectLink(c *gin.Context) {
 //	@Tags		devices
 //	@Produce	json
 //	@Success	200	{array}		deviceResponse
-//	@Failure	401	{object}	shared.ErrorResponse
-//	@Failure	500	{object}	shared.ErrorResponse
+//	@Failure	401	{object}	common.ErrorResponse
+//	@Failure	500	{object}	common.ErrorResponse
 //	@Security	sessionAuth
 //	@Security	apiKeyAuth
 //	@Router		/devices [get]
 func (h *DevicesHandler) GetAllDevices(c *gin.Context) {
 	userIDVal, ok := c.Get("user_id")
 	if !ok {
-		shared.RespondUnauthorized(c)
+		common.RespondUnauthorized(c)
 		return
 	}
 	userID := userIDVal.(uuid.UUID)
@@ -183,7 +185,7 @@ func (h *DevicesHandler) GetAllDevices(c *gin.Context) {
 	devices, err := h.svc.ListDevices(c.Request.Context(), userID)
 	if err != nil {
 		h.log.Error("list devices failed", zap.Error(err))
-		shared.RespondInternalError(c)
+		common.RespondInternalError(c)
 		return
 	}
 
@@ -201,10 +203,10 @@ func (h *DevicesHandler) GetAllDevices(c *gin.Context) {
 //	@Produce	json
 //	@Param		device_id	path		string	true	"UUID устройства"
 //	@Success	200			{object}	deviceResponse
-//	@Failure	400			{object}	shared.ErrorResponse
-//	@Failure	401			{object}	shared.ErrorResponse
-//	@Failure	404			{object}	shared.ErrorResponse
-//	@Failure	500			{object}	shared.ErrorResponse
+//	@Failure	400			{object}	common.ErrorResponse
+//	@Failure	401			{object}	common.ErrorResponse
+//	@Failure	404			{object}	common.ErrorResponse
+//	@Failure	500			{object}	common.ErrorResponse
 //	@Security	sessionAuth
 //	@Security	apiKeyAuth
 //	@Router		/devices/{device_id} [get]
@@ -213,7 +215,7 @@ func (h *DevicesHandler) GetDevice(c *gin.Context) {
 
 	userIDVal, ok := c.Get("user_id")
 	if !ok {
-		shared.RespondUnauthorized(c)
+		common.RespondUnauthorized(c)
 		return
 	}
 	userID := userIDVal.(uuid.UUID)
@@ -225,7 +227,7 @@ func (h *DevicesHandler) GetDevice(c *gin.Context) {
 			return
 		}
 		h.log.Error("get device failed", zap.String("id", id.String()), zap.Error(err))
-		shared.RespondInternalError(c)
+		common.RespondInternalError(c)
 		return
 	}
 
@@ -240,9 +242,9 @@ func (h *DevicesHandler) GetDevice(c *gin.Context) {
 //	@Param		device_id	path	string				true	"UUID устройства"
 //	@Param		request		body	editDeviceRequest	true	"Настройки"
 //	@Success	204
-//	@Failure	400	{object}	shared.ErrorResponse
-//	@Failure	401	{object}	shared.ErrorResponse
-//	@Failure	500	{object}	shared.ErrorResponse
+//	@Failure	400	{object}	common.ErrorResponse
+//	@Failure	401	{object}	common.ErrorResponse
+//	@Failure	500	{object}	common.ErrorResponse
 //	@Security	sessionAuth
 //	@Security	apiKeyAuth
 //	@Router		/devices/{device_id} [patch]
@@ -251,25 +253,25 @@ func (h *DevicesHandler) EditDevice(c *gin.Context) {
 
 	var req editDeviceRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		shared.RespondInvalidRequest(c, err.Error())
+		common.RespondInvalidRequest(c, err.Error())
 		return
 	}
 
 	userIDVal, ok := c.Get("user_id")
 	if !ok {
-		shared.RespondUnauthorized(c)
+		common.RespondUnauthorized(c)
 		return
 	}
 	userID := userIDVal.(uuid.UUID)
 
 	if err := h.svc.EditDevice(c.Request.Context(), id, userID, req.IsActive, req.ToSim, req.SmsDelay, req.Name); err != nil {
 		h.log.Error("edit device failed", zap.String("id", id.String()), zap.Error(err))
-		shared.RespondInternalError(c)
+		common.RespondInternalError(c)
 		return
 	}
 
 	if req.IsActive != nil {
-		h.hub.SendDeviceState(id, *req.IsActive)
+		h.sender.SendDeviceState(id, *req.IsActive)
 	}
 
 	c.Status(http.StatusNoContent)
@@ -281,9 +283,9 @@ func (h *DevicesHandler) EditDevice(c *gin.Context) {
 //	@Tags		devices
 //	@Param		device_id	path	string	true	"UUID устройства"
 //	@Success	204
-//	@Failure	400	{object}	shared.ErrorResponse
-//	@Failure	401	{object}	shared.ErrorResponse
-//	@Failure	500	{object}	shared.ErrorResponse
+//	@Failure	400	{object}	common.ErrorResponse
+//	@Failure	401	{object}	common.ErrorResponse
+//	@Failure	500	{object}	common.ErrorResponse
 //	@Security	sessionAuth
 //	@Security	apiKeyAuth
 //	@Security	deviceToken
@@ -298,13 +300,13 @@ func (h *DevicesHandler) DeleteDevice(c *gin.Context) {
 	} else if userIDVal, exists := c.Get("user_id"); exists {
 		userID = userIDVal.(uuid.UUID)
 	} else {
-		shared.RespondUnauthorized(c)
+		common.RespondUnauthorized(c)
 		return
 	}
 
 	if err := h.svc.DeleteDevice(c.Request.Context(), id, userID); err != nil {
 		h.log.Error("delete device failed", zap.String("id", id.String()), zap.Error(err))
-		shared.RespondInternalError(c)
+		common.RespondInternalError(c)
 		return
 	}
 
@@ -320,10 +322,10 @@ func (h *DevicesHandler) DeleteDevice(c *gin.Context) {
 //	@Tags		devices
 //	@Param		device_id	path	string	true	"UUID устройства"
 //	@Success	204
-//	@Failure	400	{object}	shared.ErrorResponse
-//	@Failure	401	{object}	shared.ErrorResponse
-//	@Failure	404	{object}	shared.ErrorResponse
-//	@Failure	409	{object}	shared.ErrorResponse
+//	@Failure	400	{object}	common.ErrorResponse
+//	@Failure	401	{object}	common.ErrorResponse
+//	@Failure	404	{object}	common.ErrorResponse
+//	@Failure	409	{object}	common.ErrorResponse
 //	@Security	sessionAuth
 //	@Router		/devices/{device_id}/restart [post]
 func (h *DevicesHandler) RestartDevice(c *gin.Context) {
@@ -331,7 +333,7 @@ func (h *DevicesHandler) RestartDevice(c *gin.Context) {
 
 	userIDVal, ok := c.Get("user_id")
 	if !ok {
-		shared.RespondUnauthorized(c)
+		common.RespondUnauthorized(c)
 		return
 	}
 	userID := userIDVal.(uuid.UUID)
@@ -341,11 +343,11 @@ func (h *DevicesHandler) RestartDevice(c *gin.Context) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "device not found"})
 			return
 		}
-		shared.RespondInternalError(c)
+		common.RespondInternalError(c)
 		return
 	}
 
-	if !h.hub.SendRestartCommand(id) {
+	if !h.sender.SendRestartCommand(id) {
 		c.JSON(http.StatusConflict, gin.H{"error": "device is not online"})
 		return
 	}

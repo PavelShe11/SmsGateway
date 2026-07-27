@@ -40,9 +40,15 @@ type ListSmsParams struct {
 	SortDesc        bool
 }
 
-type SmsTransport interface {
-	SendSmsTask(deviceID uuid.UUID, sms *entity.Sms) error
+// SmsDeviceLocator — часть WsHub, нужная сервису для поиска подключённых
+// устройств пользователя.
+type SmsDeviceLocator interface {
 	ConnectedDevicesForUser(userID uuid.UUID) []*entity.Device
+}
+
+// SmsSender — часть sender.Ws, нужная сервису для отправки задачи на SMS.
+type SmsSender interface {
+	SendSmsTask(deviceID uuid.UUID, sms *entity.Sms) error
 }
 
 type SimFinder interface {
@@ -65,13 +71,14 @@ type SmsRepository interface {
 
 type SmsService struct {
 	smsRepo   SmsRepository
-	transport SmsTransport
+	hub       SmsDeviceLocator
+	sender    SmsSender
 	simFinder SimFinder
 	log       *zap.Logger
 }
 
-func NewSmsService(smsRepo SmsRepository, transport SmsTransport, simFinder SimFinder, log *zap.Logger) *SmsService {
-	return &SmsService{smsRepo: smsRepo, transport: transport, simFinder: simFinder, log: log.Named("sms-service")}
+func NewSmsService(smsRepo SmsRepository, hub SmsDeviceLocator, sender SmsSender, simFinder SimFinder, log *zap.Logger) *SmsService {
+	return &SmsService{smsRepo: smsRepo, hub: hub, sender: sender, simFinder: simFinder, log: log.Named("sms-service")}
 }
 
 // Send создаёт новое исходящее SMS со статусом pending.
@@ -91,7 +98,7 @@ func (s *SmsService) Send(ctx context.Context, userID uuid.UUID, message, phoneN
 		return uuid.Nil, err
 	}
 
-	if s.transport != nil {
+	if s.hub != nil {
 		s.DispatchNextSmsForUser(ctx, userID)
 	}
 
@@ -99,16 +106,16 @@ func (s *SmsService) Send(ctx context.Context, userID uuid.UUID, message, phoneN
 }
 
 func (s *SmsService) DispatchNextSmsForUser(ctx context.Context, userID uuid.UUID) {
-	if s.transport == nil {
+	if s.hub == nil {
 		return
 	}
-	for _, device := range s.transport.ConnectedDevicesForUser(userID) {
+	for _, device := range s.hub.ConnectedDevicesForUser(userID) {
 		s.DispatchNextSmsForDevice(ctx, device)
 	}
 }
 
 func (s *SmsService) DispatchNextSmsForDevice(ctx context.Context, device *entity.Device) {
-	if s.transport == nil {
+	if s.sender == nil {
 		return
 	}
 
@@ -128,7 +135,7 @@ func (s *SmsService) DispatchNextSmsForDevice(ctx context.Context, device *entit
 		return
 	}
 
-	if err := s.transport.SendSmsTask(device.ID, sms); err != nil {
+	if err := s.sender.SendSmsTask(device.ID, sms); err != nil {
 		s.log.Warn("send task:send_sms failed, resetting to pending",
 			zap.String("sms_id", sms.ID.String()),
 			zap.String("device_id", device.ID.String()),

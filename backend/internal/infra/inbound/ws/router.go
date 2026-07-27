@@ -4,38 +4,43 @@ import (
 	"context"
 	"encoding/json"
 
+	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/common/controller"
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 )
 
-// WsHandler — обработчик конкретного WS-события.
-type WsHandler func(ctx context.Context, deviceID uuid.UUID, data json.RawMessage)
+type DeviceService interface {
+	UpdateHeartbeat(ctx context.Context, deviceID uuid.UUID, battery int32, isCharging bool, simList []entity.SimInfo, agentVersion, androidVersion *string) error
+}
 
-// Router маршрутизирует входящие WS-события по зарегистрированным обработчикам.
+// Router регистрирует обработчики входящих WS-событий в WsController.On.
+// Сам не читает, не пишет и не хранит состояние соединений — только держит
+// обработчики, зависящие от бизнес-логики.
 type Router struct {
-	handlers map[string]WsHandler
-	log      *zap.Logger
+	deviceSvc DeviceService
+	log       *zap.Logger
 }
 
-func NewRouter(log *zap.Logger) *Router {
-	return &Router{
-		handlers: make(map[string]WsHandler),
-		log:      log,
-	}
-}
-
-// On регистрирует обработчик для события. Возвращает Router для fluent-цепочки.
-func (r *Router) On(event string, h WsHandler) *Router {
-	r.handlers[event] = h
+func NewRouter(controller *controller.Ws, deviceSvc DeviceService, log *zap.Logger) *Router {
+	r := &Router{deviceSvc: deviceSvc, log: log.Named("ws-router")}
+	controller.On("device:heartbeat", r.handleHeartbeat)
 	return r
 }
 
-// Route диспатчит сообщение зарегистрированному обработчику.
-func (r *Router) Route(ctx context.Context, deviceID uuid.UUID, msg wsMessage) {
-	h, ok := r.handlers[msg.Event]
-	if !ok {
-		r.log.Warn("unknown ws event", zap.String("event", msg.Event))
+func (r *Router) handleHeartbeat(ctx context.Context, deviceID uuid.UUID, data json.RawMessage) {
+	var req struct {
+		Battery        int32            `json:"battery"`
+		IsCharging     bool             `json:"is_charging"`
+		SimList        []entity.SimInfo `json:"sim_list"`
+		AgentVersion   *string          `json:"agent_version"`
+		AndroidVersion *string          `json:"android_version"`
+	}
+	if err := json.Unmarshal(data, &req); err != nil {
+		r.log.Warn("invalid heartbeat payload", zap.Error(err))
 		return
 	}
-	h(ctx, deviceID, msg.Data)
+	if err := r.deviceSvc.UpdateHeartbeat(ctx, deviceID, req.Battery, req.IsCharging, req.SimList, req.AgentVersion, req.AndroidVersion); err != nil {
+		r.log.Error("update heartbeat failed", zap.Error(err))
+	}
 }

@@ -2,7 +2,7 @@ package middleware
 
 import (
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
-	"github.com/PavelShe11/SmsGateway/backend/internal/infra/shared"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/common"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 )
@@ -19,7 +19,7 @@ func DeviceIDScope() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		pathID, err := uuid.Parse(c.Param("device_id"))
 		if err != nil {
-			shared.RespondInvalidRequest(c, "invalid device_id format")
+			common.RespondInvalidRequest(c, "invalid device_id format")
 			c.Abort()
 			return
 		}
@@ -27,7 +27,7 @@ func DeviceIDScope() gin.HandlerFunc {
 		if deviceVal, exists := c.Get("device"); exists {
 			device := deviceVal.(*entity.Device)
 			if device.ID != pathID {
-				shared.RespondUnauthorized(c)
+				common.RespondUnauthorized(c)
 				c.Abort()
 				return
 			}

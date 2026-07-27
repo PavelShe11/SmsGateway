@@ -5,7 +5,7 @@ import (
 	"net/http"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
-	"github.com/PavelShe11/SmsGateway/backend/internal/infra/shared"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/common"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"go.uber.org/zap"
@@ -74,14 +74,14 @@ func apiKeyToResponse(k *entity.ApiKey) apiKeyResponse {
 //	@Tags			api-keys
 //	@Produce		json
 //	@Success		200	{array}		apiKeyResponse
-//	@Failure		401	{object}	shared.ErrorResponse
-//	@Failure		500	{object}	shared.ErrorResponse
+//	@Failure		401	{object}	common.ErrorResponse
+//	@Failure		500	{object}	common.ErrorResponse
 //	@Security		sessionAuth
 //	@Router			/api-keys [get]
 func (h *ApiKeyHandler) List(c *gin.Context) {
 	userIDVal, ok := c.Get("user_id")
 	if !ok {
-		shared.RespondUnauthorized(c)
+		common.RespondUnauthorized(c)
 		return
 	}
 	userID := userIDVal.(uuid.UUID)
@@ -89,7 +89,7 @@ func (h *ApiKeyHandler) List(c *gin.Context) {
 	keys, err := h.svc.ListApiKeys(c.Request.Context(), userID)
 	if err != nil {
 		h.log.Error("list api keys failed", zap.Error(err))
-		shared.RespondInternalError(c)
+		common.RespondInternalError(c)
 		return
 	}
 
@@ -108,22 +108,22 @@ func (h *ApiKeyHandler) List(c *gin.Context) {
 //	@Produce		json
 //	@Param			request	body		createApiKeyRequest		true	"Название ключа"
 //	@Success		201		{object}	createApiKeyResponse
-//	@Failure		400		{object}	shared.ErrorResponse
-//	@Failure		401		{object}	shared.ErrorResponse
-//	@Failure		500		{object}	shared.ErrorResponse
+//	@Failure		400		{object}	common.ErrorResponse
+//	@Failure		401		{object}	common.ErrorResponse
+//	@Failure		500		{object}	common.ErrorResponse
 //	@Security		sessionAuth
 //	@Router			/api-keys [post]
 func (h *ApiKeyHandler) Create(c *gin.Context) {
 	var req createApiKeyRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		h.log.Warn("invalid create-api-key request", zap.Error(err))
-		shared.RespondInvalidRequest(c, err.Error())
+		common.RespondInvalidRequest(c, err.Error())
 		return
 	}
 
 	userIDVal, ok := c.Get("user_id")
 	if !ok {
-		shared.RespondUnauthorized(c)
+		common.RespondUnauthorized(c)
 		return
 	}
 	userID := userIDVal.(uuid.UUID)
@@ -131,7 +131,7 @@ func (h *ApiKeyHandler) Create(c *gin.Context) {
 	key, plainKey, err := h.svc.CreateApiKey(c.Request.Context(), userID, req.Name)
 	if err != nil {
 		h.log.Error("create api key failed", zap.Error(err))
-		shared.RespondInternalError(c)
+		common.RespondInternalError(c)
 		return
 	}
 
@@ -151,35 +151,35 @@ func (h *ApiKeyHandler) Create(c *gin.Context) {
 //	@Param			id		path	string						true	"UUID ключа"
 //	@Param			request	body	toggleApiKeyStatusRequest	true	"Новый статус"
 //	@Success		204
-//	@Failure		400	{object}	shared.ErrorResponse
-//	@Failure		401	{object}	shared.ErrorResponse
-//	@Failure		500	{object}	shared.ErrorResponse
+//	@Failure		400	{object}	common.ErrorResponse
+//	@Failure		401	{object}	common.ErrorResponse
+//	@Failure		500	{object}	common.ErrorResponse
 //	@Security		sessionAuth
 //	@Router			/api-keys/{id} [patch]
 func (h *ApiKeyHandler) ToggleStatus(c *gin.Context) {
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
-		shared.RespondInvalidRequest(c, "invalid id format")
+		common.RespondInvalidRequest(c, "invalid id format")
 		return
 	}
 
 	var req toggleApiKeyStatusRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		h.log.Warn("invalid toggle-status request", zap.Error(err))
-		shared.RespondInvalidRequest(c, err.Error())
+		common.RespondInvalidRequest(c, err.Error())
 		return
 	}
 
 	userIDVal, ok := c.Get("user_id")
 	if !ok {
-		shared.RespondUnauthorized(c)
+		common.RespondUnauthorized(c)
 		return
 	}
 	userID := userIDVal.(uuid.UUID)
 
 	if err := h.svc.SetActive(c.Request.Context(), id, userID, req.IsActive); err != nil {
 		h.log.Error("toggle api key status failed", zap.String("id", id.String()), zap.Error(err))
-		shared.RespondInternalError(c)
+		common.RespondInternalError(c)
 		return
 	}
 
@@ -192,28 +192,28 @@ func (h *ApiKeyHandler) ToggleStatus(c *gin.Context) {
 //	@Tags			api-keys
 //	@Param			id	path	string	true	"UUID ключа"
 //	@Success		204
-//	@Failure		400	{object}	shared.ErrorResponse
-//	@Failure		401	{object}	shared.ErrorResponse
-//	@Failure		500	{object}	shared.ErrorResponse
+//	@Failure		400	{object}	common.ErrorResponse
+//	@Failure		401	{object}	common.ErrorResponse
+//	@Failure		500	{object}	common.ErrorResponse
 //	@Security		sessionAuth
 //	@Router			/api-keys/{id} [delete]
 func (h *ApiKeyHandler) Delete(c *gin.Context) {
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
-		shared.RespondInvalidRequest(c, "invalid id format")
+		common.RespondInvalidRequest(c, "invalid id format")
 		return
 	}
 
 	userIDVal, ok := c.Get("user_id")
 	if !ok {
-		shared.RespondUnauthorized(c)
+		common.RespondUnauthorized(c)
 		return
 	}
 	userID := userIDVal.(uuid.UUID)
 
 	if err := h.svc.Delete(c.Request.Context(), id, userID); err != nil {
 		h.log.Error("delete api key failed", zap.String("id", id.String()), zap.Error(err))
-		shared.RespondInternalError(c)
+		common.RespondInternalError(c)
 		return
 	}
 

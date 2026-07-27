@@ -1,6 +1,6 @@
 basePath: /
 definitions:
-  github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse:
+  github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse:
     properties:
       error:
         example: unauthorized
@@ -340,11 +340,11 @@ paths:
         "401":
           description: Unauthorized
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
       security:
       - sessionAuth: []
       summary: Список API-ключей
@@ -370,15 +370,15 @@ paths:
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
         "401":
           description: Unauthorized
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
       security:
       - sessionAuth: []
       summary: Создать API-ключ
@@ -398,15 +398,15 @@ paths:
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
         "401":
           description: Unauthorized
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
       security:
       - sessionAuth: []
       summary: Удалить API-ключ
@@ -433,15 +433,15 @@ paths:
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
         "401":
           description: Unauthorized
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
       security:
       - sessionAuth: []
       summary: Переключить статус API-ключа
@@ -456,7 +456,7 @@ paths:
         "401":
           description: Unauthorized
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
       security:
       - sessionAuth: []
       summary: Выход
@@ -483,15 +483,15 @@ paths:
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
         "429":
           description: OTP ещё не истёк
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
       summary: Запрос OTP-кода
       tags:
       - Auth
@@ -516,15 +516,15 @@ paths:
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
         "401":
           description: Неверный или истёкший код
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
       summary: Подтверждение OTP-кода
       tags:
       - Auth
@@ -554,11 +554,11 @@ paths:
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
         "404":
           description: Not Found
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
       summary: Подключение устройства по ссылке
       tags:
       - connect
@@ -576,11 +576,11 @@ paths:
         "401":
           description: Unauthorized
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
       security:
       - sessionAuth: []
       - apiKeyAuth: []
@@ -601,15 +601,15 @@ paths:
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
         "401":
           description: Unauthorized
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
       security:
       - sessionAuth: []
       - apiKeyAuth: []
@@ -634,19 +634,19 @@ paths:
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
         "401":
           description: Unauthorized
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
         "404":
           description: Not Found
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
       security:
       - sessionAuth: []
       - apiKeyAuth: []
@@ -674,15 +674,15 @@ paths:
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
         "401":
           description: Unauthorized
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
       security:
       - sessionAuth: []
       - apiKeyAuth: []
@@ -703,19 +703,19 @@ paths:
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
         "401":
           description: Unauthorized
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
         "404":
           description: Not Found
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
         "409":
           description: Conflict
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
       security:
       - sessionAuth: []
       summary: Перезапустить агент на устройстве
@@ -733,11 +733,11 @@ paths:
         "401":
           description: Unauthorized
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
       security:
       - sessionAuth: []
       summary: Создание ссылки для подключения устройства
@@ -772,11 +772,11 @@ paths:
         "401":
           description: Unauthorized
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
       security:
       - sessionAuth: []
       - apiKeyAuth: []
@@ -797,15 +797,15 @@ paths:
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
         "401":
           description: Unauthorized
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
       security:
       - sessionAuth: []
       - apiKeyAuth: []
@@ -829,19 +829,19 @@ paths:
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
         "401":
           description: Unauthorized
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
         "404":
           description: Not Found
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
       security:
       - sessionAuth: []
       - apiKeyAuth: []
@@ -873,19 +873,19 @@ paths:
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
         "401":
           description: Unauthorized
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
         "409":
           description: Conflict
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
       security:
       - sessionAuth: []
       - apiKeyAuth: []
@@ -912,15 +912,15 @@ paths:
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
         "401":
           description: Unauthorized
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
       security:
       - deviceToken: []
       summary: Получение входящих SMS от устройства (пакетно)
@@ -953,15 +953,15 @@ paths:
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
         "401":
           description: Unauthorized
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
       security:
       - sessionAuth: []
       - apiKeyAuth: []
@@ -985,11 +985,11 @@ paths:
         "401":
           description: Unauthorized
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_shared.ErrorResponse'
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
       security:
       - sessionAuth: []
       - apiKeyAuth: []

@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
-	"github.com/PavelShe11/SmsGateway/backend/internal/infra/shared"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/common"
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 )
@@ -62,21 +62,21 @@ type verifyCodeRequest struct {
 //	@Produce		json
 //	@Param			request	body		sendCodeRequest	true	"Email пользователя"
 //	@Success		200
-//	@Failure		400	{object}	shared.ErrorResponse
-//	@Failure		429	{object}	shared.ErrorResponse	"OTP ещё не истёк"
-//	@Failure		500	{object}	shared.ErrorResponse
+//	@Failure		400	{object}	common.ErrorResponse
+//	@Failure		429	{object}	common.ErrorResponse	"OTP ещё не истёк"
+//	@Failure		500	{object}	common.ErrorResponse
 //	@Router			/auth/send-code [post]
 func (h *AuthHandler) SendCode(c *gin.Context) {
 	var req sendCodeRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		h.log.Warn("invalid send-code request", zap.Error(err))
-		shared.RespondInvalidRequest(c, "email is required")
+		common.RespondInvalidRequest(c, "email is required")
 		return
 	}
 	expiresAt, err := h.svc.SendCode(c.Request.Context(), req.Email)
 	if err != nil && !errors.Is(err, apperr.ErrOTPNotExpired) {
 		h.log.Error("send-code failed", zap.String("email", req.Email), zap.Error(err))
-		shared.RespondInternalError(c)
+		common.RespondInternalError(c)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"expires_at": expiresAt.Unix()})
@@ -91,26 +91,26 @@ func (h *AuthHandler) SendCode(c *gin.Context) {
 //	@Produce		json
 //	@Param			request	body	verifyCodeRequest	true	"Email и OTP-код"
 //	@Success		200		"Сессия создана, cookie session установлен"
-//	@Failure		400		{object}	shared.ErrorResponse
-//	@Failure		401		{object}	shared.ErrorResponse	"Неверный или истёкший код"
-//	@Failure		500		{object}	shared.ErrorResponse
+//	@Failure		400		{object}	common.ErrorResponse
+//	@Failure		401		{object}	common.ErrorResponse	"Неверный или истёкший код"
+//	@Failure		500		{object}	common.ErrorResponse
 //	@Router			/auth/verify-code [post]
 func (h *AuthHandler) VerifyCode(c *gin.Context) {
 	var req verifyCodeRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		h.log.Warn("invalid verify-code request", zap.Error(err))
-		shared.RespondInvalidRequest(c, "email and 6-digit code are required")
+		common.RespondInvalidRequest(c, "email and 6-digit code are required")
 		return
 	}
 
 	token, err := h.svc.VerifyCode(c.Request.Context(), req.Email, req.Code)
 	if err != nil {
 		if errors.Is(err, apperr.ErrOTPExpired) || errors.Is(err, apperr.ErrOTPInvalid) {
-			shared.RespondUnauthorized(c)
+			common.RespondUnauthorized(c)
 			return
 		}
 		h.log.Error("verify-code failed", zap.String("email", req.Email), zap.Error(err))
-		shared.RespondInternalError(c)
+		common.RespondInternalError(c)
 		return
 	}
 
@@ -132,12 +132,12 @@ func (h *AuthHandler) VerifyCode(c *gin.Context) {
 //	@Description	Удаляет сессию из БД и очищает cookie session.
 //	@Tags			Auth
 //	@Success		204
-//	@Failure		401	{object}	shared.ErrorResponse
+//	@Failure		401	{object}	common.ErrorResponse
 //	@Security		sessionAuth
 //	@Router			/auth/logout [post]
 func (h *AuthHandler) Logout(c *gin.Context) {
 	if _, ok := c.Get("session_id"); !ok {
-		shared.RespondUnauthorized(c)
+		common.RespondUnauthorized(c)
 		return
 	}
 

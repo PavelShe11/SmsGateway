@@ -1,47 +1,55 @@
-package ws
+package handler
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/config"
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/common/controller"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 	"go.uber.org/zap"
 )
 
-type DeviceService interface {
-	UpdateHeartbeat(ctx context.Context, deviceID uuid.UUID, battery int32, isCharging bool, simList []entity.SimInfo, agentVersion, androidVersion *string) error
+// WsDeviceService — интерфейс, нужный WsHandler для регистрации подключения.
+// *service.DeviceService удовлетворяет ему неявно.
+type WsDeviceService interface {
+	Connect(ctx context.Context, device *entity.Device, panelURL, version string) error
 	SetOnline(ctx context.Context, deviceID uuid.UUID, isOnline bool) error
 }
 
-type SmsDispatcher interface {
+// WsSmsDispatcher — интерфейс, нужный WsHandler чтобы отправить накопленные
+// SMS-задачи сразу после подключения устройства.
+type WsSmsDispatcher interface {
 	DispatchNextSmsForDevice(ctx context.Context, device *entity.Device)
 }
 
-type Handler struct {
-	deviceSvc DeviceService
-	smsSvc    SmsDispatcher
-	hub       *Hub
-	log       *zap.Logger
-	cfg       *config.Config
-	upgrader  websocket.Upgrader
+// WsHandler — чистый HTTP-слой: апгрейд соединения и делегирование остального
+// WsController (состояние, ввод-вывод и диспетчеризация событий). WsRouter
+// здесь не нужен вообще — он нужен только один раз, при старте DI, чтобы
+// зарегистрировать обработчики в WsController.On(...).
+type WsHandler struct {
+	deviceSvc  WsDeviceService
+	smsSvc     WsSmsDispatcher
+	controller *controller.Ws
+	cfg        *config.Config
+	log        *zap.Logger
+	upgrader   websocket.Upgrader
 }
 
-func NewHandler(deviceSvc DeviceService, smsSvc SmsDispatcher, hub *Hub, log *zap.Logger, cfg *config.Config) *Handler {
+func NewWsHandler(deviceSvc WsDeviceService, smsSvc WsSmsDispatcher, controller *controller.Ws, cfg *config.Config, log *zap.Logger) *WsHandler {
 	allowed := make(map[string]struct{}, len(cfg.HTTP.AllowedOrigins))
 	for _, o := range cfg.HTTP.AllowedOrigins {
 		allowed[o] = struct{}{}
 	}
-	return &Handler{
-		deviceSvc: deviceSvc,
-		smsSvc:    smsSvc,
-		hub:       hub,
-		log:       log.Named("ws-handler"),
-		cfg:       cfg,
+	return &WsHandler{
+		deviceSvc:  deviceSvc,
+		smsSvc:     smsSvc,
+		controller: controller,
+		cfg:        cfg,
+		log:        log.Named("ws-handler"),
 		upgrader: websocket.Upgrader{
 			CheckOrigin: func(r *http.Request) bool {
 				origin := r.Header.Get("Origin")
@@ -75,10 +83,10 @@ func NewHandler(deviceSvc DeviceService, smsSvc SmsDispatcher, hub *Hub, log *za
 //	@Success		101				"Switching Protocols — соединение установлено"
 //	@Failure		401				"Unauthorized — токен отсутствует или недействителен"
 //	@Router			/ws [get]
-func (h *Handler) ServeWS(c *gin.Context) {
+func (h *WsHandler) ServeWS(c *gin.Context) {
 	deviceVal, ok := c.Get("device")
 	if !ok {
-		c.Status(http.StatusUnauthorized)
+		c.AbortWithStatus(http.StatusUnauthorized)
 		return
 	}
 	device := deviceVal.(*entity.Device)
@@ -90,31 +98,17 @@ func (h *Handler) ServeWS(c *gin.Context) {
 	}
 	defer conn.Close()
 
-	router := NewRouter(h.log).On("device:heartbeat", h.handleHeartbeat)
+	h.controller.Register(device.ID, conn, device)
 
-	h.hub.Serve(c.Request.Context(), device, conn, h.cfg.HTTP.PanelURL, h.cfg.App.Version, router,
-		func(ctx context.Context, isOnline bool) {
-			_ = h.deviceSvc.SetOnline(ctx, device.ID, isOnline)
-			if isOnline {
-				h.smsSvc.DispatchNextSmsForDevice(ctx, device)
-			}
-		},
-	)
-}
+	ctx := c.Request.Context()
+	if err := h.deviceSvc.Connect(ctx, device, h.cfg.HTTP.PanelURL, h.cfg.App.Version); err != nil {
+		h.log.Error("device connect failed", zap.String("device_id", device.ID.String()), zap.Error(err))
+	}
+	h.smsSvc.DispatchNextSmsForDevice(ctx, device)
 
-func (h *Handler) handleHeartbeat(ctx context.Context, deviceID uuid.UUID, data json.RawMessage) {
-	var req struct {
-		Battery        int32            `json:"battery"`
-		IsCharging     bool             `json:"is_charging"`
-		SimList        []entity.SimInfo `json:"sim_list"`
-		AgentVersion   *string          `json:"agent_version"`
-		AndroidVersion *string          `json:"android_version"`
-	}
-	if err := json.Unmarshal(data, &req); err != nil {
-		h.log.Warn("invalid heartbeat payload", zap.Error(err))
-		return
-	}
-	if err := h.deviceSvc.UpdateHeartbeat(ctx, deviceID, req.Battery, req.IsCharging, req.SimList, req.AgentVersion, req.AndroidVersion); err != nil {
-		h.log.Error("update heartbeat failed", zap.Error(err))
+	h.controller.Serve(ctx, device.ID, conn)
+
+	if h.controller.UnregisterIfCurrent(device.ID, conn) {
+		_ = h.deviceSvc.SetOnline(ctx, device.ID, false)
 	}
 }

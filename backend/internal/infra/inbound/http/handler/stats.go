@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/PavelShe11/SmsGateway/backend/internal/infra/shared"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/common"
 	"github.com/PavelShe11/SmsGateway/backend/internal/service"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -62,8 +62,8 @@ type statsResponse struct {
 //	@Produce	json
 //	@Param		period	query		string	false	"Период: 24h, 7d, 30d, all"
 //	@Success	200		{object}	statsResponse
-//	@Failure	401		{object}	shared.ErrorResponse
-//	@Failure	500		{object}	shared.ErrorResponse
+//	@Failure	401		{object}	common.ErrorResponse
+//	@Failure	500		{object}	common.ErrorResponse
 //	@Security	sessionAuth
 //	@Security	apiKeyAuth
 //	@Router		/stats [get]
@@ -77,7 +77,7 @@ func (h *StatsHandler) Get(c *gin.Context) {
 
 	userIDVal, ok := c.Get("user_id")
 	if !ok {
-		shared.RespondUnauthorized(c)
+		common.RespondUnauthorized(c)
 		return
 	}
 	userID := userIDVal.(uuid.UUID)
@@ -85,7 +85,7 @@ func (h *StatsHandler) Get(c *gin.Context) {
 	result, err := h.svc.Get(c.Request.Context(), userID, period)
 	if err != nil {
 		h.log.Error("get stats failed", zap.Error(err))
-		shared.RespondInternalError(c)
+		common.RespondInternalError(c)
 		return
 	}
 

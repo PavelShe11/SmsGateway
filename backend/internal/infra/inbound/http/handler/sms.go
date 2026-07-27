@@ -8,7 +8,7 @@ import (
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
-	"github.com/PavelShe11/SmsGateway/backend/internal/infra/shared"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/common"
 	"github.com/PavelShe11/SmsGateway/backend/internal/service"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -194,22 +194,22 @@ func smsToResponse(s *entity.Sms) smsResponse {
 //	@Produce		json
 //	@Param			request	body		sendSmsRequest	true	"Параметры отправки"
 //	@Success		200		{object}	map[string]string
-//	@Failure		400		{object}	shared.ErrorResponse
-//	@Failure		401		{object}	shared.ErrorResponse
-//	@Failure		500		{object}	shared.ErrorResponse
+//	@Failure		400		{object}	common.ErrorResponse
+//	@Failure		401		{object}	common.ErrorResponse
+//	@Failure		500		{object}	common.ErrorResponse
 //	@Security		sessionAuth
 //	@Security		apiKeyAuth
 //	@Router			/sms/send [post]
 func (h *SmsHandler) Send(c *gin.Context) {
 	var req sendSmsRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		shared.RespondInvalidRequest(c, err.Error())
+		common.RespondInvalidRequest(c, err.Error())
 		return
 	}
 
 	userIDVal, ok := c.Get("user_id")
 	if !ok {
-		shared.RespondUnauthorized(c)
+		common.RespondUnauthorized(c)
 		return
 	}
 	userID := userIDVal.(uuid.UUID)
@@ -218,7 +218,7 @@ func (h *SmsHandler) Send(c *gin.Context) {
 	if req.DeviceID != nil {
 		parsed, err := uuid.Parse(*req.DeviceID)
 		if err != nil {
-			shared.RespondInvalidRequest(c, "invalid device_id format")
+			common.RespondInvalidRequest(c, "invalid device_id format")
 			return
 		}
 		deviceID = &parsed
@@ -228,7 +228,7 @@ func (h *SmsHandler) Send(c *gin.Context) {
 	if req.SimID != nil {
 		parsed, err := uuid.Parse(*req.SimID)
 		if err != nil {
-			shared.RespondInvalidRequest(c, errInvalidSimID)
+			common.RespondInvalidRequest(c, errInvalidSimID)
 			return
 		}
 		simID = &parsed
@@ -236,17 +236,17 @@ func (h *SmsHandler) Send(c *gin.Context) {
 
 	if req.FromPhoneNumber != nil {
 		if deviceID != nil || simID != nil {
-			shared.RespondInvalidRequest(c, errFromPhoneNumberConflict)
+			common.RespondInvalidRequest(c, errFromPhoneNumberConflict)
 			return
 		}
 		sim, err := h.simFinder.GetByUserIDAndPhoneNumber(c.Request.Context(), userID, *req.FromPhoneNumber)
 		if err != nil {
 			if errors.Is(err, apperr.ErrNotFound) {
-				shared.RespondInvalidRequest(c, errFromPhoneNumberNotFound)
+				common.RespondInvalidRequest(c, errFromPhoneNumberNotFound)
 				return
 			}
 			h.log.Error("resolve from_phone_number failed", zap.Error(err))
-			shared.RespondInternalError(c)
+			common.RespondInternalError(c)
 			return
 		}
 		simID = &sim.ID
@@ -255,7 +255,7 @@ func (h *SmsHandler) Send(c *gin.Context) {
 	id, err := h.svc.Send(c.Request.Context(), userID, req.Message, req.PhoneNumber, deviceID, simID)
 	if err != nil {
 		h.log.Error("send sms failed", zap.Error(err))
-		shared.RespondInternalError(c)
+		common.RespondInternalError(c)
 		return
 	}
 
@@ -270,21 +270,21 @@ func (h *SmsHandler) Send(c *gin.Context) {
 //	@Produce		json
 //	@Param			request	body	receiveSmsRequest	true	"Пакет входящих SMS: { \"items\": [{\"message\", \"phone_number\", \"sim_id\"?}] }"
 //	@Success		200
-//	@Failure		400	{object}	shared.ErrorResponse
-//	@Failure		401	{object}	shared.ErrorResponse
-//	@Failure		500	{object}	shared.ErrorResponse
+//	@Failure		400	{object}	common.ErrorResponse
+//	@Failure		401	{object}	common.ErrorResponse
+//	@Failure		500	{object}	common.ErrorResponse
 //	@Security		deviceToken
 //	@Router			/sms/receive [post]
 func (h *SmsHandler) Receive(c *gin.Context) {
 	var req receiveSmsRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		shared.RespondInvalidRequest(c, err.Error())
+		common.RespondInvalidRequest(c, err.Error())
 		return
 	}
 
 	deviceVal, ok := c.Get("device")
 	if !ok {
-		shared.RespondUnauthorized(c)
+		common.RespondUnauthorized(c)
 		return
 	}
 	device := deviceVal.(*entity.Device)
@@ -306,7 +306,7 @@ func (h *SmsHandler) Receive(c *gin.Context) {
 
 	if err := h.svc.CreateIncomingBatch(c.Request.Context(), device.UserID, device.ID, items); err != nil {
 		h.log.Error("create incoming sms batch failed", zap.Error(err))
-		shared.RespondInternalError(c)
+		common.RespondInternalError(c)
 		return
 	}
 
@@ -320,23 +320,23 @@ func (h *SmsHandler) Receive(c *gin.Context) {
 //	@Produce		json
 //	@Param			sms_id	path		string	true	"UUID сообщения"
 //	@Success		200		{object}	smsResponse
-//	@Failure		400		{object}	shared.ErrorResponse
-//	@Failure		401		{object}	shared.ErrorResponse
-//	@Failure		404		{object}	shared.ErrorResponse
-//	@Failure		500		{object}	shared.ErrorResponse
+//	@Failure		400		{object}	common.ErrorResponse
+//	@Failure		401		{object}	common.ErrorResponse
+//	@Failure		404		{object}	common.ErrorResponse
+//	@Failure		500		{object}	common.ErrorResponse
 //	@Security		sessionAuth
 //	@Security		apiKeyAuth
 //	@Router			/sms/{sms_id} [get]
 func (h *SmsHandler) Get(c *gin.Context) {
 	id, err := uuid.Parse(c.Param("sms_id"))
 	if err != nil {
-		shared.RespondInvalidRequest(c, "invalid id format")
+		common.RespondInvalidRequest(c, "invalid id format")
 		return
 	}
 
 	userIDVal, ok := c.Get("user_id")
 	if !ok {
-		shared.RespondUnauthorized(c)
+		common.RespondUnauthorized(c)
 		return
 	}
 	userID := userIDVal.(uuid.UUID)
@@ -348,7 +348,7 @@ func (h *SmsHandler) Get(c *gin.Context) {
 			return
 		}
 		h.log.Error("get sms failed", zap.String("id", c.Param("sms_id")), zap.Error(err))
-		shared.RespondInternalError(c)
+		common.RespondInternalError(c)
 		return
 	}
 
@@ -365,10 +365,10 @@ func (h *SmsHandler) Get(c *gin.Context) {
 //	@Param			sms_id	path	string					true	"UUID сообщения"
 //	@Param			request	body	updateSmsStatusRequest	true	"Новый статус"
 //	@Success		204
-//	@Failure		400	{object}	shared.ErrorResponse
-//	@Failure		401	{object}	shared.ErrorResponse
-//	@Failure		409	{object}	shared.ErrorResponse
-//	@Failure		500	{object}	shared.ErrorResponse
+//	@Failure		400	{object}	common.ErrorResponse
+//	@Failure		401	{object}	common.ErrorResponse
+//	@Failure		409	{object}	common.ErrorResponse
+//	@Failure		500	{object}	common.ErrorResponse
 //	@Security		sessionAuth
 //	@Security		apiKeyAuth
 //	@Security		deviceToken
@@ -377,13 +377,13 @@ func (h *SmsHandler) UpdateStatus(c *gin.Context) {
 	rawID := c.Param("sms_id")
 	id, err := uuid.Parse(rawID)
 	if err != nil {
-		shared.RespondInvalidRequest(c, "invalid id format")
+		common.RespondInvalidRequest(c, "invalid id format")
 		return
 	}
 
 	var req updateSmsStatusRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		shared.RespondInvalidRequest(c, err.Error())
+		common.RespondInvalidRequest(c, err.Error())
 		return
 	}
 
@@ -401,7 +401,7 @@ func (h *SmsHandler) UpdateStatus(c *gin.Context) {
 	} else if userIDVal, exists := c.Get("user_id"); exists {
 		err = h.svc.UpdateStatus(c.Request.Context(), id, userIDVal.(uuid.UUID), entity.SmsStatus(req.Status), req.Error)
 	} else {
-		shared.RespondUnauthorized(c)
+		common.RespondUnauthorized(c)
 		return
 	}
 
@@ -410,10 +410,10 @@ func (h *SmsHandler) UpdateStatus(c *gin.Context) {
 		case errors.Is(err, apperr.ErrInvalidSmsStatus):
 			c.JSON(http.StatusConflict, gin.H{"error": "invalid sms status transition"})
 		case errors.Is(err, apperr.ErrInvalidSimID):
-			shared.RespondInvalidRequest(c, errInvalidSimID)
+			common.RespondInvalidRequest(c, errInvalidSimID)
 		default:
 			h.log.Error("update sms status failed", zap.String("sms_id", rawID), zap.Error(err))
-			shared.RespondInternalError(c)
+			common.RespondInternalError(c)
 		}
 		return
 	}
@@ -427,29 +427,29 @@ func (h *SmsHandler) UpdateStatus(c *gin.Context) {
 //	@Tags			sms
 //	@Param			sms_id	path	string	true	"UUID сообщения"
 //	@Success		204
-//	@Failure		400	{object}	shared.ErrorResponse
-//	@Failure		401	{object}	shared.ErrorResponse
-//	@Failure		500	{object}	shared.ErrorResponse
+//	@Failure		400	{object}	common.ErrorResponse
+//	@Failure		401	{object}	common.ErrorResponse
+//	@Failure		500	{object}	common.ErrorResponse
 //	@Security		sessionAuth
 //	@Security		apiKeyAuth
 //	@Router			/sms/{sms_id} [delete]
 func (h *SmsHandler) Delete(c *gin.Context) {
 	id, err := uuid.Parse(c.Param("sms_id"))
 	if err != nil {
-		shared.RespondInvalidRequest(c, "invalid id format")
+		common.RespondInvalidRequest(c, "invalid id format")
 		return
 	}
 
 	userIDVal, ok := c.Get("user_id")
 	if !ok {
-		shared.RespondUnauthorized(c)
+		common.RespondUnauthorized(c)
 		return
 	}
 	userID := userIDVal.(uuid.UUID)
 
 	if err := h.svc.Delete(c.Request.Context(), id, userID); err != nil {
 		h.log.Error("delete sms failed", zap.String("sms_id", c.Param("sms_id")), zap.Error(err))
-		shared.RespondInternalError(c)
+		common.RespondInternalError(c)
 		return
 	}
 
@@ -466,15 +466,15 @@ func (h *SmsHandler) Delete(c *gin.Context) {
 //	@Param			page_size	query		int		true	"Размер страницы"
 //	@Param			search		query		string	false	"Поиск по тексту и номеру"
 //	@Success		200			{object}	listSmsResponse
-//	@Failure		401			{object}	shared.ErrorResponse
-//	@Failure		500			{object}	shared.ErrorResponse
+//	@Failure		401			{object}	common.ErrorResponse
+//	@Failure		500			{object}	common.ErrorResponse
 //	@Security		sessionAuth
 //	@Security		apiKeyAuth
 //	@Router			/sms [get]
 func (h *SmsHandler) List(c *gin.Context) {
 	var req listSmsRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
-		shared.RespondInvalidRequest(c, err.Error())
+		common.RespondInvalidRequest(c, err.Error())
 		return
 	}
 
@@ -487,7 +487,7 @@ func (h *SmsHandler) List(c *gin.Context) {
 
 	userIDVal, ok := c.Get("user_id")
 	if !ok {
-		shared.RespondUnauthorized(c)
+		common.RespondUnauthorized(c)
 		return
 	}
 	userID := userIDVal.(uuid.UUID)
@@ -507,7 +507,7 @@ func (h *SmsHandler) List(c *gin.Context) {
 	if req.DateFrom != nil && *req.DateFrom != "" {
 		t, err := time.Parse(time.RFC3339, *req.DateFrom)
 		if err != nil {
-			shared.RespondInvalidRequest(c, "invalid date_from format, expected RFC3339")
+			common.RespondInvalidRequest(c, "invalid date_from format, expected RFC3339")
 			return
 		}
 		params.DateFrom = &t
@@ -515,7 +515,7 @@ func (h *SmsHandler) List(c *gin.Context) {
 	if req.DateTo != nil && *req.DateTo != "" {
 		t, err := time.Parse(time.RFC3339, *req.DateTo)
 		if err != nil {
-			shared.RespondInvalidRequest(c, "invalid date_to format, expected RFC3339")
+			common.RespondInvalidRequest(c, "invalid date_to format, expected RFC3339")
 			return
 		}
 		params.DateTo = &t
@@ -524,14 +524,14 @@ func (h *SmsHandler) List(c *gin.Context) {
 	smsList, total, err := h.svc.List(c.Request.Context(), params)
 	if err != nil {
 		h.log.Error("list sms failed", zap.Error(err))
-		shared.RespondInternalError(c)
+		common.RespondInternalError(c)
 		return
 	}
 
 	countersByStatus, err := h.svc.CountByStatus(c.Request.Context(), userID)
 	if err != nil {
 		h.log.Error("count sms by status failed", zap.Error(err))
-		shared.RespondInternalError(c)
+		common.RespondInternalError(c)
 		return
 	}
 

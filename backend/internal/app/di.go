@@ -6,14 +6,15 @@ import (
 	"syscall"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/config"
-	inboundhttp "github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/http"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/common/closer"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/common/controller"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/http"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/http/handler"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/http/middleware"
-	ws "github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/ws"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/ws"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres/repo"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/sender"
-	"github.com/PavelShe11/SmsGateway/backend/internal/infra/shared/closer"
 	"github.com/PavelShe11/SmsGateway/backend/internal/service"
 	"github.com/PavelShe11/SmsGateway/backend/utils/logger"
 	"github.com/jmoiron/sqlx"
@@ -25,13 +26,13 @@ type diContainer struct {
 	log *zap.Logger
 	db  *sqlx.DB
 
-	userRepo        *repo.UserRepo
-	otpRepo         *repo.OtpRepo
-	sessionRepo     *repo.SessionRepo
-	smsRepo         *repo.SmsRepo
-	simRepo         *repo.SimRepo
-	apiKeyRepo      *repo.ApiKeyRepo
-	deviceRepo      *repo.DeviceRepo
+	userRepo           *repo.UserRepo
+	otpRepo            *repo.OtpRepo
+	sessionRepo        *repo.SessionRepo
+	smsRepo            *repo.SmsRepo
+	simRepo            *repo.SimRepo
+	apiKeyRepo         *repo.ApiKeyRepo
+	deviceRepo         *repo.DeviceRepo
 	bindingSessionRepo *repo.BindingSessionRepo
 
 	authService   *service.AuthService
@@ -40,10 +41,12 @@ type diContainer struct {
 	deviceService *service.DeviceService
 	statsService  *service.StatsService
 
-	wsHub     *ws.Hub
-	wsHandler *ws.Handler
+	wsController *controller.Ws
+	wsSender     *sender.Ws
+	wsRouter     *ws.Router
+	wsHandler    *handler.WsHandler
 
-	router *inboundhttp.Router
+	router *http.Router
 
 	authHandler    *handler.AuthHandler
 	smsHandler     *handler.SmsHandler
@@ -125,8 +128,8 @@ func (d *diContainer) SessionRepo() *repo.SessionRepo {
 func (d *diContainer) EmailSender() *sender.Email {
 	if d.emailSender == nil {
 		d.emailSender = sender.NewEmail(
-			d.Config().SMTP, 
-			d.Logger(), 
+			d.Config().SMTP,
+			d.Logger(),
 			d.Config().App.Debug,
 		)
 		closer.Add("email-sender", func(_ context.Context) error {
@@ -153,7 +156,7 @@ func (d *diContainer) AuthService() *service.AuthService {
 func (d *diContainer) AuthHandler() *handler.AuthHandler {
 	if d.authHandler == nil {
 		d.authHandler = handler.NewAuthHandler(
-			d.AuthService(), 
+			d.AuthService(),
 			d.Logger(),
 		)
 	}
@@ -184,9 +187,10 @@ func (d *diContainer) ApiKeyRepo() *repo.ApiKeyRepo {
 func (d *diContainer) SmsService() *service.SmsService {
 	if d.smsService == nil {
 		d.smsService = service.NewSmsService(
-			d.SmsRepo(), 
-			d.WsHub(), 
-			d.SimRepo(), 
+			d.SmsRepo(),
+			d.WsController(),
+			d.WsSender(),
+			d.SimRepo(),
 			d.Logger())
 	}
 	return d.smsService
@@ -195,18 +199,32 @@ func (d *diContainer) SmsService() *service.SmsService {
 func (d *diContainer) ApiKeyService() *service.ApiKeyService {
 	if d.apiKeyService == nil {
 		d.apiKeyService = service.NewApiKeyService(
-			d.ApiKeyRepo(), 
+			d.ApiKeyRepo(),
 			d.Logger(),
 		)
 	}
 	return d.apiKeyService
 }
 
-func (d *diContainer) WsHub() *ws.Hub {
-	if d.wsHub == nil {
-		d.wsHub = ws.NewHub(d.Logger())
+func (d *diContainer) WsController() *controller.Ws {
+	if d.wsController == nil {
+		d.wsController = controller.NewWs(d.Logger())
 	}
-	return d.wsHub
+	return d.wsController
+}
+
+func (d *diContainer) WsSender() *sender.Ws {
+	if d.wsSender == nil {
+		d.wsSender = sender.NewWs(d.WsController(), d.Logger())
+	}
+	return d.wsSender
+}
+
+func (d *diContainer) WsRouter() *ws.Router {
+	if d.wsRouter == nil {
+		d.wsRouter = ws.NewRouter(d.WsController(), d.DeviceService(), d.Logger())
+	}
+	return d.wsRouter
 }
 
 func (d *diContainer) SmsHandler() *handler.SmsHandler {
@@ -223,7 +241,7 @@ func (d *diContainer) SmsHandler() *handler.SmsHandler {
 func (d *diContainer) ApiKeyHandler() *handler.ApiKeyHandler {
 	if d.apiKeyHandler == nil {
 		d.apiKeyHandler = handler.NewApiKeyHandler(
-			d.ApiKeyService(), 
+			d.ApiKeyService(),
 			d.Logger())
 	}
 	return d.apiKeyHandler
@@ -246,11 +264,12 @@ func (d *diContainer) BindingSessionRepo() *repo.BindingSessionRepo {
 func (d *diContainer) DeviceService() *service.DeviceService {
 	if d.deviceService == nil {
 		d.deviceService = service.NewDeviceService(
-			d.DeviceRepo(), 
-			d.BindingSessionRepo(), 
-			d.SimRepo(), 
-			d.SmsRepo(), 
-			d.WsHub(), 
+			d.DeviceRepo(),
+			d.BindingSessionRepo(),
+			d.SimRepo(),
+			d.SmsRepo(),
+			d.WsController(),
+			d.WsSender(),
 			d.Logger(),
 		)
 	}
@@ -261,7 +280,8 @@ func (d *diContainer) DeviceHandler() *handler.DevicesHandler {
 	if d.deviceHandler == nil {
 		d.deviceHandler = handler.NewDevicesHandler(
 			d.DeviceService(),
-			d.WsHub(),
+			d.WsController(),
+			d.WsSender(),
 			d.SmsService(),
 			d.Config().HTTP.ApiURL,
 			d.Logger(),
@@ -273,7 +293,7 @@ func (d *diContainer) DeviceHandler() *handler.DevicesHandler {
 func (d *diContainer) StatsService() *service.StatsService {
 	if d.statsService == nil {
 		d.statsService = service.NewStatsService(
-			d.SmsRepo(), 
+			d.SmsRepo(),
 			d.DeviceRepo(),
 		)
 	}
@@ -283,7 +303,7 @@ func (d *diContainer) StatsService() *service.StatsService {
 func (d *diContainer) StatsHandler() *handler.StatsHandler {
 	if d.statsHandler == nil {
 		d.statsHandler = handler.NewStatsHandler(
-			d.StatsService(), 
+			d.StatsService(),
 			d.Logger(),
 		)
 	}
@@ -301,22 +321,23 @@ func (d *diContainer) ConnectHandler() *handler.ConnectHandler {
 	return d.connectHandler
 }
 
-func (d *diContainer) WsHandler() *ws.Handler {
+func (d *diContainer) WsHandler() *handler.WsHandler {
 	if d.wsHandler == nil {
-		d.wsHandler = ws.NewHandler(
-			d.DeviceService(), 
-			d.SmsService(), 
-			d.WsHub(), 
-			d.Logger(), 
+		d.WsRouter() // побочный эффект: регистрирует обработчики событий в WsController.On(...)
+		d.wsHandler = handler.NewWsHandler(
+			d.DeviceService(),
+			d.SmsService(),
+			d.WsController(),
 			d.Config(),
+			d.Logger(),
 		)
 	}
 	return d.wsHandler
 }
 
-func (d *diContainer) Router() *inboundhttp.Router {
+func (d *diContainer) Router() *http.Router {
 	if d.router == nil {
-		r := inboundhttp.NewRouter(
+		r := http.NewRouter(
 			d.Config().HTTP.AllowedOrigins,
 			middleware.ApiKeyAuth(
 				d.ApiKeyService(),

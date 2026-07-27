@@ -46,22 +46,31 @@ type DeviceDisconnector interface {
 	Disconnect(deviceID uuid.UUID)
 }
 
-type DeviceService struct {
-	deviceRepo     DeviceRepository
-	bindingRepo    BindingSessionRepository
-	simRepo        SimRepository
-	smsRepo        DeviceSmsRepository
-	hub            DeviceDisconnector
-	log            *zap.Logger
+// DeviceConnectionNotifier — часть sender.Ws, нужная сервису чтобы отправить
+// актуальный конфиг и состояние устройству сразу после подключения.
+type DeviceConnectionNotifier interface {
+	SendConfig(deviceID uuid.UUID, panelURL, version string)
+	SendDeviceState(deviceID uuid.UUID, isActive bool)
 }
 
-func NewDeviceService(deviceRepo DeviceRepository, bindingRepo BindingSessionRepository, simRepo SimRepository, smsRepo DeviceSmsRepository, hub DeviceDisconnector, log *zap.Logger) *DeviceService {
+type DeviceService struct {
+	deviceRepo  DeviceRepository
+	bindingRepo BindingSessionRepository
+	simRepo     SimRepository
+	smsRepo     DeviceSmsRepository
+	hub         DeviceDisconnector
+	notifier    DeviceConnectionNotifier
+	log         *zap.Logger
+}
+
+func NewDeviceService(deviceRepo DeviceRepository, bindingRepo BindingSessionRepository, simRepo SimRepository, smsRepo DeviceSmsRepository, hub DeviceDisconnector, notifier DeviceConnectionNotifier, log *zap.Logger) *DeviceService {
 	return &DeviceService{
 		deviceRepo:  deviceRepo,
 		bindingRepo: bindingRepo,
 		simRepo:     simRepo,
 		smsRepo:     smsRepo,
 		hub:         hub,
+		notifier:    notifier,
 		log:         log.Named("device-service"),
 	}
 }
@@ -186,6 +195,19 @@ func (s *DeviceService) UpdateHeartbeat(ctx context.Context, deviceID uuid.UUID,
 // SetOnline обновляет статус онлайн.
 func (s *DeviceService) SetOnline(ctx context.Context, deviceID uuid.UUID, isOnline bool) error {
 	return s.deviceRepo.SetOnline(ctx, deviceID, isOnline)
+}
+
+// Connect помечает устройство онлайн и сразу пушит ему актуальные конфиг и
+// device_state. WHY здесь, а не в WS-слое: "что происходит при подключении
+// устройства" — это бизнес-решение, а не протокольная механика; sender.Ws
+// остаётся чистым outbound-адаптером, ничего не решающим самостоятельно.
+func (s *DeviceService) Connect(ctx context.Context, device *entity.Device, panelURL, version string) error {
+	if err := s.deviceRepo.SetOnline(ctx, device.ID, true); err != nil {
+		return err
+	}
+	s.notifier.SendConfig(device.ID, panelURL, version)
+	s.notifier.SendDeviceState(device.ID, device.IsActive)
+	return nil
 }
 
 const shortIDCharset = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789"

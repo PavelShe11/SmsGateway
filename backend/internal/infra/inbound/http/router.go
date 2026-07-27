@@ -6,7 +6,6 @@ import (
 
 	_ "github.com/PavelShe11/SmsGateway/backend/docs"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/http/handler"
-	ws "github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/ws"
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 	swaggerFiles "github.com/swaggo/files"
@@ -28,7 +27,7 @@ func NewRouter(
 	apiKeyHandler *handler.ApiKeyHandler,
 	devicesHandler *handler.DevicesHandler,
 	statsHandler *handler.StatsHandler,
-	wsHandler *ws.Handler,
+	wsHandler *handler.WsHandler,
 	connectHandler *handler.ConnectHandler,
 ) *Router {
 	g := gin.Default()

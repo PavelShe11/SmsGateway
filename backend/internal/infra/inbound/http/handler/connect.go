@@ -7,7 +7,7 @@ import (
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
-	"github.com/PavelShe11/SmsGateway/backend/internal/infra/shared"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/common"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"go.uber.org/zap"
@@ -48,8 +48,8 @@ func NewConnectHandler(svc ConnectDeviceService, apiURL string, log *zap.Logger)
 //	@Param		id		path		string			true	"UUID ссылки для подключения"
 //	@Param		request	body		connectRequest	true	"Данные устройства"
 //	@Success	200		{object}	connectResponse
-//	@Failure	400		{object}	shared.ErrorResponse
-//	@Failure	404		{object}	shared.ErrorResponse
+//	@Failure	400		{object}	common.ErrorResponse
+//	@Failure	404		{object}	common.ErrorResponse
 //	@Router		/connect/{id} [post]
 func (h *ConnectHandler) Handle(c *gin.Context) {
 	bindingID, err := uuid.Parse(c.Param("id"))
@@ -60,7 +60,7 @@ func (h *ConnectHandler) Handle(c *gin.Context) {
 
 	var req connectRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		shared.RespondInvalidRequest(c, err.Error())
+		common.RespondInvalidRequest(c, err.Error())
 		return
 	}
 	if req.Name == "" {
@@ -75,7 +75,7 @@ func (h *ConnectHandler) Handle(c *gin.Context) {
 			return
 		}
 		h.log.Error("bind device by id failed", zap.Error(err))
-		shared.RespondInternalError(c)
+		common.RespondInternalError(c)
 		return
 	}
 

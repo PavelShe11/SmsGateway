@@ -8,7 +8,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/PavelShe11/SmsGateway/backend/internal/infra/shared/closer"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/common/closer"
 	"go.uber.org/zap"
 )
 
