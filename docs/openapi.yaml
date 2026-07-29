@@ -136,9 +136,6 @@ components:
         to_sim:
           type: integer
           description: "Дефолтный слот SIM: -2 дефолтная, -1 случайная, 0+ конкретный слот"
-        sms_delay:
-          type: integer
-          description: Задержка между исходящими SMS (секунды)
         sim_list:
           type: array
           items:
@@ -573,10 +570,6 @@ paths:
                 to_sim:
                   type: integer
                   description: "Дефолтный слот SIM: -2 дефолтная, -1 случайная, 0+ конкретный слот"
-                sms_delay:
-                  type: integer
-                  minimum: 0
-                  description: Задержка между исходящими SMS (секунды)
       responses:
         '204':
           description: Настройки обновлены

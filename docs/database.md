@@ -65,7 +65,6 @@
 | `name`           | varchar           | Модель устройства                                                        |
 | `is_active`      | boolean           | Включена ли отправка SMS                                                 |
 | `to_sim`         | integer           | Дефолтный слот SIM: `-2` дефолтная, `-1` случайная, `0+` конкретный слот |
-| `sms_delay`      | integer           | Задержка между исходящими SMS (секунды, по умолчанию 0)                  |
 | `battery`        | integer           | Уровень заряда (%)                                                       |
 | `is_charging`    | boolean           | Статус зарядки                                                           |
 | `is_online`      | boolean           | Статус подключения                                                       |
@@ -202,7 +201,6 @@ erDiagram
         varchar name
         boolean is_active
         integer to_sim
-        integer sms_delay
         integer battery
         boolean is_charging
         boolean is_online
