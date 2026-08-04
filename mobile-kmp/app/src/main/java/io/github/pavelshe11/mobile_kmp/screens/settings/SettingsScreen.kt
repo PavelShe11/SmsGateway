@@ -48,7 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.getValue
 import io.github.pavelshe11.mobile_kmp.appGraph
-import io.github.pavelshe11.mobile_kmp.store.GatewayStore
+import io.github.pavelshe11.mobile_kmp.store.GatewayState
 import io.github.pavelshe11.mobile_kmp.ui.compose.rememberOnResumeState
 import io.github.pavelshe11.mobile_kmp.screens.home.ScreenHeader
 import io.github.pavelshe11.mobile_kmp.ui.theme.*
@@ -82,7 +82,7 @@ fun SettingsScreen(component: SettingsComponent) {
 
 @Composable
 internal fun SettingsScreenContent(
-    state: GatewayStore.State,
+    state: GatewayState,
     urlDraft: String = "",
     urlError: String? = null,
     onUnbind: () -> Unit,
@@ -429,7 +429,7 @@ internal fun LogoutIcon(size: Dp, color: Color) {
 private fun PreviewSettings() {
     SmsGatewayTheme {
         SettingsScreenContent(
-            state = GatewayStore.State(),
+            state = GatewayState(),
             urlDraft = "",
             onUnbind = {},
             onUrlDraftChange = {},

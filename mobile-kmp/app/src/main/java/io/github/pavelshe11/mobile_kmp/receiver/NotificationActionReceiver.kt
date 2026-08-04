@@ -4,7 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import io.github.pavelshe11.mobile_kmp.appGraph
-import io.github.pavelshe11.mobile_kmp.store.GatewayStore
+import io.github.pavelshe11.mobile_kmp.store.GatewayIntent
 
 class NotificationActionReceiver : BroadcastReceiver() {
 
@@ -15,8 +15,8 @@ class NotificationActionReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
-            ACTION_CONNECT    -> context.appGraph.gatewayStore.accept(GatewayStore.Intent.StartConnection)
-            ACTION_DISCONNECT -> context.appGraph.gatewayStore.accept(GatewayStore.Intent.StopConnection)
+            ACTION_CONNECT    -> context.appGraph.gatewayStore.accept(GatewayIntent.StartConnection)
+            ACTION_DISCONNECT -> context.appGraph.gatewayStore.accept(GatewayIntent.StopConnection)
         }
     }
 }

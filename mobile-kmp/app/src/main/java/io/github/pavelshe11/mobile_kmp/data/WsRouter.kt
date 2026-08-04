@@ -44,7 +44,6 @@ data class ServerConfig(
     @SerialName("panel_url") val panelUrl: String = "",
     val version: String = "",
     @SerialName("queue_capacity") val queueCapacity: Int = 0,
-    @SerialName("send_delay_ms") val sendDelayMs: Long = 0L,
 )
 
 @Serializable

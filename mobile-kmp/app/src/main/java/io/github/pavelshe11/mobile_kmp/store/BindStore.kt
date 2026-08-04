@@ -6,9 +6,9 @@ import com.arkivanov.mvikotlin.core.store.Reducer
 import com.arkivanov.mvikotlin.core.store.Store
 import com.arkivanov.mvikotlin.core.store.StoreFactory
 import com.arkivanov.mvikotlin.extensions.coroutines.CoroutineExecutor
+import io.github.pavelshe11.mobile_kmp.repository.AccountRepository
 import io.github.pavelshe11.mobile_kmp.data.AppStorage
 import io.github.pavelshe11.mobile_kmp.data.DeviceInfo
-import io.github.pavelshe11.mobile_kmp.data.GatewayApiClient
 import dev.zacsweers.metro.Inject
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -49,8 +49,8 @@ private sealed interface Result {
 }
 
 private class BindExecutor(
-    private val storage: AppStorage,
-    private val apiClient: GatewayApiClient,
+    private val appStorage: AppStorage,
+    private val accountRepository: AccountRepository,
     private val deviceInfo: DeviceInfo,
 ) : CoroutineExecutor<BindStore.Intent, Nothing, BindStore.State, Result, BindStore.Label>() {
 
@@ -71,15 +71,10 @@ private class BindExecutor(
     private fun doBind(connectUrl: String) {
         scope.launch {
             dispatch(Result.Loading)
-            val deviceName = Build.MODEL
-            apiClient.bindDevice(connectUrl, deviceName, deviceInfo.getAndroidId())
-                .onSuccess { body ->
-                    storage.saveDeviceId(body.deviceId)
-                    storage.saveShortDeviceId(body.shortDeviceId)
-                    storage.saveDeviceToken(body.deviceToken)
-                    storage.saveServerUrl(body.apiUrl)
-                    storage.saveDeviceName(deviceName)
-                    storage.saveConnectionRequested(true)
+            accountRepository.bind(connectUrl, Build.MODEL, deviceInfo.getAndroidId())
+                .onSuccess { userId ->
+                    appStorage.saveActiveUserId(userId)
+                    appStorage.saveConnectionRequested(true)
                     dispatch(Result.Success)
                     publish(BindStore.Label.Bound)
                 }.onFailure { e ->
@@ -102,8 +97,8 @@ private object BindReducer : Reducer<BindStore.State, Result> {
 
 @Inject
 class BindStoreFactory(
-    private val storage: AppStorage,
-    private val apiClient: GatewayApiClient,
+    private val appStorage: AppStorage,
+    private val accountRepository: AccountRepository,
     private val deviceInfo: DeviceInfo,
     private val storeFactory: StoreFactory,
 ) {
@@ -111,7 +106,7 @@ class BindStoreFactory(
         object : BindStore, Store<BindStore.Intent, BindStore.State, BindStore.Label> by storeFactory.create(
             name = NAME_STORE,
             initialState = stateKeeper.consume(NAME_STATE, BindStore.State.serializer()) ?: BindStore.State(),
-            executorFactory = { BindExecutor(storage, apiClient, deviceInfo) },
+            executorFactory = { BindExecutor(appStorage, accountRepository, deviceInfo) },
             reducer = BindReducer,
         ) {}.also {
             stateKeeper.register(NAME_STATE, BindStore.State.serializer()) {

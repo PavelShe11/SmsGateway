@@ -6,18 +6,17 @@ import com.arkivanov.mvikotlin.core.store.Store
 import com.arkivanov.mvikotlin.core.store.StoreFactory
 import com.arkivanov.mvikotlin.extensions.coroutines.CoroutineBootstrapper
 import com.arkivanov.mvikotlin.extensions.coroutines.CoroutineExecutor
+import io.github.pavelshe11.mobile_kmp.repository.AccountRepository
 import io.github.pavelshe11.mobile_kmp.data.AppStorage
 import io.github.pavelshe11.mobile_kmp.data.DeviceInfo
-import io.github.pavelshe11.mobile_kmp.data.GatewayApiClient
 import io.github.pavelshe11.mobile_kmp.data.GatewayWsClient
 import io.github.pavelshe11.mobile_kmp.data.SmsPermissionChecker
 import io.github.pavelshe11.mobile_kmp.data.GatewayWsClient.Status
-import io.github.pavelshe11.mobile_kmp.data.SmsActivityItem
-import io.github.pavelshe11.mobile_kmp.data.SmsRepository
+import io.github.pavelshe11.mobile_kmp.data.PendingSmsStatus
+import io.github.pavelshe11.mobile_kmp.repository.SmsRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -25,36 +24,35 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.time.Duration.Companion.milliseconds
 
-interface GatewayStore : Store<GatewayStore.Intent, GatewayStore.State, GatewayStore.Label> {
+interface GatewayStore : Store<GatewayIntent, GatewayState, GatewayLabel>
 
-    sealed interface Intent {
-        data object StartConnection : Intent
-        data object StopConnection : Intent
-        data class SaveServerUrl(val url: String) : Intent
-        data class UpdateUrlDraft(val url: String) : Intent
-        data object Unbind : Intent
-    }
+sealed interface GatewayIntent {
+    data object StartConnection : GatewayIntent
+    data object StopConnection : GatewayIntent
+    data class SaveServerUrl(val url: String) : GatewayIntent
+    data class UpdateUrlDraft(val url: String) : GatewayIntent
+    data object Unbind : GatewayIntent
+}
 
-    data class State(
-        val isConnected: Boolean = false,
-        val connectionRequested: Boolean = false,
-        val panelUrl: String = "",
-        val isSendingEnabled: Boolean = true,
-        val queueCount: Int = 0,
-        val queueCapacity: Int = 0,
-        val sendDelayMs: Long = 0L,
-        val serverUrl: String? = null,
-        val recentActivity: List<SmsActivityItem> = emptyList(),
-        val deviceName: String = "",
-        val agentId: String = "",
-        val appVersion: String = "",
-        val urlDraft: String = "",
-        val urlError: String? = null,
-    )
+data class GatewayState(
+    val isConnected: Boolean = false,
+    val connectionRequested: Boolean = false,
+    val panelUrl: String = "",
+    val isSendingEnabled: Boolean = true,
+    val queueCount: Int = 0,
+    val queueCapacity: Int = 0,
+    val serverUrl: String? = null,
+    val outgoingQueue: List<PendingSmsStatus> = emptyList(),
+    val deviceName: String = "",
+    val agentId: String = "",
+    val appVersion: String = "",
+    val urlDraft: String = "",
+    val urlError: String? = null,
+    val drainingSessionsCount: Int = 0,
+)
 
-    sealed interface Label {
-        data object Unbound : Label
-    }
+sealed interface GatewayLabel {
+    data object Unbound : GatewayLabel
 }
 
 private sealed interface GatewayMsg {
@@ -64,8 +62,7 @@ private sealed interface GatewayMsg {
     data class SendingEnabledUpdated(val isActive: Boolean) : GatewayMsg
     data class QueueCountUpdated(val count: Int) : GatewayMsg
     data class QueueCapacityUpdated(val capacity: Int) : GatewayMsg
-    data class SendDelayMsUpdated(val delayMs: Long) : GatewayMsg
-    data class RecentActivityUpdated(val items: List<SmsActivityItem>) : GatewayMsg
+    data class OutgoingQueueUpdated(val items: List<PendingSmsStatus>) : GatewayMsg
     data class DeviceInfoLoaded(
         val serverUrl: String?,
         val deviceName: String,
@@ -74,6 +71,7 @@ private sealed interface GatewayMsg {
     ) : GatewayMsg
     data class UrlDraftUpdated(val url: String) : GatewayMsg
     data class UrlErrorUpdated(val error: String?) : GatewayMsg
+    data class DrainingSessionsCountUpdated(val count: Int) : GatewayMsg
 }
 
 private sealed interface GatewayAction {
@@ -84,61 +82,62 @@ private sealed interface GatewayAction {
         val appVersion: String,
     ) : GatewayAction
     data class QueueCountChanged(val count: Int) : GatewayAction
-    data class RecentActivityChanged(val items: List<SmsActivityItem>) : GatewayAction
+    data class OutgoingQueueChanged(val items: List<PendingSmsStatus>) : GatewayAction
     data class PanelUrlChanged(val url: String) : GatewayAction
     data class SendingEnabledChanged(val isEnabled: Boolean) : GatewayAction
     data object ConnectionEstablished : GatewayAction
     data class ConnectionRequestedRestored(val value: Boolean) : GatewayAction
     data class QueueCapacityChanged(val capacity: Int) : GatewayAction
-    data class SendDelayMsChanged(val delayMs: Long) : GatewayAction
+    data class ResumeDraining(val userId: String) : GatewayAction
 }
 
 private class GatewayBootstrapper(
+    private val accountRepository: AccountRepository,
+    private val smsRepository: SmsRepository,
     private val storage: AppStorage,
     private val deviceInfo: DeviceInfo,
-    private val smsRepository: SmsRepository,
     private val wsClient: GatewayWsClient,
 ) : CoroutineBootstrapper<GatewayAction>() {
     override fun invoke() {
         scope.launch {
-            combine(
-                storage.serverUrl,
-                storage.deviceName,
-                storage.shortDeviceId,
-            ) { serverUrl, deviceName, agentId ->
+            accountRepository.activeSettings.collect { settings ->
                 val appVersion = deviceInfo.getAppVersion()
-                GatewayAction.DeviceInfoLoaded(serverUrl, deviceName ?: "", agentId ?: "", appVersion)
-            }.collect(::dispatch)
+                dispatch(GatewayAction.DeviceInfoLoaded(
+                    serverUrl = settings?.serverUrl,
+                    deviceName = settings?.deviceName ?: "",
+                    agentId = settings?.shortDeviceId ?: "",
+                    appVersion = appVersion,
+                ))
+            }
         }
         scope.launch {
-            smsRepository.activity.collect { items ->
+            smsRepository.activeOutgoing.collect { items ->
                 dispatch(GatewayAction.QueueCountChanged(items.count { it.status.isPending }))
-                dispatch(GatewayAction.RecentActivityChanged(items))
+                dispatch(GatewayAction.OutgoingQueueChanged(items))
             }
         }
         scope.launch {
-            storage.panelUrl.collect { url ->
-                if (url != null) dispatch(GatewayAction.PanelUrlChanged(url))
-            }
-        }
-        scope.launch {
-            storage.isSendingEnabled.collect { enabled ->
-                dispatch(GatewayAction.SendingEnabledChanged(enabled))
+            accountRepository.activeSettings.collect { settings ->
+                dispatch(GatewayAction.PanelUrlChanged(settings?.panelUrl ?: ""))
+                dispatch(GatewayAction.SendingEnabledChanged(settings?.isSendingEnabled ?: true))
+                dispatch(GatewayAction.QueueCapacityChanged(settings?.queueCapacity ?: 0))
             }
         }
         scope.launch {
             wsClient.status.collect { status ->
-                if (status == Status.CONNECTED) {
-                    dispatch(GatewayAction.ConnectionEstablished)
-                }
+                if (status == Status.CONNECTED) dispatch(GatewayAction.ConnectionEstablished)
             }
         }
         scope.launch {
-            val requested = storage.connectionRequested.first()
-            dispatch(GatewayAction.ConnectionRequestedRestored(requested))
+            storage.connectionRequested.collect { value ->
+                dispatch(GatewayAction.ConnectionRequestedRestored(value))
+            }
         }
         scope.launch {
-            storage.queueCapacity.collect { dispatch(GatewayAction.QueueCapacityChanged(it)) }
+            val activeUserId = storage.activeUserId.first()
+            accountRepository.accountIds
+                .filter { it != activeUserId }
+                .forEach { userId -> dispatch(GatewayAction.ResumeDraining(userId)) }
         }
     }
 }
@@ -147,9 +146,9 @@ private class GatewayExecutor(
     private val wsClient: GatewayWsClient,
     private val storage: AppStorage,
     private val smsRepository: SmsRepository,
-    private val apiClient: GatewayApiClient,
+    private val accountRepository: AccountRepository,
     private val smsPermissionChecker: SmsPermissionChecker,
-) : CoroutineExecutor<GatewayStore.Intent, GatewayAction, GatewayStore.State, GatewayMsg, GatewayStore.Label>() {
+) : CoroutineExecutor<GatewayIntent, GatewayAction, GatewayState, GatewayMsg, GatewayLabel>() {
 
     companion object {
         const val TAG = "GatewayExecutor"
@@ -163,26 +162,29 @@ private class GatewayExecutor(
                 GatewayMsg.DeviceInfoLoaded(action.serverUrl, action.deviceName, action.agentId, action.appVersion)
             )
             is GatewayAction.QueueCountChanged -> dispatch(GatewayMsg.QueueCountUpdated(action.count))
-            is GatewayAction.RecentActivityChanged -> dispatch(GatewayMsg.RecentActivityUpdated(action.items))
+            is GatewayAction.OutgoingQueueChanged -> dispatch(GatewayMsg.OutgoingQueueUpdated(action.items))
             is GatewayAction.PanelUrlChanged -> dispatch(GatewayMsg.PanelUrlUpdated(action.url))
             is GatewayAction.SendingEnabledChanged -> dispatch(GatewayMsg.SendingEnabledUpdated(action.isEnabled))
-            is GatewayAction.ConnectionEstablished -> scope.launch { smsRepository.syncAll() }
+            is GatewayAction.ConnectionEstablished -> scope.launch {
+                val userId = storage.activeUserId.first() ?: return@launch
+                smsRepository.syncAll(userId)
+            }
             is GatewayAction.ConnectionRequestedRestored -> if (action.value) startConnection()
             is GatewayAction.QueueCapacityChanged -> dispatch(GatewayMsg.QueueCapacityUpdated(action.capacity))
-            is GatewayAction.SendDelayMsChanged   -> dispatch(GatewayMsg.SendDelayMsUpdated(action.delayMs))
+            is GatewayAction.ResumeDraining -> launchDrainWorker(action.userId)
         }
     }
 
-    override fun executeIntent(intent: GatewayStore.Intent) {
+    override fun executeIntent(intent: GatewayIntent) {
         when (intent) {
-            GatewayStore.Intent.StartConnection -> startConnection()
-            GatewayStore.Intent.StopConnection -> scope.launch { stopConnection() }
-            is GatewayStore.Intent.SaveServerUrl -> scope.launch { saveServerUrl(intent.url) }
-            is GatewayStore.Intent.UpdateUrlDraft -> {
+            GatewayIntent.StartConnection -> startConnection()
+            GatewayIntent.StopConnection -> scope.launch { stopConnection() }
+            is GatewayIntent.SaveServerUrl -> scope.launch { saveServerUrl(intent.url) }
+            is GatewayIntent.UpdateUrlDraft -> {
                 dispatch(GatewayMsg.UrlDraftUpdated(intent.url))
                 dispatch(GatewayMsg.UrlErrorUpdated(null))
             }
-            GatewayStore.Intent.Unbind -> scope.launch { unbind() }
+            GatewayIntent.Unbind -> scope.launch { unbind() }
         }
     }
 
@@ -194,16 +196,15 @@ private class GatewayExecutor(
             mutex.withLock {
                 if (wsClient.status.value == Status.CONNECTED) return@withLock
                 while (state().connectionRequested) {
-                    val token = storage.deviceToken.first()
-                    val apiUrl = state().serverUrl
+                    val account = accountRepository.activeSettingsOrNull()
                     val riskAccepted = storage.riskAccepted.first()
                     val smsGranted = smsPermissionChecker.isSmsGranted()
-                    if (token == null || apiUrl == null || !riskAccepted || !smsGranted) {
+                    if (account == null || account.deviceToken.isEmpty() || account.serverUrl.isEmpty() || !riskAccepted || !smsGranted) {
                         delay(5_000.milliseconds)
                         continue
                     }
                     try {
-                        wsClient.connect(apiUrl, token)
+                        wsClient.connect(account.serverUrl, account.deviceToken)
                         withContext(Dispatchers.Main) {
                             dispatch(GatewayMsg.ConnectionChanged(true))
                         }
@@ -242,7 +243,7 @@ private class GatewayExecutor(
             return
         }
         val trimmed = url.trim()
-        storage.saveServerUrl(trimmed)
+        accountRepository.updateActive { it.copy(serverUrl = trimmed) }
         withContext(Dispatchers.Main) {
             dispatch(GatewayMsg.UrlErrorUpdated(null))
             dispatch(GatewayMsg.UrlDraftUpdated(trimmed))
@@ -252,18 +253,54 @@ private class GatewayExecutor(
     }
 
     private suspend fun unbind() {
+        val userId = storage.activeUserId.first() ?: return
+
         storage.saveConnectionRequested(false)
         dispatch(GatewayMsg.ConnectionRequestedChanged(false))
         wsClient.disconnect()
-        withContext(Dispatchers.Main) {
-            dispatch(GatewayMsg.ConnectionChanged(false))
+        withContext(Dispatchers.Main) { dispatch(GatewayMsg.ConnectionChanged(false)) }
+
+        val result = accountRepository.unbind(userId)
+        if (result.isFailure) {
+            return
         }
-        val deviceId = storage.deviceId.first()
-        if (deviceId != null) {
-            apiClient.unboundDevice(deviceId)
+
+        storage.saveActiveUserId(null)
+
+        if (smsRepository.isQueueEmpty(userId)) {
+            forgetAccount(userId)
+        } else {
+            launchDrainWorker(userId)
         }
-        storage.clearDevice()
-        publish(GatewayStore.Label.Unbound)
+        publish(GatewayLabel.Unbound)
+    }
+
+    private val drainMutex = Mutex()
+    private val drainingUserIds = mutableSetOf<String>()
+
+    private fun launchDrainWorker(userId: String) {
+        scope.launch {
+            val count = drainMutex.withLock { if (drainingUserIds.add(userId)) drainingUserIds.size else null }
+                ?: return@launch
+            dispatch(GatewayMsg.DrainingSessionsCountUpdated(count))
+            drainUntilEmpty(userId)
+            forgetAccount(userId)
+            val remaining = drainMutex.withLock { drainingUserIds.remove(userId); drainingUserIds.size }
+            dispatch(GatewayMsg.DrainingSessionsCountUpdated(remaining))
+        }
+    }
+
+    private suspend fun drainUntilEmpty(userId: String) {
+        smsRepository.clearIncoming(userId)
+        while (!smsRepository.isQueueEmpty(userId)) {
+            smsRepository.syncOutgoing(userId)
+            delay(5_000.milliseconds)
+        }
+    }
+
+    private suspend fun forgetAccount(userId: String) {
+        if (storage.activeUserId.first() == userId) return
+        accountRepository.forget(userId)
     }
 }
 
@@ -277,16 +314,15 @@ private fun validateUrl(url: String): String? {
     return null
 }
 
-private object GatewayReducer : Reducer<GatewayStore.State, GatewayMsg> {
-    override fun GatewayStore.State.reduce(msg: GatewayMsg): GatewayStore.State = when (msg) {
+private object GatewayReducer : Reducer<GatewayState, GatewayMsg> {
+    override fun GatewayState.reduce(msg: GatewayMsg): GatewayState = when (msg) {
         is GatewayMsg.ConnectionChanged -> copy(isConnected = msg.isConnected)
         is GatewayMsg.ConnectionRequestedChanged -> copy(connectionRequested = msg.connectionRequested)
         is GatewayMsg.PanelUrlUpdated -> copy(panelUrl = msg.url)
         is GatewayMsg.SendingEnabledUpdated -> copy(isSendingEnabled = msg.isActive)
         is GatewayMsg.QueueCountUpdated -> copy(queueCount = msg.count)
         is GatewayMsg.QueueCapacityUpdated -> copy(queueCapacity = msg.capacity)
-        is GatewayMsg.SendDelayMsUpdated   -> copy(sendDelayMs = msg.delayMs)
-        is GatewayMsg.RecentActivityUpdated -> copy(recentActivity = msg.items)
+        is GatewayMsg.OutgoingQueueUpdated -> copy(outgoingQueue = msg.items)
         is GatewayMsg.DeviceInfoLoaded -> copy(
             serverUrl = msg.serverUrl,
             deviceName = msg.deviceName,
@@ -296,23 +332,24 @@ private object GatewayReducer : Reducer<GatewayStore.State, GatewayMsg> {
         )
         is GatewayMsg.UrlDraftUpdated -> copy(urlDraft = msg.url)
         is GatewayMsg.UrlErrorUpdated -> copy(urlError = msg.error)
+        is GatewayMsg.DrainingSessionsCountUpdated -> copy(drainingSessionsCount = msg.count)
     }
 }
 
 fun StoreFactory.createGatewayStore(
     wsClient: GatewayWsClient,
-    storage: AppStorage,
+    appStorage: AppStorage,
     deviceInfo: DeviceInfo,
     smsRepository: SmsRepository,
-    apiClient: GatewayApiClient,
+    accountRepository: AccountRepository,
     smsPermissionChecker: SmsPermissionChecker,
 ): GatewayStore =
-    object : GatewayStore, Store<GatewayStore.Intent, GatewayStore.State, GatewayStore.Label> by create(
+    object : GatewayStore, Store<GatewayIntent, GatewayState, GatewayLabel> by create(
         name = "GatewayStore",
-        initialState = GatewayStore.State(),
-        bootstrapper = GatewayBootstrapper(storage, deviceInfo, smsRepository, wsClient),
+        initialState = GatewayState(),
+        bootstrapper = GatewayBootstrapper(accountRepository, smsRepository, appStorage, deviceInfo, wsClient),
         executorFactory = {
-            GatewayExecutor(wsClient, storage, smsRepository, apiClient, smsPermissionChecker)
+            GatewayExecutor(wsClient, appStorage, smsRepository, accountRepository, smsPermissionChecker)
         },
         reducer = GatewayReducer,
     ) {}

@@ -3,25 +3,24 @@ package io.github.pavelshe11.mobile_kmp.data
 import dev.zacsweers.metro.Inject
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
-import io.ktor.client.request.delete
+import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.header
 import io.ktor.client.request.patch
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
-import io.ktor.http.appendPathSegments
+import io.ktor.client.request.url
+import io.ktor.http.URLBuilder
 import io.ktor.http.isSuccess
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
 data class BindResponse(
-    @SerialName("device_id")
-    val deviceId: String,
-    @SerialName("short_device_id")
-    val shortDeviceId: String,
-    @SerialName("device_token")
-    val deviceToken: String,
-    @SerialName("api_url")
-    val apiUrl: String,
+    @SerialName("device_id") val deviceId: String,
+    @SerialName("short_device_id") val shortDeviceId: String,
+    @SerialName("device_token") val deviceToken: String,
+    @SerialName("api_url") val apiUrl: String,
+    @SerialName("user_id") val userId: String,
 )
 
 @Serializable
@@ -30,8 +29,7 @@ private data class ErrorResponse(val error: String? = null)
 @Serializable
 private data class BindRequest(
     val name: String,
-    @SerialName("android_id")
-    val androidId: String,
+    @SerialName("android_id") val androidId: String,
 )
 
 @Serializable
@@ -45,16 +43,25 @@ private data class SmsStatusRequest(
 private data class ReceiveSmsItem(
     val message: String,
     @SerialName("phone_number") val phoneNumber: String,
-    @SerialName("sim_slot") val simSlot: Int? = null,
+    val sim: GatewayWsClient.SimInfo? = null,
 )
 
 @Serializable
-private data class ReceiveSmsRequest(
-    val items: List<ReceiveSmsItem>,
-)
+private data class ReceiveSmsRequest(val items: List<ReceiveSmsItem>)
 
 @Inject
 class GatewayApiClient(private val http: HttpClient) {
+
+    private fun HttpRequestBuilder.forAccount(baseUrl: String, token: String, vararg segments: String) {
+        val base = URLBuilder(baseUrl)
+        url {
+            protocol = base.protocol
+            host = base.host
+            port = base.port
+            pathSegments = base.pathSegments.filter { it.isNotEmpty() } + segments
+        }
+        header("X-Device-Token", token)
+    }
 
     suspend fun bindDevice(connectUrl: String, deviceName: String, androidId: String): Result<BindResponse> = runCatching {
         val response = http.post(connectUrl.trim()) {
@@ -67,10 +74,8 @@ class GatewayApiClient(private val http: HttpClient) {
         response.body<BindResponse>()
     }
 
-    suspend fun unboundDevice(deviceId: String): Result<Unit> = runCatching {
-        val response = http.delete {
-            url { appendPathSegments("devices", deviceId) }
-        }
+    suspend fun unbindDevice(deviceId: String, token: String, baseUrl: String): Result<Unit> = runCatching {
+        val response = http.post { forAccount(baseUrl, token, "devices", deviceId, "unbind") }
         check(response.status.isSuccess()) { "HTTP ${response.status.value}" }
     }
 
@@ -79,9 +84,11 @@ class GatewayApiClient(private val http: HttpClient) {
         status: SmsStatus,
         error: String? = null,
         simSlot: Int? = null,
+        token: String,
+        baseUrl: String,
     ): Result<Unit> = runCatching {
         val response = http.patch {
-            url { appendPathSegments("sms", smsId) }
+            forAccount(baseUrl, token, "sms", smsId)
             setBody(SmsStatusRequest(status.value, error, simSlot))
         }
         check(response.status.isSuccess()) { "HTTP ${response.status.value}" }
@@ -89,10 +96,12 @@ class GatewayApiClient(private val http: HttpClient) {
 
     suspend fun sendSmsAll(
         items: List<PendingIncomingSms>,
+        token: String,
+        baseUrl: String,
     ): Result<Unit> = runCatching {
         val response = http.post {
-            url { appendPathSegments("sms", "receive") }
-            setBody(ReceiveSmsRequest(items.map { ReceiveSmsItem(it.message, it.phoneNumber, it.simSlot) }))
+            forAccount(baseUrl, token, "sms", "receive")
+            setBody(ReceiveSmsRequest(items.map { ReceiveSmsItem(it.message, it.phoneNumber, it.sim) }))
         }
         check(response.status.isSuccess()) { "HTTP ${response.status.value}" }
     }

@@ -7,26 +7,26 @@ import android.provider.Telephony
 import android.telephony.SubscriptionManager
 import android.util.Log
 import io.github.pavelshe11.mobile_kmp.appGraph
+import io.github.pavelshe11.mobile_kmp.data.DeviceInfo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class IncomingSmsReceiver : BroadcastReceiver() {
 
     companion object {
         private const val TAG = "IncomingSmsReceiver"
+        private const val EXTRA_SUBSCRIPTION_LEGACY = "subscription"
     }
 
-    private fun resolveSimSlot(context: Context, intent: Intent): Int? {
+    private fun resolveSimInfo(context: Context, intent: Intent): DeviceInfo.SimInfo? {
         val subId = intent.getIntExtra(SubscriptionManager.EXTRA_SUBSCRIPTION_INDEX, -1)
+            .takeIf { it != -1 }
+            ?: intent.getIntExtra(EXTRA_SUBSCRIPTION_LEGACY, -1)
         if (subId == -1) return null
-        return try {
-            val sm = context.getSystemService(SubscriptionManager::class.java) ?: return null
-            sm.activeSubscriptionInfoList?.firstOrNull { it.subscriptionId == subId }?.simSlotIndex
-        } catch (_: SecurityException) {
-            null
-        }
+        return context.appGraph.deviceInfo.getSimInfoBySubscriptionId(subId)
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -42,13 +42,15 @@ class IncomingSmsReceiver : BroadcastReceiver() {
 
         val sender = messages.first().displayOriginatingAddress ?: return
         val body = messages.joinToString("") { it.messageBody }
-        val simSlot = resolveSimSlot(ctx, intent)
+        val simInfo = resolveSimInfo(ctx, intent)
 
-        val smsRepository = ctx.appGraph.smsRepository
+        val appGraph = ctx.appGraph
+        appGraph.systemInboxWriter.writeIfDefault(sender, body, simInfo?.slot)
 
         scope.launch {
-            smsRepository.saveIncomingSms(phoneNumber = sender, message = body, simSlot = simSlot)
-            Log.d(TAG, "Incoming SMS from $sender processed (slot=$simSlot)")
+            val userId = appGraph.storage.activeUserId.first() ?: return@launch
+            appGraph.smsRepository.saveIncomingSms(userId, phoneNumber = sender, message = body, simInfo = simInfo)
+            Log.d(TAG, "Incoming SMS from $sender processed (slot=${simInfo?.slot})")
         }
     }
 }

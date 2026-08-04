@@ -18,6 +18,8 @@ import io.github.pavelshe11.mobile_kmp.R
 import io.github.pavelshe11.mobile_kmp.appGraph
 import io.github.pavelshe11.mobile_kmp.receiver.NotificationActionReceiver
 import io.github.pavelshe11.mobile_kmp.store.GatewayStore
+import io.github.pavelshe11.mobile_kmp.store.GatewayState
+import io.github.pavelshe11.mobile_kmp.store.GatewayIntent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -50,10 +52,13 @@ class GatewayForegroundService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, initial)
         }
+        
         scope.launch {
             val requested = appGraph.storage.connectionRequested.first()
-            if (!requested) { stopSelf(); return@launch }
-            appGraph.gatewayStore.accept(GatewayStore.Intent.StartConnection)
+            val activeUserId = appGraph.storage.activeUserId.first()
+            val hasDraining = appGraph.accountRepository.accountIds.any { it != activeUserId }
+            if (!requested && !hasDraining) { stopSelf(); return@launch }
+            if (requested) appGraph.gatewayStore.accept(GatewayIntent.StartConnection)
             observeState()
         }
     }
@@ -61,7 +66,7 @@ class GatewayForegroundService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
 
     override fun onDestroy() {
-        appGraph.gatewayStore.accept(GatewayStore.Intent.StopConnection)
+        appGraph.gatewayStore.accept(GatewayIntent.StopConnection)
         dotJob?.cancel()
         scope.cancel()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
@@ -79,7 +84,7 @@ class GatewayForegroundService : Service() {
         }
     }
 
-    private fun applyState(state: GatewayStore.State) {
+    private fun applyState(state: GatewayState) {
         val nm = notificationManager()
         when {
             state.isConnected -> {
@@ -88,6 +93,10 @@ class GatewayForegroundService : Service() {
             }
             state.connectionRequested -> {
                 startDotAnimationIfNeeded()
+            }
+            state.drainingSessionsCount > 0 -> {
+                stopDotAnimation()
+                nm.notify(NOTIFICATION_ID, buildDrainingNotification(state.drainingSessionsCount))
             }
             else -> {
                 stopDotAnimation()
@@ -113,10 +122,11 @@ class GatewayForegroundService : Service() {
         dotJob = null
     }
 
-    private fun buildNotification(state: GatewayStore.State): Notification = when {
-        state.isConnected         -> buildConnectedNotification(state)
-        state.connectionRequested -> buildConnectingNotification(1)
-        else                      -> buildDisconnectedNotification()
+    private fun buildNotification(state: GatewayState): Notification = when {
+        state.isConnected              -> buildConnectedNotification(state)
+        state.connectionRequested      -> buildConnectingNotification(1)
+        state.drainingSessionsCount > 0 -> buildDrainingNotification(state.drainingSessionsCount)
+        else                           -> buildDisconnectedNotification()
     }
 
     private fun buildConnectingNotification(dots: Int): Notification =
@@ -126,18 +136,17 @@ class GatewayForegroundService : Service() {
             .setOngoing(true)
             .build()
 
-    private fun buildConnectedNotification(state: GatewayStore.State): Notification {
+    private fun buildConnectedNotification(state: GatewayState): Notification {
         val queueText = if (state.queueCapacity > 0) {
             "${state.queueCount}/${state.queueCapacity}"
         } else {
             state.queueCount.toString()
         }
-        val delayText = if (state.sendDelayMs > 0) " · ${state.sendDelayMs / 1000} с" else ""
         val sendingText = if (state.isSendingEnabled) "отправка вкл" else "отправка выкл"
 
         return baseBuilder()
             .setContentTitle("Подключено")
-            .setContentText("Очередь: $queueText$delayText · $sendingText")
+            .setContentText("Очередь: $queueText · $sendingText")
             .setSubText(deviceLine(state))
             .setOngoing(true)
             .addAction(disconnectAction())
@@ -149,6 +158,13 @@ class GatewayForegroundService : Service() {
             .setContentTitle("Не подключено")
             .setContentText(deviceLine())
             .addAction(connectAction())
+            .build()
+
+    private fun buildDrainingNotification(count: Int): Notification =
+        baseBuilder()
+            .setContentTitle("Завершается отвязка устройства")
+            .setContentText("Досылается статусов: $count")
+            .setOngoing(true)
             .build()
 
 
@@ -164,7 +180,7 @@ class GatewayForegroundService : Service() {
         .setContentIntent(contentIntent())
         .setPriority(NotificationCompat.PRIORITY_LOW)
 
-    private fun deviceLine(state: GatewayStore.State = appGraph.gatewayStore.state): String {
+    private fun deviceLine(state: GatewayState = appGraph.gatewayStore.state): String {
         val name = state.deviceName.ifEmpty { "устройство" }
         val id   = state.agentId.ifEmpty { "—" }
         return "$name · $id"

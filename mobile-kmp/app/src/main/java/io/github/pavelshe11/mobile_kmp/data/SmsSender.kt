@@ -10,6 +10,7 @@ import android.util.Log
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import io.github.pavelshe11.mobile_kmp.di.AppGraph
+import io.github.pavelshe11.mobile_kmp.repository.SmsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -27,10 +28,11 @@ class SmsSender(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    fun send(task: SendSmsTask) {
+    fun send(task: SendSmsTask, userId: String) {
         scope.launch {
             launch {
                 smsRepository.updateSmsStatus(
+                    userId,
                     task.smsId,
                     SmsStatus.PROCESSING,
                     phone = task.phoneNumber,
@@ -40,21 +42,22 @@ class SmsSender(
 
             val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_ONE_SHOT
             val taskExtras: Intent.() -> Unit = {
-                putExtra(SmsBroadcast.EXTRA_SMS_ID, task.smsId)
-                putExtra(SmsBroadcast.EXTRA_PHONE, task.phoneNumber)
-                putExtra(SmsBroadcast.EXTRA_TEXT, task.message)
-                putExtra(SmsBroadcast.EXTRA_TO_SIM, task.toSim)
+                putExtra(SmsBroadcastContract.EXTRA_SMS_ID, task.smsId)
+                putExtra(SmsBroadcastContract.EXTRA_PHONE, task.phoneNumber)
+                putExtra(SmsBroadcastContract.EXTRA_TEXT, task.message)
+                putExtra(SmsBroadcastContract.EXTRA_TO_SIM, task.toSim)
+                putExtra(SmsBroadcastContract.EXTRA_USER_ID, userId)
             }
             val sentIntent = PendingIntent.getBroadcast(
                 context, task.smsId.hashCode(),
-                Intent(SmsBroadcast.ACTION_SENT)
+                Intent(SmsBroadcastContract.ACTION_SENT)
                     .setPackage(context.packageName)
                     .apply(taskExtras),
                 flags
             )
             val deliveredIntent = PendingIntent.getBroadcast(
                 context, task.smsId.hashCode() + 1,
-                Intent(SmsBroadcast.ACTION_DELIVERED)
+                Intent(SmsBroadcastContract.ACTION_DELIVERED)
                     .setPackage(context.packageName)
                     .apply(taskExtras),
                 flags
@@ -71,10 +74,11 @@ class SmsSender(
             }.onFailure { e ->
                 Log.e(TAG, "sendTextMessage failed for smsId=${task.smsId}", e)
                 smsRepository.updateSmsStatus(
+                    userId,
                     task.smsId,
                     SmsStatus.SEND_ERROR,
                     e.message,
-                    SmsBroadcast.resolveActualSlot(context, task.toSim),
+                    SmsBroadcastContract.resolveActualSlot(context, task.toSim),
                     phone = task.phoneNumber,
                     text = task.message,
                 )

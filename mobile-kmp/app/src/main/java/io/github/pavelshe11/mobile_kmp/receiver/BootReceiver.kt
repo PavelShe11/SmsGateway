@@ -20,8 +20,7 @@ class BootReceiver : BroadcastReceiver() {
         val appGraph = context.appGraph
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
-                val requested = appGraph.storage.connectionRequested.first()
-                if (!requested) return@launch
+                if (!appGraph.storage.connectionRequested.first()) return@launch
                 val riskAccepted = appGraph.storage.riskAccepted.first()
                 if (riskAccepted && appGraph.smsPermissionChecker.isSmsGranted()) {
                     withContext(Dispatchers.Main) {

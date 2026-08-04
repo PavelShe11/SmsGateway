@@ -7,16 +7,6 @@ import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 
-@Serializable
-data class SmsActivityItem(
-    val id: String,
-    val phone: String,
-    val text: String,
-    val status: SmsStatus,
-    val createdAt: Long = System.currentTimeMillis(),
-    val error: String? = null,
-)
-
 @Serializable(with = SmsStatusSerializer::class)
 enum class SmsStatus(val value: String) {
     PROCESSING("processing"),

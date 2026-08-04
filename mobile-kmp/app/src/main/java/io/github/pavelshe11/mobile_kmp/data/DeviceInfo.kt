@@ -1,5 +1,6 @@
 package io.github.pavelshe11.mobile_kmp.data
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -17,7 +18,6 @@ class DeviceInfo(private val context: Context) {
     data class SimInfo(
         val slot: Int,
         val operator: String,
-        val subscriptionId: Int,
         val carrierId: Int?,
         val phoneNumber: String,
     )
@@ -40,19 +40,27 @@ class DeviceInfo(private val context: Context) {
     fun getSimList(): List<SimInfo> {
         val sm = context.getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE) as SubscriptionManager
         return try {
-            sm.activeSubscriptionInfoList.orEmpty().map { info ->
-                SimInfo(
-                    info.simSlotIndex,
-                    info.carrierName?.toString() ?: "Unknown",
-                    info.subscriptionId,
-                    getCarrierId(info),
-                    getPhoneNumber(sm, info.subscriptionId),
-                )
-            }
+            sm.activeSubscriptionInfoList.orEmpty().map { toSimInfo(sm, it) }
         } catch (_: SecurityException) {
             emptyList()
         }
     }
+
+    fun getSimInfoBySubscriptionId(subscriptionId: Int): SimInfo? {
+        val sm = context.getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE) as SubscriptionManager
+        return try {
+            sm.activeSubscriptionInfoList?.firstOrNull { it.subscriptionId == subscriptionId }?.let { toSimInfo(sm, it) }
+        } catch (_: SecurityException) {
+            null
+        }
+    }
+
+    private fun toSimInfo(sm: SubscriptionManager, info: SubscriptionInfo): SimInfo = SimInfo(
+        info.simSlotIndex,
+        info.carrierName?.toString() ?: "Unknown",
+        getCarrierId(info),
+        getPhoneNumber(sm, info.subscriptionId),
+    )
 
     private fun getCarrierId(info: SubscriptionInfo): Int? =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) info.carrierId else null
@@ -72,6 +80,7 @@ class DeviceInfo(private val context: Context) {
 
     fun getAndroidVersion(): String = Build.VERSION.RELEASE
 
+    @SuppressLint("HardwareIds")
     fun getAndroidId(): String =
         Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID) ?: ""
 

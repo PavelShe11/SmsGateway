@@ -57,7 +57,7 @@ class MainActivity : ComponentActivity() {
         val originalIntent = intent
 
         lifecycleScope.launch {
-            val navConfig = if (appGraph.storage.deviceToken.first().isNullOrEmpty()) Bind else Main
+            val navConfig = if (appGraph.storage.activeUserId.first().isNullOrEmpty()) Bind else Main
             root = createRoot(navConfig = navConfig)
             root.handleIntent(originalIntent)
             isReady = true

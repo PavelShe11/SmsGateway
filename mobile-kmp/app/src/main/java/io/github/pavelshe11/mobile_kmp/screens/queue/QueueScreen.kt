@@ -32,7 +32,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.arkivanov.decompose.extensions.compose.subscribeAsState
-import io.github.pavelshe11.mobile_kmp.data.SmsActivityItem
+import io.github.pavelshe11.mobile_kmp.data.PendingSmsStatus
 import io.github.pavelshe11.mobile_kmp.data.SmsStatus
 import io.github.pavelshe11.mobile_kmp.screens.settings.CheckIcon
 import io.github.pavelshe11.mobile_kmp.ui.theme.*
@@ -43,7 +43,7 @@ import java.util.Locale
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QueueSheet(component: QueueComponent) {
-    val recentActivity by component.recentActivity.collectAsState()
+    val outgoingQueue by component.outgoingQueue.collectAsState()
     val detailSlot by component.detailSheet.subscribeAsState()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -77,11 +77,11 @@ fun QueueSheet(component: QueueComponent) {
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
-                            recentActivity.size.toString(),
+                            outgoingQueue.size.toString(),
                             fontSize = 34.sp,
                             fontWeight = FontWeight.W900,
                             letterSpacing = (-1.36).sp,
-                            color = if (recentActivity.isNotEmpty()) Accent else TextSecondary,
+                            color = if (outgoingQueue.isNotEmpty()) Accent else TextSecondary,
                         )
                         Text(
                             "SMS",
@@ -107,7 +107,7 @@ fun QueueSheet(component: QueueComponent) {
 
             HorizontalDivider(color = Border, thickness = 1.dp)
 
-            if (recentActivity.isEmpty()) {
+            if (outgoingQueue.isEmpty()) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
@@ -125,7 +125,7 @@ fun QueueSheet(component: QueueComponent) {
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(horizontal = 22.dp, vertical = 0.dp),
                 ) {
-                    items(recentActivity, key = { it.id }) { item ->
+                    items(outgoingQueue, key = { it.smsId }) { item ->
                         QueueItemRow(
                             item = item,
                             modifier = Modifier.animateItem(),
@@ -143,7 +143,7 @@ fun QueueSheet(component: QueueComponent) {
 }
 
 @Composable
-private fun QueueItemRow(item: SmsActivityItem, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun QueueItemRow(item: PendingSmsStatus, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val (statusColor, statusLabel) = statusStyle(item.status)
 
     Column(modifier = modifier) {
@@ -173,7 +173,7 @@ private fun QueueItemRow(item: SmsActivityItem, modifier: Modifier = Modifier, o
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    "#${item.id.take(8)}",
+                    "#${item.smsId.take(8)}",
                     fontSize = 10.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.W600,
@@ -236,7 +236,7 @@ private fun QueueItemRow(item: SmsActivityItem, modifier: Modifier = Modifier, o
 }
 
 @Composable
-private fun QueueDetail(item: SmsActivityItem, onClose: () -> Unit) {
+private fun QueueDetail(item: PendingSmsStatus, onClose: () -> Unit) {
     val (statusColor, statusLabel) = statusStyle(item.status)
     Dialog(
         onDismissRequest = onClose,
@@ -321,7 +321,7 @@ private fun QueueDetail(item: SmsActivityItem, onClose: () -> Unit) {
                         )
                     }
                     DetailSection("ID сообщения") {
-                        Text(item.id, fontSize = 12.sp, fontWeight = FontWeight.W600, color = TextPrimary, fontFamily = FontFamily.Monospace)
+                        Text(item.smsId, fontSize = 12.sp, fontWeight = FontWeight.W600, color = TextPrimary, fontFamily = FontFamily.Monospace)
                     }
 
                     if (item.status.isError && item.error != null) {

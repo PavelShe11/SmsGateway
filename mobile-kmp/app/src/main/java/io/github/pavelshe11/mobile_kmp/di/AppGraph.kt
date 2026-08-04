@@ -6,19 +6,16 @@ import dev.zacsweers.metro.DependencyGraph
 import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.SingleIn
 import io.github.pavelshe11.mobile_kmp.BuildConfig
+import io.github.pavelshe11.mobile_kmp.repository.AccountRepository
 import io.github.pavelshe11.mobile_kmp.data.AppStorage
-import io.github.pavelshe11.mobile_kmp.data.DeviceAuthPlugin
 import io.github.pavelshe11.mobile_kmp.data.DeviceInfo
-import io.github.pavelshe11.mobile_kmp.data.GatewayApiClient
 import io.github.pavelshe11.mobile_kmp.data.GatewayWsClient
 import io.github.pavelshe11.mobile_kmp.data.SmsPermissionChecker
-import io.github.pavelshe11.mobile_kmp.data.SmsQueue
-import io.github.pavelshe11.mobile_kmp.data.SmsRepository
+import io.github.pavelshe11.mobile_kmp.repository.SmsRepository
 import io.github.pavelshe11.mobile_kmp.data.SystemInboxWriter
 import io.github.pavelshe11.mobile_kmp.screens.root.RootComponent
 import io.github.pavelshe11.mobile_kmp.store.GatewayStore
 import io.github.pavelshe11.mobile_kmp.store.createGatewayStore
-import java.io.File
 import io.ktor.client.*
 import io.ktor.client.engine.okhttp.*
 import io.ktor.client.plugins.contentnegotiation.*
@@ -38,14 +35,17 @@ interface AppGraph {
     val rootComponentFactory: RootComponent.Factory
     val storage: AppStorage
     val gatewayStore: GatewayStore
+    val accountRepository: AccountRepository
     val smsRepository: SmsRepository
     val smsPermissionChecker: SmsPermissionChecker
+    val systemInboxWriter: SystemInboxWriter
+    val deviceInfo: DeviceInfo
 
     @Provides
     fun provideStoreFactory(): StoreFactory = createStoreFactory()
 
     @Provides
-    fun provideHttpClient(storage: AppStorage): HttpClient = HttpClient(OkHttp) {
+    fun provideHttpClient(): HttpClient = HttpClient(OkHttp) {
         if (BuildConfig.DEBUG) {
             install(Logging) {
                 logger = Logger.DEFAULT
@@ -62,27 +62,21 @@ interface AppGraph {
         defaultRequest {
             contentType(ContentType.Application.Json)
         }
-        install(DeviceAuthPlugin) {
-            this.storage = storage
-        }
     }
-
-    @SingleIn(AppGraph::class)
-    @Provides
-    fun provideSmsQueue(context: Context): SmsQueue =
-        SmsQueue(File(context.filesDir, "sms_queue.json"))
 
     @SingleIn(AppGraph::class)
     @Provides
     fun provideGatewayStore(
         storeFactory: StoreFactory,
         wsClient: GatewayWsClient,
-        storage: AppStorage,
+        appStorage: AppStorage,
         deviceInfo: DeviceInfo,
         smsRepository: SmsRepository,
-        apiClient: GatewayApiClient,
+        accountRepository: AccountRepository,
         smsPermissionChecker: SmsPermissionChecker,
-    ): GatewayStore = storeFactory.createGatewayStore(wsClient, storage, deviceInfo, smsRepository, apiClient, smsPermissionChecker)
+    ): GatewayStore = storeFactory.createGatewayStore(
+        wsClient, appStorage, deviceInfo, smsRepository, accountRepository, smsPermissionChecker
+    )
 
     @DependencyGraph.Factory
     fun interface Factory {

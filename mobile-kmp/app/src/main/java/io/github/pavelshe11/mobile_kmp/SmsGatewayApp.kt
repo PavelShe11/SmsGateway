@@ -31,8 +31,8 @@ class SmsGatewayApp : Application() {
         val lifecycleOwner = ProcessLifecycleOwner.get()
         lifecycleOwner.lifecycleScope.launch {
             lifecycleOwner.repeatOnLifecycle(Lifecycle.State.CREATED) {
-                graph.storage.deviceToken.collect { token ->
-                    if (token == null) {
+                graph.storage.activeUserId.collect { userId ->
+                    if (userId == null) {
                         getSystemService(NotificationManager::class.java)
                             .cancel(GatewayForegroundService.NOTIFICATION_ID)
                     }
@@ -43,9 +43,10 @@ class SmsGatewayApp : Application() {
 
     private fun observeConnectionState() {
         val lifecycleOwner = ProcessLifecycleOwner.get()
+        val connectionRequested = graph.storage.connectionRequested
         lifecycleOwner.lifecycleScope.launch {
             lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                graph.storage.connectionRequested.collect { requested ->
+                connectionRequested.collect { requested ->
                     if (requested && graph.smsPermissionChecker.isSmsGranted()) {
                         ContextCompat.startForegroundService(
                             this@SmsGatewayApp,
@@ -59,7 +60,7 @@ class SmsGatewayApp : Application() {
         }
         lifecycleOwner.lifecycleScope.launch {
             lifecycleOwner.repeatOnLifecycle(Lifecycle.State.CREATED) {
-                graph.storage.connectionRequested.collect { requested ->
+                connectionRequested.collect { requested ->
                     if (!requested) {
                         stopService(Intent(this@SmsGatewayApp, GatewayForegroundService::class.java))
                     }

@@ -14,6 +14,9 @@ import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import io.github.pavelshe11.mobile_kmp.store.GatewayStore
+import io.github.pavelshe11.mobile_kmp.store.GatewayState
+import io.github.pavelshe11.mobile_kmp.store.GatewayIntent
+import io.github.pavelshe11.mobile_kmp.store.GatewayLabel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.StateFlow
@@ -56,30 +59,30 @@ class SettingsComponent(
             onDismiss = confirmSheetNav::dismiss,
             onConfirm = {
                 confirmSheetNav.dismiss()
-                gatewayStore.accept(GatewayStore.Intent.Unbind)
+                gatewayStore.accept(GatewayIntent.Unbind)
             },
         )
     }
 
     fun showConfirmSheet() = confirmSheetNav.activate(ConfirmSheetConfig)
 
-    val state: StateFlow<GatewayStore.State> = gatewayStore.stateFlow(scope)
+    val state: StateFlow<GatewayState> = gatewayStore.stateFlow(scope)
 
     init {
         scope.launch {
             gatewayStore.labels.collect { label ->
                 when (label) {
-                    is GatewayStore.Label.Unbound -> onUnbound()
+                    is GatewayLabel.Unbound -> onUnbound()
                 }
             }
         }
     }
 
     fun onUrlDraftChange(url: String) {
-        gatewayStore.accept(GatewayStore.Intent.UpdateUrlDraft(url))
+        gatewayStore.accept(GatewayIntent.UpdateUrlDraft(url))
     }
 
     fun onSaveUrl() {
-        gatewayStore.accept(GatewayStore.Intent.SaveServerUrl(gatewayStore.state.urlDraft))
+        gatewayStore.accept(GatewayIntent.SaveServerUrl(gatewayStore.state.urlDraft))
     }
 }

@@ -8,6 +8,8 @@ import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import io.github.pavelshe11.mobile_kmp.data.AppStorage
 import io.github.pavelshe11.mobile_kmp.store.GatewayStore
+import io.github.pavelshe11.mobile_kmp.store.GatewayState
+import io.github.pavelshe11.mobile_kmp.store.GatewayIntent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.SharingStarted
@@ -34,7 +36,7 @@ class HomeComponent(
 
     private val scope = coroutineScope(Dispatchers.Main + SupervisorJob())
 
-    val state: StateFlow<GatewayStore.State> = gatewayStore.stateFlow(scope)
+    val state: StateFlow<GatewayState> = gatewayStore.stateFlow(scope)
 
     val isRiskAccepted: StateFlow<Boolean> = storage.riskAccepted
         .stateIn(scope, SharingStarted.Eagerly, false)
@@ -42,9 +44,9 @@ class HomeComponent(
     fun onToggleConnection() {
         val s = gatewayStore.state
         if (s.isConnected || s.connectionRequested) {
-            gatewayStore.accept(GatewayStore.Intent.StopConnection)
+            gatewayStore.accept(GatewayIntent.StopConnection)
         } else {
-            gatewayStore.accept(GatewayStore.Intent.StartConnection)
+            gatewayStore.accept(GatewayIntent.StartConnection)
         }
     }
 }

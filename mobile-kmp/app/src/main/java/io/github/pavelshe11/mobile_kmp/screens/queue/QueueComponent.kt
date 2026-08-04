@@ -12,7 +12,7 @@ import com.arkivanov.mvikotlin.extensions.coroutines.stateFlow
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
-import io.github.pavelshe11.mobile_kmp.data.SmsActivityItem
+import io.github.pavelshe11.mobile_kmp.data.PendingSmsStatus
 import io.github.pavelshe11.mobile_kmp.store.GatewayStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -35,12 +35,12 @@ class QueueComponent(
 
     private val scope = coroutineScope(Dispatchers.Main + SupervisorJob())
 
-    val recentActivity: StateFlow<List<SmsActivityItem>> =
+    val outgoingQueue: StateFlow<List<PendingSmsStatus>> =
         gatewayStore.stateFlow(scope)
-            .map { it.recentActivity }
+            .map { it.outgoingQueue }
             .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
-    private data class DetailConfig(val item: SmsActivityItem)
+    private data class DetailConfig(val item: PendingSmsStatus)
 
     private val detailNav = SlotNavigation<DetailConfig>()
 
@@ -56,5 +56,5 @@ class QueueComponent(
         )
     }
 
-    fun showDetail(item: SmsActivityItem) = detailNav.activate(DetailConfig(item))
+    fun showDetail(item: PendingSmsStatus) = detailNav.activate(DetailConfig(item))
 }

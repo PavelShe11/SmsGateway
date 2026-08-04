@@ -47,6 +47,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.pavelshe11.mobile_kmp.store.GatewayStore
+import io.github.pavelshe11.mobile_kmp.store.GatewayState
+import io.github.pavelshe11.mobile_kmp.store.GatewayIntent
 import io.github.pavelshe11.mobile_kmp.ui.theme.*
 import androidx.core.net.toUri
 
@@ -79,7 +81,7 @@ fun HomeScreen(component: HomeComponent) {
 
 @Composable
 internal fun HomeScreenContent(
-    state: GatewayStore.State,
+    state: GatewayState,
     mandatoryGranted: Boolean = true,
     allGranted: Boolean = true,
     onShowPermissions: () -> Unit = {},
@@ -686,7 +688,7 @@ internal fun ChevronRightIcon(size: Dp, color: Color) {
 private fun PreviewHomeOnline() {
     SmsGatewayTheme {
         HomeScreenContent(
-            state = GatewayStore.State(
+            state = GatewayState(
                 isConnected = true,
                 isSendingEnabled = true,
                 queueCount = 3,
@@ -702,7 +704,7 @@ private fun PreviewHomeOnline() {
 private fun PreviewHomeOffline() {
     SmsGatewayTheme {
         HomeScreenContent(
-            state = GatewayStore.State(
+            state = GatewayState(
                 isConnected = false,
                 isSendingEnabled = false,
                 queueCount = 0,
