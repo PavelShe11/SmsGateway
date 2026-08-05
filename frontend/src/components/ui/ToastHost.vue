@@ -2,8 +2,8 @@
   <div style="position:fixed;right:16px;bottom:36px;display:flex;flex-direction:column;gap:6px;z-index:200;pointer-events:none">
     <TransitionGroup name="toast">
       <div v-for="t in toasts" :key="t.id" :style="getToastStyle(t)" class="toast-item">
-        <AppIcon :name="iconFor(t.kind)" :size="14" :color="colorFor(t.kind)"/>
-        <span style="flex:1">{{ t.text }}</span>
+        <AppIcon :name="iconFor(t.kind)" :size="14" :color="colorFor(t.kind)" style="margin-top:1px;flex-shrink:0"/>
+        <span style="flex:1;white-space:pre-line;line-height:1.5">{{ t.text }}</span>
       </div>
     </TransitionGroup>
   </div>
@@ -44,7 +44,7 @@ function getToastStyle(t) {
     fontSize: '12px',
     color: '#FFFFFF',
     display: 'flex',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     gap: '8px',
     boxShadow: '0 1px 0 rgba(0,0,0,0.4)',
     pointerEvents: 'auto',

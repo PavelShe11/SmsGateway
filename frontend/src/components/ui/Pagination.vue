@@ -47,14 +47,23 @@ defineEmits(['page'])
 const from = computed(() => (props.page - 1) * props.pageSize + 1)
 const to   = computed(() => Math.min(props.page * props.pageSize, props.total))
 
+// Первые 2 страницы, троеточие, окно из 3 вокруг текущей (пред./тек./след.),
+// троеточие, последние 2 страницы — с автосхлопыванием троеточий, когда
+// группы соприкасаются или накладываются друг на друга.
 const pages = computed(() => {
+  const total = props.totalPages
+  const cur = props.page
+  const keep = new Set()
+  for (const n of [1, 2, cur - 1, cur, cur + 1, total - 1, total]) {
+    if (n >= 1 && n <= total) keep.add(n)
+  }
+  const sorted = [...keep].sort((a, b) => a - b)
   const out = []
-  for (let i = 1; i <= props.totalPages; i++) {
-    if (i === 1 || i === props.totalPages || Math.abs(i - props.page) <= 1) {
-      out.push(i)
-    } else if (out[out.length - 1] !== '…') {
-      out.push('…')
-    }
+  let prev = 0
+  for (const n of sorted) {
+    if (prev && n - prev > 1) out.push('…')
+    out.push(n)
+    prev = n
   }
   return out
 })

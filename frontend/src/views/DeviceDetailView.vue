@@ -38,7 +38,7 @@
     <div v-else style="flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:20px;display:flex;flex-direction:column;gap:16px">
 
       <!-- KPI strip -->
-      <div class="az-grid-4">
+      <div class="az-grid-3">
         <KpiTile
           label="Батарея"
           :value="d.is_online ? `${d.battery}%` : '—'"
@@ -57,12 +57,6 @@
           :sub="simSummary"
           icon="smartphone"
         />
-        <KpiTile
-          label="Задержка"
-          :value="`${d.sms_delay}s`"
-          sub="между отправками"
-          icon="clock"
-        />
       </div>
 
       <!-- Settings + SIM cards -->
@@ -73,30 +67,15 @@
           <div :style="settingRowStyle">
             <div style="flex:1 1 160px">
               <div style="font-size:13px;font-weight:600;color:#FFFFFF">Активно</div>
-              <div style="font-size:11px;color:#666666;margin-top:2px">Отключить — перестанет отправлять.</div>
+              <div style="font-size:12px;color:#666666;margin-top:2px">Отключить — перестанет отправлять.</div>
             </div>
             <BaseToggle :modelValue="d.is_active" :disabled="saving" @update:modelValue="setActive"/>
           </div>
 
           <div :style="settingRowStyle">
             <div style="flex:1 1 160px">
-              <div style="font-size:13px;font-weight:600;color:#FFFFFF">Задержка (с)</div>
-              <div style="font-size:11px;color:#666666;margin-top:2px">Пауза между сообщениями.</div>
-            </div>
-            <BaseInput
-              type="number"
-              mono
-              :model-value="String(d.sms_delay)"
-              :style="{ width: '80px' }"
-              @update:modelValue="onDelayInput"
-              @blur="commitDelay"
-            />
-          </div>
-
-          <div :style="settingRowStyle">
-            <div style="flex:1 1 160px">
               <div style="font-size:13px;font-weight:600;color:#FFFFFF">Ёмкость очереди</div>
-              <div style="font-size:11px;color:#666666;margin-top:2px">Макс. количество SMS, которые могут ожидать отправки на этом устройстве.</div>
+              <div style="font-size:12px;color:#666666;margin-top:2px">Макс. количество SMS, которые могут ожидать отправки на этом устройстве.</div>
             </div>
             <div style="display:inline-flex;align-items:center;gap:6px;font-family:'JetBrains Mono',monospace;font-size:12px;color:#666666;white-space:nowrap;flex-shrink:0">
               <span>{{ d.queue }} /</span>
@@ -115,7 +94,7 @@
           <div :style="settingRowStyle">
             <div style="flex:1 1 160px">
               <div style="font-size:13px;font-weight:600;color:#FFFFFF">SIM по умолчанию</div>
-              <div style="font-size:11px;color:#666666;margin-top:2px">Используется, если SIM не указана.</div>
+              <div style="font-size:12px;color:#666666;margin-top:2px">Используется, если SIM не указана.</div>
             </div>
             <BaseSelect :modelValue="String(d.to_sim)" :options="simOptions" @update:modelValue="setDefaultSim"/>
           </div>
@@ -123,7 +102,7 @@
           <div v-if="isWeightedRR" :style="settingRowStyle">
             <div style="flex:1 1 160px">
               <div style="font-size:13px;font-weight:600;color:#FFFFFF">Вес (Weighted RR)</div>
-              <div style="font-size:11px;color:#666666;margin-top:2px">SMS подряд через это устройство до перехода к следующему.</div>
+              <div style="font-size:12px;color:#666666;margin-top:2px">SMS подряд через это устройство до перехода к следующему.</div>
             </div>
             <div style="display:flex;align-items:center;gap:10px">
               <BaseInput
@@ -151,7 +130,7 @@
 
           <div style="display:flex;gap:6px;margin-top:12px;justify-content:flex-end;border-top:1px solid #242424;padding-top:12px">
             <BaseButton variant="secondary" icon="rotateCcw" :disabled="!d.is_online || restarting" @click="confirmRestart = true">Перезапустить</BaseButton>
-            <BaseButton variant="destructive" icon="trash" @click="confirmDelete = true">Удалить</BaseButton>
+            <BaseButton variant="destructive" icon="unlink" @click="confirmDelete = true">Отвязать</BaseButton>
           </div>
         </div>
 
@@ -195,6 +174,7 @@
           <thead>
             <tr>
               <th :style="thStyle">ВРЕМЯ</th>
+              <th :style="thStyle">НАПР.</th>
               <th :style="thStyle">СТАТУС</th>
               <th :style="thStyle">ТЕЛЕФОН</th>
               <th :style="thStyle">ТЕКСТ</th>
@@ -204,6 +184,10 @@
           <tbody>
             <tr v-for="r in recentSms" :key="r.id">
               <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px', color: '#666666' }">{{ formatTime(r.created_at) }}</td>
+              <td :style="tdStyle">
+                <AppIcon :name="r.direction === 'incoming' ? 'arrowDownLeft' : 'arrowUpRight'" :size="13"
+                  :color="r.direction === 'incoming' ? '#60A5FA' : '#666666'"/>
+              </td>
               <td :style="tdStyle">
                 <span v-if="STATUS_META[r.status]" :style="{ display: 'inline-flex', alignItems: 'center', gap: '5px', color: STATUS_META[r.status].color, fontSize: '11px', fontWeight: 600 }">
                   <span :style="{ width: '6px', height: '6px', borderRadius: '50%', background: STATUS_META[r.status].color }"/>
@@ -223,9 +207,9 @@
 
     <JbConfirm
       :open="confirmDelete"
-      title="Удалить устройство?"
-      :body="`Устройство «${d?.name}» будет удалено и отключено от шлюза.`"
-      confirm-label="Удалить"
+      title="Отвязать устройство?"
+      :body="`Устройство «${d?.name}» будет отвязано и отключено от шлюза.`"
+      confirm-label="Отвязать"
       destructive
       @cancel="confirmDelete = false"
       @confirm="doDelete"
@@ -270,7 +254,6 @@ const saving = ref(false)
 const restarting = ref(false)
 const confirmDelete = ref(false)
 const confirmRestart = ref(false)
-const delayDraft = ref(null)
 
 // Ёмкость очереди (localStorage, per-device)
 const queueCapacity = ref(0)
@@ -361,13 +344,12 @@ const simSummary = computed(() => {
 
 function simTooltip(s) {
   const parts = []
-  if (s.subscription_id != null) parts.push(`Subscription ID: ${s.subscription_id}`)
   if (s.carrier_id != null) parts.push(`Carrier ID: ${s.carrier_id}`)
   return parts.join('\n')
 }
 
 const recentSms = computed(() =>
-  smsStore.smsList.filter(r => r.device_id === deviceId.value || r.device_took_id === deviceId.value).slice(0, 10)
+  smsStore.recentList.filter(r => r.device_id === deviceId.value || r.device_took_id === deviceId.value).slice(0, 10)
 )
 
 const settingRowStyle = {
@@ -432,24 +414,6 @@ async function setDefaultSim(val) {
   }
 }
 
-function onDelayInput(val) {
-  delayDraft.value = parseInt(val, 10) || 0
-  if (d.value) d.value.sms_delay = delayDraft.value
-}
-
-async function commitDelay() {
-  if (delayDraft.value == null || delayDraft.value < 0) return
-  saving.value = true
-  try {
-    await store.updateDevice(deviceId.value, { sms_delay: delayDraft.value })
-    emitToast({ text: 'Задержка обновлена' })
-  } catch {
-    emitToast({ text: 'Не удалось обновить', kind: 'error' })
-  } finally {
-    saving.value = false
-  }
-}
-
 async function doRestart() {
   confirmRestart.value = false
   if (!d.value?.is_online) return
@@ -468,10 +432,10 @@ async function doDelete() {
   const name = d.value?.name
   try {
     await store.removeDevice(deviceId.value)
-    emitToast({ text: `Устройство «${name}» удалено` })
+    emitToast({ text: `Устройство «${name}» отвязано` })
     router.push('/devices')
   } catch {
-    emitToast({ text: 'Не удалось удалить', kind: 'error' })
+    emitToast({ text: 'Не удалось отвязать', kind: 'error' })
   }
   confirmDelete.value = false
 }
@@ -482,7 +446,7 @@ onMounted(() => {
   load()
   loadQueueCap()
   loadWeights()
-  if (!smsStore.smsList.length) smsStore.fetchSms()
+  smsStore.fetchRecent()
   document.addEventListener('click', onDocClickOverflow, { capture: true })
 })
 

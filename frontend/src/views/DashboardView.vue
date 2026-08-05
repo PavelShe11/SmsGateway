@@ -170,17 +170,17 @@ const minBatteryColor = computed(() => {
   return '#3ECF6A'
 })
 
-const recentSms = computed(() => smsStore.smsList.slice(0, 7))
+const recentSms = computed(() => smsStore.recentList)
 
 function refreshAll() {
   stats.fetch()
   devicesStore.fetchDevices()
-  smsStore.fetchSms()
+  smsStore.fetchRecent()
 }
 
 onMounted(() => {
   stats.fetch()
   if (!devicesStore.devices.length) devicesStore.fetchDevices()
-  if (!smsStore.smsList.length) smsStore.fetchSms()
+  smsStore.fetchRecent()
 })
 </script>

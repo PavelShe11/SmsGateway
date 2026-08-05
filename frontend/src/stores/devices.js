@@ -1,7 +1,7 @@
 // frontend/src/stores/devices.js
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { getDevices, editDevice, deleteDevice } from '../api/devices'
+import { getDevices, editDevice, unbindDevice } from '../api/devices'
 
 export const useDevicesStore = defineStore('devices', () => {
   const devices = ref([])
@@ -30,7 +30,7 @@ export const useDevicesStore = defineStore('devices', () => {
   }
 
   async function removeDevice(device_id) {
-    await deleteDevice(device_id)
+    await unbindDevice(device_id)
     devices.value = devices.value.filter(d => d.device_id !== device_id)
   }
 

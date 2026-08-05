@@ -1,12 +1,12 @@
 <template>
   <Teleport to="body">
-    <Transition name="settings-fade">
+    <Transition name="settings-fade" @after-leave="onAfterLeave">
       <div v-if="open" @click="$emit('close')" :style="overlayStyle">
         <div @click.stop :style="cardStyle">
           <div :style="headerStyle">
             <div style="display:flex;align-items:baseline;gap:8px">
               <span style="font-size:12px;font-style:italic;color:#666666;font-weight:500">настройки</span>
-              <span style="font-size:18px;font-weight:900;color:#FFFFFF;letter-spacing:-0.02em">Балансировка устройств</span>
+              <span style="font-size:18px;font-weight:900;color:#FFFFFF;letter-spacing:-0.02em">{{ activeTabTitle }}</span>
             </div>
             <button @click="$emit('close')" :style="closeBtnStyle"
               @mouseenter="e => { e.currentTarget.style.color = '#FFFFFF'; e.currentTarget.style.background = '#242424' }"
@@ -14,7 +14,9 @@
               <AppIcon name="x" :size="14" color="currentColor"/>
             </button>
           </div>
-          <BalancingScreen/>
+          <TabStrip v-model="activeTab" :tabs="tabs" style="padding-left:16px"/>
+          <BalancingScreen v-if="activeTab === 'balancing'" @changed="v => changes.balancing = v"/>
+          <UnbindStrategyScreen v-else @changed="v => changes.unbind = v"/>
         </div>
       </div>
     </Transition>
@@ -22,14 +24,39 @@
 </template>
 
 <script setup>
+import { ref, reactive, computed } from 'vue'
 import AppIcon from './AppIcon.vue'
+import TabStrip from './TabStrip.vue'
 import BalancingScreen from '../balancing/BalancingScreen.vue'
+import UnbindStrategyScreen from '../settings/UnbindStrategyScreen.vue'
+import { emitToast } from '../../composables/useToast'
 
 defineProps({
   open: { type: Boolean, default: false },
 })
 
 defineEmits(['close'])
+
+const tabs = [
+  { id: 'balancing', label: 'Балансировка', title: 'Балансировка устройств' },
+  { id: 'unbind',    label: 'Отвязка',      title: 'Отвязка устройств' },
+]
+const activeTab = ref('balancing')
+const activeTabTitle = computed(() => tabs.find(t => t.id === activeTab.value)?.title)
+
+// Дочерние экраны сообщают о выборе через @changed вместо своего тоста — единственный
+// сводный тост показывается после полного закрытия модалки (onAfterLeave), а не по
+// каждому клику, иначе при переборе карточек всплывает стопка одинаковых уведомлений.
+const changes = reactive({ balancing: null, unbind: null })
+
+function onAfterLeave() {
+  const parts = [changes.balancing, changes.unbind].filter(Boolean)
+  if (parts.length) {
+    emitToast({ text: ['Настройки сохранены', ...parts.map(p => `· ${p}`)].join('\n') })
+  }
+  changes.balancing = null
+  changes.unbind = null
+}
 
 const overlayStyle = {
   position: 'fixed',

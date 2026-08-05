@@ -28,7 +28,7 @@
             </div>
             <div>
               <div :style="{ fontFamily: '\'JetBrains Mono\', monospace', fontSize:'13px', fontWeight:700, color: strategy === s.id ? '#FF6400' : '#FFFFFF', marginBottom:'5px' }">{{ s.label }}</div>
-              <div style="font-size:11px;color:#666666;line-height:1.55;text-align:left">{{ s.desc }}</div>
+              <div style="font-size:12px;color:#666666;line-height:1.55;text-align:left">{{ s.desc }}</div>
             </div>
           </button>
         </div>
@@ -77,7 +77,7 @@
             <span style="font-size:12px;color:#666666">Сумма: <span style="font-family:'JetBrains Mono',monospace;font-weight:700;color:#FFFFFF">{{ totalWeight }}</span></span>
           </template>
         </SectionHead>
-        <div style="font-size:12px;color:#666666;margin-bottom:12px">Вес = сколько SMS подряд уходит через устройство до перехода к следующему. Меняйте также в карточке устройства.</div>
+        <div style="font-size:13px;color:#666666;margin-bottom:12px">Вес = сколько SMS подряд уходит через устройство до перехода к следующему. Меняйте также в карточке устройства.</div>
         <div v-for="(d, i) in activeDevs" :key="d.device_id" :style="{ display:'flex', alignItems:'center', gap:'12px', padding:'10px 0', borderTop: i === 0 ? 'none' : '1px solid #242424' }">
           <div style="width:220px;flex-shrink:0;display:flex;align-items:center;gap:8px">
             <span :style="{ width:'7px', height:'7px', borderRadius:'50%', background: d.is_online ? '#3ECF6A' : '#3A3A3A', flexShrink:0 }"/>
@@ -118,6 +118,8 @@ import BaseButton from '../ui/BaseButton.vue'
 import BaseInput from '../ui/BaseInput.vue'
 import AppIcon from '../ui/AppIcon.vue'
 import { emitToast } from '../../composables/useToast'
+
+const emit = defineEmits(['changed'])
 
 const devicesStore = useDevicesStore()
 
@@ -163,7 +165,7 @@ const progressPct = computed(() => {
 function handleSelect(id) {
   strategy.value = id
   localStorage.setItem('balancer.strategy', id)
-  emitToast({ text: `Стратегия: ${STRATS.find(s => s.id === id)?.label}` })
+  emit('changed', `Балансировка: ${STRATS.find(s => s.id === id)?.label}`)
 }
 
 function setWeight(deviceId, val) {

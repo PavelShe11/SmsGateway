@@ -14,14 +14,14 @@ export const createConnectLink = () =>
 
 /**
  * PATCH /devices/{device_id} — изменение настроек устройства
- * @param {{ device_id: string, is_active?: boolean, to_sim?: number, sms_delay?: number }} payload
+ * @param {{ device_id: string, is_active?: boolean, to_sim?: number }} payload
  */
 export const editDevice = ({ device_id, ...patch }) =>
   client.patch(`/devices/${device_id}`, patch)
 
-/** DELETE /devices/{device_id} — удаление устройства */
-export const deleteDevice = (device_id) =>
-  client.delete(`/devices/${device_id}`)
+/** POST /devices/{device_id}/unbind — отвязать устройство от аккаунта */
+export const unbindDevice = (device_id) =>
+  client.post(`/devices/${device_id}/unbind`)
 
 /** POST /devices/{device_id}/restart — перезапуск агента */
 export const restartDevice = (device_id) =>

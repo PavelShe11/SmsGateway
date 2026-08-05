@@ -7,8 +7,6 @@
       <BaseButton variant="primary" icon="plus" @click="showModal = true">Подключить</BaseButton>
     </div>
 
-    <TabStrip v-model="filter" :tabs="tabs"/>
-
     <!-- Toolbar -->
     <div class="az-filter-row" style="padding:8px 16px;border-bottom:1px solid #242424;display:flex;gap:8px;align-items:center">
       <BaseInput v-model="q" icon="search" placeholder="Поиск по имени или ID..." :style="{ width: '280px' }"/>
@@ -16,6 +14,8 @@
       <AutoRefreshControl storageKey="devices" @refresh="store.fetchDevices()"/>
       <BaseButton variant="secondary" icon="refresh" @click="store.fetchDevices()">Обновить</BaseButton>
     </div>
+
+    <TabStrip v-model="filter" :tabs="tabs"/>
 
     <!-- Table -->
     <div style="flex:1;min-height:0;overflow:auto;background:#161616">
@@ -39,7 +39,6 @@
             <th :style="thStyle">ОЧЕРЕДЬ</th>
             <th v-if="isWeightedRR" :style="thStyle">ВЕС</th>
             <th :style="thStyle">SIM</th>
-            <th :style="thStyle">DELAY</th>
             <th :style="thStyle">LAST SEEN</th>
             <th :style="thStyle"/>
           </tr>
@@ -83,15 +82,14 @@
               </span>
             </td>
             <td :style="{ ...tdStyle, fontSize: '12px', color: '#666666' }">{{ simListText(d) }}</td>
-            <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '12px', color: '#666666' }">{{ d.sms_delay }}s</td>
             <td :style="{ ...tdStyle, fontSize: '11px', color: '#666666' }">{{ formatLastSeen(d.last_online_date, d.is_online) }}</td>
             <td :style="tdStyle">
               <div style="display:flex;gap:2px" :style="{ opacity: hovered === d.device_id ? 1 : 0, transition: 'opacity 80ms' }">
                 <button @click.stop="toggleActive(d)" :title="d.is_active ? 'Деактивировать' : 'Активировать'" :style="actionBtnStyle">
                   <AppIcon :name="d.is_active ? 'pause' : 'play'" :size="12" color="currentColor"/>
                 </button>
-                <button @click.stop="confirmRemove(d)" title="Удалить" :style="{ ...actionBtnStyle, color: '#E84040' }">
-                  <AppIcon name="trash" :size="12" color="currentColor"/>
+                <button @click.stop="confirmRemove(d)" title="Отвязать" :style="{ ...actionBtnStyle, color: '#E84040' }">
+                  <AppIcon name="unlink" :size="12" color="currentColor"/>
                 </button>
               </div>
             </td>
@@ -112,9 +110,9 @@
 
     <JbConfirm
       :open="!!pendingDelete"
-      title="Удалить устройство?"
-      :body="`Устройство «${pendingDelete?.name}» будет удалено и отключено от шлюза.`"
-      confirm-label="Удалить"
+      title="Отвязать устройство?"
+      :body="`Устройство «${pendingDelete?.name}» будет отвязано и отключено от шлюза.`"
+      confirm-label="Отвязать"
       destructive
       @cancel="pendingDelete = null"
       @confirm="doDelete"
@@ -180,12 +178,12 @@ const bulkActions = computed(() => [
     emitToast({ text: `Отключено ${ids.length}` })
     clearSel()
   }},
-  { label: 'Удалить', icon: 'trash', danger: true, onClick: async () => {
+  { label: 'Отвязать', icon: 'unlink', danger: true, onClick: async () => {
     const ids = [...selected.value]
     for (const id of ids) {
       try { await store.removeDevice(id) } catch {}
     }
-    emitToast({ text: `Удалено ${ids.length}` })
+    emitToast({ text: `Отвязано ${ids.length}` })
     clearSel()
   }},
 ])
@@ -294,9 +292,9 @@ async function doDelete() {
   const name = pendingDelete.value.name
   try {
     await store.removeDevice(pendingDelete.value.device_id)
-    emitToast({ text: `Device «${name}» deleted` })
+    emitToast({ text: `Устройство «${name}» отвязано` })
   } catch {
-    emitToast({ text: 'Failed to delete', kind: 'error' })
+    emitToast({ text: 'Не удалось отвязать', kind: 'error' })
   }
   pendingDelete.value = null
 }

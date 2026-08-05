@@ -37,9 +37,6 @@
       </div>
     </div>
 
-    <!-- Tabs -->
-    <TabStrip v-model="statusTab" :tabs="statusTabs"/>
-
     <!-- Filter row -->
     <div class="az-filter-row" style="display:flex;align-items:center;gap:8px;padding:8px 16px;border-bottom:1px solid #242424;background:#191919;flex-shrink:0">
       <BaseInput v-model="searchQuery" icon="search" placeholder="Поиск по номеру или тексту..." :style="{ width: '240px' }"/>
@@ -49,6 +46,9 @@
       <AutoRefreshControl storageKey="sms" @refresh="sms.fetchSms()"/>
       <BaseButton variant="secondary" icon="refresh" @click="sms.fetchSms()">Обновить</BaseButton>
     </div>
+
+    <!-- Tabs -->
+    <TabStrip v-model="statusTab" :tabs="statusTabs"/>
 
     <!-- Table -->
     <div ref="tableContainer" style="flex:1;min-height:0;overflow:auto;background:#161616">
@@ -82,7 +82,7 @@
           <tr v-for="r in sms.smsList" :key="r.id"
             @click="onRowClick(r)"
             @mouseenter="hovered = r.id" @mouseleave="hovered = null"
-            :style="{ background: selected.has(r.id) ? 'rgba(255,100,0,0.12)' : (hovered === r.id ? '#242424' : 'transparent'), cursor: 'pointer' }">
+            :style="{ background: selected.has(r.id) ? 'rgba(255,100,0,0.07)' : (hovered === r.id ? '#242424' : 'transparent'), cursor: 'pointer' }">
             <td :style="{ ...tdStyle, width: '32px', paddingRight: 0 }">
               <BaseCheckbox :checked="selected.has(r.id)" @click="toggleSel(r.id)"/>
             </td>
@@ -227,37 +227,51 @@ const sms = useSmsStore()
 const devicesStore = useDevicesStore()
 
 const tableContainer = ref(null)
-function recalcPageSize() {
-  if (!tableContainer.value) return
-  const containerH = tableContainer.value.getBoundingClientRect().height
-  const headEl = tableContainer.value.querySelector('thead tr')
-  const rowEl = tableContainer.value.querySelector('tbody tr')
-  const headH = headEl ? headEl.getBoundingClientRect().height : 30
-  const rowH = rowEl ? rowEl.getBoundingClientRect().height : 40
-  const rows = Math.floor((containerH - headH) / rowH) + 1
-  const size = Math.max(5, rows)
-  if (size !== sms.pagination.page_size) {
-    sms.pagination.page_size = size
-    sms.pagination.page = 1
-    sms.fetchSms()
+let ro = null
+let recalcInFlight = false
+
+// Формула по замеру шапки/строки — только грубая первая прикидка (нужна,
+// когда в DOM ещё нет ни одной реальной строки для замера, на самой первой
+// загрузке). border-collapse, иконки и моно-шрифт всё равно её собьют — после
+// каждого реального рендера проверяем факт (scrollHeight) и тянем/убираем
+// page_size на 1 запросом, пока не сойдётся: как на дашборде, только тут
+// строки постранично тянутся с сервера, а не режутся на клиенте, поэтому
+// сходимся циклом из реальных фетчей, а не за один клиентский проход.
+async function recalcPageSize() {
+  if (recalcInFlight || !tableContainer.value) return
+  recalcInFlight = true
+  try {
+    const el = tableContainer.value
+
+    if (sms.smsList.length === 0) {
+      const headEl = el.querySelector('thead tr')
+      const headH = headEl ? headEl.getBoundingClientRect().height : 30
+      sms.pagination.page_size = Math.max(5, Math.floor((el.getBoundingClientRect().height - headH) / 44))
+      sms.pagination.page = 1
+      await sms.fetchSms()
+      await nextTick()
+    }
+
+    for (let i = 0; i < 20; i++) {
+      if (el.scrollHeight > el.clientHeight && sms.pagination.page_size > 5) {
+        sms.pagination.page_size -= 1
+        await sms.fetchSms()
+        await nextTick()
+        continue
+      }
+      const rowH = el.querySelector('tbody tr')?.getBoundingClientRect().height
+      if (rowH && el.clientHeight - el.scrollHeight >= rowH) {
+        sms.pagination.page_size += 1
+        await sms.fetchSms()
+        await nextTick()
+        continue
+      }
+      break
+    }
+  } finally {
+    recalcInFlight = false
   }
 }
-
-watch(() => sms.smsList.length, async (len) => {
-  if (len === 0 || !tableContainer.value) return
-  await nextTick()
-  const containerH = tableContainer.value.getBoundingClientRect().height
-  const headEl = tableContainer.value.querySelector('thead tr')
-  const rowEl = tableContainer.value.querySelector('tbody tr')
-  const headH = headEl ? headEl.getBoundingClientRect().height : 30
-  const rowH = rowEl ? rowEl.getBoundingClientRect().height : 40
-  const size = Math.max(5, Math.floor((containerH - headH) / rowH) + 1)
-  sms.pagination.page_size = size
-  sms.pagination.page = 1
-  sms.fetchSms()
-}, { once: true })
-
-let ro = null
 
 const phoneNumber = ref('')
 const messageText = ref('')
@@ -383,19 +397,21 @@ const statusTabs = computed(() => [
 const thStyle = {
   textAlign: 'left',
   padding: '6px 12px',
-  height: '36px',
+  height: '26px',
   fontSize: '10px',
   fontWeight: 600,
-  color: '#555555',
+  color: '#666666',
   textTransform: 'uppercase',
   letterSpacing: '0.06em',
+  borderBottom: '1px solid #242424',
   whiteSpace: 'nowrap',
 }
 
 const tdStyle = {
   padding: '6px 12px',
+  borderBottom: '1px solid #242424',
   color: '#FFFFFF',
-  height: '44px',
+  height: '28px',
 }
 
 const actionBtnStyle = {

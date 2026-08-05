@@ -7,6 +7,7 @@ export const useSmsStore = defineStore('sms', () => {
   const loading = ref(false)
   const error = ref(null)
   const pagination = reactive({ total: 0, page: 1, page_size: 20 })
+  const recentList = ref([])
   const counters = reactive({
     total: 0, pending: 0, processing: 0, sent: 0, delivered: 0,
     send_error: 0, delivery_error: 0, canceled: 0,
@@ -42,6 +43,15 @@ export const useSmsStore = defineStore('sms', () => {
     }
   }
 
+  // Отдельно от smsList/pagination/filters: тот стор переиспользуется SmsView, который
+  // подгоняет page_size под высоту своей таблицы и подмешивает свои фильтры — если бы
+  // dashboard брал те же данные, при возврате со страницы SMS он показывал бы обрезанный
+  // под чужую таблицу и/или отфильтрованный список.
+  async function fetchRecent(limit = 50) {
+    const data = await getSms({ page: 1, page_size: limit, sort_desc: true })
+    recentList.value = data.sms_list
+  }
+
   async function send(payload) {
     await sendSms(payload)
     pagination.page = 1
@@ -60,5 +70,5 @@ export const useSmsStore = defineStore('sms', () => {
     if (s) s.status = 'canceled'
   }
 
-  return { smsList, loading, error, pagination, counters, filters, fetchSms, send, remove, cancel }
+  return { smsList, loading, error, pagination, counters, filters, recentList, fetchSms, fetchRecent, send, remove, cancel }
 })
