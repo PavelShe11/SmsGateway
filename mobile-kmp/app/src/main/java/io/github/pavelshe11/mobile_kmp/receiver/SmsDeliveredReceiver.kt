@@ -19,21 +19,17 @@ class SmsDeliveredReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val ok = resultCode == Activity.RESULT_OK
         val smsId = intent.getStringExtra(SmsBroadcastContract.EXTRA_SMS_ID) ?: return
-        val phone = intent.getStringExtra(SmsBroadcastContract.EXTRA_PHONE) ?: return
-        val text = intent.getStringExtra(SmsBroadcastContract.EXTRA_TEXT) ?: return
         val slot = SmsBroadcastContract.resolveActualSlot(context, intent.getIntExtra(SmsBroadcastContract.EXTRA_TO_SIM, -1))
         val userId = intent.getStringExtra(SmsBroadcastContract.EXTRA_USER_ID) ?: return
 
         scope.launch {
             val appGraph = context.appGraph
-            appGraph.smsRepository.updateSmsStatus(
+            appGraph.smsRepository.updateStatus(
                 userId,
                 smsId,
                 if (ok) SmsStatus.DELIVERED else SmsStatus.DELIVERY_ERROR,
                 if (ok) null else "Result code: $resultCode",
                 slot,
-                phone = phone,
-                text = text,
             )
         }
     }

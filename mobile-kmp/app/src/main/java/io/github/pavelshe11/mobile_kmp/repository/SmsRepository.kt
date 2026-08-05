@@ -37,20 +37,19 @@ class SmsRepository(
         queueStorage.forAccount(userId).replaceIncoming(emptyList())
     }
 
-    suspend fun updateSmsStatus(
-        userId: String,
-        smsId: String,
-        status: SmsStatus,
-        error: String? = null,
-        simSlot: Int? = null,
-        phone: String,
-        text: String,
-    ) {
+    suspend fun enqueue(userId: String, smsId: String, phone: String, text: String) {
         val queue = queueStorage.forAccount(userId)
-        val current = queue.outgoing.first().find { it.smsId == smsId }
-        if (current != null && status.rank <= current.status.rank) return
+        queue.add(smsId, phone, text)
+        val account = settingsStorage.forAccount(userId).data.first()
+        apiClient.updateSmsStatus(smsId, SmsStatus.PROCESSING, token = account.deviceToken, baseUrl = account.serverUrl)
+    }
 
-        queue.upsertOutgoing(smsId, phone, text, status, error)
+    suspend fun updateStatus(userId: String, smsId: String, status: SmsStatus, error: String? = null, simSlot: Int? = null) {
+        val queue = queueStorage.forAccount(userId)
+        val current = queue.outgoing.first().find { it.smsId == smsId } ?: return
+        if (status.rank <= current.status.rank) return
+
+        queue.updateStatus(smsId, status, error)
         val account = settingsStorage.forAccount(userId).data.first()
         apiClient.updateSmsStatus(smsId, status, error, simSlot, token = account.deviceToken, baseUrl = account.serverUrl)
             .onSuccess { if (status in terminalStatuses) queue.removeOutgoing(smsId) }

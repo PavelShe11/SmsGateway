@@ -16,7 +16,7 @@ class SmsQueueTest {
         val queue = SmsQueue.open(tempFolder.newFile("queue.json"))
         assertTrue(queue.isEmpty())
 
-        queue.upsertOutgoing("sms-1", phone = "+7000", text = "hi", status = SmsStatus.SENT, error = null)
+        queue.add("sms-1", phone = "+7000", text = "hi")
         assertFalse(queue.isEmpty())
 
         queue.removeOutgoing("sms-1")

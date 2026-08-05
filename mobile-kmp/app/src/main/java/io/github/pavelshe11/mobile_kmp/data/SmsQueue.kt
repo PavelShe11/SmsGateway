@@ -82,16 +82,21 @@ class SmsQueue private constructor(
 
     suspend fun isEmpty(): Boolean = store.data.first().let { it.outgoing.isEmpty() && it.incoming.isEmpty() }
 
-    suspend fun upsertOutgoing(smsId: String, phone: String, text: String, status: SmsStatus, error: String?) {
+    suspend fun add(smsId: String, phone: String, text: String) {
         store.updateData { q ->
-            val list = q.outgoing.toMutableList()
-            val idx = list.indexOfFirst { it.smsId == smsId }
-            if (idx >= 0) {
-                list[idx] = list[idx].copy(status = status, error = error)
-            } else {
-                list.add(0, PendingSmsStatus(smsId, phone, text, status, error = error))
-            }
+            if (q.outgoing.any { it.smsId == smsId }) return@updateData q
+            val list = listOf(PendingSmsStatus(smsId, phone, text, SmsStatus.PROCESSING)) + q.outgoing
             q.copy(outgoing = list.take(MAX_OUTGOING))
+        }
+    }
+
+    suspend fun updateStatus(smsId: String, status: SmsStatus, error: String?) {
+        store.updateData { q ->
+            val idx = q.outgoing.indexOfFirst { it.smsId == smsId }
+            if (idx < 0) return@updateData q
+            val list = q.outgoing.toMutableList()
+            list[idx] = list[idx].copy(status = status, error = error)
+            q.copy(outgoing = list)
         }
     }
 

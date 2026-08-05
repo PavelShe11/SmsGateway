@@ -30,21 +30,11 @@ class SmsSender(
 
     fun send(task: SendSmsTask, userId: String) {
         scope.launch {
-            launch {
-                smsRepository.updateSmsStatus(
-                    userId,
-                    task.smsId,
-                    SmsStatus.PROCESSING,
-                    phone = task.phoneNumber,
-                    text = task.message
-                )
-            }
+            smsRepository.enqueue(userId, task.smsId, task.phoneNumber, task.message)
 
             val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_ONE_SHOT
             val taskExtras: Intent.() -> Unit = {
                 putExtra(SmsBroadcastContract.EXTRA_SMS_ID, task.smsId)
-                putExtra(SmsBroadcastContract.EXTRA_PHONE, task.phoneNumber)
-                putExtra(SmsBroadcastContract.EXTRA_TEXT, task.message)
                 putExtra(SmsBroadcastContract.EXTRA_TO_SIM, task.toSim)
                 putExtra(SmsBroadcastContract.EXTRA_USER_ID, userId)
             }
@@ -73,14 +63,12 @@ class SmsSender(
                 )
             }.onFailure { e ->
                 Log.e(TAG, "sendTextMessage failed for smsId=${task.smsId}", e)
-                smsRepository.updateSmsStatus(
+                smsRepository.updateStatus(
                     userId,
                     task.smsId,
                     SmsStatus.SEND_ERROR,
                     e.message,
                     SmsBroadcastContract.resolveActualSlot(context, task.toSim),
-                    phone = task.phoneNumber,
-                    text = task.message,
                 )
             }
         }
