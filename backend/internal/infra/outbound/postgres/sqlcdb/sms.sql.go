@@ -46,7 +46,7 @@ func (q *Queries) CancelPendingSmsForSim(ctx context.Context, arg CancelPendingS
 
 const claimSmsForDevice = `-- name: ClaimSmsForDevice :execrows
 UPDATE sms s
-SET status = 'processing', device_took_id = $1, updated_at = NOW()
+SET device_id = $1, updated_at = NOW()
 FROM devices d
 WHERE s.id = $2
   AND s.status = 'pending'
@@ -55,18 +55,30 @@ WHERE s.id = $2
   AND (s.sim_id IS NULL OR EXISTS (
     SELECT 1 FROM sims sim WHERE sim.id = s.sim_id AND sim.device_id = $1
   ))
+  AND (
+    -- ничья SMS: обычный захват, здесь и разрешается гонка между устройствами
+    s.device_id IS NULL
+    -- уже наша: повторная выдача той же задачи, ACK по которой ещё не пришёл
+    OR s.device_id = $1
+    -- "hold"-fallback (зеркалит FindPendingSmsForDevice): адресат больше не устройство
+    -- владельца SMS — перезаписываем назначение на того, кто реально может отправить
+    OR NOT EXISTS (SELECT 1 FROM devices pd WHERE pd.id = s.device_id AND pd.user_id = s.user_id)
+  )
 `
 
 type ClaimSmsForDeviceParams struct {
-	DeviceTookID uuid.NullUUID `json:"device_took_id"`
-	ID           uuid.UUID     `json:"id"`
+	DeviceID uuid.NullUUID `json:"device_id"`
+	ID       uuid.UUID     `json:"id"`
 }
 
-// Атомарно перепроверяет владение прямо в CAS: между выбором кандидата
-// (FindPendingSmsForDevice) и этим захватом устройство или выбранная SIM могли уже уйти
-// к другому аккаунту через параллельный heartbeat/отвязку — если так, 0 affected rows.
+// Клейм — это НАЗНАЧЕНИЕ устройства (s.device_id), а не смена статуса: статус остаётся
+// 'pending', пока само устройство не подтвердит приём задачи через PATCH /sms/{id}
+// {status: processing} (см. UpdateSmsDeviceTook). Атомарно перепроверяет владение прямо
+// в CAS: между выбором кандидата (FindPendingSmsForDevice) и этим захватом устройство или
+// выбранная SIM могли уже уйти к другому аккаунту через параллельный heartbeat/отвязку —
+// если так, 0 affected rows.
 func (q *Queries) ClaimSmsForDevice(ctx context.Context, arg ClaimSmsForDeviceParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, claimSmsForDevice, arg.DeviceTookID, arg.ID)
+	result, err := q.db.ExecContext(ctx, claimSmsForDevice, arg.DeviceID, arg.ID)
 	if err != nil {
 		return 0, err
 	}
@@ -675,7 +687,8 @@ func (q *Queries) SimHasAnySms(ctx context.Context, simTookID uuid.NullUUID) (bo
 
 const updateSmsDeviceTook = `-- name: UpdateSmsDeviceTook :exec
 UPDATE sms SET device_took_id = $1, sim_took_id = $2, status = $3, error_message = $4, updated_at = NOW()
-WHERE id = $5 AND device_took_id = $1
+WHERE id = $5
+  AND (device_took_id = $1 OR (device_took_id IS NULL AND device_id = $1))
 `
 
 type UpdateSmsDeviceTookParams struct {
@@ -686,6 +699,12 @@ type UpdateSmsDeviceTookParams struct {
 	ID           uuid.UUID      `json:"id"`
 }
 
+// Первый отчёт устройства (обычно processing) фиксирует SMS за ним — device_took_id ещё
+// NULL, поэтому фиксация разрешается только если SMS этому устройству и была назначена
+// (device_id), иначе чужое устройство могло бы присвоить себе неназначенную задачу.
+// Последующие отчёты (sent/delivered/...) проходят уже по проставленному device_took_id и
+// от текущего device_id не зависят — взявшее задачу устройство обязано довести её до конца
+// даже после того, как перестало принадлежать этому аккаунту (§19).
 func (q *Queries) UpdateSmsDeviceTook(ctx context.Context, arg UpdateSmsDeviceTookParams) error {
 	_, err := q.db.ExecContext(ctx, updateSmsDeviceTook,
 		arg.DeviceTookID,

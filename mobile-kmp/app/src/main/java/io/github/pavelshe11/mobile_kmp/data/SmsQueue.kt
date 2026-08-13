@@ -82,12 +82,17 @@ class SmsQueue private constructor(
 
     suspend fun isEmpty(): Boolean = store.data.first().let { it.outgoing.isEmpty() && it.incoming.isEmpty() }
 
-    suspend fun add(smsId: String, phone: String, text: String) {
+    /** @return true — запись добавлена; false — smsId уже в очереди (повторная выдача задачи). */
+    suspend fun add(smsId: String, phone: String, text: String): Boolean {
+        var added = false
         store.updateData { q ->
+            added = false
             if (q.outgoing.any { it.smsId == smsId }) return@updateData q
+            added = true
             val list = listOf(PendingSmsStatus(smsId, phone, text, SmsStatus.PROCESSING)) + q.outgoing
             q.copy(outgoing = list.take(MAX_OUTGOING))
         }
+        return added
     }
 
     suspend fun updateStatus(smsId: String, status: SmsStatus, error: String?) {

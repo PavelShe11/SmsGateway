@@ -37,11 +37,13 @@ class SmsRepository(
         queueStorage.forAccount(userId).replaceIncoming(emptyList())
     }
 
-    suspend fun enqueue(userId: String, smsId: String, phone: String, text: String) {
+    /** @return true — задача новая и её нужно физически отправить; false — дубль, статус просто досылается заново. */
+    suspend fun enqueue(userId: String, smsId: String, phone: String, text: String): Boolean {
         val queue = queueStorage.forAccount(userId)
-        queue.add(smsId, phone, text)
+        val isNew = queue.add(smsId, phone, text)
         val account = settingsStorage.forAccount(userId).data.first()
         apiClient.updateSmsStatus(smsId, SmsStatus.PROCESSING, token = account.deviceToken, baseUrl = account.serverUrl)
+        return isNew
     }
 
     suspend fun updateStatus(userId: String, smsId: String, status: SmsStatus, error: String? = null, simSlot: Int? = null) {

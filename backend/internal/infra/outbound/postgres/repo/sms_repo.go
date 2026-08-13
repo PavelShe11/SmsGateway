@@ -248,8 +248,8 @@ func (r *SmsRepo) FindPendingForDevice(ctx context.Context, userID, deviceID uui
 
 func (r *SmsRepo) ClaimForDevice(ctx context.Context, smsID, deviceID uuid.UUID) (bool, error) {
 	n, err := r.q.ClaimSmsForDevice(ctx, sqlcdb.ClaimSmsForDeviceParams{
-		DeviceTookID: uuid.NullUUID{UUID: deviceID, Valid: true},
-		ID:           smsID,
+		DeviceID: uuid.NullUUID{UUID: deviceID, Valid: true},
+		ID:       smsID,
 	})
 	if err != nil {
 		return false, err

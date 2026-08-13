@@ -147,11 +147,13 @@ func (s *SmsService) DispatchNextSmsForDevice(ctx context.Context, device *entit
 	}
 
 	if err := s.sender.SendSmsTask(device.ID, sms); err != nil {
-		s.log.Warn("send task:send_sms failed, resetting to pending",
+		// Отката нет намеренно: SMS остаётся заклеймленной за этим устройством и уедет
+		// при следующем триггере (§5), как правило — при его реконнекте. Снять клейм
+		// вправе только стратегия отвязки (§19).
+		s.log.Warn("send task:send_sms failed, sms stays claimed for this device",
 			zap.String("sms_id", sms.ID.String()),
 			zap.String("device_id", device.ID.String()),
 			zap.Error(err))
-		_ = s.smsRepo.UpdateStatus(ctx, sms.ID, sms.UserID, entity.SmsStatusPending, nil)
 		return
 	}
 

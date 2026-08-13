@@ -978,7 +978,7 @@ const docTemplate = `{
                         "deviceToken": []
                     }
                 ],
-                "description": "Устройство устанавливает статусы processing/sent/delivered и ошибки. Пользователь может отменить (canceled) только pending SMS.",
+                "description": "Устройство подтверждает приём задачи (processing) и сообщает результат (sent/delivered и ошибки). Пользователь может отменить (canceled) только pending SMS.",
                 "consumes": [
                     "application/json"
                 ],

@@ -389,7 +389,7 @@ func (h *SmsHandler) Get(c *gin.Context) {
 // UpdateStatus godoc
 //
 //	@Summary		Обновить статус SMS
-//	@Description	Устройство устанавливает статусы processing/sent/delivered и ошибки. Пользователь может отменить (canceled) только pending SMS.
+//	@Description	Устройство подтверждает приём задачи (processing) и сообщает результат (sent/delivered и ошибки). Пользователь может отменить (canceled) только pending SMS.
 //	@Tags			sms
 //	@Accept			json
 //	@Produce		json

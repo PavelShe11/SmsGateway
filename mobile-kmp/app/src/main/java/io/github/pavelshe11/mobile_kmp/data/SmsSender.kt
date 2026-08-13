@@ -30,7 +30,10 @@ class SmsSender(
 
     fun send(task: SendSmsTask, userId: String) {
         scope.launch {
-            smsRepository.enqueue(userId, task.smsId, task.correspondentPhoneNumber, task.message)
+            if (!smsRepository.enqueue(userId, task.smsId, task.correspondentPhoneNumber, task.message)) {
+                Log.i(TAG, "duplicate task:send_sms for smsId=${task.smsId}, status re-sent instead of sending again")
+                return@launch
+            }
 
             val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_ONE_SHOT
             val taskExtras: Intent.() -> Unit = {

@@ -18,7 +18,7 @@ stateDiagram-v2
 
     pending --> canceled : пользователь отменяет\nPATCH /sms/{id}\nstatus=canceled\n[только из pending]
 
-    pending --> processing : ClaimForDevice\n(атомарный UPDATE\nстатус pending→processing)
+    pending --> processing : устройство подтвердило\nприём задачи\nPATCH /sms/{id}\nstatus=processing
 
     processing --> sent : устройство передало\nоператору\nPATCH /sms/{id}\nstatus=sent
 
@@ -34,7 +34,7 @@ stateDiagram-v2
     delivery_error --> [*]
 ```
 
-Важно: переход `pending → processing` устройство отдельным PATCH-запросом **не подтверждает** — он делается сервером синхронно, атомарным `UPDATE` (`ClaimSmsForDevice`), в момент, когда сервер решает отправить `task:send_sms`. Первое, что реально приходит от устройства — это `sent`/`send_error`.
+Важно: переход `pending → processing` делает **само устройство**, отдельным PATCH-запросом (`SmsRepository.enqueue` на мобильной стороне) — сразу после того, как положило задачу в свой локальный outbox. Сервер статус не трогает: он лишь назначает устройство (`sms.device_id`, см. §8), а `pending` держится ровно до тех пор, пока телефон не подтвердит, что задача у него. Побочный эффект: пока подтверждения нет, SMS остаётся отменяемой пользователем и её видят стратегии отвязки (§19).
 
 ---
 
@@ -115,12 +115,12 @@ flowchart TD
     F --> I["FindPendingForDevice (SQL)"]
     I --> J{Есть строка?}
     J -- Нет --> K["Ничего не отправлять\n(is_active=false и другие условия\nотфильтрованы прямо в SQL)"]
-    J -- Да --> L["ClaimForDevice (атомарный UPDATE\nWHERE status='pending')"]
+    J -- Да --> L["ClaimForDevice (атомарный UPDATE\nSET device_id WHERE status='pending')"]
     L --> M{claimed = true?}
     M -- Нет --> N[Проиграли гонку другому\nустройству/вызову — выходим]
     M -- Да --> O[hub.SendSmsTask\nWS task:send_sms]
     O --> P{Ошибка отправки\nв сокет?}
-    P -- Да --> Q[Откат: UpdateStatus → pending]
+    P -- Да --> Q[Отката нет: SMS остаётся\nзаклеймленной за устройством,\nуедет на следующем триггере §5]
     P -- Нет --> R[Готово, ждём PATCH от устройства]
 ```
 
@@ -128,7 +128,7 @@ flowchart TD
 
 | Условие | Описание |
 | --- | --- |
-| `direction = 'outgoing' AND status = 'pending'` | Только исходящие, ещё не взятые в работу |
+| `direction = 'outgoing' AND status = 'pending'` | Только исходящие, ещё не подтверждённые устройством |
 | `EXISTS(... d.is_active = true)` | Устройство должно быть активно — проверка идёт по БД, а не по полю переданной в функцию Go-структуры `*entity.Device` |
 | `device_id IS NULL AND sim_id IS NULL` | SMS без привязки — подходит любому устройству |
 | `device_id = this_device` | SMS явно привязана к конкретному устройству |
@@ -193,7 +193,9 @@ Broadcast `NOTIFY` + локальная самопроверка на каждо
 
 ## 8. Атомарность выбора устройства
 
-`ClaimSmsForDevice` (`queries/sms.sql:101-104`) — это `UPDATE sms SET status='processing', device_took_id=$1 WHERE id=$2 AND status='pending'` c `:execrows`. Если несколько устройств одновременно проходят `DispatchNextSmsForDevice` и обоим `FindPendingForDevice` вернул одну и ту же неадресованную SMS (`device_id IS NULL`), выиграет только один `UPDATE` — второй получит `0` affected rows, `ClaimForDevice` вернёт `claimed=false`, и `DispatchNextSmsForDevice` тихо завершится без ошибки (`service/sms.go:126-129`). Гонка разрешается на уровне БД, не в Go.
+`ClaimSmsForDevice` (`queries/sms.sql`) — это `UPDATE sms SET device_id=$1 WHERE id=$2 AND status='pending' AND (device_id IS NULL OR device_id=$1 OR адресат больше не наш)` c `:execrows`. Замком служит **назначение**, а не статус: доменный статус остаётся `pending` до подтверждения от устройства (§1). Если несколько устройств одновременно проходят `DispatchNextSmsForDevice` и обоим `FindPendingForDevice` вернул одну и ту же неадресованную SMS (`device_id IS NULL`), выиграет только один `UPDATE` — второй получит `0` affected rows, `ClaimForDevice` вернёт `claimed=false`, и `DispatchNextSmsForDevice` тихо завершится без ошибки. Гонка разрешается на уровне БД, не в Go.
+
+Ветка `device_id = $1` в условии делает клейм повторяемым: задача, по которой ACK не пришёл, переотправляется тому же устройству на любом следующем триггере (§5). На устройстве повтор безопасен — `SmsSender.send` отбрасывает уже известный `sms_id` и только досылает статус (§17). Снять клейм не может ничто, кроме стратегии отвязки (§19): ошибка записи в сокет назначение не отменяет.
 
 ---
 
@@ -214,13 +216,15 @@ sequenceDiagram
     Svc->>Hub: hub.ConnectedDevicesForUser(userID)
     Hub-->>Svc: [device]
     Svc->>Svc: FindPendingForDevice → sms
-    Svc->>Svc: ClaimForDevice → processing
+    Svc->>Svc: ClaimForDevice → device_id = D (статус остаётся pending)
     Svc->>Hub: hub.SendSmsTask(deviceID, sms)
     Hub->>Device: WS task:send_sms {sms_id, message, correspondent_phone_number, to_sim}
     API-->>User: 200 {id}
 
     Device->>Device: SmsManager.sendTextMessage()
 
+    Device->>API: PATCH /sms/{id} {status: processing}
+    Note over API: первый ACK — фиксирует device_took_id
     Device->>API: PATCH /sms/{id} {status: sent, sim_slot}
     Note over API: deviceToken auth
     API->>Svc: UpdateDeviceTook(sent, sim_took_id)
@@ -268,7 +272,7 @@ sequenceDiagram
     API->>DeviceSvc: DeviceService.SetOnline(deviceID, true)
     API->>Svc: DispatchNextSmsForDevice(device)
     Svc->>Svc: FindPendingForDevice → sms
-    Svc->>Svc: ClaimForDevice → processing
+    Svc->>Svc: ClaimForDevice → device_id = D (статус остаётся pending)
     Svc->>Hub: hub.SendSmsTask
     Hub->>Device: WS task:send_sms
     Note over Hub: ping/pong + read-loop,\nблокируется, пока соединение живо
@@ -345,7 +349,7 @@ sequenceDiagram
 
     User->>API: POST /sms/send (SMS #2)
     API->>Svc: INSERT sms #2 (pending) + Dispatch
-    Note over Svc: FindPendingForDevice вернёт sms #2,<br/>но #1 уже в processing —<br/>ClaimForDevice для #2 всё равно сработает,<br/>т.к. ёмкость очереди сейчас не проверяется<br/>(см. отдельный план по queue_capacity)
+    Note over Svc: Если #1 уже подтверждена устройством (processing),<br/>FindPendingForDevice вернёт #2 и ClaimForDevice сработает —<br/>ёмкость очереди сейчас не проверяется<br/>(см. отдельный план по queue_capacity).<br/>Если ACK по #1 ещё не пришёл, FIFO вернёт снова #1<br/>и #2 подождёт (§18).
 
     Note over Device: Устройство обрабатывает #1...
     Device->>API: PATCH /sms/#1 {status: sent}
@@ -359,7 +363,7 @@ sequenceDiagram
 
 ## 14. Сценарий 6 — Отмена пользователем
 
-Доступна только для SMS в статусе `pending` (задача ещё не ушла на устройство).
+Доступна только для SMS в статусе `pending` — то есть пока устройство не подтвердило приём задачи (§1). Сам факт, что задача уже ушла в сокет и `device_id` назначен, отмене не мешает.
 
 ```mermaid
 sequenceDiagram
@@ -409,23 +413,21 @@ sequenceDiagram
 
 ---
 
-## 16. Сценарий 8 — Устройство рвёт соединение, пока SMS в processing (известный пробел)
+## 16. Сценарий 8 — Устройство рвёт соединение до подтверждения задачи
 
 ```mermaid
 sequenceDiagram
     participant Device as Android Device
     participant Hub as WS Hub
-    participant API as HTTP API
     participant Svc as SmsService + DB
 
-    Note over Device: SMS #1 в processing,<br/>task:send_sms уже отправлен
+    Note over Device: task:send_sms отправлен,<br/>ACK ещё не получен
     Device--xHub: WS-соединение обрывается<br/>(сеть, убили приложение, и т.п.)
-    Hub->>API: defer: hub.Unregister(id)
-    Hub->>API: defer: SetOnline(id, false)
-    Note over API,Svc: ResetProcessingForDevice НЕ вызывается —<br/>это делает только DeleteDevice (см. §15).<br/>SMS #1 остаётся в processing навсегда,<br/>пока устройство само не пришлёт<br/>PATCH /sms/#1 при следующем подключении.
+    Hub->>Svc: defer: hub.Unregister(id) + SetOnline(id, false)
+    Note over Svc: SMS #1 всё ещё pending с device_id = D —<br/>её вернёт FindPendingForDevice при<br/>любом следующем триггере §5,<br/>в первую очередь при реконнекте D.
 ```
 
-Восстановление в норме происходит на стороне мобильного приложения (см. §17): если устройство успело локально получить результат от `SmsManager` до обрыва, статус персистится в локальной очереди и досылается при переподключении. Если обрыв произошёл до того, как устройство вообще успело получить/обработать `task:send_sms`, SMS зависает в `processing` без какого-либо автоматического восстановления на сервере.
+Раньше это место было известным пробелом: SMS оставалась в `processing` навсегда, потому что статус менял сервер, а откатить его было некому. Теперь зависать нечему — строка не покидает `pending` без подтверждения устройства, и повторная выдача происходит сама, без cron и watchdog. Если же ACK получен, а связь оборвалась после него, работает прежняя устойчивость на стороне устройства (§17): статус лежит в локальном outbox и досылается при реконнекте.
 
 ---
 
@@ -433,11 +435,12 @@ sequenceDiagram
 
 Параллельно с серверной логикой mobile-kmp держит собственный локальный outbox — `data/SmsQueue.kt`, файл на диске с `outgoing`/`incoming`/`activity`.
 
-- **`SmsRepository.updateSmsStatus()`** (`data/SmsRepository.kt:18-36`) — при любом статусе (включая `sent` из `SmsSender` и `delivered`/`delivery_error` из `SmsBroadcast`) сначала пишет в локальную очередь (`queue.upsertOutgoing`), и только потом пытается `PATCH /sms/{id}` через `apiClient.updateSmsStatus`. Успех — запись удаляется из локальной очереди; неудача (нет сети) — запись остаётся на диске.
+- **`SmsRepository.updateStatus()`** (`repository/SmsRepository.kt`) — при любом статусе (включая `sent` из `SmsSender` и `delivered`/`delivery_error` из `SmsBroadcast`) сначала пишет в локальную очередь (`queue.updateStatus`), и только потом пытается `PATCH /sms/{id}` через `apiClient.updateSmsStatus`. Успех на терминальном статусе — запись удаляется из локальной очереди; неудача (нет сети) — запись остаётся на диске.
 - Локальный guard по рангу статуса (`status.rank <= current.status.rank → return`) не даёt откатить или задублировать более поздний статус — зеркалит серверный `CanTransition`, но проверяется раньше, на устройстве.
-- **`SmsRepository.syncAll()`** (`data/SmsRepository.kt:45-55`) — досылает всё, что осталось в локальной очереди (`outgoing` и `incoming`). Вызывается из `GatewayStore` при `GatewayAction.ConnectionEstablished` (`store/GatewayStore.kt:169`), то есть при каждом успешном (пере)подключении по WS.
+- **`SmsRepository.syncAll()`** (`repository/SmsRepository.kt`) — досылает всё, что осталось в локальной очереди (`outgoing` и `incoming`). Вызывается из `GatewayStore` при `GatewayAction.ConnectionEstablished`, то есть при каждом успешном (пере)подключении по WS.
+- **Дедупликация повторно выданной задачи** — `SmsQueue.add` возвращает `false`, если `sms_id` уже лежит в локальной очереди; `SmsRepository.enqueue` пробрасывает признак наверх, и `SmsSender.send` на дубле выходит **до** `SmsManager.sendTextMessage`, ограничившись повторной досылкой `processing`. Именно это делает безопасной повторную выдачу задачи сервером (§8): в эфир второе SMS не уходит, а сервер получает недостающий ACK.
 
-Из этого следует важное уточнение к §16: если устройство успело выполнить `SmsManager.sendTextMessage()` до обрыва связи, статус `sent`/`send_error` не теряется — он лежит на диске и досылается при реконнекте. Зависание в `processing` навсегда возможно только если обрыв произошёл **до** того, как устройство успело обработать `task:send_sms` (сообщение не дошло, либо процесс убит до вызова `SmsSender.send`).
+Из этого следует важное уточнение к §16: если устройство успело выполнить `SmsManager.sendTextMessage()` до обрыва связи, статус `sent`/`send_error` не теряется — он лежит на диске и досылается при реконнекте. А если обрыв произошёл **до** того, как устройство успело обработать `task:send_sms` (сообщение не дошло, либо процесс убит до вызова `SmsSender.send`), SMS так и осталась `pending` с назначенным `device_id` — сервер выдаст её тому же устройству заново на ближайшем триггере §5.
 
 ### Поведение при отвязке
 
@@ -456,7 +459,8 @@ sequenceDiagram
 ## 18. Известные ограничения текущего механизма
 
 - Ёмкость очереди устройства нигде не проверяется — `ClaimForDevice` заберёт SMS независимо от того, сколько у устройства уже в `processing`/`sent` (см. §13). Планируется отдельной фичей `queue_capacity` (см. §2).
-- Обрыв WS-соединения без удаления устройства не освобождает зависшие `processing`-SMS на сервере — см. §16.
+- Повторная выдача задачи на устройство идемпотентна только пока `sms_id` лежит в локальной очереди телефона (`SmsQueue`, `MAX_OUTGOING = 50`) — вытесненная переполнением запись повторно уйдёт в эфир.
+- `FindPendingForDevice` берёт первую SMS по `created_at`, а заклеймленная остаётся `pending` — пока устройство не подтвердит приём, очередь этого устройства стоит на ней целиком. В норме это самолечится (повторная выдача → дедуп на устройстве → досылка `processing` → следующая задача), но если WS жив, а HTTP до API у телефона недоступен, новые SMS этого устройства ждут.
 - `NOTIFY` для маршрутизации между инстансами (§7, оба канала — `sms_dispatch` и `device_config_changed`) — fire-and-forget, без периодического самовосстановления: пропущенная в момент рестарта/переподключения к БД нотификация теряется безвозвратно. Для SMS это означает ожидание следующего не связанного триггера; для `device_config_changed` — устройство просто увидит новое значение `queue_capacity` в уведомлении не сразу, а при следующем WS-переподключении (`SendConfig` шлётся и при коннекте, §9-10), само значение в БД при этом не теряется.
 - `round_robin`/`weighted_round_robin` не сочетаются со строгой ротацией под батчингом (§3, §7) — одно устройство может атомарно забрать сразу несколько "ходов" стратегии за один клейм.
 
@@ -480,7 +484,7 @@ sequenceDiagram
 
 Различие между тремя стратегиями целиком живёт **внутри самой стратегии** как отдельной сущности — общий механизм диспетчеризации (§5-§8) не содержит ветвлений по типу "а что если устройство отвязано". Стратегия просто вызывается в нужных точках, и именно она решает, что в итоге происходит с конкретной SMS. Диспетчеризация остаётся полностью exhaustive относительно триггеров (§5), не разрастаясь условной логикой под каждую стратегию отвязки.
 
-Стратегия касается только `pending` SMS — то есть ещё не переданной устройству работы. Уже взятая в работу (`processing`/`sent`) SMS — отдельный, ортогональный вопрос: устройство, которое её забрало, должно иметь возможность довести дело до конца (отчитаться о статусе) независимо от того, что стало с его принадлежностью аккаунту после этого.
+Стратегия касается только `pending` SMS — то есть работы, приём которой устройство ещё не подтвердило (назначенный `device_id` при этом уже может быть, см. §1, §8). Уже взятая в работу (`processing`/`sent`) SMS — отдельный, ортогональный вопрос: устройство, которое её забрало, должно иметь возможность довести дело до конца (отчитаться о статусе) независимо от того, что стало с его принадлежностью аккаунту после этого.
 
 ### Входящие SMS и отвязка устройства
 

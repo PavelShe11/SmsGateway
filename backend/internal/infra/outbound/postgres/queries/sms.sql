@@ -26,8 +26,15 @@ SET status = $1, error_message = $2, updated_at = NOW()
 WHERE id = $3 AND user_id = $4;
 
 -- name: UpdateSmsDeviceTook :exec
+-- Первый отчёт устройства (обычно processing) фиксирует SMS за ним — device_took_id ещё
+-- NULL, поэтому фиксация разрешается только если SMS этому устройству и была назначена
+-- (device_id), иначе чужое устройство могло бы присвоить себе неназначенную задачу.
+-- Последующие отчёты (sent/delivered/...) проходят уже по проставленному device_took_id и
+-- от текущего device_id не зависят — взявшее задачу устройство обязано довести её до конца
+-- даже после того, как перестало принадлежать этому аккаунту (§19).
 UPDATE sms SET device_took_id = $1, sim_took_id = $2, status = $3, error_message = $4, updated_at = NOW()
-WHERE id = $5 AND device_took_id = $1;
+WHERE id = $5
+  AND (device_took_id = $1 OR (device_took_id IS NULL AND device_id = $1));
 
 -- name: DeleteSms :exec
 DELETE FROM sms WHERE id = $1 AND user_id = $2;
@@ -135,11 +142,14 @@ ORDER BY s.created_at ASC
 LIMIT 1;
 
 -- name: ClaimSmsForDevice :execrows
--- Атомарно перепроверяет владение прямо в CAS: между выбором кандидата
--- (FindPendingSmsForDevice) и этим захватом устройство или выбранная SIM могли уже уйти
--- к другому аккаунту через параллельный heartbeat/отвязку — если так, 0 affected rows.
+-- Клейм — это НАЗНАЧЕНИЕ устройства (s.device_id), а не смена статуса: статус остаётся
+-- 'pending', пока само устройство не подтвердит приём задачи через PATCH /sms/{id}
+-- {status: processing} (см. UpdateSmsDeviceTook). Атомарно перепроверяет владение прямо
+-- в CAS: между выбором кандидата (FindPendingSmsForDevice) и этим захватом устройство или
+-- выбранная SIM могли уже уйти к другому аккаунту через параллельный heartbeat/отвязку —
+-- если так, 0 affected rows.
 UPDATE sms s
-SET status = 'processing', device_took_id = $1, updated_at = NOW()
+SET device_id = $1, updated_at = NOW()
 FROM devices d
 WHERE s.id = $2
   AND s.status = 'pending'
@@ -147,7 +157,16 @@ WHERE s.id = $2
   AND d.user_id = s.user_id
   AND (s.sim_id IS NULL OR EXISTS (
     SELECT 1 FROM sims sim WHERE sim.id = s.sim_id AND sim.device_id = $1
-  ));
+  ))
+  AND (
+    -- ничья SMS: обычный захват, здесь и разрешается гонка между устройствами
+    s.device_id IS NULL
+    -- уже наша: повторная выдача той же задачи, ACK по которой ещё не пришёл
+    OR s.device_id = $1
+    -- "hold"-fallback (зеркалит FindPendingSmsForDevice): адресат больше не устройство
+    -- владельца SMS — перезаписываем назначение на того, кто реально может отправить
+    OR NOT EXISTS (SELECT 1 FROM devices pd WHERE pd.id = s.device_id AND pd.user_id = s.user_id)
+  );
 
 -- name: CountSmsByStatusForPeriod :many
 SELECT status, COUNT(*) AS count

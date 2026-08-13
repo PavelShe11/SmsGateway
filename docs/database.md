@@ -128,8 +128,8 @@ SIM-карты идентифицируются по UUID, что позволя
 | `correspondent_phone_number` | varchar          | Номер телефона собеседника: получателя для `outgoing`, отправителя для `incoming`                                                                    |
 | `direction`      | enum                        | Направление: `outgoing` / `incoming`                                                                                                                 |
 | `status`         | varchar (FK → sms_statuses) | Статус (см. ниже)                                                                                                                                    |
-| `device_id`      | uuid (FK → devices, null)   | Запрошенное устройство. Устройство, через которое отправитель хотел отправить SMS. Если не указано — любое доступное.                                |
-| `device_took_id` | uuid (FK → devices, null)   | Устройство, фактически обработавшее SMS                                                                                                              |
+| `device_id`      | uuid (FK → devices, null)   | Назначенное устройство: либо явно запрошено отправителем, либо проставлено клеймом при диспетчеризации (§8 `sms-dispatch-design.md`). `NULL` — ещё никому не назначена |
+| `device_took_id` | uuid (FK → devices, null)   | Устройство, фактически взявшее SMS в работу — проставляется первым отчётом устройства (`processing`)                                                  |
 | `sim_id`         | uuid (FK → sims, null)      | Запрошенная SIM-карта при отправке. Если указана — отправка через конкретную SIM (и соответствующее устройство). Если не указана — SIM по умолчанию. |
 | `sim_took_id`    | uuid (FK → sims, null)      | SIM-карта, фактически выполнившая операцию (отправку или получение SMS)                                                                              |
 | `created_at`     | timestamp                   | Дата создания                                                                                                                                        |
