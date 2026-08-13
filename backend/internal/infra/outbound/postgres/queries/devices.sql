@@ -12,11 +12,19 @@ FROM devices d
 WHERE d.id = $1 AND d.user_id = $2
 LIMIT 1;
 
+-- name: FindDeviceByIDRaw :one
+SELECT * FROM devices WHERE id = $1 LIMIT 1;
+
 -- name: UpdateDeviceSettings :exec
+-- clear_default_sim — отдельный явный флаг, а не просто NULL в default_sim_id: COALESCE не
+-- может отличить "поле не прислали, не трогать" от "прислали null, очистить" (оба на входе
+-- SQL NULL). Флаг снимает эту неоднозначность.
 UPDATE devices
 SET is_active = COALESCE(sqlc.narg('is_active'), is_active),
-    to_sim = COALESCE(sqlc.narg('to_sim'), to_sim),
-    sms_delay = COALESCE(sqlc.narg('sms_delay'), sms_delay),
+    default_sim_id = CASE
+        WHEN sqlc.arg('clear_default_sim')::bool THEN NULL
+        ELSE COALESCE(sqlc.narg('default_sim_id'), default_sim_id)
+    END,
     name = COALESCE(sqlc.narg('name'), name)
 WHERE id = $1 AND user_id = $2;
 
@@ -24,20 +32,16 @@ WHERE id = $1 AND user_id = $2;
 DELETE FROM devices WHERE id = $1 AND user_id = $2;
 
 -- name: CreateDevice :one
-INSERT INTO devices (user_id, token_hash, name, short_id, android_id)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO devices (user_id, name, short_id, android_id)
+VALUES ($1, $2, $3, $4)
 RETURNING *;
-
--- name: FindDeviceByTokenHash :one
-SELECT * FROM devices WHERE token_hash = $1 LIMIT 1;
 
 -- name: UpdateDeviceHeartbeat :exec
 UPDATE devices
 SET battery         = $2,
     is_charging     = $3,
-    sim_list        = $4,
-    agent_version   = COALESCE($5, agent_version),
-    android_version = COALESCE($6, android_version),
+    agent_version   = COALESCE($4, agent_version),
+    android_version = COALESCE($5, android_version),
     is_online       = true,
     last_online_at  = NOW()
 WHERE id = $1;
@@ -59,15 +63,15 @@ WHERE user_id = $1
 ORDER BY battery ASC
 LIMIT 1;
 
--- name: FindDeviceByUserIDAndAndroidID :one
+-- name: FindDeviceByAndroidID :one
 SELECT d.*,
   (SELECT COUNT(*) FROM sms s WHERE s.device_id = d.id AND s.status = 'pending')::int AS queue
 FROM devices d
-WHERE d.user_id = $1 AND d.android_id = $2
+WHERE d.android_id = $1
 LIMIT 1;
 
--- name: RebindDevice :one
-UPDATE devices SET token_hash = $2 WHERE id = $1 RETURNING *;
+-- name: SetDeviceOwner :exec
+UPDATE devices SET user_id = $2 WHERE id = $1;
 
 -- name: GetDeviceUserID :one
 SELECT user_id FROM devices WHERE id = $1;

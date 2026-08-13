@@ -9,7 +9,7 @@ import kotlinx.serialization.json.JsonElement
 data class SendSmsTask(
     @SerialName("sms_id") val smsId: String,
     val message: String,
-    @SerialName("phone_number") val phoneNumber: String,
+    @SerialName("correspondent_phone_number") val correspondentPhoneNumber: String,
     @SerialName("to_sim") val toSim: Int,
     @SerialName("sim_id") val simId: String? = null,
 )

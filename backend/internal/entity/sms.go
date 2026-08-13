@@ -14,20 +14,20 @@ const (
 )
 
 type Sms struct {
-	ID             uuid.UUID
-	UserID         uuid.UUID
-	Message        string
-	PhoneNumber    string
-	Direction      SmsDirection
-	Status         SmsStatus
-	Error          *string
-	DeviceID       *uuid.UUID
-	DeviceTookID   *uuid.UUID
-	DeviceTookName *string
-	SimID          *uuid.UUID
-	SimTookID      *uuid.UUID
-	SimTookSlot    *int32
-	ToSimSlot      *int32
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	ID                       uuid.UUID
+	UserID                   uuid.UUID
+	Message                  string
+	CorrespondentPhoneNumber string
+	Direction                SmsDirection
+	Status                   SmsStatus
+	Error                    *string
+	DeviceID                 *uuid.UUID
+	DeviceTookID             *uuid.UUID
+	DeviceTookName           *string
+	SimID                    *uuid.UUID
+	SimTookID                *uuid.UUID
+	SimTookSlot              *int32
+	ToSimSlot                *int32
+	CreatedAt                time.Time
+	UpdatedAt                time.Time
 }

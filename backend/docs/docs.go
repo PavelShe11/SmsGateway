@@ -522,55 +522,6 @@ const docTemplate = `{
                     }
                 }
             },
-            "delete": {
-                "security": [
-                    {
-                        "sessionAuth": []
-                    },
-                    {
-                        "apiKeyAuth": []
-                    },
-                    {
-                        "deviceToken": []
-                    }
-                ],
-                "tags": [
-                    "devices"
-                ],
-                "summary": "Удалить устройство",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "UUID устройства",
-                        "name": "device_id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "204": {
-                        "description": "No Content"
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse"
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse"
-                        }
-                    }
-                }
-            },
             "patch": {
                 "security": [
                     {
@@ -674,6 +625,57 @@ const docTemplate = `{
                     },
                     "409": {
                         "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/devices/{device_id}/unbind": {
+            "post": {
+                "security": [
+                    {
+                        "sessionAuth": []
+                    },
+                    {
+                        "apiKeyAuth": []
+                    },
+                    {
+                        "deviceToken": []
+                    }
+                ],
+                "tags": [
+                    "devices"
+                ],
+                "summary": "Отвязать устройство",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "UUID устройства",
+                        "name": "device_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
                         "schema": {
                             "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse"
                         }
@@ -1083,6 +1085,98 @@ const docTemplate = `{
                 }
             }
         },
+        "/users/me/settings": {
+            "get": {
+                "security": [
+                    {
+                        "sessionAuth": []
+                    },
+                    {
+                        "apiKeyAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "users"
+                ],
+                "summary": "Настройки пользователя",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_infra_inbound_http_handler.userSettingsResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/users/me/unbind-strategy": {
+            "patch": {
+                "security": [
+                    {
+                        "sessionAuth": []
+                    },
+                    {
+                        "apiKeyAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "users"
+                ],
+                "summary": "Изменить стратегию для pending SMS при отвязке устройства",
+                "parameters": [
+                    {
+                        "description": "reassign|cancel|hold",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_infra_inbound_http_handler.updateUnbindStrategyRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/ws": {
             "get": {
                 "description": "Устанавливает постоянное WebSocket-соединение с Android-устройством.\nПосле подключения сервер немедленно отправляет все ожидающие SMS-задачи.\n\n**Входящие события (device → server):**\n- ` + "`" + `device:heartbeat` + "`" + ` — обновление статуса устройства (батарея, SIM-карты)\n\n**Исходящие события (server → device):**\n- ` + "`" + `server:config` + "`" + ` — конфигурация сервера (panel_url, version), отправляется первым при подключении\n- ` + "`" + `server:device_state` + "`" + ` — состояние устройства (is_active), отправляется при подключении и при изменении\n- ` + "`" + `task:send_sms` + "`" + ` — задача на отправку SMS\n\n**Формат сообщений:** ` + "`" + `{\"event\":\"\u003cname\u003e\",\"data\":{...}}` + "`" + `",
@@ -1176,6 +1270,9 @@ const docTemplate = `{
                 },
                 "short_device_id": {
                     "type": "string"
+                },
+                "user_id": {
+                    "type": "string"
                 }
             }
         },
@@ -1222,6 +1319,9 @@ const docTemplate = `{
                 "battery": {
                     "type": "integer"
                 },
+                "default_sim_id": {
+                    "type": "string"
+                },
                 "device_id": {
                     "type": "string"
                 },
@@ -1251,12 +1351,6 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/internal_infra_inbound_http_handler.simResponse"
                     }
-                },
-                "sms_delay": {
-                    "type": "integer"
-                },
-                "to_sim": {
-                    "type": "integer"
                 }
             }
         },
@@ -1280,17 +1374,14 @@ const docTemplate = `{
         "internal_infra_inbound_http_handler.editDeviceRequest": {
             "type": "object",
             "properties": {
+                "default_sim_id": {
+                    "type": "string"
+                },
                 "is_active": {
                     "type": "boolean"
                 },
                 "name": {
                     "type": "string"
-                },
-                "sms_delay": {
-                    "type": "integer"
-                },
-                "to_sim": {
-                    "type": "integer"
                 }
             }
         },
@@ -1368,18 +1459,18 @@ const docTemplate = `{
         "internal_infra_inbound_http_handler.receiveSmsItem": {
             "type": "object",
             "required": [
-                "message",
-                "phone_number"
+                "correspondent_phone_number",
+                "message"
             ],
             "properties": {
+                "correspondent_phone_number": {
+                    "type": "string"
+                },
                 "message": {
                     "type": "string"
                 },
-                "phone_number": {
-                    "type": "string"
-                },
-                "sim_slot": {
-                    "type": "integer"
+                "sim": {
+                    "$ref": "#/definitions/internal_infra_inbound_http_handler.simSnapshotRequest"
                 }
             }
         },
@@ -1413,10 +1504,13 @@ const docTemplate = `{
         "internal_infra_inbound_http_handler.sendSmsRequest": {
             "type": "object",
             "required": [
-                "message",
-                "phone_number"
+                "correspondent_phone_number",
+                "message"
             ],
             "properties": {
+                "correspondent_phone_number": {
+                    "type": "string"
+                },
                 "device_id": {
                     "type": "string"
                 },
@@ -1424,9 +1518,6 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "message": {
-                    "type": "string"
-                },
-                "phone_number": {
                     "type": "string"
                 },
                 "sim_id": {
@@ -1451,8 +1542,22 @@ const docTemplate = `{
                 },
                 "slot": {
                     "type": "integer"
+                }
+            }
+        },
+        "internal_infra_inbound_http_handler.simSnapshotRequest": {
+            "type": "object",
+            "properties": {
+                "carrier_id": {
+                    "type": "integer"
                 },
-                "subscription_id": {
+                "operator": {
+                    "type": "string"
+                },
+                "phone_number": {
+                    "type": "string"
+                },
+                "slot": {
                     "type": "integer"
                 }
             }
@@ -1489,6 +1594,9 @@ const docTemplate = `{
         "internal_infra_inbound_http_handler.smsResponse": {
             "type": "object",
             "properties": {
+                "correspondent_phone_number": {
+                    "type": "string"
+                },
                 "created_at": {
                     "type": "string"
                 },
@@ -1511,9 +1619,6 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "message": {
-                    "type": "string"
-                },
-                "phone_number": {
                     "type": "string"
                 },
                 "sim_id": {
@@ -1576,6 +1681,25 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "status": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_infra_inbound_http_handler.updateUnbindStrategyRequest": {
+            "type": "object",
+            "required": [
+                "strategy"
+            ],
+            "properties": {
+                "strategy": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_infra_inbound_http_handler.userSettingsResponse": {
+            "type": "object",
+            "properties": {
+                "unbind_pending_sms_strategy": {
                     "type": "string"
                 }
             }

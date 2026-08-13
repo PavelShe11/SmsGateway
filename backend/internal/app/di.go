@@ -34,12 +34,14 @@ type diContainer struct {
 	apiKeyRepo         *repo.ApiKeyRepo
 	deviceRepo         *repo.DeviceRepo
 	bindingSessionRepo *repo.BindingSessionRepo
+	deviceSessionRepo  *repo.DeviceSessionRepo
 
 	authService   *service.AuthService
 	smsService    *service.SmsService
 	apiKeyService *service.ApiKeyService
 	deviceService *service.DeviceService
 	statsService  *service.StatsService
+	userService   *service.UserService
 
 	wsController *controller.Ws
 	wsSender     *sender.Ws
@@ -54,6 +56,7 @@ type diContainer struct {
 	deviceHandler  *handler.DevicesHandler
 	statsHandler   *handler.StatsHandler
 	connectHandler *handler.ConnectHandler
+	userHandler    *handler.UserHandler
 
 	emailSender *sender.Email
 }
@@ -191,6 +194,7 @@ func (d *diContainer) SmsService() *service.SmsService {
 			d.WsController(),
 			d.WsSender(),
 			d.SimRepo(),
+			d.DeviceRepo(),
 			d.Logger())
 	}
 	return d.smsService
@@ -232,6 +236,7 @@ func (d *diContainer) SmsHandler() *handler.SmsHandler {
 		d.smsHandler = handler.NewSmsHandler(
 			d.SmsService(),
 			d.SimRepo(),
+			d.DeviceService(),
 			d.Logger(),
 		)
 	}
@@ -261,6 +266,13 @@ func (d *diContainer) BindingSessionRepo() *repo.BindingSessionRepo {
 	return d.bindingSessionRepo
 }
 
+func (d *diContainer) DeviceSessionRepo() *repo.DeviceSessionRepo {
+	if d.deviceSessionRepo == nil {
+		d.deviceSessionRepo = repo.NewDeviceSessionRepo(d.DB())
+	}
+	return d.deviceSessionRepo
+}
+
 func (d *diContainer) DeviceService() *service.DeviceService {
 	if d.deviceService == nil {
 		d.deviceService = service.NewDeviceService(
@@ -268,21 +280,42 @@ func (d *diContainer) DeviceService() *service.DeviceService {
 			d.BindingSessionRepo(),
 			d.SimRepo(),
 			d.SmsRepo(),
+			d.SmsRepo(),
 			d.WsController(),
 			d.WsSender(),
+			d.DeviceSessionRepo(),
+			d.UserRepo(),
 			d.Logger(),
 		)
 	}
 	return d.deviceService
 }
 
+func (d *diContainer) UserService() *service.UserService {
+	if d.userService == nil {
+		d.userService = service.NewUserService(
+			d.UserRepo(),
+			d.Logger(),
+		)
+	}
+	return d.userService
+}
+
+func (d *diContainer) UserHandler() *handler.UserHandler {
+	if d.userHandler == nil {
+		d.userHandler = handler.NewUserHandler(
+			d.UserService(),
+			d.Logger(),
+		)
+	}
+	return d.userHandler
+}
+
 func (d *diContainer) DeviceHandler() *handler.DevicesHandler {
 	if d.deviceHandler == nil {
 		d.deviceHandler = handler.NewDevicesHandler(
 			d.DeviceService(),
-			d.WsController(),
 			d.WsSender(),
-			d.SmsService(),
 			d.Config().HTTP.ApiURL,
 			d.Logger(),
 		)
@@ -359,6 +392,7 @@ func (d *diContainer) Router() *http.Router {
 			d.StatsHandler(),
 			d.WsHandler(),
 			d.ConnectHandler(),
+			d.UserHandler(),
 		)
 		closer.Add("http-server", r.Stop)
 		d.router = r

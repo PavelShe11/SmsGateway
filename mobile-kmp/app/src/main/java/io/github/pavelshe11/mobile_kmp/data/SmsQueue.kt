@@ -30,7 +30,7 @@ data class PendingSmsStatus(
 
 @Serializable
 data class PendingIncomingSms(
-    val phoneNumber: String,
+    val correspondentPhoneNumber: String,
     val message: String,
     val sim: GatewayWsClient.SimInfo? = null,
 )

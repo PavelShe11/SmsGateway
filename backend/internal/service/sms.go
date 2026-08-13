@@ -27,17 +27,17 @@ type UpdateDeviceTookParams struct {
 }
 
 type ListSmsParams struct {
-	UserID          uuid.UUID
-	Page            int32
-	PageSize        int32
-	Search          string
-	FilterStatus    []string
-	FilterDirection string
-	FilterPhone     string
-	FilterDevice    string
-	DateFrom        *time.Time
-	DateTo          *time.Time
-	SortDesc        bool
+	UserID                   uuid.UUID
+	Page                     int32
+	PageSize                 int32
+	Search                   string
+	FilterStatus             []string
+	FilterDirection          string
+	FilterCorrespondentPhone string
+	FilterDevice             string
+	DateFrom                 *time.Time
+	DateTo                   *time.Time
+	SortDesc                 bool
 }
 
 // SmsDeviceLocator — часть WsHub, нужная сервису для поиска подключённых
@@ -55,6 +55,13 @@ type SimFinder interface {
 	GetByDeviceAndSlot(ctx context.Context, deviceID uuid.UUID, slot int32) (entity.Sim, error)
 }
 
+// DeviceLookup — доступ к реальному текущему состоянию устройства (nullable-владелец),
+// нужен UpdateDeviceTook, чтобы диспетчеризовать следующую SMS с учётом ТЕКУЩЕГО, а не
+// зафиксированного на момент выпуска токена, владельца устройства.
+type DeviceLookup interface {
+	FindByIDRaw(ctx context.Context, id uuid.UUID) (*entity.Device, error)
+}
+
 type SmsRepository interface {
 	Create(ctx context.Context, sms *entity.Sms) (*entity.Sms, error)
 	FindByID(ctx context.Context, id, userID uuid.UUID) (*entity.Sms, error)
@@ -70,27 +77,28 @@ type SmsRepository interface {
 }
 
 type SmsService struct {
-	smsRepo   SmsRepository
-	hub       SmsDeviceLocator
-	sender    SmsSender
-	simFinder SimFinder
-	log       *zap.Logger
+	smsRepo      SmsRepository
+	hub          SmsDeviceLocator
+	sender       SmsSender
+	simFinder    SimFinder
+	deviceLookup DeviceLookup
+	log          *zap.Logger
 }
 
-func NewSmsService(smsRepo SmsRepository, hub SmsDeviceLocator, sender SmsSender, simFinder SimFinder, log *zap.Logger) *SmsService {
-	return &SmsService{smsRepo: smsRepo, hub: hub, sender: sender, simFinder: simFinder, log: log.Named("sms-service")}
+func NewSmsService(smsRepo SmsRepository, hub SmsDeviceLocator, sender SmsSender, simFinder SimFinder, deviceLookup DeviceLookup, log *zap.Logger) *SmsService {
+	return &SmsService{smsRepo: smsRepo, hub: hub, sender: sender, simFinder: simFinder, deviceLookup: deviceLookup, log: log.Named("sms-service")}
 }
 
 // Send создаёт новое исходящее SMS со статусом pending.
-func (s *SmsService) Send(ctx context.Context, userID uuid.UUID, message, phoneNumber string, deviceID *uuid.UUID, simID *uuid.UUID) (uuid.UUID, error) {
+func (s *SmsService) Send(ctx context.Context, userID uuid.UUID, message, correspondentPhoneNumber string, deviceID *uuid.UUID, simID *uuid.UUID) (uuid.UUID, error) {
 	sms := &entity.Sms{
-		UserID:      userID,
-		Message:     message,
-		PhoneNumber: phoneNumber,
-		Direction:   entity.SmsDirectionOutgoing,
-		Status:      entity.SmsStatusPending,
-		DeviceID:    deviceID,
-		SimID:       simID,
+		UserID:                   userID,
+		Message:                  message,
+		CorrespondentPhoneNumber: correspondentPhoneNumber,
+		Direction:                entity.SmsDirectionOutgoing,
+		Status:                   entity.SmsStatusPending,
+		DeviceID:                 deviceID,
+		SimID:                    simID,
 	}
 	created, err := s.smsRepo.Create(ctx, sms)
 	if err != nil {
@@ -118,8 +126,11 @@ func (s *SmsService) DispatchNextSmsForDevice(ctx context.Context, device *entit
 	if s.sender == nil {
 		return
 	}
+	if device.UserID == nil {
+		return // устройство отвязано — новых задач ему не даём, только дослать статус уже взятого
+	}
 
-	sms, err := s.smsRepo.FindPendingForDevice(ctx, device.UserID, device.ID)
+	sms, err := s.smsRepo.FindPendingForDevice(ctx, *device.UserID, device.ID)
 	if err != nil {
 		s.log.Debug("no pending SMS for device", zap.String("device_id", device.ID.String()), zap.Error(err))
 		return
@@ -131,7 +142,7 @@ func (s *SmsService) DispatchNextSmsForDevice(ctx context.Context, device *entit
 		return
 	}
 	if !claimed {
-		s.log.Debug("SMS already claimed by another device", zap.String("sms_id", sms.ID.String()))
+		s.log.Debug("sms claim rejected: already claimed by another device, or device/sim ownership changed since dispatch", zap.String("sms_id", sms.ID.String()))
 		return
 	}
 
@@ -198,9 +209,6 @@ func (s *SmsService) FindPendingForDevice(ctx context.Context, userID, deviceID 
 	return s.smsRepo.FindPendingForDevice(ctx, userID, deviceID)
 }
 
-// UpdateDeviceTook обновляет device_took_id, sim_took_id, статус и текст ошибки SMS.
-// simSlot имеет приоритет над simID: если резолв по слоту не удался, sim_took_id
-// остаётся не заданным (устройство могло сообщить занятый/несуществующий слот).
 func (s *SmsService) UpdateDeviceTook(ctx context.Context, params UpdateDeviceTookParams) error {
 	simTookID, err := s.resolveSimTookID(ctx, params.DeviceID, params.SimSlot, params.SimID)
 	if err != nil {
@@ -222,7 +230,12 @@ func (s *SmsService) UpdateDeviceTook(ctx context.Context, params UpdateDeviceTo
 		return err
 	}
 
-	s.DispatchNextSmsForDevice(ctx, &entity.Device{ID: params.DeviceID, UserID: params.UserID})
+	device, err := s.deviceLookup.FindByIDRaw(ctx, params.DeviceID)
+	if err != nil {
+		s.log.Warn("device lookup failed, skipping next-sms dispatch", zap.String("device_id", params.DeviceID.String()), zap.Error(err))
+		return nil
+	}
+	s.DispatchNextSmsForDevice(ctx, device)
 	return nil
 }
 

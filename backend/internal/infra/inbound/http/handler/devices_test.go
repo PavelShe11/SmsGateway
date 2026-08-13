@@ -22,10 +22,10 @@ func (f fakeDeviceServiceInterface) ListDevices(ctx context.Context, userID uuid
 func (f fakeDeviceServiceInterface) GetByID(ctx context.Context, id, userID uuid.UUID) (*entity.Device, error) {
 	return f.device, nil
 }
-func (f fakeDeviceServiceInterface) EditDevice(ctx context.Context, id, userID uuid.UUID, isActive *bool, toSim *int32, smsDelay *int32, name *string) error {
+func (f fakeDeviceServiceInterface) EditDevice(ctx context.Context, id, userID uuid.UUID, isActive *bool, defaultSimID *string, name *string) error {
 	return nil
 }
-func (f fakeDeviceServiceInterface) DeleteDevice(ctx context.Context, id, userID uuid.UUID) error {
+func (f fakeDeviceServiceInterface) UnbindDevice(ctx context.Context, id, userID uuid.UUID) error {
 	return nil
 }
 func (f fakeDeviceServiceInterface) CreateBindingSession(ctx context.Context, userID uuid.UUID) (*entity.DeviceBindingSession, error) {
@@ -34,10 +34,6 @@ func (f fakeDeviceServiceInterface) CreateBindingSession(ctx context.Context, us
 func (f fakeDeviceServiceInterface) BindDeviceByID(ctx context.Context, bindingID uuid.UUID, name, androidID string) (*entity.Device, string, error) {
 	return nil, "", nil
 }
-
-type fakeDeviceHub struct{}
-
-func (fakeDeviceHub) Unregister(uuid.UUID) {}
 
 type fakeDeviceSender struct {
 	restartCalledFor uuid.UUID
@@ -55,10 +51,8 @@ func TestDevicesHandler_RestartDevice_DeviceOnline_Returns204(t *testing.T) {
 	deviceID, userID := uuid.New(), uuid.New()
 	sender := &fakeDeviceSender{restartResult: true}
 	h := NewDevicesHandler(
-		fakeDeviceServiceInterface{device: &entity.Device{ID: deviceID, UserID: userID}},
-		fakeDeviceHub{},
+		fakeDeviceServiceInterface{device: &entity.Device{ID: deviceID, UserID: &userID}},
 		sender,
-		nil,
 		"",
 		zap.NewNop(),
 	)
@@ -85,10 +79,8 @@ func TestDevicesHandler_RestartDevice_DeviceOffline_Returns409(t *testing.T) {
 	deviceID, userID := uuid.New(), uuid.New()
 	sender := &fakeDeviceSender{restartResult: false}
 	h := NewDevicesHandler(
-		fakeDeviceServiceInterface{device: &entity.Device{ID: deviceID, UserID: userID}},
-		fakeDeviceHub{},
+		fakeDeviceServiceInterface{device: &entity.Device{ID: deviceID, UserID: &userID}},
 		sender,
-		nil,
 		"",
 		zap.NewNop(),
 	)

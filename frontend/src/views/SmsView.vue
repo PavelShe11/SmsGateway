@@ -97,7 +97,7 @@
                 {{ STATUS_META[r.status].label }}
               </span>
             </td>
-            <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '12px', color: '#FFFFFF', whiteSpace: 'nowrap' }">{{ r.phone_number }}</td>
+            <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '12px', color: '#FFFFFF', whiteSpace: 'nowrap' }">{{ r.correspondent_phone_number }}</td>
             <td :style="{ ...tdStyle, color: '#666666', maxWidth: '360px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }">{{ r.message }}</td>
             <td :style="{ ...tdStyle, fontSize: '11px', color: '#666666', whiteSpace: 'nowrap' }">{{ deviceName(r) }}</td>
             <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px', color: '#666666' }">{{ simSlot(r) }}</td>
@@ -154,7 +154,7 @@
           </div>
           <div>
             <div style="font-size:10px;color:#666666;text-transform:uppercase;letter-spacing:0.06em;font-weight:600">Телефон</div>
-            <div style="font-family:'JetBrains Mono',monospace;color:#FFFFFF;font-size:13px;margin-top:2px">{{ detail.phone_number }}</div>
+            <div style="font-family:'JetBrains Mono',monospace;color:#FFFFFF;font-size:13px;margin-top:2px">{{ detail.correspondent_phone_number }}</div>
           </div>
           <div>
             <div style="font-size:10px;color:#666666;text-transform:uppercase;letter-spacing:0.06em;font-weight:600">Текст</div>
@@ -472,7 +472,7 @@ function simSlot(r) {
 }
 
 async function handleSend() {
-  const payload = { phone_number: phoneNumber.value, message: messageText.value }
+  const payload = { correspondent_phone_number: phoneNumber.value, message: messageText.value }
   if (selectedDevice.value) payload.device_id = selectedDevice.value
   if (selectedSim.value && selectedSim.value !== '-2') payload.sim_id = selectedSim.value
   try {

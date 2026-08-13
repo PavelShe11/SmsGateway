@@ -7,7 +7,6 @@ package sqlcdb
 import (
 	"database/sql"
 	"database/sql/driver"
-	"encoding/json"
 	"fmt"
 	"time"
 
@@ -67,29 +66,34 @@ type ApiKey struct {
 }
 
 type Device struct {
-	ID             uuid.UUID       `json:"id"`
-	UserID         uuid.UUID       `json:"user_id"`
-	TokenHash      string          `json:"token_hash"`
-	Name           string          `json:"name"`
-	IsActive       bool            `json:"is_active"`
-	ToSim          int32           `json:"to_sim"`
-	SmsDelay       int32           `json:"sms_delay"`
-	Battery        int32           `json:"battery"`
-	IsCharging     bool            `json:"is_charging"`
-	IsOnline       bool            `json:"is_online"`
-	LastOnlineAt   sql.NullTime    `json:"last_online_at"`
-	SimList        json.RawMessage `json:"sim_list"`
-	CreatedAt      time.Time       `json:"created_at"`
-	ShortID        string          `json:"short_id"`
-	AgentVersion   sql.NullString  `json:"agent_version"`
-	AndroidVersion sql.NullString  `json:"android_version"`
-	AndroidID      sql.NullString  `json:"android_id"`
+	ID             uuid.UUID      `json:"id"`
+	UserID         uuid.NullUUID  `json:"user_id"`
+	Name           string         `json:"name"`
+	IsActive       bool           `json:"is_active"`
+	Battery        int32          `json:"battery"`
+	IsCharging     bool           `json:"is_charging"`
+	IsOnline       bool           `json:"is_online"`
+	LastOnlineAt   sql.NullTime   `json:"last_online_at"`
+	CreatedAt      time.Time      `json:"created_at"`
+	ShortID        string         `json:"short_id"`
+	AgentVersion   sql.NullString `json:"agent_version"`
+	AndroidVersion sql.NullString `json:"android_version"`
+	AndroidID      sql.NullString `json:"android_id"`
+	DefaultSimID   uuid.NullUUID  `json:"default_sim_id"`
 }
 
 type DeviceBindingSession struct {
 	ID        uuid.UUID `json:"id"`
 	UserID    uuid.UUID `json:"user_id"`
 	ExpiresAt time.Time `json:"expires_at"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type DeviceSession struct {
+	ID        uuid.UUID `json:"id"`
+	DeviceID  uuid.UUID `json:"device_id"`
+	UserID    uuid.UUID `json:"user_id"`
+	TokenHash string    `json:"token_hash"`
 	CreatedAt time.Time `json:"created_at"`
 }
 
@@ -110,30 +114,28 @@ type Session struct {
 }
 
 type Sim struct {
-	ID             uuid.UUID      `json:"id"`
-	DeviceID       uuid.NullUUID  `json:"device_id"`
-	Slot           sql.NullInt32  `json:"slot"`
-	Operator       string         `json:"operator"`
-	SubscriptionID sql.NullInt64  `json:"subscription_id"`
-	CarrierID      sql.NullInt32  `json:"carrier_id"`
-	PhoneNumber    sql.NullString `json:"phone_number"`
-	UserID         uuid.UUID      `json:"user_id"`
+	ID          uuid.UUID      `json:"id"`
+	DeviceID    uuid.NullUUID  `json:"device_id"`
+	Slot        sql.NullInt32  `json:"slot"`
+	Operator    string         `json:"operator"`
+	CarrierID   sql.NullInt32  `json:"carrier_id"`
+	PhoneNumber sql.NullString `json:"phone_number"`
 }
 
 type Sm struct {
-	ID           uuid.UUID      `json:"id"`
-	UserID       uuid.UUID      `json:"user_id"`
-	Message      string         `json:"message"`
-	PhoneNumber  string         `json:"phone_number"`
-	Direction    SmsDirection   `json:"direction"`
-	DeviceID     uuid.NullUUID  `json:"device_id"`
-	DeviceTookID uuid.NullUUID  `json:"device_took_id"`
-	CreatedAt    time.Time      `json:"created_at"`
-	UpdatedAt    time.Time      `json:"updated_at"`
-	Status       string         `json:"status"`
-	SimID        uuid.NullUUID  `json:"sim_id"`
-	SimTookID    uuid.NullUUID  `json:"sim_took_id"`
-	ErrorMessage sql.NullString `json:"error_message"`
+	ID                       uuid.UUID      `json:"id"`
+	UserID                   uuid.UUID      `json:"user_id"`
+	Message                  string         `json:"message"`
+	CorrespondentPhoneNumber string         `json:"correspondent_phone_number"`
+	Direction                SmsDirection   `json:"direction"`
+	DeviceID                 uuid.NullUUID  `json:"device_id"`
+	DeviceTookID             uuid.NullUUID  `json:"device_took_id"`
+	CreatedAt                time.Time      `json:"created_at"`
+	UpdatedAt                time.Time      `json:"updated_at"`
+	Status                   string         `json:"status"`
+	SimID                    uuid.NullUUID  `json:"sim_id"`
+	SimTookID                uuid.NullUUID  `json:"sim_took_id"`
+	ErrorMessage             sql.NullString `json:"error_message"`
 }
 
 type SmsStatus struct {
@@ -141,7 +143,8 @@ type SmsStatus struct {
 }
 
 type User struct {
-	ID        uuid.UUID `json:"id"`
-	Email     string    `json:"email"`
-	CreatedAt time.Time `json:"created_at"`
+	ID                       uuid.UUID `json:"id"`
+	Email                    string    `json:"email"`
+	CreatedAt                time.Time `json:"created_at"`
+	UnbindPendingSmsStrategy string    `json:"unbind_pending_sms_strategy"`
 }

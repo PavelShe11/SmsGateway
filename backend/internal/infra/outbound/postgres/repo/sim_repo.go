@@ -20,36 +20,20 @@ func NewSimRepo(db *sqlx.DB) *SimRepo {
 	return &SimRepo{q: sqlcdb.New(db)}
 }
 
-func nullInt64ToPtr(n sql.NullInt64) *int64 {
-	if n.Valid {
-		v := n.Int64
-		return &v
-	}
-	return nil
-}
-
-func mapSimFields(id, userID uuid.UUID, deviceID uuid.NullUUID, slot sql.NullInt32, operator string, subscriptionID sql.NullInt64, carrierID sql.NullInt32, phoneNumber sql.NullString) entity.Sim {
+func mapSimFields(id uuid.UUID, deviceID uuid.NullUUID, slot sql.NullInt32, operator string, carrierID sql.NullInt32, phoneNumber sql.NullString) entity.Sim {
 	return entity.Sim{
-		ID:             id,
-		UserID:         userID,
-		DeviceID:       nullUUIDToPtr(deviceID),
-		Slot:           nullInt32ToPtr(slot),
-		Operator:       operator,
-		SubscriptionID: nullInt64ToPtr(subscriptionID),
-		CarrierID:      nullInt32ToPtr(carrierID),
-		PhoneNumber:    nullStringToPtr(phoneNumber),
+		ID:          id,
+		DeviceID:    nullUUIDToPtr(deviceID),
+		Slot:        nullInt32ToPtr(slot),
+		Operator:    operator,
+		CarrierID:   nullInt32ToPtr(carrierID),
+		PhoneNumber: nullStringToPtr(phoneNumber),
 	}
 }
 
-// Upsert обновляет/создаёт SIM по heartbeat. С известным номером телефона SIM —
-// самостоятельная сущность (identity = user_id+phone_number), которая просто
-// переезжает на новую позицию (device_id, slot) при переезде между устройствами.
-// Без номера (не удалось прочитать) — работаем по позиции, как раньше.
-func (r *SimRepo) Upsert(ctx context.Context, userID, deviceID uuid.UUID, slot int32, operator string, subscriptionID *int64, carrierID *int32, phoneNumber *string) (entity.Sim, error) {
-	var subID sql.NullInt64
-	if subscriptionID != nil {
-		subID = sql.NullInt64{Int64: *subscriptionID, Valid: true}
-	}
+// Upsert обновляет/создаёт SIM по heartbeat (запись позиции только — claim/reject-решение
+// принимается ДО вызова, в DeviceService.syncSims, см. Task 3).
+func (r *SimRepo) Upsert(ctx context.Context, deviceID uuid.UUID, slot int32, operator string, carrierID *int32, phoneNumber *string) (entity.Sim, error) {
 	var carID sql.NullInt32
 	if carrierID != nil {
 		carID = sql.NullInt32{Int32: *carrierID, Valid: true}
@@ -57,32 +41,28 @@ func (r *SimRepo) Upsert(ctx context.Context, userID, deviceID uuid.UUID, slot i
 
 	if phoneNumber != nil && *phoneNumber != "" {
 		row, err := r.q.UpsertSimByPhoneNumber(ctx, sqlcdb.UpsertSimByPhoneNumberParams{
-			UserID:         userID,
-			DeviceID:       uuid.NullUUID{UUID: deviceID, Valid: true},
-			Slot:           sql.NullInt32{Int32: slot, Valid: true},
-			Operator:       operator,
-			SubscriptionID: subID,
-			CarrierID:      carID,
-			PhoneNumber:    sql.NullString{String: *phoneNumber, Valid: true},
+			DeviceID:    uuid.NullUUID{UUID: deviceID, Valid: true},
+			Slot:        sql.NullInt32{Int32: slot, Valid: true},
+			Operator:    operator,
+			CarrierID:   carID,
+			PhoneNumber: sql.NullString{String: *phoneNumber, Valid: true},
 		})
 		if err != nil {
 			return entity.Sim{}, err
 		}
-		return mapSimFields(row.ID, row.UserID, row.DeviceID, row.Slot, row.Operator, row.SubscriptionID, row.CarrierID, row.PhoneNumber), nil
+		return mapSimFields(row.ID, row.DeviceID, row.Slot, row.Operator, row.CarrierID, row.PhoneNumber), nil
 	}
 
 	row, err := r.q.UpsertSimByPosition(ctx, sqlcdb.UpsertSimByPositionParams{
-		UserID:         userID,
-		DeviceID:       uuid.NullUUID{UUID: deviceID, Valid: true},
-		Slot:           sql.NullInt32{Int32: slot, Valid: true},
-		Operator:       operator,
-		SubscriptionID: subID,
-		CarrierID:      carID,
+		DeviceID:  uuid.NullUUID{UUID: deviceID, Valid: true},
+		Slot:      sql.NullInt32{Int32: slot, Valid: true},
+		Operator:  operator,
+		CarrierID: carID,
 	})
 	if err != nil {
 		return entity.Sim{}, err
 	}
-	return mapSimFields(row.ID, row.UserID, row.DeviceID, row.Slot, row.Operator, row.SubscriptionID, row.CarrierID, row.PhoneNumber), nil
+	return mapSimFields(row.ID, row.DeviceID, row.Slot, row.Operator, row.CarrierID, row.PhoneNumber), nil
 }
 
 func (r *SimRepo) GetByDeviceID(ctx context.Context, deviceID uuid.UUID) ([]entity.Sim, error) {
@@ -92,7 +72,7 @@ func (r *SimRepo) GetByDeviceID(ctx context.Context, deviceID uuid.UUID) ([]enti
 	}
 	sims := make([]entity.Sim, 0, len(rows))
 	for _, row := range rows {
-		sims = append(sims, mapSimFields(row.ID, row.UserID, row.DeviceID, row.Slot, row.Operator, row.SubscriptionID, row.CarrierID, row.PhoneNumber))
+		sims = append(sims, mapSimFields(row.ID, row.DeviceID, row.Slot, row.Operator, row.CarrierID, row.PhoneNumber))
 	}
 	return sims, nil
 }
@@ -102,7 +82,7 @@ func (r *SimRepo) GetByID(ctx context.Context, id uuid.UUID) (entity.Sim, error)
 	if err != nil {
 		return entity.Sim{}, err
 	}
-	return mapSimFields(row.ID, row.UserID, row.DeviceID, row.Slot, row.Operator, row.SubscriptionID, row.CarrierID, row.PhoneNumber), nil
+	return mapSimFields(row.ID, row.DeviceID, row.Slot, row.Operator, row.CarrierID, row.PhoneNumber), nil
 }
 
 func (r *SimRepo) GetByDeviceAndSlot(ctx context.Context, deviceID uuid.UUID, slot int32) (entity.Sim, error) {
@@ -113,13 +93,46 @@ func (r *SimRepo) GetByDeviceAndSlot(ctx context.Context, deviceID uuid.UUID, sl
 	if err != nil {
 		return entity.Sim{}, err
 	}
-	return mapSimFields(row.ID, row.UserID, row.DeviceID, row.Slot, row.Operator, row.SubscriptionID, row.CarrierID, row.PhoneNumber), nil
+	return mapSimFields(row.ID, row.DeviceID, row.Slot, row.Operator, row.CarrierID, row.PhoneNumber), nil
 }
 
-// GetByUserIDAndPhoneNumber ищет SIM пользователя по номеру телефона (среди всех его устройств).
+// GetByPhoneNumber — голый глобальный поиск, без проверки владения. Используется в
+// claim/reject-решении heartbeat (Task 3). Для авторизации "принадлежит ли SIM этому
+// пользователю" — см. GetByUserIDAndPhoneNumber (Task 5).
+func (r *SimRepo) GetByPhoneNumber(ctx context.Context, phoneNumber string) (entity.Sim, error) {
+	row, err := r.q.GetSimByPhoneNumber(ctx, sql.NullString{String: phoneNumber, Valid: true})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return entity.Sim{}, apperr.ErrNotFound
+		}
+		return entity.Sim{}, err
+	}
+	return mapSimFields(row.ID, row.DeviceID, row.Slot, row.Operator, row.CarrierID, row.PhoneNumber), nil
+}
+
+
+func (r *SimRepo) Release(ctx context.Context, id, expectedDeviceID uuid.UUID) (bool, error) {
+	n, err := r.q.ReleaseSim(ctx, sqlcdb.ReleaseSimParams{
+		ID:       id,
+		DeviceID: uuid.NullUUID{UUID: expectedDeviceID, Valid: true},
+	})
+	if err != nil {
+		return false, err
+	}
+	return n == 1, nil
+}
+
+func (r *SimRepo) Delete(ctx context.Context, id uuid.UUID) error {
+	return r.q.DeleteSim(ctx, id)
+}
+
+
+// GetByUserIDAndPhoneNumber ищет SIM пользователя по номеру телефона (среди всех его
+// устройств) — владение проверяется JOIN'ом через устройство, на котором SIM сейчас
+// физически находится, а не отдельным полем (см. Task 1).
 func (r *SimRepo) GetByUserIDAndPhoneNumber(ctx context.Context, userID uuid.UUID, phoneNumber string) (entity.Sim, error) {
 	row, err := r.q.GetSimByUserIDAndPhoneNumber(ctx, sqlcdb.GetSimByUserIDAndPhoneNumberParams{
-		UserID:      userID,
+		UserID:      uuid.NullUUID{UUID: userID, Valid: true},
 		PhoneNumber: sql.NullString{String: phoneNumber, Valid: true},
 	})
 	if err != nil {
@@ -128,5 +141,5 @@ func (r *SimRepo) GetByUserIDAndPhoneNumber(ctx context.Context, userID uuid.UUI
 		}
 		return entity.Sim{}, err
 	}
-	return mapSimFields(row.ID, row.UserID, row.DeviceID, row.Slot, row.Operator, row.SubscriptionID, row.CarrierID, row.PhoneNumber), nil
+	return mapSimFields(row.ID, row.DeviceID, row.Slot, row.Operator, row.CarrierID, row.PhoneNumber), nil
 }

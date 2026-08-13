@@ -1,30 +1,26 @@
 package entity
 
 import (
-	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
 )
 
 type SimInfo struct {
-	ID             string  `json:"id,omitempty"`
-	Slot           int     `json:"slot"`
-	Operator       string  `json:"operator"`
-	SubscriptionID *int64  `json:"subscription_id,omitempty"`
-	CarrierID      *int32  `json:"carrier_id,omitempty"`
-	PhoneNumber    *string `json:"phone_number,omitempty"`
+	ID          string  `json:"id,omitempty"`
+	Slot        int     `json:"slot"`
+	Operator    string  `json:"operator"`
+	CarrierID   *int32  `json:"carrier_id,omitempty"`
+	PhoneNumber *string `json:"phone_number,omitempty"`
 }
 
 type Device struct {
 	ID             uuid.UUID
-	UserID         uuid.UUID
-	TokenHash      string
+	UserID         *uuid.UUID
 	Name           string
 	ShortID        string
 	IsActive       bool
-	ToSim          int32
-	SmsDelay       int32
+	DefaultSimID   *uuid.UUID
 	Battery        int32
 	IsCharging     bool
 	IsOnline       bool
@@ -54,12 +50,4 @@ type DeviceBindingSession struct {
 	UserID    uuid.UUID
 	ExpiresAt time.Time
 	CreatedAt time.Time
-}
-
-func ParseSimList(raw json.RawMessage) []SimInfo {
-	var sims []SimInfo
-	if err := json.Unmarshal(raw, &sims); err != nil {
-		return nil
-	}
-	return sims
 }

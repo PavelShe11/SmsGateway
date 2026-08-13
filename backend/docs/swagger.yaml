@@ -43,6 +43,8 @@ definitions:
         type: string
       short_device_id:
         type: string
+      user_id:
+        type: string
     type: object
   internal_infra_inbound_http_handler.createApiKeyRequest:
     properties:
@@ -72,6 +74,8 @@ definitions:
         type: string
       battery:
         type: integer
+      default_sim_id:
+        type: string
       device_id:
         type: string
       is_active:
@@ -92,10 +96,6 @@ definitions:
         items:
           $ref: '#/definitions/internal_infra_inbound_http_handler.simResponse'
         type: array
-      sms_delay:
-        type: integer
-      to_sim:
-        type: integer
     type: object
   internal_infra_inbound_http_handler.deviceStatsResponse:
     properties:
@@ -110,14 +110,12 @@ definitions:
     type: object
   internal_infra_inbound_http_handler.editDeviceRequest:
     properties:
+      default_sim_id:
+        type: string
       is_active:
         type: boolean
       name:
         type: string
-      sms_delay:
-        type: integer
-      to_sim:
-        type: integer
     type: object
   internal_infra_inbound_http_handler.listSmsResponse:
     properties:
@@ -167,15 +165,15 @@ definitions:
     type: object
   internal_infra_inbound_http_handler.receiveSmsItem:
     properties:
+      correspondent_phone_number:
+        type: string
       message:
         type: string
-      phone_number:
-        type: string
-      sim_slot:
-        type: integer
+      sim:
+        $ref: '#/definitions/internal_infra_inbound_http_handler.simSnapshotRequest'
     required:
+    - correspondent_phone_number
     - message
-    - phone_number
     type: object
   internal_infra_inbound_http_handler.receiveSmsRequest:
     properties:
@@ -197,19 +195,19 @@ definitions:
     type: object
   internal_infra_inbound_http_handler.sendSmsRequest:
     properties:
+      correspondent_phone_number:
+        type: string
       device_id:
         type: string
       from_phone_number:
         type: string
       message:
         type: string
-      phone_number:
-        type: string
       sim_id:
         type: string
     required:
+    - correspondent_phone_number
     - message
-    - phone_number
     type: object
   internal_infra_inbound_http_handler.simResponse:
     properties:
@@ -223,7 +221,16 @@ definitions:
         type: string
       slot:
         type: integer
-      subscription_id:
+    type: object
+  internal_infra_inbound_http_handler.simSnapshotRequest:
+    properties:
+      carrier_id:
+        type: integer
+      operator:
+        type: string
+      phone_number:
+        type: string
+      slot:
         type: integer
     type: object
   internal_infra_inbound_http_handler.smsCountersResponse:
@@ -247,6 +254,8 @@ definitions:
     type: object
   internal_infra_inbound_http_handler.smsResponse:
     properties:
+      correspondent_phone_number:
+        type: string
       created_at:
         type: string
       device_id:
@@ -262,8 +271,6 @@ definitions:
       id:
         type: string
       message:
-        type: string
-      phone_number:
         type: string
       sim_id:
         type: string
@@ -305,6 +312,18 @@ definitions:
         type: string
     required:
     - status
+    type: object
+  internal_infra_inbound_http_handler.updateUnbindStrategyRequest:
+    properties:
+      strategy:
+        type: string
+    required:
+    - strategy
+    type: object
+  internal_infra_inbound_http_handler.userSettingsResponse:
+    properties:
+      unbind_pending_sms_strategy:
+        type: string
     type: object
   internal_infra_inbound_http_handler.verifyCodeRequest:
     properties:
@@ -588,35 +607,6 @@ paths:
       tags:
       - devices
   /devices/{device_id}:
-    delete:
-      parameters:
-      - description: UUID устройства
-        in: path
-        name: device_id
-        required: true
-        type: string
-      responses:
-        "204":
-          description: No Content
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
-        "401":
-          description: Unauthorized
-          schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
-      security:
-      - sessionAuth: []
-      - apiKeyAuth: []
-      - deviceToken: []
-      summary: Удалить устройство
-      tags:
-      - devices
     get:
       parameters:
       - description: UUID устройства
@@ -719,6 +709,36 @@ paths:
       security:
       - sessionAuth: []
       summary: Перезапустить агент на устройстве
+      tags:
+      - devices
+  /devices/{device_id}/unbind:
+    post:
+      parameters:
+      - description: UUID устройства
+        in: path
+        name: device_id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      - apiKeyAuth: []
+      - deviceToken: []
+      summary: Отвязать устройство
       tags:
       - devices
   /devices/connect-link:
@@ -996,6 +1016,61 @@ paths:
       summary: Статистика для дашборда
       tags:
       - stats
+  /users/me/settings:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_infra_inbound_http_handler.userSettingsResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      - apiKeyAuth: []
+      summary: Настройки пользователя
+      tags:
+      - users
+  /users/me/unbind-strategy:
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: reassign|cancel|hold
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.updateUnbindStrategyRequest'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      - apiKeyAuth: []
+      summary: Изменить стратегию для pending SMS при отвязке устройства
+      tags:
+      - users
   /ws:
     get:
       description: |-

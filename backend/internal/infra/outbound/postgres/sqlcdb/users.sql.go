@@ -7,26 +7,63 @@ package sqlcdb
 
 import (
 	"context"
+
+	"github.com/google/uuid"
 )
 
 const createUser = `-- name: CreateUser :one
-INSERT INTO users (email) VALUES ($1) RETURNING id, email, created_at
+INSERT INTO users (email) VALUES ($1) RETURNING id, email, created_at, unbind_pending_sms_strategy
 `
 
 func (q *Queries) CreateUser(ctx context.Context, email string) (User, error) {
 	row := q.db.QueryRowContext(ctx, createUser, email)
 	var i User
-	err := row.Scan(&i.ID, &i.Email, &i.CreatedAt)
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.CreatedAt,
+		&i.UnbindPendingSmsStrategy,
+	)
 	return i, err
 }
 
 const findUserByEmail = `-- name: FindUserByEmail :one
-SELECT id, email, created_at FROM users WHERE email = $1 LIMIT 1
+SELECT id, email, created_at, unbind_pending_sms_strategy FROM users WHERE email = $1 LIMIT 1
 `
 
 func (q *Queries) FindUserByEmail(ctx context.Context, email string) (User, error) {
 	row := q.db.QueryRowContext(ctx, findUserByEmail, email)
 	var i User
-	err := row.Scan(&i.ID, &i.Email, &i.CreatedAt)
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.CreatedAt,
+		&i.UnbindPendingSmsStrategy,
+	)
 	return i, err
+}
+
+const getUnbindStrategy = `-- name: GetUnbindStrategy :one
+SELECT unbind_pending_sms_strategy FROM users WHERE id = $1
+`
+
+func (q *Queries) GetUnbindStrategy(ctx context.Context, id uuid.UUID) (string, error) {
+	row := q.db.QueryRowContext(ctx, getUnbindStrategy, id)
+	var unbind_pending_sms_strategy string
+	err := row.Scan(&unbind_pending_sms_strategy)
+	return unbind_pending_sms_strategy, err
+}
+
+const updateUnbindStrategy = `-- name: UpdateUnbindStrategy :exec
+UPDATE users SET unbind_pending_sms_strategy = $2 WHERE id = $1
+`
+
+type UpdateUnbindStrategyParams struct {
+	ID                       uuid.UUID `json:"id"`
+	UnbindPendingSmsStrategy string    `json:"unbind_pending_sms_strategy"`
+}
+
+func (q *Queries) UpdateUnbindStrategy(ctx context.Context, arg UpdateUnbindStrategyParams) error {
+	_, err := q.db.ExecContext(ctx, updateUnbindStrategy, arg.ID, arg.UnbindPendingSmsStrategy)
+	return err
 }

@@ -49,7 +49,7 @@ class IncomingSmsReceiver : BroadcastReceiver() {
 
         scope.launch {
             val userId = appGraph.storage.activeUserId.first() ?: return@launch
-            appGraph.smsRepository.saveIncomingSms(userId, phoneNumber = sender, message = body, simInfo = simInfo)
+            appGraph.smsRepository.saveIncomingSms(userId, correspondentPhoneNumber = sender, message = body, simInfo = simInfo)
             Log.d(TAG, "Incoming SMS from $sender processed (slot=${simInfo?.slot})")
         }
     }

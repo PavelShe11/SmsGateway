@@ -29,6 +29,7 @@ func NewRouter(
 	statsHandler *handler.StatsHandler,
 	wsHandler *handler.WsHandler,
 	connectHandler *handler.ConnectHandler,
+	userHandler *handler.UserHandler,
 ) *Router {
 	g := gin.Default()
 
@@ -104,13 +105,20 @@ func NewRouter(
 		deviceGroup.PATCH("/:device_id", deviceIDScope, devicesHandler.EditDevice)
 	}
 
-	g.DELETE("/devices/:device_id", deviceTokenMiddleware, apiKeyAuthMiddleware, sessionAuthMiddleware, deviceIDScope, devicesHandler.DeleteDevice)
+	g.POST("/devices/:device_id/unbind", deviceTokenMiddleware, apiKeyAuthMiddleware, sessionAuthMiddleware, deviceIDScope, devicesHandler.UnbindDevice)
 
 	bindingGroup := g.Group("/devices")
 	bindingGroup.Use(sessionAuthMiddleware)
 	{
 		bindingGroup.POST("/connect-link", devicesHandler.CreateConnectLink)
 		bindingGroup.POST("/:device_id/restart", deviceIDScope, devicesHandler.RestartDevice)
+	}
+
+	usersGroup := g.Group("/users")
+	usersGroup.Use(apiKeyAuthMiddleware, sessionAuthMiddleware)
+	{
+		usersGroup.GET("/me/settings", userHandler.GetSettings)
+		usersGroup.PATCH("/me/unbind-strategy", userHandler.UpdateUnbindStrategy)
 	}
 
 	g.GET("/stats", apiKeyAuthMiddleware, sessionAuthMiddleware, statsHandler.Get)

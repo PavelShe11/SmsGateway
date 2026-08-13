@@ -8,6 +8,7 @@ import (
 	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres/sqlcdb"
+	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
 )
 
@@ -36,4 +37,12 @@ func (r *UserRepo) Create(ctx context.Context, email string) (*entity.User, erro
 		return nil, err
 	}
 	return &entity.User{ID: row.ID, Email: row.Email, CreatedAt: row.CreatedAt}, nil
+}
+
+func (r *UserRepo) GetUnbindStrategy(ctx context.Context, userID uuid.UUID) (string, error) {
+	return r.q.GetUnbindStrategy(ctx, userID)
+}
+
+func (r *UserRepo) UpdateUnbindStrategy(ctx context.Context, userID uuid.UUID, strategy string) error {
+	return r.q.UpdateUnbindStrategy(ctx, sqlcdb.UpdateUnbindStrategyParams{ID: userID, UnbindPendingSmsStrategy: strategy})
 }

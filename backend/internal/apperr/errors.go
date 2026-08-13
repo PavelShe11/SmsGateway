@@ -20,4 +20,10 @@ var (
 
 	// ApiKey
 	ErrApiKeyInactive = errors.New("api key is inactive")
+
+	// User
+	ErrInvalidUnbindStrategy = errors.New("invalid unbind strategy")
+
+	// Device
+	ErrDeviceBoundToAnotherAccount = errors.New("device is bound to another account")
 )

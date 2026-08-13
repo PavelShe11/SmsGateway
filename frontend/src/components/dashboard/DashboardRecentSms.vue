@@ -26,7 +26,7 @@
               {{ STATUS_META[r.status].label }}
             </span>
           </td>
-          <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '12px', color: '#FFFFFF', whiteSpace: 'nowrap' }">{{ r.phone_number }}</td>
+          <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '12px', color: '#FFFFFF', whiteSpace: 'nowrap' }">{{ r.correspondent_phone_number }}</td>
           <td :style="{ ...tdStyle, color: '#666666', maxWidth: '240px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }">{{ r.message }}</td>
         </tr>
       </tbody>

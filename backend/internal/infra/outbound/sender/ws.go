@@ -53,11 +53,11 @@ func (s *Ws) SendSmsTask(deviceID uuid.UUID, sms *entity.Sms) error {
 	}
 
 	payload, err := marshalEvent("task:send_sms", map[string]any{
-		"sms_id":       sms.ID.String(),
-		"message":      sms.Message,
-		"phone_number": sms.PhoneNumber,
-		"to_sim":       toSim,
-		"sim_id":       simID,
+		"sms_id":                     sms.ID.String(),
+		"message":                    sms.Message,
+		"correspondent_phone_number": sms.CorrespondentPhoneNumber,
+		"to_sim":                     toSim,
+		"sim_id":                     simID,
 	})
 	if err != nil {
 		return err
@@ -65,10 +65,11 @@ func (s *Ws) SendSmsTask(deviceID uuid.UUID, sms *entity.Sms) error {
 	return s.controller.Write(deviceID, payload)
 }
 
-func (s *Ws) SendConfig(deviceID uuid.UUID, panelURL, version string) {
+func (s *Ws) SendConfig(deviceID, userID uuid.UUID, panelURL, version string) {
 	payload, err := marshalEvent("server:config", map[string]any{
 		"panel_url": panelURL,
 		"version":   version,
+		"user_id":   userID.String(),
 	})
 	if err != nil {
 		s.log.Error("marshal server:config failed", zap.Error(err))

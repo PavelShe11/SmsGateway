@@ -16,7 +16,7 @@ import (
 )
 
 type SmsServiceInterface interface {
-	Send(ctx context.Context, userID uuid.UUID, message, phoneNumber string, deviceID *uuid.UUID, simID *uuid.UUID) (uuid.UUID, error)
+	Send(ctx context.Context, userID uuid.UUID, message, correspondentPhoneNumber string, deviceID *uuid.UUID, simID *uuid.UUID) (uuid.UUID, error)
 	GetByID(ctx context.Context, id, userID uuid.UUID) (*entity.Sms, error)
 	UpdateStatus(ctx context.Context, id, userID uuid.UUID, status entity.SmsStatus, errMsg *string) error
 	UpdateDeviceTook(ctx context.Context, params service.UpdateDeviceTookParams) error
@@ -33,32 +33,38 @@ TODO: Нужно переработать работу с сервисом. Се
 */
 
 type SimFinder interface {
-	GetByDeviceAndSlot(ctx context.Context, deviceID uuid.UUID, slot int32) (entity.Sim, error)
 	GetByUserIDAndPhoneNumber(ctx context.Context, userID uuid.UUID, phoneNumber string) (entity.Sim, error)
 }
 
+// SimClaimer резолвит SIM устройства по снимку, присланному вместе с входящей SMS
+// (claim/reject/upsert — та же бизнес-логика, что и у heartbeat-синка, см. DeviceService).
+type SimClaimer interface {
+	ClaimSimForIncomingSms(ctx context.Context, deviceID uuid.UUID, sim entity.SimInfo) (*uuid.UUID, error)
+}
+
 type SmsHandler struct {
-	svc       SmsServiceInterface
-	simFinder SimFinder
-	log       *zap.Logger
+	svc        SmsServiceInterface
+	simFinder  SimFinder
+	simClaimer SimClaimer
+	log        *zap.Logger
 }
 
 const errInvalidSimID = "invalid sim_id format"
 const errFromPhoneNumberConflict = "from_phone_number cannot be combined with device_id or sim_id"
 const errFromPhoneNumberNotFound = "no SIM found with the given from_phone_number"
 
-func NewSmsHandler(svc SmsServiceInterface, simFinder SimFinder, log *zap.Logger) *SmsHandler {
-	return &SmsHandler{svc: svc, simFinder: simFinder, log: log.Named("sms-handler")}
+func NewSmsHandler(svc SmsServiceInterface, simFinder SimFinder, simClaimer SimClaimer, log *zap.Logger) *SmsHandler {
+	return &SmsHandler{svc: svc, simFinder: simFinder, simClaimer: simClaimer, log: log.Named("sms-handler")}
 }
 
 // ── Request / Response structs ────────────────────────────────────────────────
 
 type sendSmsRequest struct {
-	Message         string  `json:"message" binding:"required"`
-	PhoneNumber     string  `json:"phone_number" binding:"required"`
-	DeviceID        *string `json:"device_id"`
-	SimID           *string `json:"sim_id"`
-	FromPhoneNumber *string `json:"from_phone_number"`
+	Message                  string  `json:"message" binding:"required"`
+	CorrespondentPhoneNumber string  `json:"correspondent_phone_number" binding:"required"`
+	DeviceID                 *string `json:"device_id"`
+	SimID                    *string `json:"sim_id"`
+	FromPhoneNumber          *string `json:"from_phone_number"`
 }
 
 type updateSmsStatusRequest struct {
@@ -68,10 +74,19 @@ type updateSmsStatusRequest struct {
 	SimSlot *int32  `json:"sim_slot"`
 }
 
+// simSnapshotRequest — полный доступный на момент получения SMS снимок принявшей её SIM
+// (не просто номер слота, который сам по себе не идентифицирует SIM однозначно).
+type simSnapshotRequest struct {
+	Slot        int32  `json:"slot"`
+	Operator    string `json:"operator"`
+	CarrierID   *int32 `json:"carrier_id"`
+	PhoneNumber string `json:"phone_number"`
+}
+
 type receiveSmsItem struct {
-	Message     string `json:"message"      binding:"required"`
-	PhoneNumber string `json:"phone_number" binding:"required"`
-	SimSlot     *int32 `json:"sim_slot"`
+	Message                  string              `json:"message" binding:"required"`
+	CorrespondentPhoneNumber string              `json:"correspondent_phone_number" binding:"required"`
+	Sim                      *simSnapshotRequest `json:"sim"`
 }
 
 type receiveSmsRequest struct {
@@ -79,33 +94,33 @@ type receiveSmsRequest struct {
 }
 
 type listSmsRequest struct {
-	Page            int32    `form:"page"`
-	PageSize        int32    `form:"page_size"`
-	Search          string   `form:"search"`
-	FilterStatus    []string `form:"status"`
-	FilterDirection string   `form:"direction"`
-	FilterPhone     string   `form:"phone_number"`
-	FilterDevice    string   `form:"device"`
-	DateFrom        *string  `form:"date_from"`
-	DateTo          *string  `form:"date_to"`
-	SortDesc        bool     `form:"sort_desc"`
+	Page                     int32    `form:"page"`
+	PageSize                 int32    `form:"page_size"`
+	Search                   string   `form:"search"`
+	FilterStatus             []string `form:"status"`
+	FilterDirection          string   `form:"direction"`
+	FilterCorrespondentPhone string   `form:"correspondent_phone_number"`
+	FilterDevice             string   `form:"device"`
+	DateFrom                 *string  `form:"date_from"`
+	DateTo                   *string  `form:"date_to"`
+	SortDesc                 bool     `form:"sort_desc"`
 }
 
 type smsResponse struct {
-	ID             string  `json:"id"`
-	Message        string  `json:"message"`
-	PhoneNumber    string  `json:"phone_number"`
-	Direction      string  `json:"direction"`
-	Status         string  `json:"status"`
-	Error          *string `json:"error,omitempty"`
-	DeviceID       *string `json:"device_id,omitempty"`
-	DeviceTookID   *string `json:"device_took_id,omitempty"`
-	DeviceTookName *string `json:"device_took_name,omitempty"`
-	SimID          *string `json:"sim_id,omitempty"`
-	SimTookID      *string `json:"sim_took_id,omitempty"`
-	SimTookSlot    *int32  `json:"sim_took_slot,omitempty"`
-	CreatedAt      string  `json:"created_at"`
-	UpdatedAt      string  `json:"updated_at"`
+	ID                       string  `json:"id"`
+	Message                  string  `json:"message"`
+	CorrespondentPhoneNumber string  `json:"correspondent_phone_number"`
+	Direction                string  `json:"direction"`
+	Status                   string  `json:"status"`
+	Error                    *string `json:"error,omitempty"`
+	DeviceID                 *string `json:"device_id,omitempty"`
+	DeviceTookID             *string `json:"device_took_id,omitempty"`
+	DeviceTookName           *string `json:"device_took_name,omitempty"`
+	SimID                    *string `json:"sim_id,omitempty"`
+	SimTookID                *string `json:"sim_took_id,omitempty"`
+	SimTookSlot              *int32  `json:"sim_took_slot,omitempty"`
+	CreatedAt                string  `json:"created_at"`
+	UpdatedAt                string  `json:"updated_at"`
 }
 
 type listSmsResponse struct {
@@ -151,15 +166,15 @@ func smsCountersFromMap(byStatus map[string]int64) smsCountersResponse {
 
 func smsToResponse(s *entity.Sms) smsResponse {
 	r := smsResponse{
-		ID:             s.ID.String(),
-		Message:        s.Message,
-		PhoneNumber:    s.PhoneNumber,
-		Direction:      string(s.Direction),
-		Status:         string(s.Status),
-		Error:          s.Error,
-		DeviceTookName: s.DeviceTookName,
-		CreatedAt:      s.CreatedAt.Format(time.RFC3339),
-		UpdatedAt:      s.UpdatedAt.Format(time.RFC3339),
+		ID:                       s.ID.String(),
+		Message:                  s.Message,
+		CorrespondentPhoneNumber: s.CorrespondentPhoneNumber,
+		Direction:                string(s.Direction),
+		Status:                   string(s.Status),
+		Error:                    s.Error,
+		DeviceTookName:           s.DeviceTookName,
+		CreatedAt:                s.CreatedAt.Format(time.RFC3339),
+		UpdatedAt:                s.UpdatedAt.Format(time.RFC3339),
 	}
 	if s.DeviceID != nil {
 		v := s.DeviceID.String()
@@ -252,7 +267,7 @@ func (h *SmsHandler) Send(c *gin.Context) {
 		simID = &sim.ID
 	}
 
-	id, err := h.svc.Send(c.Request.Context(), userID, req.Message, req.PhoneNumber, deviceID, simID)
+	id, err := h.svc.Send(c.Request.Context(), userID, req.Message, req.CorrespondentPhoneNumber, deviceID, simID)
 	if err != nil {
 		h.log.Error("send sms failed", zap.Error(err))
 		common.RespondInternalError(c)
@@ -268,7 +283,7 @@ func (h *SmsHandler) Send(c *gin.Context) {
 //	@Tags			sms
 //	@Accept			json
 //	@Produce		json
-//	@Param			request	body	receiveSmsRequest	true	"Пакет входящих SMS: { \"items\": [{\"message\", \"phone_number\", \"sim_id\"?}] }"
+//	@Param			request	body	receiveSmsRequest	true	"Пакет входящих SMS: { \"items\": [{\"message\", \"correspondent_phone_number\", \"sim\"?: {\"slot\", \"operator\", \"carrier_id\"?, \"phone_number\"}}] }"
 //	@Success		200
 //	@Failure		400	{object}	common.ErrorResponse
 //	@Failure		401	{object}	common.ErrorResponse
@@ -288,23 +303,39 @@ func (h *SmsHandler) Receive(c *gin.Context) {
 		return
 	}
 	device := deviceVal.(*entity.Device)
+	// WHY: не device.UserID (текущий, возможно nil владелец) — а фиксированный владелец
+	// сессии, которым это устройство аутентифицировалось (см. middleware.DeviceTokenAuth).
+	session := c.MustGet("device_session").(*entity.DeviceSession)
+	userID := session.UserID
 
 	items := make([]service.IncomingItem, 0, len(req.Items))
 	for _, item := range req.Items {
 		var simID *uuid.UUID
-		if item.SimSlot != nil {
-			if sim, err := h.simFinder.GetByDeviceAndSlot(c.Request.Context(), device.ID, *item.SimSlot); err == nil {
-				simID = &sim.ID
+		if item.Sim != nil {
+			var phoneNumber *string
+			if item.Sim.PhoneNumber != "" {
+				phoneNumber = &item.Sim.PhoneNumber
+			}
+			resolved, err := h.simClaimer.ClaimSimForIncomingSms(c.Request.Context(), device.ID, entity.SimInfo{
+				Slot:        int(item.Sim.Slot),
+				Operator:    item.Sim.Operator,
+				CarrierID:   item.Sim.CarrierID,
+				PhoneNumber: phoneNumber,
+			})
+			if err != nil {
+				h.log.Warn("claim sim for incoming sms failed", zap.Error(err))
+			} else {
+				simID = resolved  
 			}
 		}
 		items = append(items, service.IncomingItem{
-			Phone:   item.PhoneNumber,
+			Phone:   item.CorrespondentPhoneNumber,
 			Message: item.Message,
 			SimID:   simID,
 		})
 	}
 
-	if err := h.svc.CreateIncomingBatch(c.Request.Context(), device.UserID, device.ID, items); err != nil {
+	if err := h.svc.CreateIncomingBatch(c.Request.Context(), userID, device.ID, items); err != nil {
 		h.log.Error("create incoming sms batch failed", zap.Error(err))
 		common.RespondInternalError(c)
 		return
@@ -387,11 +418,15 @@ func (h *SmsHandler) UpdateStatus(c *gin.Context) {
 		return
 	}
 
-	if deviceVal, exists := c.Get("device"); exists {
-		device := deviceVal.(*entity.Device)
+	if sessionVal, exists := c.Get("device_session"); exists {
+		session := sessionVal.(*entity.DeviceSession)
+		device := c.MustGet("device").(*entity.Device)
 		err = h.svc.UpdateDeviceTook(c.Request.Context(), service.UpdateDeviceTookParams{
-			SmsID:    id,
-			UserID:   device.UserID,
+			SmsID: id,
+			// WHY: было device.UserID — теперь nullable "текущий владелец"; для PATCH
+			// нужен фиксированный владелец сессии (авторизация не зависит от того, кто
+			// сейчас владеет физическим устройством).
+			UserID:   session.UserID,
 			DeviceID: device.ID,
 			SimSlot:  req.SimSlot,
 			SimID:    req.SimID,
@@ -493,15 +528,15 @@ func (h *SmsHandler) List(c *gin.Context) {
 	userID := userIDVal.(uuid.UUID)
 
 	params := service.ListSmsParams{
-		UserID:          userID,
-		Page:            req.Page,
-		PageSize:        req.PageSize,
-		Search:          req.Search,
-		FilterStatus:    req.FilterStatus,
-		FilterDirection: req.FilterDirection,
-		FilterPhone:     req.FilterPhone,
-		FilterDevice:    req.FilterDevice,
-		SortDesc:        req.SortDesc,
+		UserID:                   userID,
+		Page:                     req.Page,
+		PageSize:                 req.PageSize,
+		Search:                   req.Search,
+		FilterStatus:             req.FilterStatus,
+		FilterDirection:          req.FilterDirection,
+		FilterCorrespondentPhone: req.FilterCorrespondentPhone,
+		FilterDevice:             req.FilterDevice,
+		SortDesc:                 req.SortDesc,
 	}
 
 	if req.DateFrom != nil && *req.DateFrom != "" {

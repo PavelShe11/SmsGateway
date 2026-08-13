@@ -81,7 +81,7 @@ components:
       summary: Сервер передаёт устройству SMS для отправки через SmsManager
       payload:
         type: object
-        required: [sms_id, message, phone_number, to_sim]
+        required: [sms_id, message, correspondent_phone_number, to_sim]
         properties:
           sms_id:
             type: string
@@ -90,7 +90,7 @@ components:
           message:
             type: string
             description: Текст сообщения
-          phone_number:
+          correspondent_phone_number:
             type: string
             description: Номер телефона получателя
           to_sim:

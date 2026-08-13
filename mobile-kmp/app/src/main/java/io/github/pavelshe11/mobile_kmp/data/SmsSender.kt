@@ -30,7 +30,7 @@ class SmsSender(
 
     fun send(task: SendSmsTask, userId: String) {
         scope.launch {
-            smsRepository.enqueue(userId, task.smsId, task.phoneNumber, task.message)
+            smsRepository.enqueue(userId, task.smsId, task.correspondentPhoneNumber, task.message)
 
             val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_ONE_SHOT
             val taskExtras: Intent.() -> Unit = {
@@ -55,7 +55,7 @@ class SmsSender(
 
             runCatching {
                 resolveSmsManager(task.toSim).sendTextMessage(
-                    task.phoneNumber,
+                    task.correspondentPhoneNumber,
                     null,
                     task.message,
                     sentIntent,

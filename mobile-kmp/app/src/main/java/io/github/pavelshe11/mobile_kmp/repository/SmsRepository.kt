@@ -55,9 +55,9 @@ class SmsRepository(
             .onSuccess { if (status in terminalStatuses) queue.removeOutgoing(smsId) }
     }
 
-    suspend fun saveIncomingSms(userId: String, phoneNumber: String, message: String, simInfo: DeviceInfo.SimInfo?) {
+    suspend fun saveIncomingSms(userId: String, correspondentPhoneNumber: String, message: String, simInfo: DeviceInfo.SimInfo?) {
         val account = settingsStorage.forAccount(userId).data.first()
-        val item = PendingIncomingSms(phoneNumber, message, simInfo?.toWire())
+        val item = PendingIncomingSms(correspondentPhoneNumber, message, simInfo?.toWire())
         apiClient.sendSmsAll(listOf(item), token = account.deviceToken, baseUrl = account.serverUrl)
             .onFailure { queueStorage.forAccount(userId).addIncoming(item) }
     }

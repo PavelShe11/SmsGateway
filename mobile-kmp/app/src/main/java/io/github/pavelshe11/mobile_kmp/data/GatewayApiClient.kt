@@ -42,7 +42,7 @@ private data class SmsStatusRequest(
 @Serializable
 private data class ReceiveSmsItem(
     val message: String,
-    @SerialName("phone_number") val phoneNumber: String,
+    @SerialName("correspondent_phone_number") val correspondentPhoneNumber: String,
     val sim: GatewayWsClient.SimInfo? = null,
 )
 
@@ -101,7 +101,7 @@ class GatewayApiClient(private val http: HttpClient) {
     ): Result<Unit> = runCatching {
         val response = http.post {
             forAccount(baseUrl, token, "sms", "receive")
-            setBody(ReceiveSmsRequest(items.map { ReceiveSmsItem(it.message, it.phoneNumber, it.sim) }))
+            setBody(ReceiveSmsRequest(items.map { ReceiveSmsItem(it.message, it.correspondentPhoneNumber, it.sim) }))
         }
         check(response.status.isSuccess()) { "HTTP ${response.status.value}" }
     }

@@ -16,7 +16,7 @@ import (
 // WsDeviceService — интерфейс, нужный WsHandler для регистрации подключения.
 // *service.DeviceService удовлетворяет ему неявно.
 type WsDeviceService interface {
-	Connect(ctx context.Context, device *entity.Device, panelURL, version string) error
+	Connect(ctx context.Context, device *entity.Device, userID uuid.UUID, panelURL, version string) error
 	SetOnline(ctx context.Context, deviceID uuid.UUID, isOnline bool) error
 }
 
@@ -91,6 +91,19 @@ func (h *WsHandler) ServeWS(c *gin.Context) {
 	}
 	device := deviceVal.(*entity.Device)
 
+	sessionVal, ok := c.Get("device_session")
+	if !ok {
+		c.AbortWithStatus(http.StatusUnauthorized)
+		return
+	}
+	session := sessionVal.(*entity.DeviceSession)
+	// WHY: живой WS разрешён только текущему активному владельцу — отвязанная (draining)
+	// сессия может слать только REST PATCH по уже взятым SMS, не переподключаться.
+	if device.UserID == nil || *device.UserID != session.UserID {
+		c.AbortWithStatus(http.StatusUnauthorized)
+		return
+	}
+
 	conn, err := h.upgrader.Upgrade(c.Writer, c.Request, nil)
 	if err != nil {
 		h.log.Warn("ws upgrade failed", zap.Error(err))
@@ -101,14 +114,14 @@ func (h *WsHandler) ServeWS(c *gin.Context) {
 	h.controller.Register(device.ID, conn, device)
 
 	ctx := c.Request.Context()
-	if err := h.deviceSvc.Connect(ctx, device, h.cfg.HTTP.PanelURL, h.cfg.App.Version); err != nil {
+	if err := h.deviceSvc.Connect(ctx, device, session.UserID, h.cfg.HTTP.PanelURL, h.cfg.App.Version); err != nil {
 		h.log.Error("device connect failed", zap.String("device_id", device.ID.String()), zap.Error(err))
 	}
 	h.smsSvc.DispatchNextSmsForDevice(ctx, device)
 
 	h.controller.Serve(ctx, device.ID, conn)
 
-	if h.controller.UnregisterIfCurrent(device.ID, conn) {
+	if h.controller.Disconnect(device.ID, conn) {
 		_ = h.deviceSvc.SetOnline(ctx, device.ID, false)
 	}
 }

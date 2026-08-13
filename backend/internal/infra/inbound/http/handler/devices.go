@@ -17,15 +17,10 @@ import (
 type DeviceServiceInterface interface {
 	ListDevices(ctx context.Context, userID uuid.UUID) ([]*entity.Device, error)
 	GetByID(ctx context.Context, id, userID uuid.UUID) (*entity.Device, error)
-	EditDevice(ctx context.Context, id, userID uuid.UUID, isActive *bool, toSim *int32, smsDelay *int32, name *string) error
-	DeleteDevice(ctx context.Context, id, userID uuid.UUID) error
+	EditDevice(ctx context.Context, id, userID uuid.UUID, isActive *bool, defaultSimID *string, name *string) error
+	UnbindDevice(ctx context.Context, id, userID uuid.UUID) error
 	CreateBindingSession(ctx context.Context, userID uuid.UUID) (*entity.DeviceBindingSession, error)
 	BindDeviceByID(ctx context.Context, bindingID uuid.UUID, name, androidID string) (*entity.Device, string, error)
-}
-
-// DeviceHubInterface — часть WsHub, нужная HTTP-хендлеру устройств.
-type DeviceHubInterface interface {
-	Unregister(deviceID uuid.UUID)
 }
 
 // DeviceSenderInterface — часть sender.Ws, нужная HTTP-хендлеру устройств.
@@ -34,30 +29,25 @@ type DeviceSenderInterface interface {
 	SendDeviceState(deviceID uuid.UUID, isActive bool)
 }
 
-type DeviceSmsPusher interface {
-	DispatchNextSmsForUser(ctx context.Context, userID uuid.UUID)
-}
-
 type DevicesHandler struct {
 	svc    DeviceServiceInterface
-	hub    DeviceHubInterface
 	sender DeviceSenderInterface
-	smsSvc DeviceSmsPusher
 	apiURL string
 	log    *zap.Logger
 }
 
-func NewDevicesHandler(svc DeviceServiceInterface, hub DeviceHubInterface, sender DeviceSenderInterface, smsSvc DeviceSmsPusher, apiURL string, log *zap.Logger) *DevicesHandler {
-	return &DevicesHandler{svc: svc, hub: hub, sender: sender, smsSvc: smsSvc, apiURL: apiURL, log: log.Named("devices-handler")}
+func NewDevicesHandler(svc DeviceServiceInterface, sender DeviceSenderInterface, apiURL string, log *zap.Logger) *DevicesHandler {
+	return &DevicesHandler{svc: svc, sender: sender, apiURL: apiURL, log: log.Named("devices-handler")}
 }
 
 // ── Request / Response structs ────────────────────────────────────────
 
+// editDeviceRequest.DefaultSimID: поле отсутствует — не менять; "" — сбросить в авто;
+// непустая строка — id конкретной SIM из sim_list ответа GET /devices.
 type editDeviceRequest struct {
-	IsActive *bool   `json:"is_active"`
-	ToSim    *int32  `json:"to_sim"`
-	SmsDelay *int32  `json:"sms_delay"`
-	Name     *string `json:"name"`
+	IsActive     *bool   `json:"is_active"`
+	DefaultSimID *string `json:"default_sim_id"`
+	Name         *string `json:"name"`
 }
 
 type connectLinkResponse struct {
@@ -66,12 +56,11 @@ type connectLinkResponse struct {
 }
 
 type simResponse struct {
-	ID             string  `json:"id"`
-	Slot           int     `json:"slot"`
-	Operator       string  `json:"operator"`
-	SubscriptionID *int64  `json:"subscription_id,omitempty"`
-	CarrierID      *int32  `json:"carrier_id,omitempty"`
-	PhoneNumber    *string `json:"phone_number,omitempty"`
+	ID          string  `json:"id"`
+	Slot        int     `json:"slot"`
+	Operator    string  `json:"operator"`
+	CarrierID   *int32  `json:"carrier_id,omitempty"`
+	PhoneNumber *string `json:"phone_number,omitempty"`
 }
 
 type deviceResponse struct {
@@ -84,8 +73,7 @@ type deviceResponse struct {
 	IsCharging     bool          `json:"is_charging"`
 	Queue          int32         `json:"queue"`
 	LastOnlineDate *int64        `json:"last_online_date"`
-	ToSim          int32         `json:"to_sim"`
-	SmsDelay       int32         `json:"sms_delay"`
+	DefaultSimID   *string       `json:"default_sim_id"`
 	SimList        []simResponse `json:"sim_list"`
 	AgentVersion   *string       `json:"agent_version"`
 	AndroidVersion *string       `json:"android_version"`
@@ -96,13 +84,18 @@ func deviceToResponse(d *entity.Device) deviceResponse {
 	sims := make([]simResponse, 0, len(d.SimList))
 	for _, s := range d.SimList {
 		sims = append(sims, simResponse{
-			ID:             s.ID,
-			Slot:           s.Slot,
-			Operator:       s.Operator,
-			SubscriptionID: s.SubscriptionID,
-			CarrierID:      s.CarrierID,
-			PhoneNumber:    s.PhoneNumber,
+			ID:          s.ID,
+			Slot:        s.Slot,
+			Operator:    s.Operator,
+			CarrierID:   s.CarrierID,
+			PhoneNumber: s.PhoneNumber,
 		})
+	}
+
+	var defaultSimID *string
+	if d.DefaultSimID != nil {
+		s := d.DefaultSimID.String()
+		defaultSimID = &s
 	}
 
 	resp := deviceResponse{
@@ -114,8 +107,7 @@ func deviceToResponse(d *entity.Device) deviceResponse {
 		Battery:        d.Battery,
 		IsCharging:     d.IsCharging,
 		Queue:          d.Queue,
-		ToSim:          d.ToSim,
-		SmsDelay:       d.SmsDelay,
+		DefaultSimID:   defaultSimID,
 		SimList:        sims,
 		AgentVersion:   d.AgentVersion,
 		AndroidVersion: d.AndroidVersion,
@@ -264,7 +256,11 @@ func (h *DevicesHandler) EditDevice(c *gin.Context) {
 	}
 	userID := userIDVal.(uuid.UUID)
 
-	if err := h.svc.EditDevice(c.Request.Context(), id, userID, req.IsActive, req.ToSim, req.SmsDelay, req.Name); err != nil {
+	if err := h.svc.EditDevice(c.Request.Context(), id, userID, req.IsActive, req.DefaultSimID, req.Name); err != nil {
+		if errors.Is(err, apperr.ErrInvalidSimID) {
+			common.RespondInvalidRequest(c, "invalid default_sim_id format")
+			return
+		}
 		h.log.Error("edit device failed", zap.String("id", id.String()), zap.Error(err))
 		common.RespondInternalError(c)
 		return
@@ -277,9 +273,9 @@ func (h *DevicesHandler) EditDevice(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
-// DeleteDevice godoc
+// UnbindDevice godoc
 //
-//	@Summary	Удалить устройство
+//	@Summary	Отвязать устройство
 //	@Tags		devices
 //	@Param		device_id	path	string	true	"UUID устройства"
 //	@Success	204
@@ -289,29 +285,25 @@ func (h *DevicesHandler) EditDevice(c *gin.Context) {
 //	@Security	sessionAuth
 //	@Security	apiKeyAuth
 //	@Security	deviceToken
-//	@Router		/devices/{device_id} [delete]
-func (h *DevicesHandler) DeleteDevice(c *gin.Context) {
+//	@Router		/devices/{device_id}/unbind [post]
+func (h *DevicesHandler) UnbindDevice(c *gin.Context) {
 	id := c.MustGet("device_id").(uuid.UUID)
 
-	var userID uuid.UUID
-	if deviceVal, exists := c.Get("device"); exists {
-		device := deviceVal.(*entity.Device)
-		userID = device.UserID
-	} else if userIDVal, exists := c.Get("user_id"); exists {
-		userID = userIDVal.(uuid.UUID)
-	} else {
+	// WHY: middleware.DeviceTokenAuth уже кладёт "user_id" = фиксированный владелец сессии
+	// (не текущий, возможно nil владелец устройства) — единый резолвинг для обоих путей
+	// (device-auth и user-auth), см. docs/plans/2026-07-23-device-unbind-sessions.md Task 3/6.
+	userIDVal, ok := c.Get("user_id")
+	if !ok {
 		common.RespondUnauthorized(c)
 		return
 	}
+	userID := userIDVal.(uuid.UUID)
 
-	if err := h.svc.DeleteDevice(c.Request.Context(), id, userID); err != nil {
-		h.log.Error("delete device failed", zap.String("id", id.String()), zap.Error(err))
+	if err := h.svc.UnbindDevice(c.Request.Context(), id, userID); err != nil {
+		h.log.Error("unbind device failed", zap.String("id", id.String()), zap.Error(err))
 		common.RespondInternalError(c)
 		return
 	}
-
-	h.hub.Unregister(id)
-	h.smsSvc.DispatchNextSmsForUser(c.Request.Context(), userID)
 
 	c.Status(http.StatusNoContent)
 }

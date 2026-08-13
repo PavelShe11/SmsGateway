@@ -33,6 +33,7 @@ type connectResponse struct {
 	ShortDeviceID string `json:"short_device_id"`
 	DeviceToken   string `json:"device_token"`
 	APIURL        string `json:"api_url"`
+	UserID        string `json:"user_id"`
 }
 
 func NewConnectHandler(svc ConnectDeviceService, apiURL string, log *zap.Logger) *ConnectHandler {
@@ -74,15 +75,24 @@ func (h *ConnectHandler) Handle(c *gin.Context) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "connect link not found or expired"})
 			return
 		}
+		if errors.Is(err, apperr.ErrDeviceBoundToAnotherAccount) {
+			c.JSON(http.StatusConflict, gin.H{"error": "device is already bound to another account; unbind it first"})
+			return
+		}
 		h.log.Error("bind device by id failed", zap.Error(err))
 		common.RespondInternalError(c)
 		return
 	}
 
+	userID := ""
+	if device.UserID != nil {
+		userID = device.UserID.String()
+	}
 	c.JSON(http.StatusOK, connectResponse{
 		DeviceID:      device.ID.String(),
 		ShortDeviceID: device.ShortID,
 		DeviceToken:   plainToken,
 		APIURL:        h.apiURL,
+		UserID:        userID,
 	})
 }

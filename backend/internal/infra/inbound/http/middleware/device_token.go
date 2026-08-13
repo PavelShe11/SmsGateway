@@ -9,7 +9,7 @@ import (
 )
 
 type DeviceFinder interface {
-	FindByToken(ctx context.Context, token string) (*entity.Device, error)
+	FindByToken(ctx context.Context, token string) (*entity.Device, *entity.DeviceSession, error)
 }
 
 // DeviceTokenAuth кладёт device/device_id/user_id в контекст при валидном
@@ -25,7 +25,7 @@ func DeviceTokenAuth(svc DeviceFinder, log *zap.Logger) gin.HandlerFunc {
 			return
 		}
 
-		device, err := svc.FindByToken(c.Request.Context(), token)
+		device, session, err := svc.FindByToken(c.Request.Context(), token)
 		if err != nil {
 			log.Debug("device token validation failed", zap.Error(err))
 			c.Next()
@@ -33,8 +33,11 @@ func DeviceTokenAuth(svc DeviceFinder, log *zap.Logger) gin.HandlerFunc {
 		}
 
 		c.Set("device", device)
+		c.Set("device_session", session)
 		c.Set("device_id", device.ID)
-		c.Set("user_id", device.UserID)
+		// WHY: авторизация PATCH всегда идёт по фиксированному user_id сессии, не по текущему
+		// (возможно, уже другому или nil) владельцу устройства.
+		c.Set("user_id", session.UserID)
 		c.Next()
 	}
 }

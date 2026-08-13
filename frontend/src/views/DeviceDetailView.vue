@@ -96,7 +96,7 @@
               <div style="font-size:13px;font-weight:600;color:#FFFFFF">SIM по умолчанию</div>
               <div style="font-size:12px;color:#666666;margin-top:2px">Используется, если SIM не указана.</div>
             </div>
-            <BaseSelect :modelValue="String(d.to_sim)" :options="simOptions" @update:modelValue="setDefaultSim"/>
+            <BaseSelect :modelValue="d.default_sim_id || ''" :options="simOptions" @update:modelValue="setDefaultSim"/>
           </div>
 
           <div v-if="isWeightedRR" :style="settingRowStyle">
@@ -194,7 +194,7 @@
                   {{ STATUS_META[r.status].label }}
                 </span>
               </td>
-              <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px' }">{{ r.phone_number }}</td>
+              <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px' }">{{ r.correspondent_phone_number }}</td>
               <td :style="{ ...tdStyle, color: '#666666', maxWidth: '360px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }">{{ r.message }}</td>
               <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px', color: '#666666' }">{{ r.sim_took_slot != null ? `Слот ${r.sim_took_slot}` : '—' }}</td>
             </tr>
@@ -327,11 +327,11 @@ async function load() {
 
 const simOptions = computed(() => {
   const sims = (d.value?.sim_list || []).map(s => ({
-    value: String(s.slot),
+    value: s.id,
     label: `Слот ${s.slot}${s.operator ? ` · ${s.operator}` : ''}${s.phone_number ? ` · ${s.phone_number}` : ''}`,
   }))
   return [
-    { value: '-2', label: 'Авто' },
+    { value: '', label: 'Авто' },
     ...sims,
   ]
 })
@@ -401,11 +401,10 @@ async function setActive(val) {
 }
 
 async function setDefaultSim(val) {
-  const num = parseInt(val, 10)
   saving.value = true
   try {
-    await store.updateDevice(deviceId.value, { to_sim: num })
-    if (d.value) d.value.to_sim = num
+    await store.updateDevice(deviceId.value, { default_sim_id: val })
+    if (d.value) d.value.default_sim_id = val || null
     emitToast({ text: 'SIM по умолчанию обновлена' })
   } catch {
     emitToast({ text: 'Не удалось обновить', kind: 'error' })

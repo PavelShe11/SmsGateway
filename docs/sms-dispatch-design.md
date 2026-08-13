@@ -216,7 +216,7 @@ sequenceDiagram
     Svc->>Svc: FindPendingForDevice → sms
     Svc->>Svc: ClaimForDevice → processing
     Svc->>Hub: hub.SendSmsTask(deviceID, sms)
-    Hub->>Device: WS task:send_sms {sms_id, message, phone_number, to_sim}
+    Hub->>Device: WS task:send_sms {sms_id, message, correspondent_phone_number, to_sim}
     API-->>User: 200 {id}
 
     Device->>Device: SmsManager.sendTextMessage()

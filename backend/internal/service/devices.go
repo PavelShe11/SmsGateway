@@ -17,15 +17,30 @@ import (
 type DeviceRepository interface {
 	FindAllByUserID(ctx context.Context, userID uuid.UUID) ([]*entity.Device, error)
 	FindByID(ctx context.Context, id, userID uuid.UUID) (*entity.Device, error)
-	UpdateSettings(ctx context.Context, id, userID uuid.UUID, isActive *bool, toSim *int32, smsDelay *int32, name *string) error
+	// FindByIDRaw возвращает устройство без фильтра по владельцу — нужен для auth-путей,
+	// где текущий владелец сессии ещё неизвестен на момент лукапа.
+	FindByIDRaw(ctx context.Context, id uuid.UUID) (*entity.Device, error)
+	UpdateSettings(ctx context.Context, id, userID uuid.UUID, isActive *bool, clearDefaultSim bool, defaultSimID *uuid.UUID, name *string) error
 	Delete(ctx context.Context, id, userID uuid.UUID) error
-	Create(ctx context.Context, userID uuid.UUID, name, tokenHash, shortID, androidID string) (*entity.Device, error)
-	FindByTokenHash(ctx context.Context, tokenHash string) (*entity.Device, error)
-	FindByUserIDAndAndroidID(ctx context.Context, userID uuid.UUID, androidID string) (*entity.Device, error)
-	FindUserIDByDeviceID(ctx context.Context, deviceID uuid.UUID) (uuid.UUID, error)
-	Rebind(ctx context.Context, id uuid.UUID, tokenHash string) (*entity.Device, error)
-	UpdateHeartbeat(ctx context.Context, id uuid.UUID, battery int32, isCharging bool, simList []entity.SimInfo, agentVersion, androidVersion *string) error
+	Create(ctx context.Context, userID uuid.UUID, name, shortID, androidID string) (*entity.Device, error)
+	FindByAndroidID(ctx context.Context, androidID string) (*entity.Device, error)
+	FindUserIDByDeviceID(ctx context.Context, deviceID uuid.UUID) (*uuid.UUID, error)
+	SetOwner(ctx context.Context, deviceID uuid.UUID, userID *uuid.UUID) error
+	UpdateHeartbeat(ctx context.Context, id uuid.UUID, battery int32, isCharging bool, agentVersion, androidVersion *string) error
 	SetOnline(ctx context.Context, id uuid.UUID, isOnline bool) error
+}
+
+type DeviceSessionRepository interface {
+	Upsert(ctx context.Context, deviceID, userID uuid.UUID, tokenHash string) (*entity.DeviceSession, error)
+	FindByTokenHash(ctx context.Context, tokenHash string) (*entity.DeviceSession, error)
+	FindByDeviceAndUser(ctx context.Context, deviceID, userID uuid.UUID) (*entity.DeviceSession, error)
+}
+
+// UnbindStrategyReader — только чтение выбранной пользователем стратегии для pending SMS
+// при отвязке устройства (см. Task 6 / UnbindDevice). Реализуется тем же *repo.UserRepo,
+// что и UnbindStrategyRepository в service/user.go.
+type UnbindStrategyReader interface {
+	GetUnbindStrategy(ctx context.Context, userID uuid.UUID) (string, error)
 }
 
 type BindingSessionRepository interface {
@@ -35,21 +50,37 @@ type BindingSessionRepository interface {
 }
 
 type SimRepository interface {
-	Upsert(ctx context.Context, userID, deviceID uuid.UUID, slot int32, operator string, subscriptionID *int64, carrierID *int32, phoneNumber *string) (entity.Sim, error)
+	Upsert(ctx context.Context, deviceID uuid.UUID, slot int32, operator string, carrierID *int32, phoneNumber *string) (entity.Sim, error)
+	GetByDeviceID(ctx context.Context, deviceID uuid.UUID) ([]entity.Sim, error)
+	GetByPhoneNumber(ctx context.Context, phoneNumber string) (entity.Sim, error)
+	Release(ctx context.Context, id, expectedDeviceID uuid.UUID) (bool, error)
+	Delete(ctx context.Context, id uuid.UUID) error
+}
+
+// SimSmsRepository — та же пара операций, что и DeviceSmsRepository (retention/strategy),
+// но для SMS, адресованных конкретной SIM (sms.sim_id/sim_took_id), а не устройству
+// напрямую.
+type SimSmsRepository interface {
+	SimHasAnySms(ctx context.Context, simID uuid.UUID) (bool, error)
+	ApplySimUnbindStrategy(ctx context.Context, simID, userID uuid.UUID, strategy string) error
 }
 
 type DeviceSmsRepository interface {
-	ResetProcessingForDevice(ctx context.Context, deviceID uuid.UUID) error
+	DeviceHasAnySms(ctx context.Context, deviceID uuid.UUID) (bool, error)
+	ApplyUnbindStrategy(ctx context.Context, deviceID, userID uuid.UUID, strategy string) error
 }
 
 type DeviceDisconnector interface {
-	Disconnect(deviceID uuid.UUID)
+	// Kick безусловно рвёт текущее соединение устройства, независимо от того,
+	// какое оно — сервис намеренно не знает о транспортном типе *websocket.Conn
+	// (см. Ws.Disconnect в controller), поэтому здесь только имя без параметра.
+	Kick(deviceID uuid.UUID)
 }
 
 // DeviceConnectionNotifier — часть sender.Ws, нужная сервису чтобы отправить
 // актуальный конфиг и состояние устройству сразу после подключения.
 type DeviceConnectionNotifier interface {
-	SendConfig(deviceID uuid.UUID, panelURL, version string)
+	SendConfig(deviceID, userID uuid.UUID, panelURL, version string)
 	SendDeviceState(deviceID uuid.UUID, isActive bool)
 }
 
@@ -58,19 +89,25 @@ type DeviceService struct {
 	bindingRepo BindingSessionRepository
 	simRepo     SimRepository
 	smsRepo     DeviceSmsRepository
+	simSmsRepo  SimSmsRepository
 	hub         DeviceDisconnector
 	notifier    DeviceConnectionNotifier
+	sessionRepo DeviceSessionRepository
+	userRepo    UnbindStrategyReader
 	log         *zap.Logger
 }
 
-func NewDeviceService(deviceRepo DeviceRepository, bindingRepo BindingSessionRepository, simRepo SimRepository, smsRepo DeviceSmsRepository, hub DeviceDisconnector, notifier DeviceConnectionNotifier, log *zap.Logger) *DeviceService {
+func NewDeviceService(deviceRepo DeviceRepository, bindingRepo BindingSessionRepository, simRepo SimRepository, smsRepo DeviceSmsRepository, simSmsRepo SimSmsRepository, hub DeviceDisconnector, notifier DeviceConnectionNotifier, sessionRepo DeviceSessionRepository, userRepo UnbindStrategyReader, log *zap.Logger) *DeviceService {
 	return &DeviceService{
 		deviceRepo:  deviceRepo,
 		bindingRepo: bindingRepo,
 		simRepo:     simRepo,
 		smsRepo:     smsRepo,
+		simSmsRepo:  simSmsRepo,
 		hub:         hub,
 		notifier:    notifier,
+		sessionRepo: sessionRepo,
+		userRepo:    userRepo,
 		log:         log.Named("device-service"),
 	}
 }
@@ -83,19 +120,97 @@ func (s *DeviceService) GetByID(ctx context.Context, id, userID uuid.UUID) (*ent
 	return s.deviceRepo.FindByID(ctx, id, userID)
 }
 
-func (s *DeviceService) EditDevice(ctx context.Context, id, userID uuid.UUID, isActive *bool, toSim *int32, smsDelay *int32, name *string) error {
-	return s.deviceRepo.UpdateSettings(ctx, id, userID, isActive, toSim, smsDelay, name)
+// EditDevice — defaultSimID: nil значит "не менять", "" значит "сбросить в авто",
+// непустая строка — новый sim_id (должен быть валидным UUID). Строковый wire-формат
+// разбирается здесь, а не в handler'е — та же граница ответственности, что и у
+// resolveSimTookID для sim_id в SmsService.
+func (s *DeviceService) EditDevice(ctx context.Context, id, userID uuid.UUID, isActive *bool, defaultSimID *string, name *string) error {
+	var clear bool
+	var simID *uuid.UUID
+	if defaultSimID != nil {
+		if *defaultSimID == "" {
+			clear = true
+		} else {
+			parsed, err := uuid.Parse(*defaultSimID)
+			if err != nil {
+				return apperr.ErrInvalidSimID
+			}
+			simID = &parsed
+		}
+	}
+	return s.deviceRepo.UpdateSettings(ctx, id, userID, isActive, clear, simID, name)
 }
 
-func (s *DeviceService) DeleteDevice(ctx context.Context, id, userID uuid.UUID) error {
-	if err := s.smsRepo.ResetProcessingForDevice(ctx, id); err != nil {
-		s.log.Error("reset processing sms failed", zap.String("device_id", id.String()), zap.Error(err))
+func (s *DeviceService) releaseSim(ctx context.Context, simID, fromDeviceID, userID uuid.UUID, strategy string) error {
+	released, err := s.simRepo.Release(ctx, simID, fromDeviceID)
+	if err != nil {
 		return err
 	}
-	if err := s.deviceRepo.Delete(ctx, id, userID); err != nil {
+	if !released {
+		return nil // уже переехала на другое устройство параллельным heartbeat
+	}
+
+	if err := s.simSmsRepo.ApplySimUnbindStrategy(ctx, simID, userID, strategy); err != nil {
+		s.log.Error("apply sim unbind strategy failed", zap.String("sim_id", simID.String()), zap.Error(err))
 		return err
 	}
-	s.hub.Disconnect(id)
+
+	used, err := s.simSmsRepo.SimHasAnySms(ctx, simID)
+	if err != nil {
+		return err
+	}
+	if !used {
+		return s.simRepo.Delete(ctx, simID)
+	}
+	return nil
+}
+
+// UnbindDevice отвязывает устройство от аккаунта (переименован из DeleteDevice — операция
+// почти всегда отвязка, а не физическое удаление, имя должно говорить правду о том, что
+// реально происходит; см. также docs/plans/2026-07-23-device-unbind-sessions.md Task 6 для
+// истории решения "удалять физически или отвязывать"). Все SIM, которые сейчас на этом
+// устройстве, каскадно освобождаются той же стратегией — устройство может сломаться и
+// никогда больше не прислать heartbeat, поэтому явная отвязка — единственный
+// детерминированный способ освободить их для другого аккаунта (см. Architecture плана).
+func (s *DeviceService) UnbindDevice(ctx context.Context, deviceID, userID uuid.UUID) error {
+	strategy, err := s.userRepo.GetUnbindStrategy(ctx, userID)
+	if err != nil {
+		s.log.Error("get unbind strategy failed, defaulting to reassign", zap.Error(err))
+		strategy = "reassign"
+	}
+	if err := s.smsRepo.ApplyUnbindStrategy(ctx, deviceID, userID, strategy); err != nil {
+		s.log.Error("apply unbind strategy failed", zap.String("device_id", deviceID.String()), zap.Error(err))
+		return err
+	}
+
+	sims, err := s.simRepo.GetByDeviceID(ctx, deviceID)
+	if err != nil {
+		s.log.Error("list sims for device unbind failed", zap.String("device_id", deviceID.String()), zap.Error(err))
+		return err
+	}
+	for _, sim := range sims {
+		if err := s.releaseSim(ctx, sim.ID, deviceID, userID, strategy); err != nil {
+			s.log.Error("release sim on device unbind failed", zap.String("sim_id", sim.ID.String()), zap.Error(err))
+		}
+	}
+
+	used, err := s.smsRepo.DeviceHasAnySms(ctx, deviceID)
+	if err != nil {
+		return err
+	}
+
+	if !used {
+		if err := s.deviceRepo.Delete(ctx, deviceID, userID); err != nil {
+			return err
+		}
+		s.hub.Kick(deviceID)
+		return nil
+	}
+
+	if err := s.deviceRepo.SetOwner(ctx, deviceID, nil); err != nil {
+		return err
+	}
+	s.hub.Kick(deviceID)
 	return nil
 }
 
@@ -107,8 +222,10 @@ func (s *DeviceService) CreateBindingSession(ctx context.Context, userID uuid.UU
 
 const legacyBuggyAndroidID = "9774d56d682e549c"
 
-// BindDeviceByID валидирует сессию привязки по UUID. Если передан android_id и по нему
-// уже есть устройство этого пользователя — переиспользует его (ротация токена), иначе создаёт новое.
+// BindDeviceByID валидирует сессию привязки по UUID. Если передан android_id и по нему уже
+// есть физическая строка devices — переиспользует её (одна запись на физическое железо,
+// см. docs/plans/2026-07-23-device-unbind-sessions.md), выпуская новую device_sessions запись
+// для текущего аккаунта, иначе создаёт новую строку devices.
 func (s *DeviceService) BindDeviceByID(ctx context.Context, bindingID uuid.UUID, name, androidID string) (*entity.Device, string, error) {
 	session, err := s.bindingRepo.FindByID(ctx, bindingID)
 	if err != nil {
@@ -119,24 +236,21 @@ func (s *DeviceService) BindDeviceByID(ctx context.Context, bindingID uuid.UUID,
 		return nil, "", apperr.ErrNotFound
 	}
 
-	tokenBytes := make([]byte, 32)
-	if _, err := rand.Read(tokenBytes); err != nil {
-		return nil, "", err
-	}
-	plainToken := hex.EncodeToString(tokenBytes)
-
-	hash := sha256.Sum256([]byte(plainToken))
-	tokenHash := hex.EncodeToString(hash[:])
-
 	if androidID != "" && androidID != legacyBuggyAndroidID {
-		existing, err := s.deviceRepo.FindByUserIDAndAndroidID(ctx, session.UserID, androidID)
+		existing, err := s.deviceRepo.FindByAndroidID(ctx, androidID)
 		if err == nil {
-			rebound, err := s.deviceRepo.Rebind(ctx, existing.ID, tokenHash)
+			// Устройство уже привязано к ДРУГОМУ аккаунту — бинд запрещён (защита от угона).
+			// Разрешено, только если оно ничьё (user_id IS NULL, уже отвязано) либо это тот же
+			// аккаунт (re-pair/переустановка). Чужой ненулевой владелец → ошибка.
+			if existing.UserID != nil && *existing.UserID != session.UserID {
+				return nil, "", apperr.ErrDeviceBoundToAnotherAccount
+			}
+			device, plainToken, err := s.attachSession(ctx, existing, session.UserID)
 			if err != nil {
 				return nil, "", err
 			}
 			_ = s.bindingRepo.Delete(ctx, session.ID)
-			return rebound, plainToken, nil
+			return device, plainToken, nil
 		}
 		if !errors.Is(err, apperr.ErrNotFound) {
 			return nil, "", err
@@ -147,49 +261,187 @@ func (s *DeviceService) BindDeviceByID(ctx context.Context, bindingID uuid.UUID,
 	if err != nil {
 		return nil, "", err
 	}
-
-	device, err := s.deviceRepo.Create(ctx, session.UserID, name, tokenHash, shortID, androidID)
+	device, err := s.deviceRepo.Create(ctx, session.UserID, name, shortID, androidID)
 	if err != nil {
 		return nil, "", err
 	}
+	plainToken, err := s.createSession(ctx, device.ID, session.UserID)
+	if err != nil {
+		return nil, "", err
+	}
+	device.UserID = &session.UserID
 
 	_ = s.bindingRepo.Delete(ctx, session.ID)
 
 	return device, plainToken, nil
 }
 
-// FindByToken аутентифицирует устройство по plaintext device_token.
-func (s *DeviceService) FindByToken(ctx context.Context, token string) (*entity.Device, error) {
-	hash := sha256.Sum256([]byte(token))
-	tokenHash := hex.EncodeToString(hash[:])
-	return s.deviceRepo.FindByTokenHash(ctx, tokenHash)
+// attachSession делает уже существующую физическую строку devices активной для userID:
+// сессия для (device, userID) апсертится (новый токен выдаётся всегда), devices.user_id
+// переставляется на текущего владельца.
+func (s *DeviceService) attachSession(ctx context.Context, device *entity.Device, userID uuid.UUID) (*entity.Device, string, error) {
+	plainToken, err := s.createSession(ctx, device.ID, userID)
+	if err != nil {
+		return nil, "", err
+	}
+	if err := s.deviceRepo.SetOwner(ctx, device.ID, &userID); err != nil {
+		return nil, "", err
+	}
+	device.UserID = &userID
+	return device, plainToken, nil
 }
 
-// UpdateHeartbeat обновляет статус устройства и upsert SIM-карты в таблицу sims.
+func (s *DeviceService) createSession(ctx context.Context, deviceID, userID uuid.UUID) (string, error) {
+	tokenBytes := make([]byte, 32)
+	if _, err := rand.Read(tokenBytes); err != nil {
+		return "", err
+	}
+	plainToken := hex.EncodeToString(tokenBytes)
+	hash := sha256.Sum256([]byte(plainToken))
+	tokenHash := hex.EncodeToString(hash[:])
+	if _, err := s.sessionRepo.Upsert(ctx, deviceID, userID, tokenHash); err != nil {
+		return "", err
+	}
+	return plainToken, nil
+}
+
+// FindByToken аутентифицирует устройство по plaintext device_token. Возвращает физическое
+// устройство (UserID = текущий активный владелец, может быть nil) и сессию (UserID
+// фиксирован на момент выпуска токена — именно он используется для авторизации PATCH).
+func (s *DeviceService) FindByToken(ctx context.Context, token string) (*entity.Device, *entity.DeviceSession, error) {
+	hash := sha256.Sum256([]byte(token))
+	tokenHash := hex.EncodeToString(hash[:])
+
+	session, err := s.sessionRepo.FindByTokenHash(ctx, tokenHash)
+	if err != nil {
+		return nil, nil, err
+	}
+	device, err := s.deviceRepo.FindByIDRaw(ctx, session.DeviceID)
+	if err != nil {
+		return nil, nil, err
+	}
+	return device, session, nil
+}
+
+// UpdateHeartbeat обновляет статус устройства и синхронизирует его SIM: claim/reject/move
+// для присланных карт (см. syncSims), затем диффует результат против прежнего состояния,
+// чтобы обнаружить физически вынутые SIM и освободить их (releaseSim, Task 2). Панель читает
+// актуальный список SIM напрямую из таблицы sims (живой подзапрос в FindDeviceByID и т.п.),
+// поэтому здесь ничего кэшировать в devices не нужно — источник истины один.
 func (s *DeviceService) UpdateHeartbeat(ctx context.Context, deviceID uuid.UUID, battery int32, isCharging bool, simList []entity.SimInfo, agentVersion, androidVersion *string) error {
 	userID, err := s.deviceRepo.FindUserIDByDeviceID(ctx, deviceID)
 	if err != nil {
 		return err
 	}
-
-	enriched := make([]entity.SimInfo, 0, len(simList))
-	for _, sim := range simList {
-		upserted, err := s.simRepo.Upsert(ctx, userID, deviceID, int32(sim.Slot), sim.Operator, sim.SubscriptionID, sim.CarrierID, sim.PhoneNumber)
-		if err != nil {
-			s.log.Warn("upsert sim failed", zap.Int("slot", sim.Slot), zap.Error(err))
-			enriched = append(enriched, sim)
-		} else {
-			enriched = append(enriched, entity.SimInfo{
-				ID:             upserted.ID.String(),
-				Slot:           sim.Slot,
-				Operator:       sim.Operator,
-				SubscriptionID: upserted.SubscriptionID,
-				CarrierID:      upserted.CarrierID,
-				PhoneNumber:    upserted.PhoneNumber,
-			})
+	if userID != nil {
+		// Устройство отвязано (userID == nil) — SIM синк пропускаем: их уже освободила отвязка.
+		if err := s.syncSims(ctx, deviceID, *userID, simList); err != nil {
+			s.log.Error("sim sync failed", zap.Error(err))
 		}
 	}
-	return s.deviceRepo.UpdateHeartbeat(ctx, deviceID, battery, isCharging, enriched, agentVersion, androidVersion)
+	return s.deviceRepo.UpdateHeartbeat(ctx, deviceID, battery, isCharging, agentVersion, androidVersion)
+}
+
+// syncSims разбирает присланный heartbeat-список SIM устройства deviceID (владелец —
+// userID): для каждой карты решает claim/reject/move, затем для карт, которые раньше
+// числились за этим устройством, а в новом списке пропали — освобождает их (releaseSim).
+//
+// ponytail: claim не транзакционный — при одновременном heartbeat от двух устройств за
+// одну и ту же SIM возможна гонка "кто записал последним". Ущерб ограничен одним
+// 30-секундным циклом heartbeat (следующий цикл сам себя исправляет), не постоянной
+// потерей владения. Апгрейд — SELECT ... FOR UPDATE по phone_number перед решением, если
+// станет критично на практике.
+func (s *DeviceService) syncSims(ctx context.Context, deviceID, userID uuid.UUID, simList []entity.SimInfo) error {
+	before, err := s.simRepo.GetByDeviceID(ctx, deviceID)
+	if err != nil {
+		return err
+	}
+
+	// confirmed — SIM реально подтверждены ЭТИМ heartbeat'ом (успешный Upsert). Диф против
+	// before строится по этому множеству, а не повторным чтением БД: SIM, которая просто
+	// отсутствует в simList, никаким Upsert'ом не трогается и осталась бы с тем же device_id
+	// при повторном GetByDeviceID — диф не заметил бы её пропажу.
+	confirmed := make(map[uuid.UUID]bool, len(simList))
+	for _, sim := range simList {
+		upserted, err := s.claimOrUpsertSim(ctx, deviceID, userID, sim)
+		if err != nil {
+			s.log.Warn("upsert sim failed", zap.Int("slot", sim.Slot), zap.Error(err))
+			continue
+		}
+		if upserted == nil {
+			continue // чужая SIM, заявка отклонена — запись не трогаем
+		}
+		confirmed[upserted.ID] = true
+	}
+
+	var strategy string
+	for _, old := range before {
+		if confirmed[old.ID] {
+			continue
+		}
+		if strategy == "" {
+			strategy, err = s.userRepo.GetUnbindStrategy(ctx, userID)
+			if err != nil {
+				s.log.Error("get unbind strategy failed for sim release, defaulting to reassign", zap.Error(err))
+				strategy = "reassign"
+			}
+		}
+		if err := s.releaseSim(ctx, old.ID, deviceID, userID, strategy); err != nil {
+			s.log.Error("release sim failed", zap.String("sim_id", old.ID.String()), zap.Error(err))
+		}
+	}
+
+	return nil
+}
+
+// claimOrUpsertSim решает claim/reject для одной присланной карты и, если она не чужая,
+// апсертит её под этим устройством. Общая часть между heartbeat-синком (syncSims, полный
+// снимок SIM устройства) и точечным резолвом одной SMS (ClaimSimForIncomingSms) — сама
+// claim/reject-логика одинакова, различается только то, что вызывающий код делает с
+// остальными SIM устройства (диффует и освобождает пропавшие, либо не трогает вовсе).
+// Возвращает nil, nil, если заявка на чужой номер отклонена.
+func (s *DeviceService) claimOrUpsertSim(ctx context.Context, deviceID, userID uuid.UUID, sim entity.SimInfo) (*entity.Sim, error) {
+	if sim.PhoneNumber != nil && *sim.PhoneNumber != "" {
+		if existing, err := s.simRepo.GetByPhoneNumber(ctx, *sim.PhoneNumber); err == nil &&
+			existing.DeviceID != nil && *existing.DeviceID != deviceID {
+			ownerID, err := s.deviceRepo.FindUserIDByDeviceID(ctx, *existing.DeviceID)
+			if err != nil {
+				s.log.Warn("resolve current sim owner failed, skipping claim", zap.Error(err))
+				return nil, nil
+			}
+			if ownerID != nil && *ownerID != userID {
+				// Чужая SIM — заявка безусловно отклоняется, запись не трогаем.
+				s.log.Warn("rejected foreign sim claim",
+					zap.String("phone_number", *sim.PhoneNumber),
+					zap.String("claiming_device_id", deviceID.String()))
+				return nil, nil
+			}
+		}
+	}
+
+	upserted, err := s.simRepo.Upsert(ctx, deviceID, int32(sim.Slot), sim.Operator, sim.CarrierID, sim.PhoneNumber)
+	if err != nil {
+		return nil, err
+	}
+	return &upserted, nil
+}
+
+// ClaimSimForIncomingSms резолвит SIM устройства по снимку (slot/operator/carrier/номер),
+// присланному вместе с конкретной входящей SMS — тем же claim/reject, что и heartbeat.
+// В отличие от heartbeat-синка снимок приходит "из первых рук" в момент получения SMS, а не
+// раз в 30 секунд, поэтому не зависит от промежуточного окна устаревания таблицы sims.
+// Возвращает nil, nil, если резолвить не удалось (устройство отвязано, SIM чужая) —
+// вызывающий код уже трактует отсутствующий sim_took_id как "неизвестно".
+func (s *DeviceService) ClaimSimForIncomingSms(ctx context.Context, deviceID uuid.UUID, sim entity.SimInfo) (*uuid.UUID, error) {
+	userID, err := s.deviceRepo.FindUserIDByDeviceID(ctx, deviceID)
+	if err != nil || userID == nil {
+		return nil, err
+	}
+	upserted, err := s.claimOrUpsertSim(ctx, deviceID, *userID, sim)
+	if err != nil || upserted == nil {
+		return nil, err
+	}
+	return &upserted.ID, nil
 }
 
 // SetOnline обновляет статус онлайн.
@@ -201,11 +453,11 @@ func (s *DeviceService) SetOnline(ctx context.Context, deviceID uuid.UUID, isOnl
 // device_state. WHY здесь, а не в WS-слое: "что происходит при подключении
 // устройства" — это бизнес-решение, а не протокольная механика; sender.Ws
 // остаётся чистым outbound-адаптером, ничего не решающим самостоятельно.
-func (s *DeviceService) Connect(ctx context.Context, device *entity.Device, panelURL, version string) error {
+func (s *DeviceService) Connect(ctx context.Context, device *entity.Device, userID uuid.UUID, panelURL, version string) error {
 	if err := s.deviceRepo.SetOnline(ctx, device.ID, true); err != nil {
 		return err
 	}
-	s.notifier.SendConfig(device.ID, panelURL, version)
+	s.notifier.SendConfig(device.ID, userID, panelURL, version)
 	s.notifier.SendDeviceState(device.ID, device.IsActive)
 	return nil
 }

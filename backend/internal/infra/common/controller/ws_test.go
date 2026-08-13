@@ -3,6 +3,9 @@ package controller
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
@@ -11,33 +14,60 @@ import (
 	"go.uber.org/zap"
 )
 
-func TestWsController_UnregisterIfCurrent_SameConn_Removes(t *testing.T) {
+// newTestWsConn поднимает реальный WS-хендшейк через httptest.Server: Disconnect
+// теперь безусловно зовёт conn.Close(), а gorilla паникует на нулевом *websocket.Conn,
+// так что для веток, доходящих до Close(), нужен настоящий коннект, а не заглушка.
+func newTestWsConn(t *testing.T) *websocket.Conn {
+	t.Helper()
+	upgrader := websocket.Upgrader{}
+	connCh := make(chan *websocket.Conn, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			t.Errorf("upgrade failed: %v", err)
+			return
+		}
+		connCh <- c
+	}))
+	t.Cleanup(srv.Close)
+
+	wsURL := "ws" + strings.TrimPrefix(srv.URL, "http")
+	client, _, err := websocket.DefaultDialer.Dial(wsURL, nil)
+	if err != nil {
+		t.Fatalf("dial failed: %v", err)
+	}
+	t.Cleanup(func() { client.Close() })
+
+	return <-connCh
+}
+
+func TestWsController_Disconnect_SameConn_Removes(t *testing.T) {
 	c := NewWs(zap.NewNop())
 	deviceID := uuid.New()
-	var conn websocket.Conn
+	conn := newTestWsConn(t)
 
-	c.Register(deviceID, &conn, &entity.Device{ID: deviceID})
+	c.Register(deviceID, conn, &entity.Device{ID: deviceID})
 
-	removed := c.UnregisterIfCurrent(deviceID, &conn)
+	removed := c.Disconnect(deviceID, conn)
 
 	if !removed {
-		t.Fatal("expected UnregisterIfCurrent to remove the matching connection")
+		t.Fatal("expected Disconnect to remove the matching connection")
 	}
 	if _, ok := c.Get(deviceID); ok {
 		t.Fatal("expected no connection after removal")
 	}
 }
 
-func TestWsController_UnregisterIfCurrent_StaleConn_DoesNotRemoveNewer(t *testing.T) {
+func TestWsController_Disconnect_StaleConn_DoesNotRemoveNewer(t *testing.T) {
 	c := NewWs(zap.NewNop())
 	deviceID := uuid.New()
 	userID := uuid.New()
 	var oldConn, newConn websocket.Conn
 
-	c.Register(deviceID, &oldConn, &entity.Device{ID: deviceID, UserID: userID})
-	c.Register(deviceID, &newConn, &entity.Device{ID: deviceID, UserID: userID})
+	c.Register(deviceID, &oldConn, &entity.Device{ID: deviceID, UserID: &userID})
+	c.Register(deviceID, &newConn, &entity.Device{ID: deviceID, UserID: &userID})
 
-	removed := c.UnregisterIfCurrent(deviceID, &oldConn)
+	removed := c.Disconnect(deviceID, &oldConn)
 
 	if removed {
 		t.Fatal("stale connection must not report removal")
@@ -45,6 +75,23 @@ func TestWsController_UnregisterIfCurrent_StaleConn_DoesNotRemoveNewer(t *testin
 	devices := c.ConnectedDevicesForUser(userID)
 	if len(devices) != 1 {
 		t.Fatalf("expected the newer registration to survive, got %d devices", len(devices))
+	}
+}
+
+func TestWsController_Disconnect_NilConn_ForcesRemoval(t *testing.T) {
+	c := NewWs(zap.NewNop())
+	deviceID := uuid.New()
+	conn := newTestWsConn(t)
+
+	c.Register(deviceID, conn, &entity.Device{ID: deviceID})
+
+	removed := c.Disconnect(deviceID, nil)
+
+	if !removed {
+		t.Fatal("expected Disconnect(deviceID, nil) to force-remove whatever is registered")
+	}
+	if _, ok := c.Get(deviceID); ok {
+		t.Fatal("expected no connection after forced removal")
 	}
 }
 

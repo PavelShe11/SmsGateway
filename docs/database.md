@@ -64,13 +64,16 @@
 | `token_hash`     | varchar           | Хеш device_token (bcrypt)                                                |
 | `name`           | varchar           | Модель устройства                                                        |
 | `is_active`      | boolean           | Включена ли отправка SMS                                                 |
-| `to_sim`         | integer           | Дефолтный слот SIM: `-2` дефолтная, `-1` случайная, `0+` конкретный слот |
+| `default_sim_id` | uuid (FK → sims)  | SIM по умолчанию для отправки без явного выбора; `NULL` — авто (слот выбирает ОС) |
 | `battery`        | integer           | Уровень заряда (%)                                                       |
 | `is_charging`    | boolean           | Статус зарядки                                                           |
 | `is_online`      | boolean           | Статус подключения                                                       |
 | `last_online_at` | timestamp         | Последний отклик                                                         |
-| `sim_list`       | jsonb             | Список SIM: `[{ slot, operator }]`                                       |
 | `created_at`     | timestamp         | Дата подключения                                                         |
+
+> Список SIM устройства не хранится на `devices` — он живёт в таблице `sims` (единственный источник истины) и отдаётся панели живым подзапросом при чтении устройства.
+>
+> `default_sim_id` ссылается на конкретную строку `sims` (identity — номер телефона), а не на физический slot: slot нестабилен — перестановка SIM-лотка меняет, какая карта сейчас в слоте N, и числовая настройка молча указывала бы на другую карту. `ON DELETE SET NULL` — если выбранная SIM удаляется из `sims`, настройка тихо откатывается в "авто".
 
 ---
 
@@ -122,7 +125,7 @@ SIM-карты идентифицируются по UUID, что позволя
 | `id`             | uuid (PK)                   | Идентификатор                                                                                                                                        |
 | `user_id`        | uuid (FK → users)           | Владелец                                                                                                                                             |
 | `message`        | text                        | Текст сообщения                                                                                                                                      |
-| `phone_number`   | varchar                     | Номер телефона                                                                                                                                       |
+| `correspondent_phone_number` | varchar          | Номер телефона собеседника: получателя для `outgoing`, отправителя для `incoming`                                                                    |
 | `direction`      | enum                        | Направление: `outgoing` / `incoming`                                                                                                                 |
 | `status`         | varchar (FK → sms_statuses) | Статус (см. ниже)                                                                                                                                    |
 | `device_id`      | uuid (FK → devices, null)   | Запрошенное устройство. Устройство, через которое отправитель хотел отправить SMS. Если не указано — любое доступное.                                |
@@ -200,12 +203,11 @@ erDiagram
         varchar token_hash
         varchar name
         boolean is_active
-        integer to_sim
+        uuid default_sim_id FK
         integer battery
         boolean is_charging
         boolean is_online
         timestamp last_online_at
-        jsonb sim_list
         timestamp created_at
     }
 
@@ -220,7 +222,7 @@ erDiagram
         uuid id PK
         uuid user_id FK
         text message
-        varchar phone_number
+        varchar correspondent_phone_number
         enum direction
         varchar status
         uuid device_id FK
@@ -247,6 +249,7 @@ erDiagram
     users ||--o{ sms : ""
     users ||--o{ api_keys : ""
     devices ||--o{ sims : ""
+    sims ||--o| devices : "default_sim_id"
     devices ||--o{ sms : "device_id"
     devices ||--o{ sms : "device_took_id"
     sims ||--o{ sms : "sim_id"

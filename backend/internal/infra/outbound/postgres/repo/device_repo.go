@@ -3,7 +3,6 @@ package repo
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
@@ -24,17 +23,14 @@ func NewDeviceRepo(db *sqlx.DB) *DeviceRepo {
 func mapDevice(row sqlcdb.Device) *entity.Device {
 	d := &entity.Device{
 		ID:             row.ID,
-		UserID:         row.UserID,
-		TokenHash:      row.TokenHash,
+		UserID:         nullUUIDToPtr(row.UserID),
 		Name:           row.Name,
 		ShortID:        row.ShortID,
 		IsActive:       row.IsActive,
-		ToSim:          row.ToSim,
-		SmsDelay:       row.SmsDelay,
+		DefaultSimID:   nullUUIDToPtr(row.DefaultSimID),
 		Battery:        row.Battery,
 		IsCharging:     row.IsCharging,
 		IsOnline:       row.IsOnline,
-		SimList:        entity.ParseSimList(row.SimList),
 		CreatedAt:      row.CreatedAt,
 		AgentVersion:   nullStringToPtr(row.AgentVersion),
 		AndroidVersion: nullStringToPtr(row.AndroidVersion),
@@ -49,18 +45,15 @@ func mapDevice(row sqlcdb.Device) *entity.Device {
 func mapDeviceListRow(row sqlcdb.FindAllDevicesByUserIDRow) *entity.Device {
 	d := &entity.Device{
 		ID:             row.ID,
-		UserID:         row.UserID,
-		TokenHash:      row.TokenHash,
+		UserID:         nullUUIDToPtr(row.UserID),
 		Name:           row.Name,
 		ShortID:        row.ShortID,
 		IsActive:       row.IsActive,
-		ToSim:          row.ToSim,
-		SmsDelay:       row.SmsDelay,
+		DefaultSimID:   nullUUIDToPtr(row.DefaultSimID),
 		Battery:        row.Battery,
 		IsCharging:     row.IsCharging,
 		IsOnline:       row.IsOnline,
 		Queue:          row.Queue,
-		SimList:        entity.ParseSimList(row.SimList),
 		CreatedAt:      row.CreatedAt,
 		AgentVersion:   nullStringToPtr(row.AgentVersion),
 		AndroidVersion: nullStringToPtr(row.AndroidVersion),
@@ -75,18 +68,15 @@ func mapDeviceListRow(row sqlcdb.FindAllDevicesByUserIDRow) *entity.Device {
 func mapDeviceByIDRow(row sqlcdb.FindDeviceByIDRow) *entity.Device {
 	d := &entity.Device{
 		ID:             row.ID,
-		UserID:         row.UserID,
-		TokenHash:      row.TokenHash,
+		UserID:         nullUUIDToPtr(row.UserID),
 		Name:           row.Name,
 		ShortID:        row.ShortID,
 		IsActive:       row.IsActive,
-		ToSim:          row.ToSim,
-		SmsDelay:       row.SmsDelay,
+		DefaultSimID:   nullUUIDToPtr(row.DefaultSimID),
 		Battery:        row.Battery,
 		IsCharging:     row.IsCharging,
 		IsOnline:       row.IsOnline,
 		Queue:          row.Queue,
-		SimList:        entity.ParseSimList(row.SimList),
 		CreatedAt:      row.CreatedAt,
 		AgentVersion:   nullStringToPtr(row.AgentVersion),
 		AndroidVersion: nullStringToPtr(row.AndroidVersion),
@@ -98,14 +88,89 @@ func mapDeviceByIDRow(row sqlcdb.FindDeviceByIDRow) *entity.Device {
 	return d
 }
 
-func (r *DeviceRepo) FindAllByUserID(ctx context.Context, userID uuid.UUID) ([]*entity.Device, error) {
-	rows, err := r.q.FindAllDevicesByUserID(ctx, userID)
+func simInfoFromRow(row sqlcdb.Sim) entity.SimInfo {
+	var slot int
+	if row.Slot.Valid {
+		slot = int(row.Slot.Int32)
+	}
+	return entity.SimInfo{
+		ID:          row.ID.String(),
+		Slot:        slot,
+		Operator:    row.Operator,
+		CarrierID:   nullInt32ToPtr(row.CarrierID),
+		PhoneNumber: nullStringToPtr(row.PhoneNumber),
+	}
+}
+
+// simListByDeviceIDs грузит SIM для набора устройств одним батч-запросом (вместо N+1)
+// и группирует их по device_id. Заменяет прежний jsonb_agg/jsonb_build_object в SQL —
+// sqlc не может типизировать вычисляемый jsonb-подзапрос, поэтому колонка приходила как
+// any/[]byte и требовала ручного json.Unmarshal в Go без проверки типов на компиляции.
+func (r *DeviceRepo) simListByDeviceIDs(ctx context.Context, deviceIDs []uuid.UUID) (map[uuid.UUID][]entity.SimInfo, error) {
+	if len(deviceIDs) == 0 {
+		return nil, nil
+	}
+	rows, err := r.q.GetSimsByDeviceIDs(ctx, deviceIDs)
 	if err != nil {
 		return nil, err
 	}
+	result := make(map[uuid.UUID][]entity.SimInfo, len(deviceIDs))
+	for _, row := range rows {
+		if !row.DeviceID.Valid {
+			continue
+		}
+		result[row.DeviceID.UUID] = append(result[row.DeviceID.UUID], simInfoFromRow(row))
+	}
+	return result, nil
+}
+
+func mapDeviceByAndroidIDRow(row sqlcdb.FindDeviceByAndroidIDRow) *entity.Device {
+	d := &entity.Device{
+		ID:             row.ID,
+		UserID:         nullUUIDToPtr(row.UserID),
+		Name:           row.Name,
+		ShortID:        row.ShortID,
+		IsActive:       row.IsActive,
+		DefaultSimID:   nullUUIDToPtr(row.DefaultSimID),
+		Battery:        row.Battery,
+		IsCharging:     row.IsCharging,
+		IsOnline:       row.IsOnline,
+		Queue:          row.Queue,
+		CreatedAt:      row.CreatedAt,
+		AgentVersion:   nullStringToPtr(row.AgentVersion),
+		AndroidVersion: nullStringToPtr(row.AndroidVersion),
+		AndroidID:      nullStringToPtr(row.AndroidID),
+	}
+	if row.LastOnlineAt.Valid {
+		d.LastOnlineAt = &row.LastOnlineAt.Time
+	}
+	return d
+}
+
+// FindAllByUserID — два отдельных typed-запроса вместо одного с jsonb_agg на sim_list:
+// сперва устройства, затем единым батч-запросом SIM всех этих устройств (см.
+// simListByDeviceIDs), группировка — в Go. Сигнатура метода не меняется, меняется
+// только то, как собирается результат.
+func (r *DeviceRepo) FindAllByUserID(ctx context.Context, userID uuid.UUID) ([]*entity.Device, error) {
+	rows, err := r.q.FindAllDevicesByUserID(ctx, uuid.NullUUID{UUID: userID, Valid: true})
+	if err != nil {
+		return nil, err
+	}
+
+	deviceIDs := make([]uuid.UUID, len(rows))
+	for i, row := range rows {
+		deviceIDs[i] = row.ID
+	}
+	simsByDevice, err := r.simListByDeviceIDs(ctx, deviceIDs)
+	if err != nil {
+		return nil, err
+	}
+
 	devices := make([]*entity.Device, 0, len(rows))
 	for _, row := range rows {
-		devices = append(devices, mapDeviceListRow(row))
+		d := mapDeviceListRow(row)
+		d.SimList = simsByDevice[row.ID]
+		devices = append(devices, d)
 	}
 	return devices, nil
 }
@@ -113,7 +178,7 @@ func (r *DeviceRepo) FindAllByUserID(ctx context.Context, userID uuid.UUID) ([]*
 func (r *DeviceRepo) FindByID(ctx context.Context, id, userID uuid.UUID) (*entity.Device, error) {
 	row, err := r.q.FindDeviceByID(ctx, sqlcdb.FindDeviceByIDParams{
 		ID:     id,
-		UserID: userID,
+		UserID: uuid.NullUUID{UUID: userID, Valid: true},
 	})
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -121,22 +186,44 @@ func (r *DeviceRepo) FindByID(ctx context.Context, id, userID uuid.UUID) (*entit
 		}
 		return nil, err
 	}
-	return mapDeviceByIDRow(row), nil
+
+	d := mapDeviceByIDRow(row)
+	simsByDevice, err := r.simListByDeviceIDs(ctx, []uuid.UUID{id})
+	if err != nil {
+		return nil, err
+	}
+	d.SimList = simsByDevice[id]
+	return d, nil
 }
 
-func (r *DeviceRepo) UpdateSettings(ctx context.Context, id, userID uuid.UUID, isActive *bool, toSim *int32, smsDelay *int32, name *string) error {
+// FindByIDRaw возвращает устройство без фильтра по владельцу — нужен для auth-путей,
+// где текущий владелец сессии ещё неизвестен на момент лукапа (устройство может быть
+// отвязано, т.е. devices.user_id = NULL).
+func (r *DeviceRepo) FindByIDRaw(ctx context.Context, id uuid.UUID) (*entity.Device, error) {
+	row, err := r.q.FindDeviceByIDRaw(ctx, id)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, apperr.ErrNotFound
+		}
+		return nil, err
+	}
+	return mapDevice(row), nil
+}
+
+// UpdateSettings — clearDefaultSim=true сбрасывает default_sim_id в NULL ("авто"),
+// defaultSimID!=nil выставляет конкретную SIM; оба варианта взаимоисключающие
+// (см. EditDevice, разбирающий строку запроса в эту пару).
+func (r *DeviceRepo) UpdateSettings(ctx context.Context, id, userID uuid.UUID, isActive *bool, clearDefaultSim bool, defaultSimID *uuid.UUID, name *string) error {
 	params := sqlcdb.UpdateDeviceSettingsParams{
-		ID:     id,
-		UserID: userID,
+		ID:              id,
+		UserID:          uuid.NullUUID{UUID: userID, Valid: true},
+		ClearDefaultSim: clearDefaultSim,
 	}
 	if isActive != nil {
 		params.IsActive = sql.NullBool{Bool: *isActive, Valid: true}
 	}
-	if toSim != nil {
-		params.ToSim = sql.NullInt32{Int32: *toSim, Valid: true}
-	}
-	if smsDelay != nil {
-		params.SmsDelay = sql.NullInt32{Int32: *smsDelay, Valid: true}
+	if defaultSimID != nil {
+		params.DefaultSimID = uuid.NullUUID{UUID: *defaultSimID, Valid: true}
 	}
 	if name != nil {
 		params.Name = sql.NullString{String: *name, Valid: true}
@@ -147,14 +234,13 @@ func (r *DeviceRepo) UpdateSettings(ctx context.Context, id, userID uuid.UUID, i
 func (r *DeviceRepo) Delete(ctx context.Context, id, userID uuid.UUID) error {
 	return r.q.DeleteDevice(ctx, sqlcdb.DeleteDeviceParams{
 		ID:     id,
-		UserID: userID,
+		UserID: uuid.NullUUID{UUID: userID, Valid: true},
 	})
 }
 
-func (r *DeviceRepo) Create(ctx context.Context, userID uuid.UUID, name, tokenHash, shortID, androidID string) (*entity.Device, error) {
+func (r *DeviceRepo) Create(ctx context.Context, userID uuid.UUID, name, shortID, androidID string) (*entity.Device, error) {
 	row, err := r.q.CreateDevice(ctx, sqlcdb.CreateDeviceParams{
-		UserID:    userID,
-		TokenHash: tokenHash,
+		UserID:    uuid.NullUUID{UUID: userID, Valid: true},
 		Name:      name,
 		ShortID:   shortID,
 		AndroidID: sql.NullString{String: androidID, Valid: androidID != ""},
@@ -165,27 +251,11 @@ func (r *DeviceRepo) Create(ctx context.Context, userID uuid.UUID, name, tokenHa
 	return mapDevice(row), nil
 }
 
-func (r *DeviceRepo) FindByTokenHash(ctx context.Context, tokenHash string) (*entity.Device, error) {
-	row, err := r.q.FindDeviceByTokenHash(ctx, tokenHash)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, apperr.ErrNotFound
-		}
-		return nil, err
-	}
-	return mapDevice(row), nil
-}
-
-func (r *DeviceRepo) UpdateHeartbeat(ctx context.Context, id uuid.UUID, battery int32, isCharging bool, simList []entity.SimInfo, agentVersion, androidVersion *string) error {
-	simListJSON, err := json.Marshal(simList)
-	if err != nil {
-		return err
-	}
+func (r *DeviceRepo) UpdateHeartbeat(ctx context.Context, id uuid.UUID, battery int32, isCharging bool, agentVersion, androidVersion *string) error {
 	return r.q.UpdateDeviceHeartbeat(ctx, sqlcdb.UpdateDeviceHeartbeatParams{
 		ID:             id,
 		Battery:        battery,
 		IsCharging:     isCharging,
-		SimList:        simListJSON,
 		AgentVersion:   sql.NullString{String: ptrStr(agentVersion), Valid: agentVersion != nil},
 		AndroidVersion: sql.NullString{String: ptrStr(androidVersion), Valid: androidVersion != nil},
 	})
@@ -198,7 +268,6 @@ func ptrStr(s *string) string {
 	return *s
 }
 
-
 func (r *DeviceRepo) SetOnline(ctx context.Context, id uuid.UUID, isOnline bool) error {
 	return r.q.SetDeviceOnline(ctx, sqlcdb.SetDeviceOnlineParams{
 		ID:       id,
@@ -206,72 +275,43 @@ func (r *DeviceRepo) SetOnline(ctx context.Context, id uuid.UUID, isOnline bool)
 	})
 }
 
-func mapDeviceByUserIDAndAndroidIDRow(row sqlcdb.FindDeviceByUserIDAndAndroidIDRow) *entity.Device {
-	d := &entity.Device{
-		ID:             row.ID,
-		UserID:         row.UserID,
-		TokenHash:      row.TokenHash,
-		Name:           row.Name,
-		ShortID:        row.ShortID,
-		IsActive:       row.IsActive,
-		ToSim:          row.ToSim,
-		SmsDelay:       row.SmsDelay,
-		Battery:        row.Battery,
-		IsCharging:     row.IsCharging,
-		IsOnline:       row.IsOnline,
-		Queue:          row.Queue,
-		SimList:        entity.ParseSimList(row.SimList),
-		CreatedAt:      row.CreatedAt,
-		AgentVersion:   nullStringToPtr(row.AgentVersion),
-		AndroidVersion: nullStringToPtr(row.AndroidVersion),
-		AndroidID:      nullStringToPtr(row.AndroidID),
-	}
-	if row.LastOnlineAt.Valid {
-		d.LastOnlineAt = &row.LastOnlineAt.Time
-	}
-	return d
-}
-
-func (r *DeviceRepo) FindByUserIDAndAndroidID(ctx context.Context, userID uuid.UUID, androidID string) (*entity.Device, error) {
-	row, err := r.q.FindDeviceByUserIDAndAndroidID(ctx, sqlcdb.FindDeviceByUserIDAndAndroidIDParams{
-		UserID:    userID,
-		AndroidID: sql.NullString{String: androidID, Valid: true},
-	})
+// FindByAndroidID ищет физическую строку devices по android_id — единственному, не
+// привязанному к аккаунту identity устройства в новой модели (см. legacyBuggyAndroidID
+// исключение в service/devices.go).
+func (r *DeviceRepo) FindByAndroidID(ctx context.Context, androidID string) (*entity.Device, error) {
+	row, err := r.q.FindDeviceByAndroidID(ctx, sql.NullString{String: androidID, Valid: true})
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, apperr.ErrNotFound
 		}
 		return nil, err
 	}
-	return mapDeviceByUserIDAndAndroidIDRow(row), nil
+	return mapDeviceByAndroidIDRow(row), nil
 }
 
-func (r *DeviceRepo) Rebind(ctx context.Context, id uuid.UUID, tokenHash string) (*entity.Device, error) {
-	row, err := r.q.RebindDevice(ctx, sqlcdb.RebindDeviceParams{
-		ID:        id,
-		TokenHash: tokenHash,
+// SetOwner переставляет devices.user_id — nil означает "отвязано, но не удалено".
+func (r *DeviceRepo) SetOwner(ctx context.Context, deviceID uuid.UUID, userID *uuid.UUID) error {
+	return r.q.SetDeviceOwner(ctx, sqlcdb.SetDeviceOwnerParams{
+		ID:     deviceID,
+		UserID: ptrToNullUUID(userID),
 	})
-	if err != nil {
-		return nil, err
-	}
-	return mapDevice(row), nil
 }
 
-// FindUserIDByDeviceID возвращает владельца устройства. Используется во внутренних,
-// уже аутентифицированных по device_token путях (например heartbeat), где userID ещё не известен.
-func (r *DeviceRepo) FindUserIDByDeviceID(ctx context.Context, deviceID uuid.UUID) (uuid.UUID, error) {
+// FindUserIDByDeviceID возвращает текущего владельца устройства (nil — отвязано).
+// Используется во внутренних, уже аутентифицированных по device_token путях (heartbeat).
+func (r *DeviceRepo) FindUserIDByDeviceID(ctx context.Context, deviceID uuid.UUID) (*uuid.UUID, error) {
 	userID, err := r.q.GetDeviceUserID(ctx, deviceID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return uuid.Nil, apperr.ErrNotFound
+			return nil, apperr.ErrNotFound
 		}
-		return uuid.Nil, err
+		return nil, err
 	}
-	return userID, nil
+	return nullUUIDToPtr(userID), nil
 }
 
 func (r *DeviceRepo) GetStatsSummary(ctx context.Context, userID uuid.UUID) (entity.DeviceStatsSummary, error) {
-	row, err := r.q.GetDeviceStatsSummary(ctx, userID)
+	row, err := r.q.GetDeviceStatsSummary(ctx, uuid.NullUUID{UUID: userID, Valid: true})
 	if err != nil {
 		return entity.DeviceStatsSummary{}, err
 	}
@@ -283,7 +323,7 @@ func (r *DeviceRepo) GetStatsSummary(ctx context.Context, userID uuid.UUID) (ent
 }
 
 func (r *DeviceRepo) GetMinBatteryDevice(ctx context.Context, userID uuid.UUID) (*entity.MinBatteryDevice, error) {
-	row, err := r.q.GetMinBatteryDevice(ctx, userID)
+	row, err := r.q.GetMinBatteryDevice(ctx, uuid.NullUUID{UUID: userID, Valid: true})
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil
