@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
@@ -46,6 +47,14 @@ func (f *fakeDeviceSender) SendRestartCommand(deviceID uuid.UUID) bool {
 }
 func (f *fakeDeviceSender) SendDeviceState(deviceID uuid.UUID, isActive bool) {}
 
+type fakeSmsDispatcher struct {
+	dispatchedFor []uuid.UUID
+}
+
+func (f *fakeSmsDispatcher) DispatchNextSmsForUser(ctx context.Context, userID uuid.UUID) {
+	f.dispatchedFor = append(f.dispatchedFor, userID)
+}
+
 func TestDevicesHandler_RestartDevice_DeviceOnline_Returns204(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	deviceID, userID := uuid.New(), uuid.New()
@@ -53,6 +62,7 @@ func TestDevicesHandler_RestartDevice_DeviceOnline_Returns204(t *testing.T) {
 	h := NewDevicesHandler(
 		fakeDeviceServiceInterface{device: &entity.Device{ID: deviceID, UserID: &userID}},
 		sender,
+		&fakeSmsDispatcher{},
 		"",
 		zap.NewNop(),
 	)
@@ -81,6 +91,7 @@ func TestDevicesHandler_RestartDevice_DeviceOffline_Returns409(t *testing.T) {
 	h := NewDevicesHandler(
 		fakeDeviceServiceInterface{device: &entity.Device{ID: deviceID, UserID: &userID}},
 		sender,
+		&fakeSmsDispatcher{},
 		"",
 		zap.NewNop(),
 	)
@@ -95,5 +106,51 @@ func TestDevicesHandler_RestartDevice_DeviceOffline_Returns409(t *testing.T) {
 
 	if w.Code != http.StatusConflict {
 		t.Fatalf("expected 409, got %d", w.Code)
+	}
+}
+
+// Триггер 4 (docs/sms-dispatch-design.md §5): бэклог раздаётся только на переходе
+// is_active false → true, не на каждом PATCH с is_active: true.
+func TestDevicesHandler_EditDevice_DispatchesOnlyOnActivation(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for _, tc := range []struct {
+		body         string
+		wasActive    bool
+		wantDispatch bool
+	}{
+		{`{"is_active":true}`, false, true},
+		{`{"is_active":true}`, true, false},
+		{`{"is_active":false}`, true, false},
+		{`{"name":"phone"}`, false, false},
+	} {
+		deviceID, userID := uuid.New(), uuid.New()
+		dispatcher := &fakeSmsDispatcher{}
+		h := NewDevicesHandler(
+			fakeDeviceServiceInterface{device: &entity.Device{ID: deviceID, UserID: &userID, IsActive: tc.wasActive}},
+			&fakeDeviceSender{},
+			dispatcher,
+			"",
+			zap.NewNop(),
+		)
+
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest(http.MethodPatch, "/devices/"+deviceID.String(), strings.NewReader(tc.body))
+		c.Request.Header.Set("Content-Type", "application/json")
+		c.Set("device_id", deviceID)
+		c.Set("user_id", userID)
+
+		h.EditDevice(c)
+		c.Writer.WriteHeaderNow()
+
+		if w.Code != http.StatusNoContent {
+			t.Fatalf("%s (was_active=%v): expected 204, got %d", tc.body, tc.wasActive, w.Code)
+		}
+		if got := len(dispatcher.dispatchedFor) == 1; got != tc.wantDispatch {
+			t.Fatalf("%s (was_active=%v): dispatch called=%v, want %v", tc.body, tc.wasActive, got, tc.wantDispatch)
+		}
+		if tc.wantDispatch && dispatcher.dispatchedFor[0] != userID {
+			t.Fatalf("%s: dispatched for %s, want %s", tc.body, dispatcher.dispatchedFor[0], userID)
+		}
 	}
 }

@@ -29,15 +29,23 @@ type DeviceSenderInterface interface {
 	SendDeviceState(deviceID uuid.UUID, isActive bool)
 }
 
+// DeviceSmsDispatcher — интерфейс, нужный хендлеру, чтобы раздать накопленные
+// SMS-задачи после реактивации устройства (триггер 4, docs/sms-dispatch-design.md §5).
+// Координация здесь, а не в DeviceService: сервисы одного слоя не зависят друг от друга.
+type DeviceSmsDispatcher interface {
+	DispatchNextSmsForUser(ctx context.Context, userID uuid.UUID)
+}
+
 type DevicesHandler struct {
 	svc    DeviceServiceInterface
 	sender DeviceSenderInterface
+	smsSvc DeviceSmsDispatcher
 	apiURL string
 	log    *zap.Logger
 }
 
-func NewDevicesHandler(svc DeviceServiceInterface, sender DeviceSenderInterface, apiURL string, log *zap.Logger) *DevicesHandler {
-	return &DevicesHandler{svc: svc, sender: sender, apiURL: apiURL, log: log.Named("devices-handler")}
+func NewDevicesHandler(svc DeviceServiceInterface, sender DeviceSenderInterface, smsSvc DeviceSmsDispatcher, apiURL string, log *zap.Logger) *DevicesHandler {
+	return &DevicesHandler{svc: svc, sender: sender, smsSvc: smsSvc, apiURL: apiURL, log: log.Named("devices-handler")}
 }
 
 // ── Request / Response structs ────────────────────────────────────────
@@ -256,6 +264,23 @@ func (h *DevicesHandler) EditDevice(c *gin.Context) {
 	}
 	userID := userIDVal.(uuid.UUID)
 
+	// Триггер 4 (§5) срабатывает только на переходе false → true, поэтому текущее
+	// значение читаем ДО апдейта — после него оно уже новое.
+	activating := false
+	if req.IsActive != nil && *req.IsActive {
+		before, err := h.svc.GetByID(c.Request.Context(), id, userID)
+		if err != nil {
+			if errors.Is(err, apperr.ErrNotFound) {
+				c.JSON(http.StatusNotFound, gin.H{"error": "device not found"})
+				return
+			}
+			h.log.Error("get device failed", zap.String("id", id.String()), zap.Error(err))
+			common.RespondInternalError(c)
+			return
+		}
+		activating = !before.IsActive
+	}
+
 	if err := h.svc.EditDevice(c.Request.Context(), id, userID, req.IsActive, req.DefaultSimID, req.Name); err != nil {
 		if errors.Is(err, apperr.ErrInvalidSimID) {
 			common.RespondInvalidRequest(c, "invalid default_sim_id format")
@@ -268,6 +293,10 @@ func (h *DevicesHandler) EditDevice(c *gin.Context) {
 
 	if req.IsActive != nil {
 		h.sender.SendDeviceState(id, *req.IsActive)
+	}
+	if activating {
+		// Устройство включили — раздаём накопившийся бэклог (§5, триггер 4).
+		h.smsSvc.DispatchNextSmsForUser(c.Request.Context(), userID)
 	}
 
 	c.Status(http.StatusNoContent)

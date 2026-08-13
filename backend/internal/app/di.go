@@ -316,6 +316,7 @@ func (d *diContainer) DeviceHandler() *handler.DevicesHandler {
 		d.deviceHandler = handler.NewDevicesHandler(
 			d.DeviceService(),
 			d.WsSender(),
+			d.SmsService(),
 			d.Config().HTTP.ApiURL,
 			d.Logger(),
 		)
