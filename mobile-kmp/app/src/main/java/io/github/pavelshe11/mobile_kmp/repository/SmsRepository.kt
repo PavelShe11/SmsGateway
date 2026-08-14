@@ -76,7 +76,7 @@ class SmsRepository(
                 item.error,
                 token = accountSettings.deviceToken,
                 baseUrl = accountSettings.serverUrl
-            ).onSuccess { queue.removeOutgoing(item.smsId) }
+            ).onSuccess { if (item.status in terminalStatuses) queue.removeOutgoing(item.smsId) }
         }
     }
 

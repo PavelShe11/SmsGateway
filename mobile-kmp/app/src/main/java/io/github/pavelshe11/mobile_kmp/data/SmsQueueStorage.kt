@@ -17,9 +17,14 @@ class SmsQueueStorage(
     private val mutex = Mutex()
     private val instances = mutableMapOf<String, SmsQueue>()
 
-    val accountIds: Set<String> get() = instances.keys
+    // Источник истины — диск, а не кэш инстансов: после рестарта приложения кэш пуст,
+    // и недренированные аккаунты иначе не находятся.
+    val accountIds: Set<String>
+        get() = context.filesDir.list().orEmpty()
+            .filter { it.startsWith(QUEUE_PREFIX) && it.endsWith(SUFFIX) }
+            .mapTo(mutableSetOf()) { it.removeSurrounding(QUEUE_PREFIX, SUFFIX) }
 
-    internal fun file(userId: String): File = File(context.filesDir, "${QUEUE_PREFIX}$userId.json")
+    internal fun file(userId: String): File = File(context.filesDir, "$QUEUE_PREFIX$userId$SUFFIX")
 
     suspend fun forAccount(userId: String): SmsQueue = mutex.withLock {
         instances.getOrPut(userId) { SmsQueue.open(file(userId)) }
@@ -32,5 +37,6 @@ class SmsQueueStorage(
 
     companion object {
         private const val QUEUE_PREFIX = "sms_queue_"
+        private const val SUFFIX = ".json"
     }
 }
