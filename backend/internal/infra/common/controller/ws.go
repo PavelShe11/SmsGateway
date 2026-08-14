@@ -7,7 +7,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 	"go.uber.org/zap"
@@ -30,7 +29,7 @@ type EventHandler func(ctx context.Context, deviceID uuid.UUID, data json.RawMes
 
 type wsConn struct {
 	conn    *websocket.Conn
-	device  *entity.Device
+	userID  uuid.UUID
 	writeMu sync.Mutex
 }
 
@@ -62,10 +61,10 @@ func (ws *Ws) On(event string, h EventHandler) *Ws {
 	return ws
 }
 
-func (ws *Ws) Register(deviceID uuid.UUID, conn *websocket.Conn, device *entity.Device) {
+func (ws *Ws) Register(deviceID uuid.UUID, conn *websocket.Conn, userID uuid.UUID) {
 	ws.mu.Lock()
 	defer ws.mu.Unlock()
-	ws.conns[deviceID] = &wsConn{conn: conn, device: device}
+	ws.conns[deviceID] = &wsConn{conn: conn, userID: userID}
 }
 
 // Disconnect закрывает и удаляет соединение устройства. Если conn != nil,
@@ -93,26 +92,30 @@ func (ws *Ws) Kick(deviceID uuid.UUID) {
 	ws.Disconnect(deviceID, nil)
 }
 
-func (ws *Ws) Get(deviceID uuid.UUID) (*entity.Device, bool) {
+// Get возвращает userID, за которым числится текущее соединение устройства.
+// Не источник данных о самом устройстве — за этим в репозиторий.
+func (ws *Ws) Get(deviceID uuid.UUID) (uuid.UUID, bool) {
 	ws.mu.RLock()
 	defer ws.mu.RUnlock()
 	entry, ok := ws.conns[deviceID]
 	if !ok {
-		return nil, false
+		return uuid.Nil, false
 	}
-	return entry.device, true
+	return entry.userID, true
 }
 
-func (ws *Ws) ConnectedDevicesForUser(userID uuid.UUID) []*entity.Device {
+// ConnectedDevicesForUser возвращает ID подключённых устройств пользователя.
+// Актуальное состояние самих устройств — за DeviceLookup/репозиторием, не здесь.
+func (ws *Ws) ConnectedDevicesForUser(userID uuid.UUID) []uuid.UUID {
 	ws.mu.RLock()
 	defer ws.mu.RUnlock()
-	var devices []*entity.Device
-	for _, entry := range ws.conns {
-		if entry.device.UserID != nil && *entry.device.UserID == userID {
-			devices = append(devices, entry.device)
+	var deviceIDs []uuid.UUID
+	for deviceID, entry := range ws.conns {
+		if entry.userID == userID {
+			deviceIDs = append(deviceIDs, deviceID)
 		}
 	}
-	return devices
+	return deviceIDs
 }
 
 func (ws *Ws) entry(deviceID uuid.UUID) (*wsConn, bool) {

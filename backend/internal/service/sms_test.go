@@ -10,11 +10,11 @@ import (
 )
 
 type fakeSmsDeviceLocator struct {
-	devices []*entity.Device
+	deviceIDs []uuid.UUID
 }
 
-func (f fakeSmsDeviceLocator) ConnectedDevicesForUser(uuid.UUID) []*entity.Device {
-	return f.devices
+func (f fakeSmsDeviceLocator) ConnectedDevicesForUser(uuid.UUID) []uuid.UUID {
+	return f.deviceIDs
 }
 
 func TestSmsService_DispatchNextSmsForUser_NoConnectedDevices_NoOp(t *testing.T) {
@@ -26,7 +26,7 @@ func TestSmsService_DispatchNextSmsForUser_NoConnectedDevices_NoOp(t *testing.T)
 type fakeTransport struct{}
 
 func (f *fakeTransport) SendSmsTask(deviceID uuid.UUID, sms *entity.Sms) error { return nil }
-func (f *fakeTransport) ConnectedDevicesForUser(userID uuid.UUID) []*entity.Device {
+func (f *fakeTransport) ConnectedDevicesForUser(userID uuid.UUID) []uuid.UUID {
 	return nil
 }
 

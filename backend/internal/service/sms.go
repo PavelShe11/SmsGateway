@@ -40,10 +40,11 @@ type ListSmsParams struct {
 	SortDesc                 bool
 }
 
-// SmsDeviceLocator — часть WsHub, нужная сервису для поиска подключённых
-// устройств пользователя.
+// SmsDeviceLocator — часть WsHub, нужная сервису для поиска ID подключённых
+// устройств пользователя. Актуальное состояние устройства хаб не хранит —
+// за ним сервис идёт в DeviceLookup.
 type SmsDeviceLocator interface {
-	ConnectedDevicesForUser(userID uuid.UUID) []*entity.Device
+	ConnectedDevicesForUser(userID uuid.UUID) []uuid.UUID
 }
 
 // SmsSender — часть sender.Ws, нужная сервису для отправки задачи на SMS.
@@ -117,7 +118,12 @@ func (s *SmsService) DispatchNextSmsForUser(ctx context.Context, userID uuid.UUI
 	if s.hub == nil {
 		return
 	}
-	for _, device := range s.hub.ConnectedDevicesForUser(userID) {
+	for _, deviceID := range s.hub.ConnectedDevicesForUser(userID) {
+		device, err := s.deviceLookup.FindByIDRaw(ctx, deviceID)
+		if err != nil {
+			s.log.Warn("device lookup failed, skipping next-sms dispatch", zap.String("device_id", deviceID.String()), zap.Error(err))
+			continue
+		}
 		s.DispatchNextSmsForDevice(ctx, device)
 	}
 }

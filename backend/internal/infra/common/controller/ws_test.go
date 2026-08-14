@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 	"go.uber.org/zap"
@@ -46,7 +45,7 @@ func TestWsController_Disconnect_SameConn_Removes(t *testing.T) {
 	deviceID := uuid.New()
 	conn := newTestWsConn(t)
 
-	c.Register(deviceID, conn, &entity.Device{ID: deviceID})
+	c.Register(deviceID, conn, uuid.New())
 
 	removed := c.Disconnect(deviceID, conn)
 
@@ -64,17 +63,17 @@ func TestWsController_Disconnect_StaleConn_DoesNotRemoveNewer(t *testing.T) {
 	userID := uuid.New()
 	var oldConn, newConn websocket.Conn
 
-	c.Register(deviceID, &oldConn, &entity.Device{ID: deviceID, UserID: &userID})
-	c.Register(deviceID, &newConn, &entity.Device{ID: deviceID, UserID: &userID})
+	c.Register(deviceID, &oldConn, userID)
+	c.Register(deviceID, &newConn, userID)
 
 	removed := c.Disconnect(deviceID, &oldConn)
 
 	if removed {
 		t.Fatal("stale connection must not report removal")
 	}
-	devices := c.ConnectedDevicesForUser(userID)
-	if len(devices) != 1 {
-		t.Fatalf("expected the newer registration to survive, got %d devices", len(devices))
+	deviceIDs := c.ConnectedDevicesForUser(userID)
+	if len(deviceIDs) != 1 {
+		t.Fatalf("expected the newer registration to survive, got %d devices", len(deviceIDs))
 	}
 }
 
@@ -83,7 +82,7 @@ func TestWsController_Disconnect_NilConn_ForcesRemoval(t *testing.T) {
 	deviceID := uuid.New()
 	conn := newTestWsConn(t)
 
-	c.Register(deviceID, conn, &entity.Device{ID: deviceID})
+	c.Register(deviceID, conn, uuid.New())
 
 	removed := c.Disconnect(deviceID, nil)
 

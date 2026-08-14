@@ -111,7 +111,7 @@ func (h *WsHandler) ServeWS(c *gin.Context) {
 	}
 	defer conn.Close()
 
-	h.controller.Register(device.ID, conn, device)
+	h.controller.Register(device.ID, conn, session.UserID)
 
 	ctx := c.Request.Context()
 	if err := h.deviceSvc.Connect(ctx, device, session.UserID, h.cfg.HTTP.PanelURL, h.cfg.App.Version); err != nil {
