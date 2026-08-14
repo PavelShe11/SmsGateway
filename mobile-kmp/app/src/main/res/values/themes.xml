@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Mobilekmp" parent="android:Theme.Material.Light.NoActionBar" >
+    <style name="Theme.SmsAgent" parent="android:Theme.Material.Light.NoActionBar" >
         <item name="android:backgroundTint">#000000</item>
     </style>
-    <style name="Theme.Mobilekmp.Splash" parent="Theme.SplashScreen">
+    <style name="Theme.SmsAgent.Splash" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">#000000</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
-        <item name="postSplashScreenTheme">@style/Theme.Mobilekmp</item>
+        <item name="postSplashScreenTheme">@style/Theme.SmsAgent</item>
     </style>
 </resources>

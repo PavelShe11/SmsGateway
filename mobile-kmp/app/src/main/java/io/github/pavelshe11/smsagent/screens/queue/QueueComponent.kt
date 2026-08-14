@@ -1,0 +1,60 @@
+package io.github.pavelshe11.smsagent.screens.queue
+
+import com.arkivanov.decompose.ComponentContext
+import com.arkivanov.decompose.router.slot.ChildSlot
+import com.arkivanov.decompose.router.slot.SlotNavigation
+import com.arkivanov.decompose.router.slot.activate
+import com.arkivanov.decompose.router.slot.childSlot
+import com.arkivanov.decompose.router.slot.dismiss
+import com.arkivanov.decompose.value.Value
+import com.arkivanov.essenty.lifecycle.coroutines.coroutineScope
+import com.arkivanov.mvikotlin.extensions.coroutines.stateFlow
+import dev.zacsweers.metro.Assisted
+import dev.zacsweers.metro.AssistedFactory
+import dev.zacsweers.metro.AssistedInject
+import io.github.pavelshe11.smsagent.data.PendingSmsStatus
+import io.github.pavelshe11.smsagent.store.GatewayStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+
+@AssistedInject
+class QueueComponent(
+    @Assisted componentContext: ComponentContext,
+    @Assisted val onClose: () -> Unit,
+    gatewayStore: GatewayStore,
+) : ComponentContext by componentContext {
+
+    @AssistedFactory
+    fun interface Factory {
+        fun create(componentContext: ComponentContext, onClose: () -> Unit): QueueComponent
+    }
+
+    private val scope = coroutineScope(Dispatchers.Main + SupervisorJob())
+
+    val outgoingQueue: StateFlow<List<PendingSmsStatus>> =
+        gatewayStore.stateFlow(scope)
+            .map { it.outgoingQueue }
+            .stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    private data class DetailConfig(val item: PendingSmsStatus)
+
+    private val detailNav = SlotNavigation<DetailConfig>()
+
+    val detailSheet: Value<ChildSlot<*, QueueDetailComponent>> = childSlot(
+        source = detailNav,
+        serializer = null,
+        handleBackButton = true,
+    ) { config, ctx ->
+        QueueDetailComponent(
+            componentContext = ctx,
+            item = config.item,
+            onClose = detailNav::dismiss,
+        )
+    }
+
+    fun showDetail(item: PendingSmsStatus) = detailNav.activate(DetailConfig(item))
+}

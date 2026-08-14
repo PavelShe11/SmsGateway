@@ -6,13 +6,13 @@ plugins {
 }
 
 android {
-    namespace = "io.github.pavelshe11.mobile_kmp"
+    namespace = "io.github.pavelshe11.smsagent"
     compileSdk {
         version = release(36)
     }
 
     defaultConfig {
-        applicationId = "io.github.pavelshe11.mobile_kmp"
+        applicationId = "io.github.pavelshe11.smsagent"
         minSdk = 23
         targetSdk = 36
         versionCode = 1
