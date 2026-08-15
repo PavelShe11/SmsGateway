@@ -24,6 +24,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 interface GatewayStore : Store<GatewayIntent, GatewayState, GatewayLabel>
 
@@ -159,6 +162,12 @@ private class GatewayExecutor(
 
     companion object {
         const val TAG = "GatewayExecutor"
+
+        /** Пауза перед попыткой N: две быстрые, дальше экспоненциальный рост до потолка. */
+        private val RECONNECT_DELAYS = listOf(300L, 300L, 1_000L, 2_000L, 4_000L, 6_000L)
+
+        /** Соединение, прожившее меньше этого, считаем неудачным — счётчик не сбрасываем. */
+        private val STABLE_CONNECTION = 5.seconds
     }
 
     private val mutex = Mutex()
@@ -203,6 +212,7 @@ private class GatewayExecutor(
         scope.launch(Dispatchers.Default) {
             mutex.withLock {
                 if (wsClient.status.value == Status.CONNECTED) return@withLock
+                var attempt = 0
                 while (state().connectionRequested) {
                     val account = accountRepository.activeSettingsOrNull()
                     val riskAccepted = storage.riskAccepted.first()
@@ -211,8 +221,10 @@ private class GatewayExecutor(
                         delay(5_000.milliseconds)
                         continue
                     }
+                    var connectedAt: TimeMark? = null
                     try {
                         wsClient.connect(account.serverUrl, account.deviceToken)
+                        connectedAt = TimeSource.Monotonic.markNow()
                         withContext(Dispatchers.Main) {
                             dispatch(GatewayMsg.ConnectionChanged(true))
                         }
@@ -222,11 +234,15 @@ private class GatewayExecutor(
                     } catch (_: Exception) {
                         // connection lost — wait before reconnecting
                     } finally {
+                        // сервер разорвал живое соединение (например, переподключение из панели) —
+                        // начинаем отсчёт задержек заново, чтобы вернуться почти мгновенно
+                        if ((connectedAt?.elapsedNow() ?: 0.seconds) >= STABLE_CONNECTION) attempt = 0
                         withContext(Dispatchers.Main) {
                             dispatch(GatewayMsg.ConnectionChanged(false))
                         }
                     }
-                    delay(5_000.milliseconds)
+                    delay(RECONNECT_DELAYS[attempt.coerceAtMost(RECONNECT_DELAYS.lastIndex)].milliseconds)
+                    attempt++
                 }
             }
             Log.d(TAG, "startConnection: end")
