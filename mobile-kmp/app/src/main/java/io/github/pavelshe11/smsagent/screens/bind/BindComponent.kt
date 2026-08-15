@@ -22,7 +22,6 @@ import kotlinx.coroutines.launch
 @AssistedInject
 class BindComponent(
     @Assisted componentContext: ComponentContext,
-    @Assisted private val onBound: () -> Unit,
     @Assisted("permissions") val onShowPermissions: () -> Unit,
     private val bindStoreFactory: BindStoreFactory,
     private val storage: AppStorage,
@@ -32,7 +31,6 @@ class BindComponent(
     fun interface Factory {
         fun create(
             componentContext: ComponentContext,
-            onBound: () -> Unit,
             @Assisted("permissions") onShowPermissions: () -> Unit,
         ): BindComponent
     }
@@ -52,7 +50,6 @@ class BindComponent(
         scope.launch {
             store.labels.collect { label ->
                 when (label) {
-                    BindStore.Label.Bound -> onBound()
                     is BindStore.Label.QrScanned -> Unit
                 }
             }

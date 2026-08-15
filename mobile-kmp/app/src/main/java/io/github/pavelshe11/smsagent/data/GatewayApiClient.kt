@@ -13,6 +13,7 @@ import io.ktor.http.URLBuilder
 import io.ktor.http.isSuccess
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import java.io.IOException
 
 @Serializable
 data class BindResponse(
@@ -22,6 +23,12 @@ data class BindResponse(
     @SerialName("api_url") val apiUrl: String,
     @SerialName("user_id") val userId: String,
 )
+
+/**
+ * Сервер не признал device-токен: device-сессии больше нет.
+ * Наследник IOException — иначе OkHttp не пропустит его через свой Callback.
+ */
+class UnauthorizedException : IOException("HTTP 401")
 
 @Serializable
 private data class ErrorResponse(val error: String? = null)

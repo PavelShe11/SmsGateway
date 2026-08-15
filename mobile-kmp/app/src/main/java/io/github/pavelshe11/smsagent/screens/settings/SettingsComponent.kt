@@ -8,7 +8,6 @@ import com.arkivanov.decompose.router.slot.childSlot
 import com.arkivanov.decompose.router.slot.dismiss
 import com.arkivanov.decompose.value.Value
 import com.arkivanov.essenty.lifecycle.coroutines.coroutineScope
-import com.arkivanov.mvikotlin.extensions.coroutines.labels
 import com.arkivanov.mvikotlin.extensions.coroutines.stateFlow
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
@@ -16,18 +15,15 @@ import dev.zacsweers.metro.AssistedInject
 import io.github.pavelshe11.smsagent.store.GatewayStore
 import io.github.pavelshe11.smsagent.store.GatewayState
 import io.github.pavelshe11.smsagent.store.GatewayIntent
-import io.github.pavelshe11.smsagent.store.GatewayLabel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
 @AssistedInject
 class SettingsComponent(
     @Assisted componentContext: ComponentContext,
     private val gatewayStore: GatewayStore,
-    @Assisted("unbound") private val onUnbound: () -> Unit,
     @Assisted("permissions") private val onShowSettingsDefaultApp: () -> Unit,
 ) : ComponentContext by componentContext {
 
@@ -35,7 +31,6 @@ class SettingsComponent(
     fun interface Factory {
         fun create(
             componentContext: ComponentContext,
-            @Assisted("unbound") onUnbound: () -> Unit,
             @Assisted("permissions") onShowSettingsDefaultApp: () -> Unit,
         ): SettingsComponent
     }
@@ -66,17 +61,9 @@ class SettingsComponent(
 
     fun showConfirmSheet() = confirmSheetNav.activate(ConfirmSheetConfig)
 
-    val state: StateFlow<GatewayState> = gatewayStore.stateFlow(scope)
+    fun dismissSheets() = confirmSheetNav.dismiss()
 
-    init {
-        scope.launch {
-            gatewayStore.labels.collect { label ->
-                when (label) {
-                    is GatewayLabel.Unbound -> onUnbound()
-                }
-            }
-        }
-    }
+    val state: StateFlow<GatewayState> = gatewayStore.stateFlow(scope)
 
     fun onUrlDraftChange(url: String) {
         gatewayStore.accept(GatewayIntent.UpdateUrlDraft(url))

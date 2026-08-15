@@ -24,7 +24,6 @@ import kotlinx.serialization.Serializable
 @AssistedInject
 class MainComponent(
     @Assisted componentContext: ComponentContext,
-    @Assisted("unbound") private val onUnbound: () -> Unit,
     @Assisted("permissions") private val onShowPermissions: (PermissionsComponent.Config) -> Unit,
     private val homeFactory: HomeComponent.Factory,
     private val settingsFactory: SettingsComponent.Factory,
@@ -35,7 +34,6 @@ class MainComponent(
     fun interface Factory {
         fun create(
             componentContext: ComponentContext,
-            @Assisted("unbound") onUnbound: () -> Unit,
             @Assisted("permissions") onShowPermissions: (PermissionsComponent.Config) -> Unit,
         ): MainComponent
     }
@@ -85,6 +83,13 @@ class MainComponent(
     fun showHome() = nav.bringToFront(Config.Home)
     fun showSettings() = nav.bringToFront(Config.Settings)
 
+    /** Снимает шторки изнутри наружу: вложенные раньше своих. */
+    fun dismissSheets() {
+        queueSheet.value.child?.instance?.dismissSheets()
+        (stack.value.active.instance as? Child.Settings)?.component?.dismissSheets()
+        queueSheetNav.dismiss()
+    }
+
     private fun createChild(config: Config, ctx: ComponentContext): Child = when (config) {
         Config.Home -> Child.Home(homeFactory.create(
             ctx,
@@ -93,7 +98,6 @@ class MainComponent(
         ))
         Config.Settings -> Child.Settings(settingsFactory.create(
             ctx,
-            onUnbound,
             onShowSettingsDefaultApp = { onShowPermissions(PermissionsComponent.Config.Default) }
         ))
     }

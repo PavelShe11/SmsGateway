@@ -11,6 +11,7 @@ import io.github.pavelshe11.smsagent.data.AppStorage
 import io.github.pavelshe11.smsagent.data.DeviceInfo
 import io.github.pavelshe11.smsagent.data.GatewayWsClient
 import io.github.pavelshe11.smsagent.data.SmsPermissionChecker
+import io.github.pavelshe11.smsagent.data.UnauthorizedException
 import io.github.pavelshe11.smsagent.repository.SmsRepository
 import io.github.pavelshe11.smsagent.data.SystemInboxWriter
 import io.github.pavelshe11.smsagent.screens.root.RootComponent
@@ -18,6 +19,7 @@ import io.github.pavelshe11.smsagent.store.GatewayStore
 import io.github.pavelshe11.smsagent.store.createGatewayStore
 import io.ktor.client.*
 import io.ktor.client.engine.okhttp.*
+import io.ktor.client.plugins.HttpResponseValidator
 import io.ktor.client.plugins.contentnegotiation.*
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.plugins.logging.*
@@ -27,6 +29,7 @@ import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.KotlinxWebsocketSerializationConverter
 import io.ktor.serialization.kotlinx.json.*
 import kotlinx.serialization.json.Json
+import okhttp3.Interceptor
 
 @SingleIn(AppGraph::class)
 @DependencyGraph
@@ -45,7 +48,32 @@ interface AppGraph {
     fun provideStoreFactory(): StoreFactory = createStoreFactory()
 
     @Provides
-    fun provideHttpClient(): HttpClient = HttpClient(OkHttp) {
+    fun provideHttpClient(appStorage: AppStorage): HttpClient = HttpClient(OkHttp) {
+        engine {
+            // WHY: именно OkHttp-интерцептор, а не Ktor-плагин. При отказе WS-хендшейка движок
+            // завершает originResponse исключением, и HttpResponsePipeline не выполняется вовсе —
+            // 401 на /ws Ktor-плагин не увидит. OkHttp гоняет хендшейк через client.newBuilder(),
+            // который интерцепторы сохраняет, поэтому одна точка покрывает и WS, и REST.
+            addInterceptor { chain ->
+                val request = chain.request()
+                val response = chain.proceed(request)
+                // Нет X-Device-Token — это привязка устройства; её 401 к отвязке не относится.
+                if (response.code == 401 && request.header("X-Device-Token") != null) {
+                    response.close()
+                    throw UnauthorizedException()
+                }
+                response
+            }
+        }
+        // Единственное место, где 401 превращается в решение. Хендлер suspend и ловит оба пути:
+        // HttpCallValidator сидит на HttpRequestPipeline.Before, а WS-хендшейк идёт через тот же
+        // requestPipeline. Исключение он после себя пробрасывает, так что Result.failure у
+        // вызывающих сохраняется.
+        HttpResponseValidator {
+            handleResponseExceptionWithRequest { cause, _ ->
+                if (cause is UnauthorizedException) appStorage.saveActiveUserId(null)
+            }
+        }
         if (BuildConfig.DEBUG) {
             install(Logging) {
                 logger = Logger.DEFAULT

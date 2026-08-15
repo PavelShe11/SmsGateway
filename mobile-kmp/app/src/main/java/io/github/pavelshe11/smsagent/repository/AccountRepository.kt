@@ -11,7 +11,7 @@ import io.github.pavelshe11.smsagent.di.AppGraph
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.emptyFlow
 
 @Inject
 @SingleIn(AppGraph::class)
@@ -21,8 +21,10 @@ class AccountRepository(
     private val queueStorage: SmsQueueStorage,
     private val appStorage: AppStorage,
 ) {
+    // WHY: не эмитим пустоту. Отвязка меняет activeUserId раньше, чем навигация успевает увести
+    // на экран привязки, — на разнице пользователь видел выпотрошенные Home и Settings.
     val activeSettings: Flow<AccountSettings?> = appStorage.activeUserId.flatMapLatest { id ->
-        if (id == null) flowOf(null) else settingsStorage.forAccount(id).data
+        if (id == null) emptyFlow() else settingsStorage.forAccount(id).data
     }
 
     val accountIds: Set<String> get() = queueStorage.accountIds

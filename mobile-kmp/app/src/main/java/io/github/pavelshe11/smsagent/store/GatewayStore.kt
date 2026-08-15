@@ -13,6 +13,7 @@ import io.github.pavelshe11.smsagent.data.GatewayWsClient
 import io.github.pavelshe11.smsagent.data.SmsPermissionChecker
 import io.github.pavelshe11.smsagent.data.GatewayWsClient.Status
 import io.github.pavelshe11.smsagent.data.PendingSmsStatus
+import io.github.pavelshe11.smsagent.data.UnauthorizedException
 import io.github.pavelshe11.smsagent.repository.SmsRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -51,9 +52,8 @@ data class GatewayState(
     val drainingSessionsCount: Int = 0,
 )
 
-sealed interface GatewayLabel {
-    data object Unbound : GatewayLabel
-}
+/** Лейблов у стора нет: навигация подписана на activeUserId, а не на разовые события. */
+sealed interface GatewayLabel
 
 private sealed interface GatewayMsg {
     data class ConnectionChanged(val isConnected: Boolean) : GatewayMsg
@@ -89,6 +89,7 @@ private sealed interface GatewayAction {
     data class ConnectionRequestedRestored(val value: Boolean) : GatewayAction
     data class QueueCapacityChanged(val capacity: Int) : GatewayAction
     data class ResumeDraining(val userId: String) : GatewayAction
+    data object AccountDetached : GatewayAction
 }
 
 private class GatewayBootstrapper(
@@ -133,11 +134,17 @@ private class GatewayBootstrapper(
                 dispatch(GatewayAction.ConnectionRequestedRestored(value))
             }
         }
+        // WHY: подписка, а не разовый снимок. Тогда и ручная отвязка, и 401 приводят к одному
+        // и тому же: activeUserId изменился → соединение гасим, осиротевшие очереди дренируем.
         scope.launch {
-            val activeUserId = storage.activeUserId.first()
-            accountRepository.accountIds
-                .filter { it != activeUserId }
-                .forEach { userId -> dispatch(GatewayAction.ResumeDraining(userId)) }
+            storage.activeUserId.collect { activeUserId ->
+                if (activeUserId == null) dispatch(GatewayAction.AccountDetached)
+                // accountIds читает filesDir — не на главном потоке, на котором живёт scope.
+                val orphaned = withContext(Dispatchers.IO) {
+                    accountRepository.accountIds.filter { it != activeUserId }
+                }
+                orphaned.forEach { userId -> dispatch(GatewayAction.ResumeDraining(userId)) }
+            }
         }
     }
 }
@@ -172,6 +179,7 @@ private class GatewayExecutor(
             is GatewayAction.ConnectionRequestedRestored -> if (action.value) startConnection()
             is GatewayAction.QueueCapacityChanged -> dispatch(GatewayMsg.QueueCapacityUpdated(action.capacity))
             is GatewayAction.ResumeDraining -> launchDrainWorker(action.userId)
+            is GatewayAction.AccountDetached -> scope.launch { stopConnection() }
         }
     }
 
@@ -254,25 +262,11 @@ private class GatewayExecutor(
 
     private suspend fun unbind() {
         val userId = storage.activeUserId.first() ?: return
-
-        storage.saveConnectionRequested(false)
-        dispatch(GatewayMsg.ConnectionRequestedChanged(false))
-        wsClient.disconnect()
-        withContext(Dispatchers.Main) { dispatch(GatewayMsg.ConnectionChanged(false)) }
-
-        val result = accountRepository.unbind(userId)
-        if (result.isFailure) {
-            return
-        }
-
+        stopConnection()
+        // Ошибка сети — отменяем отвязку. 401 сюда как повод остановиться не дойдёт:
+        // валидатор из Task 1 уже затёр activeUserId, дальше всё отработает по подписке.
+        if (accountRepository.unbind(userId).isFailure) return
         storage.saveActiveUserId(null)
-
-        if (smsRepository.isQueueEmpty(userId)) {
-            forgetAccount(userId)
-        } else {
-            launchDrainWorker(userId)
-        }
-        publish(GatewayLabel.Unbound)
     }
 
     private val drainMutex = Mutex()
@@ -293,7 +287,9 @@ private class GatewayExecutor(
     private suspend fun drainUntilEmpty(userId: String) {
         smsRepository.clearIncoming(userId)
         while (!smsRepository.isQueueEmpty(userId)) {
-            smsRepository.syncOutgoing(userId)
+            // 401 означает, что device-сессии больше нет: очередь никогда не опустеет,
+            // потому что записи удаляются только по успешному ответу сервера.
+            if (smsRepository.syncOutgoing(userId).exceptionOrNull() is UnauthorizedException) return
             delay(5_000.milliseconds)
         }
     }

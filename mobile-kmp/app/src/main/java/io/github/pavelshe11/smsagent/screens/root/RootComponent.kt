@@ -13,12 +13,18 @@ import com.arkivanov.decompose.router.stack.childStack
 import com.arkivanov.decompose.router.stack.replaceAll
 import com.arkivanov.decompose.value.Value
 import com.arkivanov.essenty.backhandler.BackCallback
+import com.arkivanov.essenty.lifecycle.coroutines.coroutineScope
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
+import io.github.pavelshe11.smsagent.data.AppStorage
 import io.github.pavelshe11.smsagent.screens.bind.BindComponent
 import io.github.pavelshe11.smsagent.screens.main.MainComponent
 import io.github.pavelshe11.smsagent.screens.permissions.PermissionsComponent
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
 @AssistedInject
@@ -29,6 +35,7 @@ class RootComponent(
     private val bindFactory: BindComponent.Factory,
     private val mainFactory: MainComponent.Factory,
     private val permissionsFactory: PermissionsComponent.Factory,
+    private val storage: AppStorage,
 ) : ComponentContext by componentContext {
 
     @AssistedFactory
@@ -84,8 +91,30 @@ class RootComponent(
         selectedPageConfig: PermissionsComponent.Config
     ) = permissionsNav.activate(PermissionsConfig(selectedPageConfig))
 
+    private val scope = coroutineScope(Dispatchers.Main + SupervisorJob())
+
     init {
         backHandler.register(BackCallback(onBack = onExitRequested))
+        // WHY: единственный источник истины о привязке — activeUserId. Лейбл из стора доходил
+        // сюда только через живой SettingsComponent, а 401 может прийти с любого экрана.
+        scope.launch {
+            storage.activeUserId.collect { userId ->
+                val target = if (userId.isNullOrEmpty()) Config.Bind else Config.Main
+                if (stack.value.active.configuration == target) return@collect
+                if (target == Config.Bind) closeSheets()
+                nav.replaceAll(target)
+            }
+        }
+    }
+
+    /** Шторки снимаются до смены стека: иначе владелец умирает раньше, чем они отыграют закрытие. */
+    private suspend fun closeSheets() {
+        (stack.value.active.instance as? Child.Main)?.component?.dismissSheets()
+        permissionsNav.dismiss()
+        // ponytail: фиксированная пауза вместо ожидания конца анимации ModalBottomSheet —
+        // Compose о её завершении компоненту не сообщает. upgrade — если появится заметный
+        // рассинхрон между закрытием шторки и сменой экрана.
+        delay(SHEET_DISMISS_MILLIS)
     }
 
     fun handleIntent(intent: Intent?) {
@@ -99,16 +128,18 @@ class RootComponent(
         Config.Bind -> Child.Bind(
             bindFactory.create(
                 componentContext = ctx,
-                onBound = { nav.replaceAll(Config.Main) },
                 onShowPermissions = { showPermissions(PermissionsComponent.Config.Risk) },
             )
         )
         Config.Main -> Child.Main(
             mainFactory.create(
                 ctx,
-                onUnbound = { nav.replaceAll(Config.Bind) },
                 onShowPermissions = ::showPermissions,
             )
         )
+    }
+
+    private companion object {
+        const val SHEET_DISMISS_MILLIS = 250L
     }
 }

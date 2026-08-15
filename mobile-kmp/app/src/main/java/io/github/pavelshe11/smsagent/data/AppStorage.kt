@@ -31,6 +31,13 @@ class AppStorage(private val context: Context) {
         context.dataStore.edit { it[KEY_RISK_ACCEPTED] = value }
     }
 
+    suspend fun saveBound(userId: String) {
+        context.dataStore.edit {
+            it[KEY_ACTIVE_USER_ID] = userId
+            it[KEY_CONNECTION_REQUESTED] = true
+        }
+    }
+
     suspend fun saveActiveUserId(userId: String?) {
         context.dataStore.edit {
             if (userId == null) it.remove(KEY_ACTIVE_USER_ID) else it[KEY_ACTIVE_USER_ID] = userId

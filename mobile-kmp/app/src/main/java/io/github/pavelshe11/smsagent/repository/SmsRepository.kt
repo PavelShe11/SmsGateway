@@ -11,11 +11,12 @@ import io.github.pavelshe11.smsagent.data.PendingIncomingSms
 import io.github.pavelshe11.smsagent.data.PendingSmsStatus
 import io.github.pavelshe11.smsagent.data.SmsQueueStorage
 import io.github.pavelshe11.smsagent.data.SmsStatus
+import io.github.pavelshe11.smsagent.data.UnauthorizedException
 import io.github.pavelshe11.smsagent.di.AppGraph
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.emptyFlow
 
 @Inject
 @SingleIn(AppGraph::class)
@@ -27,8 +28,9 @@ class SmsRepository(
 ) {
     private val terminalStatuses = setOf(SmsStatus.SEND_ERROR, SmsStatus.DELIVERED, SmsStatus.DELIVERY_ERROR)
 
+    // WHY: не эмитим пустоту — см. AccountRepository.activeSettings.
     val activeOutgoing: Flow<List<PendingSmsStatus>> = appStorage.activeUserId.flatMapLatest { id ->
-        if (id == null) flowOf(emptyList()) else queueStorage.forAccount(id).outgoing
+        if (id == null) emptyFlow() else queueStorage.forAccount(id).outgoing
     }
 
     suspend fun isQueueEmpty(userId: String): Boolean = queueStorage.forAccount(userId).isEmpty()
@@ -66,18 +68,21 @@ class SmsRepository(
 
     private fun DeviceInfo.SimInfo.toWire() = GatewayWsClient.SimInfo(slot, operator, carrierId, phoneNumber)
 
-    suspend fun syncOutgoing(userId: String) {
+    /** @return failure с [UnauthorizedException], если сервер отверг устройство — досылать больше некуда. */
+    suspend fun syncOutgoing(userId: String): Result<Unit> {
         val accountSettings = settingsStorage.forAccount(userId).data.first()
         val queue = queueStorage.forAccount(userId)
         queue.outgoing.first().forEach { item ->
-            apiClient.updateSmsStatus(
+            val result = apiClient.updateSmsStatus(
                 item.smsId,
                 item.status,
                 item.error,
                 token = accountSettings.deviceToken,
                 baseUrl = accountSettings.serverUrl
             ).onSuccess { if (item.status in terminalStatuses) queue.removeOutgoing(item.smsId) }
+            if (result.exceptionOrNull() is UnauthorizedException) return result
         }
+        return Result.success(Unit)
     }
 
     suspend fun syncAll(userId: String) {

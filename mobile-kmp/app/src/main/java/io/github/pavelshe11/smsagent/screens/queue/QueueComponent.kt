@@ -57,4 +57,6 @@ class QueueComponent(
     }
 
     fun showDetail(item: PendingSmsStatus) = detailNav.activate(DetailConfig(item))
+
+    fun dismissSheets() = detailNav.dismiss()
 }

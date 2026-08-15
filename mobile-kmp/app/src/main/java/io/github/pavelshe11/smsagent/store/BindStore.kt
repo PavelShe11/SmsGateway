@@ -34,7 +34,6 @@ interface BindStore : Store<BindStore.Intent, BindStore.State, BindStore.Label> 
     )
 
     sealed interface Label {
-        data object Bound : Label
         data class QrScanned(val url: String) : Label
     }
 }
@@ -73,10 +72,8 @@ private class BindExecutor(
             dispatch(Result.Loading)
             accountRepository.bind(connectUrl, Build.MODEL, deviceInfo.getAndroidId())
                 .onSuccess { userId ->
-                    appStorage.saveActiveUserId(userId)
-                    appStorage.saveConnectionRequested(true)
                     dispatch(Result.Success)
-                    publish(BindStore.Label.Bound)
+                    appStorage.saveBound(userId)
                 }.onFailure { e ->
                     dispatch(Result.Error(e.message ?: "Не удалось подключить устройство"))
                 }
