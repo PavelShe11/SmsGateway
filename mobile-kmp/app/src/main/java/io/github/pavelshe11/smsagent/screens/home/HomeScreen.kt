@@ -98,7 +98,7 @@ internal fun HomeScreenContent(
     ) {
         ScreenHeader(superText = "агент", title = "Главная")
         Column(
-            modifier = Modifier.padding(horizontal = 18.dp),
+            modifier = Modifier.padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             ConnectionCard(
@@ -149,7 +149,7 @@ internal fun HomeScreenContent(
                 Spacer(Modifier.width(8.dp))
                 ExternalLinkIcon(size = 18.dp, color = if (state.panelUrl.isNotEmpty()) TextPrimary else TextMuted)
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(16.dp))
         }
         Spacer(Modifier.height(64.dp))
         Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
@@ -552,7 +552,7 @@ internal fun StatusCard(modifier: Modifier = Modifier, content: @Composable Colu
 
 @Composable
 internal fun ScreenHeader(superText: String, title: String) {
-    Column(modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 8.dp, bottom = 14.dp)) {
+    Column(modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 14.dp)) {
         Text(
             text = superText,
             fontSize = 11.sp,

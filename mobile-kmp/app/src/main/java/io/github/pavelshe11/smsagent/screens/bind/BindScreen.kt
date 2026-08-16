@@ -73,7 +73,6 @@ fun BindScreen(component: BindComponent) {
 
     BindScreenContent(
         state = state,
-        mandatoryGranted = mandatoryGranted,
         onIntent = component::onIntent,
         onConnectClick = { link ->
             if (mandatoryGranted) {
@@ -89,7 +88,6 @@ fun BindScreen(component: BindComponent) {
 @Composable
 private fun BindScreenContent(
     state: BindStore.State,
-    mandatoryGranted: Boolean = true,
     onIntent: (BindStore.Intent) -> Unit,
     onConnectClick: (link: String) -> Unit = { onIntent(BindStore.Intent.Bind(it)) },
 ) {
@@ -118,17 +116,7 @@ private fun BindScreenContent(
     ) { granted -> cameraGranted = granted }
 
     if (state.error != null) {
-        AlertDialog(
-            onDismissRequest = { onIntent(BindStore.Intent.ClearError) },
-            title = { Text("Ошибка") },
-            text = { Text(state.error!!) },
-            confirmButton = {
-                TextButton(onClick = { onIntent(BindStore.Intent.ClearError) }) { Text("OK") }
-            },
-            containerColor = Surface,
-            titleContentColor = TextPrimary,
-            textContentColor = TextSecondary,
-        )
+        ErrorDialog(message = state.error!!, onDismiss = { onIntent(BindStore.Intent.ClearError) })
     }
 
     Column(
@@ -137,112 +125,13 @@ private fun BindScreenContent(
             .background(Background)
             .systemBarsPadding()
     ) {
-        Column(
-            modifier = Modifier
-                .padding(horizontal = 24.dp)
-                .padding(top = 32.dp, bottom = 16.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(56.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Surface)
-                    .border(1.dp, Border, RoundedCornerShape(16.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                PlugIcon(size = 26.dp, color = Accent)
-            }
+        BindHeader()
 
-            Spacer(Modifier.height(16.dp))
-
-            Text(
-                text = "SMS GATEWAY",
-                fontSize = 11.sp,
-                fontWeight = FontWeight.W700,
-                letterSpacing = 1.2.sp,
-                color = TextSecondary,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "Подключить\nустройство",
-                fontSize = 28.sp,
-                fontWeight = FontWeight.W900,
-                lineHeight = 32.sp,
-                letterSpacing = (-0.8).sp,
-                color = TextPrimary,
-            )
-            Spacer(Modifier.height(8.dp))
-
-            Text(
-                text = buildAnnotatedString {
-                    withStyle(SpanStyle(color = TextSecondary)) {
-                        append("Откройте веб-панель, нажмите ")
-                    }
-                    withStyle(SpanStyle(fontWeight = FontWeight.W700, color = TextPrimary)) {
-                        append("\"Connect device\"")
-                    }
-                    withStyle(SpanStyle(color = TextSecondary)) {
-                        append(" и используйте ссылку или QR-код.")
-                    }
-                },
-                fontSize = 13.sp,
-                lineHeight = 20.sp,
-            )
-        }
-
-        val pillOffset = pagerState.currentPage + pagerState.currentPageOffsetFraction
-
-        Box(
-            modifier = Modifier
-                .padding(horizontal = 24.dp)
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(Surface)
-                .border(1.dp, BorderSoft, RoundedCornerShape(14.dp))
-                .padding(4.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .height(40.dp)
-                    .layout { measurable, constraints ->
-                        val tabWidth = constraints.maxWidth / BindStore.BindMethod.entries.size
-                        val placeable = measurable.measure(
-                            constraints.copy(minWidth = tabWidth, maxWidth = tabWidth)
-                        )
-                        layout(constraints.maxWidth, placeable.height) {
-                            placeable.placeRelative((tabWidth * pillOffset).roundToInt(), 0)
-                        }
-                    }
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(SurfaceHi)
-                    .border(1.dp, Border, RoundedCornerShape(10.dp)),
-            )
-
-            Row(modifier = Modifier.fillMaxWidth()) {
-                BindStore.BindMethod.entries.forEach { m ->
-                    val active = state.mode == m
-                    val textColor by animateColorAsState(
-                        if (active) TextPrimary else TextSecondary,
-                        animationSpec = tween(150),
-                        label = "tab_text",
-                    )
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(40.dp)
-                            .clickable { onIntent(BindStore.Intent.SetMode(m)) },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = if (m == BindStore.BindMethod.Paste) "Вставить ссылку" else "Сканировать QR",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.W700,
-                            color = textColor,
-                        )
-                    }
-                }
-            }
-        }
+        MethodTabs(
+            mode = state.mode,
+            pillOffset = pagerState.currentPage + pagerState.currentPageOffsetFraction,
+            onSelect = { onIntent(BindStore.Intent.SetMode(it)) },
+        )
 
         Spacer(Modifier.height(16.dp))
 
@@ -260,146 +149,289 @@ private fun BindScreenContent(
                         enabled = !state.isLoading,
                     )
                 }
-                BindStore.BindMethod.Qr -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 24.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(220.dp)
-                                    .border(1.5.dp, Border, RoundedCornerShape(20.dp))
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .background(Color.Black),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (cameraGranted) {
-                                    QrScannerView(
-                                        modifier = Modifier.fillMaxSize(),
-                                        scanKey = state.isLoading || state.error != null,
-                                        onQrDetected = { url -> onIntent(BindStore.Intent.QrDetected(url)) },
-                                    )
-                                } else {
-                                    Text("QR", fontSize = 40.sp, color = Accent.copy(alpha = 0.35f))
-                                }
-                            }
-                            Spacer(Modifier.height(12.dp))
-                            Text(
-                                "Наведите камеру на QR-код из веб-панели",
-                                fontSize = 12.sp,
-                                color = TextMuted,
-                                textAlign = TextAlign.Center,
-                                lineHeight = 20.sp,
-                            )
-                        }
-                    }
-                }
+                BindStore.BindMethod.Qr -> QrScannerCard(
+                    cameraGranted = cameraGranted,
+                    scanKey = state.isLoading || state.error != null,
+                    onQrDetected = { url -> onIntent(BindStore.Intent.QrDetected(url)) },
+                )
             }
         }
 
-        Column(
+        BindFooter(
+            state = state,
+            cameraGranted = cameraGranted,
+            onConnectClick = onConnectClick,
+            onRequestCamera = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+        )
+    }
+}
+
+@Composable
+private fun ErrorDialog(message: String, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Ошибка") },
+        text = { Text(message) },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("OK") } },
+        containerColor = Surface,
+        titleContentColor = TextPrimary,
+        textContentColor = TextSecondary,
+    )
+}
+
+@Composable
+private fun BindHeader() {
+    Column(
+        modifier = Modifier
+            .padding(horizontal = 24.dp)
+            .padding(top = 32.dp, bottom = 16.dp)
+    ) {
+        Box(
             modifier = Modifier
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 36.dp, top = 16.dp),
+                .size(56.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Surface)
+                .border(1.dp, Border, RoundedCornerShape(16.dp)),
+            contentAlignment = Alignment.Center,
         ) {
-            when (state.mode) {
-                BindStore.BindMethod.Paste -> {
-                    val canConnect = state.link.trim().length > 10
-                    val interactionSource = remember { MutableInteractionSource() }
-                    val pressed by interactionSource.collectIsPressedAsState()
-                    val scale by animateFloatAsState(
-                        targetValue = if (pressed) 0.98f else 1f,
-                        animationSpec = tween(50),
-                        label = "btn_scale",
+            PlugIcon(size = 26.dp, color = Accent)
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        Text(
+            text = "SMS GATEWAY",
+            fontSize = 11.sp,
+            fontWeight = FontWeight.W700,
+            letterSpacing = 1.2.sp,
+            color = TextSecondary,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "Подключить\nустройство",
+            fontSize = 28.sp,
+            fontWeight = FontWeight.W900,
+            lineHeight = 32.sp,
+            letterSpacing = (-0.8).sp,
+            color = TextPrimary,
+        )
+        Spacer(Modifier.height(8.dp))
+
+        Text(
+            text = buildAnnotatedString {
+                withStyle(SpanStyle(color = TextSecondary)) {
+                    append("Откройте веб-панель, нажмите ")
+                }
+                withStyle(SpanStyle(fontWeight = FontWeight.W700, color = TextPrimary)) {
+                    append("\"Connect device\"")
+                }
+                withStyle(SpanStyle(color = TextSecondary)) {
+                    append(" и используйте ссылку или QR-код.")
+                }
+            },
+            fontSize = 13.sp,
+            lineHeight = 20.sp,
+        )
+    }
+}
+
+@Composable
+private fun MethodTabs(
+    mode: BindStore.BindMethod,
+    pillOffset: Float,
+    onSelect: (BindStore.BindMethod) -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .padding(horizontal = 24.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(Surface)
+            .border(1.dp, Border, RoundedCornerShape(14.dp))
+            .padding(4.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .height(40.dp)
+                .layout { measurable, constraints ->
+                    val tabWidth = constraints.maxWidth / BindStore.BindMethod.entries.size
+                    val placeable = measurable.measure(
+                        constraints.copy(minWidth = tabWidth, maxWidth = tabWidth)
                     )
-                    Button(
-                        onClick = { onConnectClick(state.link) },
-                        enabled = canConnect && !state.isLoading,
-                        interactionSource = interactionSource,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp)
-                            .graphicsLayer(scaleX = scale, scaleY = scale),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = TextPrimary,
-                            contentColor = Background,
-                            disabledContainerColor = TextPrimary.copy(alpha = 0.35f),
-                            disabledContentColor = Background.copy(alpha = 0.35f),
-                        ),
-                    ) {
-                        if (state.isLoading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                color = Background,
-                                strokeWidth = 2.dp,
-                            )
-                        } else {
-                            Text(
-                                "Подключить",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.W700,
-                                letterSpacing = (-0.15).sp,
-                            )
-                        }
+                    layout(constraints.maxWidth, placeable.height) {
+                        placeable.placeRelative((tabWidth * pillOffset).roundToInt(), 0)
                     }
                 }
-                BindStore.BindMethod.Qr -> {
-                    if (!cameraGranted) {
-                        val interactionSource = remember { MutableInteractionSource() }
-                        val pressed by interactionSource.collectIsPressedAsState()
-                        val scale by animateFloatAsState(
-                            targetValue = if (pressed) 0.98f else 1f,
-                            animationSpec = tween(50),
-                            label = "btn_scale",
-                        )
-                        OutlinedButton(
-                            onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
-                            interactionSource = interactionSource,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(52.dp)
-                                .graphicsLayer(scaleX = scale, scaleY = scale),
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, Accent),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Accent),
-                        ) {
-                            Text(
-                                "Разрешить доступ к камере",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.W700,
-                                letterSpacing = (-0.15).sp,
-                            )
-                        }
-                    } else if (state.isLoading) {
-                        Button(
-                            onClick = {},
-                            enabled = false,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(52.dp),
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                disabledContainerColor = TextPrimary.copy(alpha = 0.35f),
-                                disabledContentColor = Background.copy(alpha = 0.35f),
-                            ),
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                color = Background,
-                                strokeWidth = 2.dp,
-                            )
-                        }
-                    }
+                .clip(RoundedCornerShape(10.dp))
+                .background(SurfaceHi)
+                .border(1.dp, Border, RoundedCornerShape(10.dp)),
+        )
+
+        Row(modifier = Modifier.fillMaxWidth()) {
+            BindStore.BindMethod.entries.forEach { m ->
+                val textColor by animateColorAsState(
+                    if (mode == m) TextPrimary else TextSecondary,
+                    animationSpec = tween(150),
+                    label = "tab_text",
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(40.dp)
+                        .clickable { onSelect(m) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = if (m == BindStore.BindMethod.Paste) "Вставить ссылку" else "Сканировать QR",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.W700,
+                        color = textColor,
+                    )
                 }
             }
-
         }
     }
+}
+
+@Composable
+private fun QrScannerCard(
+    cameraGranted: Boolean,
+    scanKey: Boolean,
+    onQrDetected: (String) -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(220.dp)
+                    .border(1.5.dp, Border, RoundedCornerShape(20.dp))
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Color.Black),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (cameraGranted) {
+                    QrScannerView(
+                        modifier = Modifier.fillMaxSize(),
+                        scanKey = scanKey,
+                        onQrDetected = onQrDetected,
+                    )
+                } else {
+                    Text("QR", fontSize = 40.sp, color = Accent.copy(alpha = 0.35f))
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "Наведите камеру на QR-код из веб-панели",
+                fontSize = 12.sp,
+                color = TextMuted,
+                textAlign = TextAlign.Center,
+                lineHeight = 20.sp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun BindFooter(
+    state: BindStore.State,
+    cameraGranted: Boolean,
+    onConnectClick: (link: String) -> Unit,
+    onRequestCamera: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .padding(horizontal = 24.dp)
+            .padding(bottom = 36.dp, top = 16.dp),
+    ) {
+        when (state.mode) {
+            BindStore.BindMethod.Paste -> ConnectButton(
+                enabled = state.link.trim().length > 10 && !state.isLoading,
+                isLoading = state.isLoading,
+                onClick = { onConnectClick(state.link) },
+            )
+            BindStore.BindMethod.Qr -> when {
+                !cameraGranted -> CameraPermissionButton(onClick = onRequestCamera)
+                state.isLoading -> ConnectButton(enabled = false, isLoading = true, onClick = {})
+                else -> Unit
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConnectButton(enabled: Boolean, isLoading: Boolean, onClick: () -> Unit) {
+    val interactionSource = remember { MutableInteractionSource() }
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        interactionSource = interactionSource,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .pressScale(interactionSource),
+        shape = RoundedCornerShape(10.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = TextPrimary,
+            contentColor = Background,
+            disabledContainerColor = TextPrimary.copy(alpha = 0.35f),
+            disabledContentColor = Background.copy(alpha = 0.35f),
+        ),
+    ) {
+        if (isLoading) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(20.dp),
+                color = Background,
+                strokeWidth = 2.dp,
+            )
+        } else {
+            Text(
+                "Подключить",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.W700,
+                letterSpacing = (-0.15).sp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CameraPermissionButton(onClick: () -> Unit) {
+    val interactionSource = remember { MutableInteractionSource() }
+    OutlinedButton(
+        onClick = onClick,
+        interactionSource = interactionSource,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .pressScale(interactionSource),
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, Accent),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = Accent),
+    ) {
+        Text(
+            "Разрешить доступ к камере",
+            fontSize = 15.sp,
+            fontWeight = FontWeight.W700,
+            letterSpacing = (-0.15).sp,
+        )
+    }
+}
+
+@Composable
+private fun Modifier.pressScale(interactionSource: MutableInteractionSource): Modifier {
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.98f else 1f,
+        animationSpec = tween(50),
+        label = "btn_scale",
+    )
+    return graphicsLayer(scaleX = scale, scaleY = scale)
 }
 
 @Composable

@@ -93,11 +93,6 @@ class PermissionsComponent(
         if (idx < pages.value.items.size - 1) pagesNav.select(idx + 1)
     }
 
-    fun goBack() {
-        val idx = pages.value.selectedIndex
-        if (idx > 0) pagesNav.select(idx - 1) else onDone()
-    }
-
     fun jumpTo(index: Int) = pagesNav.select(index)
 
     fun finish() = onDone()

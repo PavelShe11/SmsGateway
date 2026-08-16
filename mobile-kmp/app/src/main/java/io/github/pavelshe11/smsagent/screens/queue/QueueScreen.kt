@@ -231,7 +231,7 @@ private fun QueueItemRow(item: PendingSmsStatus, modifier: Modifier = Modifier, 
             )
         }
         }
-        HorizontalDivider(color = BorderSoft, thickness = 1.dp)
+        HorizontalDivider(color = Border, thickness = 1.dp)
     }
 }
 

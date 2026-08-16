@@ -177,7 +177,7 @@ private fun ServerSection(
                     )
                 }
             }
-            HorizontalDivider(color = BorderSoft, thickness = 1.dp)
+            HorizontalDivider(color = Border, thickness = 1.dp)
             Row(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -221,9 +221,9 @@ private fun DeviceSection(deviceName: String, agentId: String, appVersion: Strin
         SectionLabel("Устройство")
         SettingsCard {
             SettingsRow(label = "Привязано как", value = deviceName)
-            HorizontalDivider(color = BorderSoft, thickness = 1.dp)
+            HorizontalDivider(color = Border, thickness = 1.dp)
             SettingsRow(label = "ID агента", value = agentId, mono = true)
-            HorizontalDivider(color = BorderSoft, thickness = 1.dp)
+            HorizontalDivider(color = Border, thickness = 1.dp)
             SettingsRow(label = "Версия приложения", value = appVersion)
         }
     }
@@ -298,7 +298,7 @@ private fun SectionLabel(text: String) {
 
 @Composable
 private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Surface).border(1.dp, BorderSoft, RoundedCornerShape(16.dp)), content = content)
+    Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Surface).border(1.dp, Border, RoundedCornerShape(16.dp)), content = content)
 }
 
 @Composable

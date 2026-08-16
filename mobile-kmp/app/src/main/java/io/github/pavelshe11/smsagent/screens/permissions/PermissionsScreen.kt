@@ -28,7 +28,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.arkivanov.decompose.extensions.compose.subscribeAsState
 import io.github.pavelshe11.smsagent.appGraph
-import io.github.pavelshe11.smsagent.screens.home.ChevronRightIcon
 import io.github.pavelshe11.smsagent.ui.compose.rememberOnResumeState
 import io.github.pavelshe11.smsagent.ui.theme.*
 
@@ -71,7 +70,7 @@ fun PermissionsScreen(component: PermissionsComponent) {
             PermissionsNavBar(
                 configs = configs,
                 selectedIndex = selectedIndex,
-                onBack = component::goBack,
+                onClose = component::finish,
                 onJump = component::jumpTo,
             )
 
@@ -79,7 +78,6 @@ fun PermissionsScreen(component: PermissionsComponent) {
                 state = pagerState,
                 modifier = Modifier.weight(1f),
                 beyondViewportPageCount = 1,
-                userScrollEnabled = false,
             ) { pageIndex ->
                 val child = pagesState.items.getOrNull(pageIndex)?.instance
                 if (child != null) {
@@ -164,7 +162,7 @@ private fun PageContent(child: PermissionsComponent.Child, canFinish: Boolean) {
 private fun PermissionsNavBar(
     configs: List<PermissionsComponent.Config>,
     selectedIndex: Int,
-    onBack: () -> Unit,
+    onClose: () -> Unit,
     onJump: (Int) -> Unit,
 ) {
     Row(
@@ -180,14 +178,10 @@ private fun PermissionsNavBar(
                 .clip(CircleShape)
                 .background(Surface)
                 .border(1.dp, Border, CircleShape)
-                .clickable(onClick = onBack),
+                .clickable(onClick = onClose),
             contentAlignment = Alignment.Center,
         ) {
-            if (selectedIndex > 0) {
-                ChevronRightIcon(size = 16.dp, color = TextSecondary)
-            } else {
-                Text("×", fontSize = 18.sp, color = TextSecondary, fontWeight = FontWeight.W300)
-            }
+            Text("×", fontSize = 18.sp, color = TextSecondary, fontWeight = FontWeight.W300)
         }
 
         Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(5.dp)) {

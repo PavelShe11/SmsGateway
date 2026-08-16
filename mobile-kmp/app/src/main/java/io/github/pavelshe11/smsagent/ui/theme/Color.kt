@@ -6,7 +6,6 @@ val Background    = Color(0xFF111111)
 val Surface       = Color(0xFF1A1A1A)
 val SurfaceHi     = Color(0xFF222222)   // было SurfaceLight
 val Border        = Color(0xFF2D2D2D)
-val BorderSoft    = Color(0xFF222222)
 val Accent        = Color(0xFFFF6400)
 val AccentDim     = Color(0xFFCC5000)
 val AccentMuted   = Color(0x1AFF6400)   // ~10% opacity
