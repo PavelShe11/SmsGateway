@@ -305,7 +305,7 @@ private class GatewayExecutor(
         while (!smsRepository.isQueueEmpty(userId)) {
             // 401 означает, что device-сессии больше нет: очередь никогда не опустеет,
             // потому что записи удаляются только по успешному ответу сервера.
-            if (smsRepository.syncOutgoing(userId).exceptionOrNull() is UnauthorizedException) return
+            if (smsRepository.flush(userId).exceptionOrNull() is UnauthorizedException) return
             delay(5_000.milliseconds)
         }
     }

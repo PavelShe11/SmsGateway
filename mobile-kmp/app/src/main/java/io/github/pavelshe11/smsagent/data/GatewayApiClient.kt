@@ -8,7 +8,7 @@ import io.ktor.client.request.header
 import io.ktor.client.request.patch
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
-import io.ktor.client.request.url
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.URLBuilder
 import io.ktor.http.isSuccess
 import kotlinx.serialization.SerialName
@@ -98,6 +98,9 @@ class GatewayApiClient(private val http: HttpClient) {
             forAccount(baseUrl, token, "sms", smsId)
             setBody(SmsStatusRequest(status.value, error, simSlot))
         }
+        // 409 — сервер уже в более позднем состоянии по дереву переходов (entity.CanTransition),
+        // досылать нечего. Ошибкой это не является, иначе запись никогда не подтвердится.
+        if (response.status == HttpStatusCode.Conflict) return@runCatching
         check(response.status.isSuccess()) { "HTTP ${response.status.value}" }
     }
 

@@ -17,6 +17,8 @@ enum class SmsStatus(val value: String) {
 
     val isError get() = this == SEND_ERROR || this == DELIVERY_ERROR
     val isPending get() = this == PROCESSING
+    /** Дальше статус не поменяется: ОС больше ничего не сообщит. */
+    val isTerminal get() = isError || this == DELIVERED
     val rank: Int get() = when (this) {
         PROCESSING                    -> 0
         SENT, SEND_ERROR              -> 1

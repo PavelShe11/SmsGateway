@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 @Inject
 @SingleIn(AppGraph::class)
@@ -26,7 +28,14 @@ class SmsRepository(
     private val apiClient: GatewayApiClient,
     private val appStorage: AppStorage,
 ) {
-    private val terminalStatuses = setOf(SmsStatus.SEND_ERROR, SmsStatus.DELIVERED, SmsStatus.DELIVERY_ERROR)
+    // Лок на аккаунт: SmsSentReceiver, SmsDeliveredReceiver и SmsSender срабатывают независимо
+    // и зовут flush одновременно. Общий лок на все аккаунты не годится — дренаж осиротевшего
+    // аккаунта уходит в сетевые таймауты и держал бы активный.
+    private val locksGuard = Mutex()
+    private val locks = mutableMapOf<String, Mutex>()
+
+    private suspend fun lockFor(userId: String): Mutex =
+        locksGuard.withLock { locks.getOrPut(userId) { Mutex() } }
 
     // WHY: не эмитим пустоту — см. AccountRepository.activeSettings.
     val activeOutgoing: Flow<List<PendingSmsStatus>> = appStorage.activeUserId.flatMapLatest { id ->
@@ -41,52 +50,68 @@ class SmsRepository(
 
     /** @return true — задача новая и её нужно физически отправить; false — дубль, статус просто досылается заново. */
     suspend fun enqueue(userId: String, smsId: String, phone: String, text: String): Boolean {
-        val queue = queueStorage.forAccount(userId)
-        val isNew = queue.add(smsId, phone, text)
-        val account = settingsStorage.forAccount(userId).data.first()
-        apiClient.updateSmsStatus(smsId, SmsStatus.PROCESSING, token = account.deviceToken, baseUrl = account.serverUrl)
+        val isNew = queueStorage.forAccount(userId).add(smsId, phone, text)
+        flush(userId)
         return isNew
     }
 
-    suspend fun updateStatus(userId: String, smsId: String, status: SmsStatus, error: String? = null, simSlot: Int? = null) {
+    suspend fun updateStatus(
+        userId: String,
+        smsId: String,
+        status: SmsStatus,
+        error: String? = null,
+        simSlot: Int? = null
+    ) {
         val queue = queueStorage.forAccount(userId)
         val current = queue.outgoing.first().find { it.smsId == smsId } ?: return
         if (status.rank <= current.status.rank) return
 
-        queue.updateStatus(smsId, status, error)
-        val account = settingsStorage.forAccount(userId).data.first()
-        apiClient.updateSmsStatus(smsId, status, error, simSlot, token = account.deviceToken, baseUrl = account.serverUrl)
-            .onSuccess { if (status in terminalStatuses) queue.removeOutgoing(smsId) }
+        queue.updateStatus(smsId, status, error, simSlot)
+        flush(userId)
     }
 
-    suspend fun saveIncomingSms(userId: String, correspondentPhoneNumber: String, message: String, simInfo: DeviceInfo.SimInfo?) {
+    suspend fun saveIncomingSms(
+        userId: String,
+        correspondentPhoneNumber: String,
+        message: String,
+        simInfo: DeviceInfo.SimInfo?
+    ) {
         val account = settingsStorage.forAccount(userId).data.first()
         val item = PendingIncomingSms(correspondentPhoneNumber, message, simInfo?.toWire())
         apiClient.sendSmsAll(listOf(item), token = account.deviceToken, baseUrl = account.serverUrl)
             .onFailure { queueStorage.forAccount(userId).addIncoming(item) }
     }
 
-    private fun DeviceInfo.SimInfo.toWire() = GatewayWsClient.SimInfo(slot, operator, carrierId, phoneNumber)
+    private fun DeviceInfo.SimInfo.toWire() =
+        GatewayWsClient.SimInfo(slot, operator, carrierId, phoneNumber)
 
-    /** @return failure с [UnauthorizedException], если сервер отверг устройство — досылать больше некуда. */
-    suspend fun syncOutgoing(userId: String): Result<Unit> {
-        val accountSettings = settingsStorage.forAccount(userId).data.first()
+    /**
+     * Досылает все неподтверждённые статусы аккаунта и убирает отработавшие записи.
+     * Единственная функция, которая ходит в сеть за статусами исходящих и трогает очередь.
+     *
+     * @return failure с [UnauthorizedException], если сервер отверг устройство — досылать больше некуда.
+     */
+    suspend fun flush(userId: String): Result<Unit> = lockFor(userId).withLock {
+        val account = settingsStorage.forAccount(userId).data.first()
         val queue = queueStorage.forAccount(userId)
-        queue.outgoing.first().forEach { item ->
+        // Очередь читается уже под локом: тот, кто ждал на нём, увидит результат чужого прогона
+        // и второй раз ту же запись не пошлёт.
+        queue.outgoing.first().filterNot { it.synced }.forEach { item ->
             val result = apiClient.updateSmsStatus(
                 item.smsId,
                 item.status,
                 item.error,
-                token = accountSettings.deviceToken,
-                baseUrl = accountSettings.serverUrl
-            ).onSuccess { if (item.status in terminalStatuses) queue.removeOutgoing(item.smsId) }
-            if (result.exceptionOrNull() is UnauthorizedException) return result
+                item.simSlot,
+                token = account.deviceToken,
+                baseUrl = account.serverUrl,
+            ).onSuccess { queue.confirmSynced(item.smsId, item.status) }
+            if (result.exceptionOrNull() is UnauthorizedException) return@withLock result
         }
-        return Result.success(Unit)
+        Result.success(Unit)
     }
 
     suspend fun syncAll(userId: String) {
-        syncOutgoing(userId)
+        flush(userId)
         val queue = queueStorage.forAccount(userId)
         val incoming = queue.incoming.first()
         if (incoming.isEmpty()) return

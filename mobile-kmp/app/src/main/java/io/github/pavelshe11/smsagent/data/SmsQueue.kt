@@ -26,6 +26,10 @@ data class PendingSmsStatus(
     val status: SmsStatus,
     val createdAt: Long = System.currentTimeMillis(),
     val error: String? = null,
+    /** Сервер подтвердил именно текущий [status]. Любая локальная правка статуса сбрасывает флаг. */
+    val synced: Boolean = false,
+    /** Слот SIM, с которого фактически ушла SMS; нужен при досылке статуса пачкой. */
+    val simSlot: Int? = null,
 )
 
 @Serializable
@@ -86,27 +90,53 @@ class SmsQueue private constructor(
     suspend fun add(smsId: String, phone: String, text: String): Boolean {
         var added = false
         store.updateData { q ->
-            added = false
-            if (q.outgoing.any { it.smsId == smsId }) return@updateData q
-            added = true
+            val idx = q.outgoing.indexOfFirst { it.smsId == smsId }
+            added = idx < 0
+            if (idx >= 0) {
+                // Сервер переоткрыл задачу — значит текущего статуса он не знает, шлём заново.
+                val list = q.outgoing.toMutableList()
+                list[idx] = list[idx].copy(synced = false)
+                return@updateData q.copy(outgoing = list)
+            }
             val list = listOf(PendingSmsStatus(smsId, phone, text, SmsStatus.PROCESSING)) + q.outgoing
             q.copy(outgoing = list.take(MAX_OUTGOING))
         }
         return added
     }
 
-    suspend fun updateStatus(smsId: String, status: SmsStatus, error: String?) {
+    suspend fun updateStatus(smsId: String, status: SmsStatus, error: String?, simSlot: Int?) {
         store.updateData { q ->
             val idx = q.outgoing.indexOfFirst { it.smsId == smsId }
             if (idx < 0) return@updateData q
             val list = q.outgoing.toMutableList()
-            list[idx] = list[idx].copy(status = status, error = error)
+            // simSlot = null оставляет ранее сохранённый: ресивер не всегда может его разрешить.
+            list[idx] = list[idx].copy(
+                status = status,
+                error = error,
+                simSlot = simSlot ?: list[idx].simSlot,
+                synced = false,
+            )
             q.copy(outgoing = list)
         }
     }
 
-    suspend fun removeOutgoing(smsId: String) {
-        store.updateData { q -> q.copy(outgoing = q.outgoing.filterNot { it.smsId == smsId }) }
+    /**
+     * Сервер подтвердил [status]. Терминальный статус означает, что запись отработала — её больше
+     * нечего хранить.
+     *
+     * Compare-and-set по статусу, а не голое synced = true: пока запрос был в сети, broadcast мог
+     * записать более поздний статус — подтверждение относится к прошлому состоянию и должно
+     * пройти мимо, иначе новый статус на сервер никогда не уедет.
+     */
+    suspend fun confirmSynced(smsId: String, status: SmsStatus) {
+        store.updateData { q ->
+            val idx = q.outgoing.indexOfFirst { it.smsId == smsId }
+            if (idx < 0 || q.outgoing[idx].status != status) return@updateData q
+            if (status.isTerminal) return@updateData q.copy(outgoing = q.outgoing.filterNot { it.smsId == smsId })
+            val list = q.outgoing.toMutableList()
+            list[idx] = list[idx].copy(synced = true)
+            q.copy(outgoing = list)
+        }
     }
 
     suspend fun addIncoming(item: PendingIncomingSms) {
