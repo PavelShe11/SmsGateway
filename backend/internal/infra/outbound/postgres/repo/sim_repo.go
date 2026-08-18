@@ -80,6 +80,9 @@ func (r *SimRepo) GetByDeviceID(ctx context.Context, deviceID uuid.UUID) ([]enti
 func (r *SimRepo) GetByID(ctx context.Context, id uuid.UUID) (entity.Sim, error) {
 	row, err := r.q.GetSimByID(ctx, id)
 	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return entity.Sim{}, apperr.ErrNotFound
+		}
 		return entity.Sim{}, err
 	}
 	return mapSimFields(row.ID, row.DeviceID, row.Slot, row.Operator, row.CarrierID, row.PhoneNumber), nil

@@ -280,6 +280,11 @@ paths:
                     type: string
                     format: uuid
                     description: ID созданной SMS
+        '400':
+          description: >-
+            Неверный формат ID, from_phone_number вместе с device_id/sim_id, либо указанные
+            device_id/sim_id/from_phone_number не привязаны к аккаунту отправителя
+            (в том числе если SIM стоит не в указанном устройстве)
 
   /sms/receive:
     post:

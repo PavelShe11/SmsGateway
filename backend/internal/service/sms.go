@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
@@ -54,6 +55,7 @@ type SmsSender interface {
 
 type SimFinder interface {
 	GetByDeviceAndSlot(ctx context.Context, deviceID uuid.UUID, slot int32) (entity.Sim, error)
+	GetByID(ctx context.Context, id uuid.UUID) (entity.Sim, error)
 }
 
 // DeviceLookup — доступ к реальному текущему состоянию устройства (nullable-владелец),
@@ -61,6 +63,7 @@ type SimFinder interface {
 // зафиксированного на момент выпуска токена, владельца устройства.
 type DeviceLookup interface {
 	FindByIDRaw(ctx context.Context, id uuid.UUID) (*entity.Device, error)
+	FindUserIDByDeviceID(ctx context.Context, deviceID uuid.UUID) (*uuid.UUID, error)
 }
 
 type SmsRepository interface {
@@ -92,6 +95,10 @@ func NewSmsService(smsRepo SmsRepository, hub SmsDeviceLocator, sender SmsSender
 
 // Send создаёт новое исходящее SMS со статусом pending.
 func (s *SmsService) Send(ctx context.Context, userID uuid.UUID, message, correspondentPhoneNumber string, deviceID *uuid.UUID, simID *uuid.UUID) (uuid.UUID, error) {
+	if err := s.validateSendTarget(ctx, userID, deviceID, simID); err != nil {
+		return uuid.Nil, err
+	}
+
 	sms := &entity.Sms{
 		UserID:                   userID,
 		Message:                  message,
@@ -112,6 +119,63 @@ func (s *SmsService) Send(ctx context.Context, userID uuid.UUID, message, corres
 	}
 
 	return created.ID, nil
+}
+
+// validateSendTarget проверяет, что явно указанные устройство/SIM существуют и сейчас
+// привязаны к этому аккаунту. Без проверки несуществующий ID падает FK-нарушением (500),
+// а чужой — молча уезжает произвольному устройству отправителя (ветка "hold" в
+// FindPendingSmsForDevice), т.е. SMS уходит не с того номера, что просил клиент.
+func (s *SmsService) validateSendTarget(ctx context.Context, userID uuid.UUID, deviceID, simID *uuid.UUID) error {
+	if deviceID != nil {
+		owns, err := s.userOwnsDevice(ctx, userID, *deviceID)
+		if err != nil {
+			return err
+		}
+		if !owns {
+			return apperr.ErrDeviceNotOwned
+		}
+	}
+	if simID == nil {
+		return nil
+	}
+
+	sim, err := s.simFinder.GetByID(ctx, *simID)
+	if err != nil {
+		if errors.Is(err, apperr.ErrNotFound) {
+			return apperr.ErrSimNotOwned
+		}
+		return err
+	}
+	// Владение SIM транзитивно: sims.device_id -> devices.user_id (миграция 000016),
+	// поэтому ничья SIM (device_id IS NULL) не принадлежит никому.
+	if sim.DeviceID == nil {
+		return apperr.ErrSimNotOwned
+	}
+	if deviceID != nil {
+		if *sim.DeviceID != *deviceID {
+			return apperr.ErrSimNotOnDevice
+		}
+		return nil // владение этим устройством уже проверено выше
+	}
+	owns, err := s.userOwnsDevice(ctx, userID, *sim.DeviceID)
+	if err != nil {
+		return err
+	}
+	if !owns {
+		return apperr.ErrSimNotOwned
+	}
+	return nil
+}
+
+func (s *SmsService) userOwnsDevice(ctx context.Context, userID, deviceID uuid.UUID) (bool, error) {
+	owner, err := s.deviceLookup.FindUserIDByDeviceID(ctx, deviceID)
+	if err != nil {
+		if errors.Is(err, apperr.ErrNotFound) {
+			return false, nil
+		}
+		return false, err
+	}
+	return owner != nil && *owner == userID, nil
 }
 
 func (s *SmsService) DispatchNextSmsForUser(ctx context.Context, userID uuid.UUID) {

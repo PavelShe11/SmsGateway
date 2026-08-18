@@ -955,6 +955,8 @@ paths:
         Устройство-отправитель можно задать явно через device_id/sim_id, либо указать
         from_phone_number — номер конкретной SIM-карты; from_phone_number взаимоисключающе
         с device_id и sim_id. Если ничего не указано, устройство выбирается автоматически.
+        Указанные device_id/sim_id/from_phone_number должны быть привязаны к аккаунту
+        отправителя, иначе — 400.
       parameters:
       - description: Параметры отправки
         in: body

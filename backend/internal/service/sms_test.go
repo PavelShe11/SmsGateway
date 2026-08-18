@@ -2,7 +2,10 @@ package service
 
 import (
 	"context"
+	"errors"
 	"testing"
+
+	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
 	"github.com/google/uuid"
@@ -71,10 +74,81 @@ func (f *fakeSmsRepoForUpdateTook) FindPendingForDevice(ctx context.Context, use
 
 type fakeDeviceLookup struct {
 	device *entity.Device
+	// owners — текущий владелец по device_id; отсутствие ключа = устройства нет (ErrNotFound).
+	owners map[uuid.UUID]*uuid.UUID
 }
 
 func (f *fakeDeviceLookup) FindByIDRaw(ctx context.Context, id uuid.UUID) (*entity.Device, error) {
 	return f.device, nil
+}
+
+func (f *fakeDeviceLookup) FindUserIDByDeviceID(ctx context.Context, deviceID uuid.UUID) (*uuid.UUID, error) {
+	owner, ok := f.owners[deviceID]
+	if !ok {
+		return nil, apperr.ErrNotFound
+	}
+	return owner, nil
+}
+
+type fakeSimFinder struct {
+	sims map[uuid.UUID]entity.Sim
+}
+
+func (f *fakeSimFinder) GetByDeviceAndSlot(ctx context.Context, deviceID uuid.UUID, slot int32) (entity.Sim, error) {
+	return entity.Sim{}, apperr.ErrNotFound
+}
+
+func (f *fakeSimFinder) GetByID(ctx context.Context, id uuid.UUID) (entity.Sim, error) {
+	sim, ok := f.sims[id]
+	if !ok {
+		return entity.Sim{}, apperr.ErrNotFound
+	}
+	return sim, nil
+}
+
+// TestSend_RejectsForeignSendTarget — device_id/sim_id, не привязанные к аккаунту
+// отправителя, должны отбиваться доменной ошибкой (400), а не доезжать до INSERT,
+// где несуществующий ID даёт FK-нарушение (500), а чужой — молча уходит другому
+// устройству этого же аккаунта.
+func TestSend_RejectsForeignSendTarget(t *testing.T) {
+	userID := uuid.New()
+	otherUserID := uuid.New()
+	ownDeviceID := uuid.New()
+	foreignDeviceID := uuid.New()
+	missingDeviceID := uuid.New()
+	ownSimID := uuid.New()
+	foreignSimID := uuid.New()
+
+	deviceLookup := &fakeDeviceLookup{owners: map[uuid.UUID]*uuid.UUID{
+		ownDeviceID:     &userID,
+		foreignDeviceID: &otherUserID,
+	}}
+	simFinder := &fakeSimFinder{sims: map[uuid.UUID]entity.Sim{
+		ownSimID:     {ID: ownSimID, DeviceID: &ownDeviceID},
+		foreignSimID: {ID: foreignSimID, DeviceID: &foreignDeviceID},
+	}}
+	svc := NewSmsService(&fakeSmsRepoForDispatch{}, nil, nil, simFinder, deviceLookup, zap.NewNop())
+
+	tests := []struct {
+		name     string
+		deviceID *uuid.UUID
+		simID    *uuid.UUID
+		want     error
+	}{
+		{"device of another account", &foreignDeviceID, nil, apperr.ErrDeviceNotOwned},
+		{"device does not exist", &missingDeviceID, nil, apperr.ErrDeviceNotOwned},
+		{"sim of another account", nil, &foreignSimID, apperr.ErrSimNotOwned},
+		{"sim does not exist", nil, &uuid.Nil, apperr.ErrSimNotOwned},
+		{"sim is not in the given device", &ownDeviceID, &foreignSimID, apperr.ErrSimNotOnDevice},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := svc.Send(context.Background(), userID, "hi", "+79990000000", tt.deviceID, tt.simID)
+			if !errors.Is(err, tt.want) {
+				t.Fatalf("got %v, want %v", err, tt.want)
+			}
+		})
+	}
 }
 
 // TestUpdateDeviceTook_DoesNotDispatchToUnboundDevice — регрессионный тест на гонку дублей:

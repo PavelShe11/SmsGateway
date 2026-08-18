@@ -802,7 +802,7 @@
                         "apiKeyAuth": []
                     }
                 ],
-                "description": "Устройство-отправитель можно задать явно через device_id/sim_id, либо указать\nfrom_phone_number — номер конкретной SIM-карты; from_phone_number взаимоисключающе\nс device_id и sim_id. Если ничего не указано, устройство выбирается автоматически.",
+                "description": "Устройство-отправитель можно задать явно через device_id/sim_id, либо указать\nfrom_phone_number — номер конкретной SIM-карты; from_phone_number взаимоисключающе\nс device_id и sim_id. Если ничего не указано, устройство выбирается автоматически.\nУказанные device_id/sim_id/from_phone_number должны быть привязаны к аккаунту\nотправителя, иначе — 400.",
                 "consumes": [
                     "application/json"
                 ],

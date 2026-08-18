@@ -204,6 +204,8 @@ func smsToResponse(s *entity.Sms) smsResponse {
 //	@Description	Устройство-отправитель можно задать явно через device_id/sim_id, либо указать
 //	@Description	from_phone_number — номер конкретной SIM-карты; from_phone_number взаимоисключающе
 //	@Description	с device_id и sim_id. Если ничего не указано, устройство выбирается автоматически.
+//	@Description	Указанные device_id/sim_id/from_phone_number должны быть привязаны к аккаунту
+//	@Description	отправителя, иначе — 400.
 //	@Tags			sms
 //	@Accept			json
 //	@Produce		json
@@ -269,6 +271,10 @@ func (h *SmsHandler) Send(c *gin.Context) {
 
 	id, err := h.svc.Send(c.Request.Context(), userID, req.Message, req.CorrespondentPhoneNumber, deviceID, simID)
 	if err != nil {
+		if errors.Is(err, apperr.ErrDeviceNotOwned) || errors.Is(err, apperr.ErrSimNotOwned) || errors.Is(err, apperr.ErrSimNotOnDevice) {
+			common.RespondInvalidRequest(c, err.Error())
+			return
+		}
 		h.log.Error("send sms failed", zap.Error(err))
 		common.RespondInternalError(c)
 		return

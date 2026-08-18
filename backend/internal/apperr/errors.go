@@ -26,4 +26,9 @@ var (
 
 	// Device
 	ErrDeviceBoundToAnotherAccount = errors.New("device is bound to another account")
+	ErrDeviceNotOwned              = errors.New("device not found or not bound to this account")
+
+	// Sim
+	ErrSimNotOwned    = errors.New("sim not found or not bound to this account")
+	ErrSimNotOnDevice = errors.New("sim is not installed in the specified device")
 )
