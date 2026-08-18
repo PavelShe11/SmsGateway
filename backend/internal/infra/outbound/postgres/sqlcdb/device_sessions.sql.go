@@ -11,28 +11,6 @@ import (
 	"github.com/google/uuid"
 )
 
-const findDeviceSessionByDeviceAndUser = `-- name: FindDeviceSessionByDeviceAndUser :one
-SELECT id, device_id, user_id, token_hash, created_at FROM device_sessions WHERE device_id = $1 AND user_id = $2 LIMIT 1
-`
-
-type FindDeviceSessionByDeviceAndUserParams struct {
-	DeviceID uuid.UUID `json:"device_id"`
-	UserID   uuid.UUID `json:"user_id"`
-}
-
-func (q *Queries) FindDeviceSessionByDeviceAndUser(ctx context.Context, arg FindDeviceSessionByDeviceAndUserParams) (DeviceSession, error) {
-	row := q.db.QueryRowContext(ctx, findDeviceSessionByDeviceAndUser, arg.DeviceID, arg.UserID)
-	var i DeviceSession
-	err := row.Scan(
-		&i.ID,
-		&i.DeviceID,
-		&i.UserID,
-		&i.TokenHash,
-		&i.CreatedAt,
-	)
-	return i, err
-}
-
 const findDeviceSessionByTokenHash = `-- name: FindDeviceSessionByTokenHash :one
 SELECT id, device_id, user_id, token_hash, created_at FROM device_sessions WHERE token_hash = $1 LIMIT 1
 `

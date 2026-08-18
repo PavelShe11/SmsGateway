@@ -40,7 +40,7 @@ func TestDeviceService_Connect_SetsOnlineAndPushesConfigAndState(t *testing.T) {
 	deviceID := uuid.New()
 	repo := &fakeDeviceRepoOnline{}
 	notifier := &fakeConnectionNotifier{}
-	svc := NewDeviceService(repo, nil, nil, nil, nil, nil, notifier, nil, nil, zap.NewNop())
+	svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Notifier: notifier, Log: zap.NewNop()})
 
 	device := &entity.Device{ID: deviceID, IsActive: true}
 	if err := svc.Connect(context.Background(), device, uuid.New(), "http://panel.local", "1.0.0"); err != nil {
@@ -71,9 +71,6 @@ func (f *fakeSessionRepoForAuth) FindByTokenHash(ctx context.Context, tokenHash 
 func (f *fakeSessionRepoForAuth) Upsert(ctx context.Context, deviceID, userID uuid.UUID, tokenHash string) (*entity.DeviceSession, error) {
 	return nil, nil
 }
-func (f *fakeSessionRepoForAuth) FindByDeviceAndUser(ctx context.Context, deviceID, userID uuid.UUID) (*entity.DeviceSession, error) {
-	return nil, apperr.ErrNotFound
-}
 
 type fakeDeviceRepoForAuth struct {
 	DeviceRepository
@@ -89,7 +86,7 @@ func TestFindByToken_ReturnsSessionAndDevice(t *testing.T) {
 	userID := uuid.New()
 	sessionRepo := &fakeSessionRepoForAuth{session: &entity.DeviceSession{DeviceID: deviceID, UserID: userID, TokenHash: "hash"}}
 	deviceRepo := &fakeDeviceRepoForAuth{device: &entity.Device{ID: deviceID}}
-	svc := NewDeviceService(deviceRepo, nil, nil, nil, nil, nil, nil, sessionRepo, nil, zap.NewNop())
+	svc := NewDeviceService(DeviceDeps{DeviceRepo: deviceRepo, SessionRepo: sessionRepo, Log: zap.NewNop()})
 
 	device, session, err := svc.FindByToken(context.Background(), "plaintext-matching-hash")
 
@@ -153,7 +150,9 @@ func TestBindDeviceByID_SameAccountRebind_ReusesDeviceRow(t *testing.T) {
 	androidID := "abc123"
 	deviceRepo := &fakeDeviceRepoForBind{byAndroidID: &entity.Device{ID: existingDeviceID, AndroidID: &androidID}}
 	sessionRepo := &fakeSessionRepoForBind{}
-	svc := NewDeviceService(deviceRepo, bindingRepo, nil, nil, nil, nil, nil, sessionRepo, nil, zap.NewNop())
+	svc := NewDeviceService(DeviceDeps{
+		DeviceRepo: deviceRepo, BindingRepo: bindingRepo, SessionRepo: sessionRepo, Log: zap.NewNop(),
+	})
 
 	device, token, err := svc.BindDeviceByID(context.Background(), bindingSession.ID, "My phone", "abc123")
 
@@ -182,7 +181,9 @@ func TestBindDeviceByID_ForeignOwner_Rejected(t *testing.T) {
 
 	bindingRepo := &fakeBindingRepo{session: bindingSession}
 	deviceRepo := &fakeDeviceRepoForBind{byAndroidID: &entity.Device{ID: uuid.New(), AndroidID: &androidID, UserID: &foreignUserID}}
-	svc := NewDeviceService(deviceRepo, bindingRepo, nil, nil, nil, nil, nil, &fakeSessionRepoForBind{}, nil, zap.NewNop())
+	svc := NewDeviceService(DeviceDeps{
+		DeviceRepo: deviceRepo, BindingRepo: bindingRepo, SessionRepo: &fakeSessionRepoForBind{}, Log: zap.NewNop(),
+	})
 
 	_, _, err := svc.BindDeviceByID(context.Background(), bindingSession.ID, "My phone", androidID)
 
@@ -197,29 +198,38 @@ func TestBindDeviceByID_ForeignOwner_Rejected(t *testing.T) {
 	}
 }
 
-// fakeSmsRepoForDelete моделирует реальное поведение БД: hasTookHistory — устройство
+// fakeUnbindSmsRepo моделирует реальное поведение БД: hasTookHistory — устройство
 // реально забирало SMS в работу (device_took_id, никакая стратегия это не трогает),
 // hasPendingRef — ещё не забранная pending SMS, адресованная этому устройству через
 // device_id. "reassign" зануляет device_id (снимает hasPendingRef), "cancel"/"hold" —
-// намеренно нет (см. queries/sms.sql DeviceHasAnySms).
-type fakeSmsRepoForDelete struct {
-	hasTookHistory     bool
-	hasPendingRef      bool
-	strategyCalledWith string
-	cancelCalledFor    uuid.UUID
+// намеренно нет (см. queries/sms.sql DeviceHasAnySms). SIM-половина (simHasAny,
+// simStrategyCalledWith) — то же самое, но для sms.sim_id/sim_took_id.
+type fakeUnbindSmsRepo struct {
+	hasTookHistory  bool
+	hasPendingRef   bool
+	cancelCalledFor uuid.UUID
+
+	simHasAny             bool
+	simStrategyCalledWith string
 }
 
-func (f *fakeSmsRepoForDelete) DeviceHasAnySms(ctx context.Context, deviceID uuid.UUID) (bool, error) {
+func (f *fakeUnbindSmsRepo) DeviceHasAnySms(ctx context.Context, deviceID uuid.UUID) (bool, error) {
 	return f.hasTookHistory || f.hasPendingRef, nil
 }
-func (f *fakeSmsRepoForDelete) ApplyUnbindStrategy(ctx context.Context, deviceID, userID uuid.UUID, strategy string) error {
-	f.strategyCalledWith = strategy
+func (f *fakeUnbindSmsRepo) ApplyUnbindStrategy(ctx context.Context, deviceID, userID uuid.UUID, strategy string) error {
 	switch strategy {
 	case "cancel":
 		f.cancelCalledFor = deviceID
 	case "reassign":
 		f.hasPendingRef = false
 	}
+	return nil
+}
+func (f *fakeUnbindSmsRepo) SimHasAnySms(ctx context.Context, simID uuid.UUID) (bool, error) {
+	return f.simHasAny, nil
+}
+func (f *fakeUnbindSmsRepo) ApplySimUnbindStrategy(ctx context.Context, simID, userID uuid.UUID, strategy string) error {
+	f.simStrategyCalledWith = strategy
 	return nil
 }
 
@@ -247,13 +257,15 @@ func (f *fakeHub) Kick(deviceID uuid.UUID) { f.disconnectCalledFor = deviceID }
 func TestUnbindDevice_NoHistory_HardDeletes(t *testing.T) {
 	deviceID := uuid.New()
 	userID := uuid.New()
-	smsRepo := &fakeSmsRepoForDelete{}
+	smsRepo := &fakeUnbindSmsRepo{}
 	deviceRepo := &fakeDeviceRepoForDelete{}
 	simRepo := newFakeSimStoreForSync()
-	simSmsRepo := &fakeSimSmsRepoForRelease{}
 	userRepo := &fakeUnbindStrategyRepo{strategy: "reassign"}
 	hub := &fakeHub{}
-	svc := NewDeviceService(deviceRepo, nil, simRepo, smsRepo, simSmsRepo, hub, nil, nil, userRepo, zap.NewNop())
+	svc := NewDeviceService(DeviceDeps{
+		DeviceRepo: deviceRepo, SimRepo: simRepo, SmsRepo: smsRepo,
+		UserRepo: userRepo, Hub: hub, Log: zap.NewNop(),
+	})
 
 	err := svc.UnbindDevice(context.Background(), deviceID, userID)
 
@@ -271,13 +283,15 @@ func TestUnbindDevice_NoHistory_HardDeletes(t *testing.T) {
 func TestUnbindDevice_WithHistory_RetainsAndAppliesStrategy(t *testing.T) {
 	deviceID := uuid.New()
 	userID := uuid.New()
-	smsRepo := &fakeSmsRepoForDelete{hasTookHistory: true}
+	smsRepo := &fakeUnbindSmsRepo{hasTookHistory: true}
 	deviceRepo := &fakeDeviceRepoForDelete{}
 	simRepo := newFakeSimStoreForSync()
-	simSmsRepo := &fakeSimSmsRepoForRelease{}
 	userRepo := &fakeUnbindStrategyRepo{strategy: "cancel"}
 	hub := &fakeHub{}
-	svc := NewDeviceService(deviceRepo, nil, simRepo, smsRepo, simSmsRepo, hub, nil, nil, userRepo, zap.NewNop())
+	svc := NewDeviceService(DeviceDeps{
+		DeviceRepo: deviceRepo, SimRepo: simRepo, SmsRepo: smsRepo,
+		UserRepo: userRepo, Hub: hub, Log: zap.NewNop(),
+	})
 
 	err := svc.UnbindDevice(context.Background(), deviceID, userID)
 
@@ -301,13 +315,15 @@ func TestUnbindDevice_WithHistory_RetainsAndAppliesStrategy(t *testing.T) {
 func TestUnbindDevice_PendingUntakenSms_CancelStrategy_PreventsHardDelete(t *testing.T) {
 	deviceID := uuid.New()
 	userID := uuid.New()
-	smsRepo := &fakeSmsRepoForDelete{hasPendingRef: true}
+	smsRepo := &fakeUnbindSmsRepo{hasPendingRef: true}
 	deviceRepo := &fakeDeviceRepoForDelete{}
 	simRepo := newFakeSimStoreForSync()
-	simSmsRepo := &fakeSimSmsRepoForRelease{}
 	userRepo := &fakeUnbindStrategyRepo{strategy: "cancel"}
 	hub := &fakeHub{}
-	svc := NewDeviceService(deviceRepo, nil, simRepo, smsRepo, simSmsRepo, hub, nil, nil, userRepo, zap.NewNop())
+	svc := NewDeviceService(DeviceDeps{
+		DeviceRepo: deviceRepo, SimRepo: simRepo, SmsRepo: smsRepo,
+		UserRepo: userRepo, Hub: hub, Log: zap.NewNop(),
+	})
 
 	err := svc.UnbindDevice(context.Background(), deviceID, userID)
 
@@ -328,13 +344,15 @@ func TestUnbindDevice_PendingUntakenSms_CancelStrategy_PreventsHardDelete(t *tes
 func TestUnbindDevice_PendingUntakenSms_ReassignStrategy_AllowsHardDelete(t *testing.T) {
 	deviceID := uuid.New()
 	userID := uuid.New()
-	smsRepo := &fakeSmsRepoForDelete{hasPendingRef: true}
+	smsRepo := &fakeUnbindSmsRepo{hasPendingRef: true}
 	deviceRepo := &fakeDeviceRepoForDelete{}
 	simRepo := newFakeSimStoreForSync()
-	simSmsRepo := &fakeSimSmsRepoForRelease{}
 	userRepo := &fakeUnbindStrategyRepo{strategy: "reassign"}
 	hub := &fakeHub{}
-	svc := NewDeviceService(deviceRepo, nil, simRepo, smsRepo, simSmsRepo, hub, nil, nil, userRepo, zap.NewNop())
+	svc := NewDeviceService(DeviceDeps{
+		DeviceRepo: deviceRepo, SimRepo: simRepo, SmsRepo: smsRepo,
+		UserRepo: userRepo, Hub: hub, Log: zap.NewNop(),
+	})
 
 	err := svc.UnbindDevice(context.Background(), deviceID, userID)
 
@@ -358,11 +376,13 @@ func TestUnbindDevice_CascadesReleaseToItsSims(t *testing.T) {
 	simStore.sims[simB] = entity.Sim{ID: simB, DeviceID: &deviceID}
 
 	deviceRepo := &fakeDeviceRepoForDelete{}
-	smsRepo := &fakeSmsRepoForDelete{}
-	simSmsRepo := &fakeSimSmsRepoForRelease{hasAny: false}
+	smsRepo := &fakeUnbindSmsRepo{simHasAny: false}
 	userRepo := &fakeUnbindStrategyRepo{strategy: "reassign"}
 	hub := &fakeHub{}
-	svc := NewDeviceService(deviceRepo, nil, simStore, smsRepo, simSmsRepo, hub, nil, nil, userRepo, zap.NewNop())
+	svc := NewDeviceService(DeviceDeps{
+		DeviceRepo: deviceRepo, SimRepo: simStore, SmsRepo: smsRepo,
+		UserRepo: userRepo, Hub: hub, Log: zap.NewNop(),
+	})
 
 	err := svc.UnbindDevice(context.Background(), deviceID, userID)
 
@@ -373,7 +393,6 @@ func TestUnbindDevice_CascadesReleaseToItsSims(t *testing.T) {
 		t.Fatalf("expected both sims on the device to be released, got %v", simStore.releasedCalledFor)
 	}
 }
-
 
 type fakeSimRepoForRelease struct {
 	SimRepository
@@ -391,31 +410,18 @@ func (f *fakeSimRepoForRelease) Delete(ctx context.Context, id uuid.UUID) error 
 	return nil
 }
 
-type fakeSimSmsRepoForRelease struct {
-	hasAny             bool
-	strategyCalledWith string
-}
-
-func (f *fakeSimSmsRepoForRelease) SimHasAnySms(ctx context.Context, simID uuid.UUID) (bool, error) {
-	return f.hasAny, nil
-}
-func (f *fakeSimSmsRepoForRelease) ApplySimUnbindStrategy(ctx context.Context, simID, userID uuid.UUID, strategy string) error {
-	f.strategyCalledWith = strategy
-	return nil
-}
-
 func TestReleaseSim_NoHistory_HardDeletes(t *testing.T) {
 	simID, deviceID, userID := uuid.New(), uuid.New(), uuid.New()
 	simRepo := &fakeSimRepoForRelease{releaseResult: true}
-	simSmsRepo := &fakeSimSmsRepoForRelease{hasAny: false}
-	svc := NewDeviceService(nil, nil, simRepo, nil, simSmsRepo, nil, nil, nil, nil, zap.NewNop())
+	simSmsRepo := &fakeUnbindSmsRepo{simHasAny: false}
+	svc := NewDeviceService(DeviceDeps{SimRepo: simRepo, SmsRepo: simSmsRepo, Log: zap.NewNop()})
 
 	err := svc.releaseSim(context.Background(), simID, deviceID, userID, "reassign")
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if simSmsRepo.strategyCalledWith != "reassign" {
+	if simSmsRepo.simStrategyCalledWith != "reassign" {
 		t.Fatalf("expected strategy to be applied")
 	}
 	if !simRepo.deleteCalled {
@@ -426,15 +432,15 @@ func TestReleaseSim_NoHistory_HardDeletes(t *testing.T) {
 func TestReleaseSim_WithHistory_RetainsAfterStrategy(t *testing.T) {
 	simID, deviceID, userID := uuid.New(), uuid.New(), uuid.New()
 	simRepo := &fakeSimRepoForRelease{releaseResult: true}
-	simSmsRepo := &fakeSimSmsRepoForRelease{hasAny: true}
-	svc := NewDeviceService(nil, nil, simRepo, nil, simSmsRepo, nil, nil, nil, nil, zap.NewNop())
+	simSmsRepo := &fakeUnbindSmsRepo{simHasAny: true}
+	svc := NewDeviceService(DeviceDeps{SimRepo: simRepo, SmsRepo: simSmsRepo, Log: zap.NewNop()})
 
 	err := svc.releaseSim(context.Background(), simID, deviceID, userID, "cancel")
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if simSmsRepo.strategyCalledWith != "cancel" {
+	if simSmsRepo.simStrategyCalledWith != "cancel" {
 		t.Fatalf("expected cancel strategy to be applied")
 	}
 	if simRepo.deleteCalled {
@@ -445,22 +451,21 @@ func TestReleaseSim_WithHistory_RetainsAfterStrategy(t *testing.T) {
 func TestReleaseSim_AlreadyMovedConcurrently_NoOp(t *testing.T) {
 	simID, deviceID, userID := uuid.New(), uuid.New(), uuid.New()
 	simRepo := &fakeSimRepoForRelease{releaseResult: false} // CAS проиграла — SIM уже переехала
-	simSmsRepo := &fakeSimSmsRepoForRelease{}
-	svc := NewDeviceService(nil, nil, simRepo, nil, simSmsRepo, nil, nil, nil, nil, zap.NewNop())
+	simSmsRepo := &fakeUnbindSmsRepo{}
+	svc := NewDeviceService(DeviceDeps{SimRepo: simRepo, SmsRepo: simSmsRepo, Log: zap.NewNop()})
 
 	err := svc.releaseSim(context.Background(), simID, deviceID, userID, "cancel")
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if simSmsRepo.strategyCalledWith != "" {
+	if simSmsRepo.simStrategyCalledWith != "" {
 		t.Fatalf("strategy must not be applied when release CAS lost the race")
 	}
 	if simRepo.deleteCalled {
 		t.Fatalf("must not delete a sim that already moved to another device")
 	}
 }
-
 
 // fakeSimStoreForSync — стейтфулный фейк SimRepository: хранит SIM в памяти и ведёт себя
 // как настоящая БД (Upsert/Release реально меняют device_id), иначе claim/reject/move/
@@ -551,7 +556,10 @@ func TestSyncSims_ClaimsOrphanedSimByPhoneNumber(t *testing.T) {
 
 	deviceRepo := &fakeDeviceRepoForSync{owners: map[uuid.UUID]*uuid.UUID{}}
 	userRepo := &fakeUnbindStrategyRepo{strategy: "reassign"}
-	svc := NewDeviceService(deviceRepo, nil, store, nil, &fakeSimSmsRepoForRelease{}, nil, nil, nil, userRepo, zap.NewNop())
+	svc := NewDeviceService(DeviceDeps{
+		DeviceRepo: deviceRepo, SimRepo: store, SmsRepo: &fakeUnbindSmsRepo{},
+		UserRepo: userRepo, Log: zap.NewNop(),
+	})
 
 	err := svc.syncSims(context.Background(), deviceID, userID, []entity.SimInfo{{Slot: 0, PhoneNumber: &phone}})
 
@@ -575,7 +583,10 @@ func TestSyncSims_RejectsForeignAccountSim(t *testing.T) {
 
 	deviceRepo := &fakeDeviceRepoForSync{owners: map[uuid.UUID]*uuid.UUID{otherDeviceID: &foreignUserID}}
 	userRepo := &fakeUnbindStrategyRepo{strategy: "reassign"}
-	svc := NewDeviceService(deviceRepo, nil, store, nil, &fakeSimSmsRepoForRelease{}, nil, nil, nil, userRepo, zap.NewNop())
+	svc := NewDeviceService(DeviceDeps{
+		DeviceRepo: deviceRepo, SimRepo: store, SmsRepo: &fakeUnbindSmsRepo{},
+		UserRepo: userRepo, Log: zap.NewNop(),
+	})
 
 	err := svc.syncSims(context.Background(), deviceID, userID, []entity.SimInfo{{Slot: 0, PhoneNumber: &phone}})
 
@@ -599,7 +610,10 @@ func TestSyncSims_MovesSimWithinSameAccount(t *testing.T) {
 
 	deviceRepo := &fakeDeviceRepoForSync{owners: map[uuid.UUID]*uuid.UUID{otherDeviceID: &userID}}
 	userRepo := &fakeUnbindStrategyRepo{strategy: "reassign"}
-	svc := NewDeviceService(deviceRepo, nil, store, nil, &fakeSimSmsRepoForRelease{}, nil, nil, nil, userRepo, zap.NewNop())
+	svc := NewDeviceService(DeviceDeps{
+		DeviceRepo: deviceRepo, SimRepo: store, SmsRepo: &fakeUnbindSmsRepo{},
+		UserRepo: userRepo, Log: zap.NewNop(),
+	})
 
 	err := svc.syncSims(context.Background(), deviceID, userID, []entity.SimInfo{{Slot: 0, PhoneNumber: &phone}})
 
@@ -621,8 +635,11 @@ func TestSyncSims_ReleasesSimNoLongerReported(t *testing.T) {
 
 	deviceRepo := &fakeDeviceRepoForSync{owners: map[uuid.UUID]*uuid.UUID{}}
 	userRepo := &fakeUnbindStrategyRepo{strategy: "reassign"}
-	simSmsRepo := &fakeSimSmsRepoForRelease{hasAny: false}
-	svc := NewDeviceService(deviceRepo, nil, store, nil, simSmsRepo, nil, nil, nil, userRepo, zap.NewNop())
+	simSmsRepo := &fakeUnbindSmsRepo{simHasAny: false}
+	svc := NewDeviceService(DeviceDeps{
+		DeviceRepo: deviceRepo, SimRepo: store, SmsRepo: simSmsRepo,
+		UserRepo: userRepo, Log: zap.NewNop(),
+	})
 
 	// heartbeat приходит пустым — раньше на устройстве была SIM в слоте 1, теперь её нет
 	err := svc.syncSims(context.Background(), deviceID, userID, []entity.SimInfo{})

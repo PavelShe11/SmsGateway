@@ -275,18 +275,17 @@ func (d *diContainer) DeviceSessionRepo() *repo.DeviceSessionRepo {
 
 func (d *diContainer) DeviceService() *service.DeviceService {
 	if d.deviceService == nil {
-		d.deviceService = service.NewDeviceService(
-			d.DeviceRepo(),
-			d.BindingSessionRepo(),
-			d.SimRepo(),
-			d.SmsRepo(),
-			d.SmsRepo(),
-			d.WsController(),
-			d.WsSender(),
-			d.DeviceSessionRepo(),
-			d.UserRepo(),
-			d.Logger(),
-		)
+		d.deviceService = service.NewDeviceService(service.DeviceDeps{
+			DeviceRepo:  d.DeviceRepo(),
+			BindingRepo: d.BindingSessionRepo(),
+			SimRepo:     d.SimRepo(),
+			SmsRepo:     d.SmsRepo(),
+			Hub:         d.WsController(),
+			Notifier:    d.WsSender(),
+			SessionRepo: d.DeviceSessionRepo(),
+			UserRepo:    d.UserRepo(),
+			Log:         d.Logger(),
+		})
 	}
 	return d.deviceService
 }

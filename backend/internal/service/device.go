@@ -33,7 +33,6 @@ type DeviceRepository interface {
 type DeviceSessionRepository interface {
 	Upsert(ctx context.Context, deviceID, userID uuid.UUID, tokenHash string) (*entity.DeviceSession, error)
 	FindByTokenHash(ctx context.Context, tokenHash string) (*entity.DeviceSession, error)
-	FindByDeviceAndUser(ctx context.Context, deviceID, userID uuid.UUID) (*entity.DeviceSession, error)
 }
 
 // UnbindStrategyReader — только чтение выбранной пользователем стратегии для pending SMS
@@ -57,17 +56,16 @@ type SimRepository interface {
 	Delete(ctx context.Context, id uuid.UUID) error
 }
 
-// SimSmsRepository — та же пара операций, что и DeviceSmsRepository (retention/strategy),
-// но для SMS, адресованных конкретной SIM (sms.sim_id/sim_took_id), а не устройству
-// напрямую.
-type SimSmsRepository interface {
-	SimHasAnySms(ctx context.Context, simID uuid.UUID) (bool, error)
-	ApplySimUnbindStrategy(ctx context.Context, simID, userID uuid.UUID, strategy string) error
-}
-
-type DeviceSmsRepository interface {
+// UnbindSmsRepository — retention/strategy-операции над SMS при отвязке: отдельно для
+// адресованных устройству (sms.device_id/device_took_id) и для адресованных конкретной
+// SIM (sms.sim_id/sim_took_id). Один интерфейс, а не два симметричных: потребитель
+// ровно один — DeviceService, и в DI обе половины приходят одним и тем же *repo.SmsRepo,
+// так что делить тут нечего.
+type UnbindSmsRepository interface {
 	DeviceHasAnySms(ctx context.Context, deviceID uuid.UUID) (bool, error)
 	ApplyUnbindStrategy(ctx context.Context, deviceID, userID uuid.UUID, strategy string) error
+	SimHasAnySms(ctx context.Context, simID uuid.UUID) (bool, error)
+	ApplySimUnbindStrategy(ctx context.Context, simID, userID uuid.UUID, strategy string) error
 }
 
 type DeviceDisconnector interface {
@@ -88,8 +86,7 @@ type DeviceService struct {
 	deviceRepo  DeviceRepository
 	bindingRepo BindingSessionRepository
 	simRepo     SimRepository
-	smsRepo     DeviceSmsRepository
-	simSmsRepo  SimSmsRepository
+	smsRepo     UnbindSmsRepository
 	hub         DeviceDisconnector
 	notifier    DeviceConnectionNotifier
 	sessionRepo DeviceSessionRepository
@@ -97,18 +94,33 @@ type DeviceService struct {
 	log         *zap.Logger
 }
 
-func NewDeviceService(deviceRepo DeviceRepository, bindingRepo BindingSessionRepository, simRepo SimRepository, smsRepo DeviceSmsRepository, simSmsRepo SimSmsRepository, hub DeviceDisconnector, notifier DeviceConnectionNotifier, sessionRepo DeviceSessionRepository, userRepo UnbindStrategyReader, log *zap.Logger) *DeviceService {
+// DeviceDeps — зависимости DeviceService. Структурой, а не позиционными аргументами:
+// их девять, тесты подставляют осмысленными лишь одну-две, а остальные nil — в
+// позиционном вызове это вырождается в цепочку nil, где перепутанный порядок компилятор
+// уже не ловит.
+type DeviceDeps struct {
+	DeviceRepo  DeviceRepository
+	BindingRepo BindingSessionRepository
+	SimRepo     SimRepository
+	SmsRepo     UnbindSmsRepository
+	Hub         DeviceDisconnector
+	Notifier    DeviceConnectionNotifier
+	SessionRepo DeviceSessionRepository
+	UserRepo    UnbindStrategyReader
+	Log         *zap.Logger
+}
+
+func NewDeviceService(d DeviceDeps) *DeviceService {
 	return &DeviceService{
-		deviceRepo:  deviceRepo,
-		bindingRepo: bindingRepo,
-		simRepo:     simRepo,
-		smsRepo:     smsRepo,
-		simSmsRepo:  simSmsRepo,
-		hub:         hub,
-		notifier:    notifier,
-		sessionRepo: sessionRepo,
-		userRepo:    userRepo,
-		log:         log.Named("device-service"),
+		deviceRepo:  d.DeviceRepo,
+		bindingRepo: d.BindingRepo,
+		simRepo:     d.SimRepo,
+		smsRepo:     d.SmsRepo,
+		hub:         d.Hub,
+		notifier:    d.Notifier,
+		sessionRepo: d.SessionRepo,
+		userRepo:    d.UserRepo,
+		log:         d.Log.Named("device-service"),
 	}
 }
 
@@ -150,12 +162,12 @@ func (s *DeviceService) releaseSim(ctx context.Context, simID, fromDeviceID, use
 		return nil // уже переехала на другое устройство параллельным heartbeat
 	}
 
-	if err := s.simSmsRepo.ApplySimUnbindStrategy(ctx, simID, userID, strategy); err != nil {
+	if err := s.smsRepo.ApplySimUnbindStrategy(ctx, simID, userID, strategy); err != nil {
 		s.log.Error("apply sim unbind strategy failed", zap.String("sim_id", simID.String()), zap.Error(err))
 		return err
 	}
 
-	used, err := s.simSmsRepo.SimHasAnySms(ctx, simID)
+	used, err := s.smsRepo.SimHasAnySms(ctx, simID)
 	if err != nil {
 		return err
 	}

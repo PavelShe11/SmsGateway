@@ -50,16 +50,3 @@ func (r *DeviceSessionRepo) FindByTokenHash(ctx context.Context, tokenHash strin
 	}
 	return mapDeviceSession(row), nil
 }
-
-func (r *DeviceSessionRepo) FindByDeviceAndUser(ctx context.Context, deviceID, userID uuid.UUID) (*entity.DeviceSession, error) {
-	row, err := r.q.FindDeviceSessionByDeviceAndUser(ctx, sqlcdb.FindDeviceSessionByDeviceAndUserParams{
-		DeviceID: deviceID, UserID: userID,
-	})
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, apperr.ErrNotFound
-		}
-		return nil, err
-	}
-	return mapDeviceSession(row), nil
-}
