@@ -62,8 +62,22 @@ class SmsRepository(
         error: String? = null,
         simSlot: Int? = null
     ) {
+        // Аккаунт отдренирован и забыт: отчитываться уже нечем и некуда. Без этой проверки
+        // поздний delivered воссоздал бы через addReport файл очереди-сироту без настроек —
+        // при следующем старте дренаж нашёл бы его на диске и крутил бы вечно.
+        if (!settingsStorage.exists(userId)) return
         val queue = queueStorage.forAccount(userId)
-        val current = queue.outgoing.first().find { it.smsId == smsId } ?: return
+        val current = queue.outgoing.first().find { it.smsId == smsId }
+        if (current == null) {
+            // Записи нет — её удалил подтверждённый sent, а оператор ответил позже (§17).
+            // Только для ответа оператора: на любом другом статусе отсутствие записи значит
+            // чужой или стухший intent, и создавать под него запись нечего.
+            if (status == SmsStatus.DELIVERED || status == SmsStatus.DELIVERY_ERROR) {
+                queue.addReport(smsId, status, error, simSlot)
+                flush(userId)
+            }
+            return
+        }
         if (status.rank <= current.status.rank) return
 
         queue.updateStatus(smsId, status, error, simSlot)
@@ -93,6 +107,10 @@ class SmsRepository(
      */
     suspend fun flush(userId: String): Result<Unit> = lockFor(userId).withLock {
         val account = settingsStorage.forAccount(userId).data.first()
+        // Токена нет — устройство для этого аккаунта не авторизовано, слать нечем. Дренаж
+        // читает тот же признак: иначе осиротевшая очередь (файл настроек уже удалён) держала
+        // бы drainUntilEmpty в вечном цикле — ни пустой очереди, ни 401, то есть без выхода.
+        if (account.deviceToken.isEmpty()) return@withLock Result.failure(UnauthorizedException())
         val queue = queueStorage.forAccount(userId)
         // Очередь читается уже под локом: тот, кто ждал на нём, увидит результат чужого прогона
         // и второй раз ту же запись не пошлёт.

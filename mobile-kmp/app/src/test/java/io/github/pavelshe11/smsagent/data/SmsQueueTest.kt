@@ -79,30 +79,104 @@ class SmsQueueTest {
     }
 
     @Test
-    fun `a confirmed terminal record leaves the queue`() = runTest {
+    fun `a confirmed sent record leaves the queue`() = runTest {
         val queue = SmsQueue.open(tempFolder.newFile("queue.json"))
         queue.add("sms-1", phone = "+7000", text = "hi")
 
         queue.updateStatus("sms-1", SmsStatus.SENT, error = null, simSlot = 0)
+        // Работа закончена, отчитываться больше не о чем: держать запись до ответа
+        // оператора значило бы копить её ради callback'а, который может не прийти.
         queue.confirmSynced("sms-1", SmsStatus.SENT)
-        // SENT не терминален: ждём отчёта о доставке, запись остаётся.
-        assertTrue(queue.item("sms-1")!!.synced)
-
-        queue.updateStatus("sms-1", SmsStatus.DELIVERED, error = null, simSlot = 0)
-        queue.confirmSynced("sms-1", SmsStatus.DELIVERED)
         assertNull(queue.item("sms-1"))
+    }
+
+    @Test
+    fun `an unconfirmed sent record stays in the queue`() = runTest {
+        val queue = SmsQueue.open(tempFolder.newFile("queue.json"))
+        queue.add("sms-1", phone = "+7000", text = "hi")
+
+        // Нет сети: статус на сервер не уехал — телефон обязан помнить, что должен отчитаться.
+        queue.updateStatus("sms-1", SmsStatus.SENT, error = null, simSlot = 0)
+        assertEquals(SmsStatus.SENT, queue.item("sms-1")!!.status)
+        assertFalse(queue.item("sms-1")!!.synced)
+    }
+
+    @Test
+    fun `a confirmed processing record stays in the queue`() = runTest {
+        val queue = SmsQueue.open(tempFolder.newFile("queue.json"))
+        queue.add("sms-1", phone = "+7000", text = "hi")
+
+        // PROCESSING — работа в полёте и окно дедупа: запись обязана жить.
+        queue.confirmSynced("sms-1", SmsStatus.PROCESSING)
+        assertTrue(queue.item("sms-1")!!.synced)
+        assertEquals(SmsStatus.PROCESSING, queue.item("sms-1")!!.status)
+    }
+
+    @Test
+    fun `addReport recreates a record at the tail`() = runTest {
+        val queue = SmsQueue.open(tempFolder.newFile("queue.json"))
+        queue.add("old", phone = "+7000", text = "hi")
+
+        queue.addReport("late", SmsStatus.DELIVERED, error = null, simSlot = 1)
+
+        val ids = queue.outgoing.first().map { it.smsId }
+        // В ХВОСТ, к самым старым: отчёт не должен лезть вперёд работы.
+        assertEquals(listOf("old", "late"), ids)
+    }
+
+    @Test
+    fun `a recreated record carries the report without the message body`() = runTest {
+        val queue = SmsQueue.open(tempFolder.newFile("queue.json"))
+        queue.addReport("late", SmsStatus.DELIVERY_ERROR, error = "boom", simSlot = 1)
+
+        val item = queue.item("late")!!
+        assertEquals(SmsStatus.DELIVERY_ERROR, item.status)
+        assertEquals("boom", item.error)
+        assertEquals(1, item.simSlot)
+        // phone/text в intent не кладутся: extras PendingIntent живут в системном процессе
+        // до срабатывания, а delivered может не сработать никогда.
+        assertEquals("", item.phone)
+        assertEquals("", item.text)
+        assertFalse(item.synced)
+    }
+
+    @Test
+    fun `addReport does not duplicate an existing record`() = runTest {
+        val queue = SmsQueue.open(tempFolder.newFile("queue.json"))
+        queue.add("sms-1", phone = "+7000", text = "hi")
+
+        // Запись ещё на месте (sent не успел уехать) — работает обычный путь updateStatus,
+        // воссоздание тут не должно ни дублировать её, ни затирать тело сообщения.
+        queue.addReport("sms-1", SmsStatus.DELIVERED, error = null, simSlot = 0)
+
+        assertEquals(1, queue.outgoing.first().count { it.smsId == "sms-1" })
+        assertEquals("hi", queue.item("sms-1")!!.text)
+        assertEquals(SmsStatus.PROCESSING, queue.item("sms-1")!!.status)
+    }
+
+    @Test
+    fun `the queue has no length limit`() = runTest {
+        val queue = SmsQueue.open(tempFolder.newFile("queue.json"))
+
+        // Прежний MAX_OUTGOING = 50 молча выбрасывал самую старую запись, а вместе с ней —
+        // защиту от повторной отправки (§17, §18). Предел держит сервер, не файл.
+        repeat(120) { queue.add("sms-$it", phone = "+7000", text = "hi") }
+
+        assertEquals(120, queue.outgoing.first().size)
+        assertFalse(queue.add("sms-0", phone = "+7000", text = "hi"))
     }
 
     @Test
     fun `a duplicate task makes the record unsynced again`() = runTest {
         val queue = SmsQueue.open(tempFolder.newFile("queue.json"))
         queue.add("sms-1", phone = "+7000", text = "hi")
-        queue.updateStatus("sms-1", SmsStatus.SENT, error = null, simSlot = 0)
-        queue.confirmSynced("sms-1", SmsStatus.SENT)
+        // Подтверждённый SENT удалил бы запись (§17) — дедуп имеет смысл проверять, пока
+        // запись ещё жива, то есть на подтверждённом PROCESSING.
+        queue.confirmSynced("sms-1", SmsStatus.PROCESSING)
 
         // Сервер переоткрыл задачу — значит текущего статуса он не знает.
         assertFalse(queue.add("sms-1", phone = "+7000", text = "hi"))
         assertFalse(queue.item("sms-1")!!.synced)
-        assertEquals(SmsStatus.SENT, queue.item("sms-1")!!.status)
+        assertEquals(SmsStatus.PROCESSING, queue.item("sms-1")!!.status)
     }
 }

@@ -35,6 +35,9 @@ class AccountSettingsStorage(private val context: Context) {
         }.dataStore
     }
 
+    /** Файл на месте — аккаунт ещё жив (активный или дренируется); нет — он уже забыт. */
+    fun exists(userId: String): Boolean = file(userId).exists()
+
     suspend fun forget(userId: String) {
         mutex.withLock { instances.remove(userId)?.scope?.cancel() }
         file(userId).delete()

@@ -164,7 +164,7 @@ private fun QueueItemRow(item: PendingSmsStatus, modifier: Modifier = Modifier, 
                 modifier = Modifier.weight(1f),
             ) {
                 Text(
-                    item.phone,
+                    item.phone.ifEmpty { "—" },
                     fontSize = 14.sp,
                     fontWeight = FontWeight.W700,
                     fontFamily = FontFamily.Monospace,
@@ -186,7 +186,7 @@ private fun QueueItemRow(item: PendingSmsStatus, modifier: Modifier = Modifier, 
 
         Spacer(Modifier.height(4.dp))
         Text(
-            item.text,
+            item.text.ifEmpty { "отчёт о доставке" },
             fontSize = 12.sp,
             color = TextSecondary,
             fontWeight = FontWeight.W500,
@@ -303,11 +303,11 @@ private fun QueueDetail(item: PendingSmsStatus, onClose: () -> Unit) {
                         }
                     }
                     DetailSection("Получатель") {
-                        Text(item.phone, fontSize = 15.sp, fontWeight = FontWeight.W700, color = TextPrimary, fontFamily = FontFamily.Monospace)
+                        Text(item.phone.ifEmpty { "—" }, fontSize = 15.sp, fontWeight = FontWeight.W700, color = TextPrimary, fontFamily = FontFamily.Monospace)
                     }
                     DetailSection("Сообщение") {
                         Text(
-                            item.text,
+                            item.text.ifEmpty { "отчёт о доставке" },
                             fontSize = 13.sp,
                             color = TextPrimary,
                             fontWeight = FontWeight.W500,

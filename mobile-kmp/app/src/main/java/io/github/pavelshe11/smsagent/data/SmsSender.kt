@@ -7,9 +7,12 @@ import android.os.Build
 import android.telephony.SmsManager
 import android.telephony.SubscriptionManager
 import android.util.Log
+import androidx.core.net.toUri
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import io.github.pavelshe11.smsagent.di.AppGraph
+import io.github.pavelshe11.smsagent.receiver.SmsDeliveredReceiver
+import io.github.pavelshe11.smsagent.receiver.SmsSentReceiver
 import io.github.pavelshe11.smsagent.repository.SmsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -41,18 +44,26 @@ class SmsSender(
                 putExtra(SmsBroadcastContract.EXTRA_TO_SIM, task.toSim)
                 putExtra(SmsBroadcastContract.EXTRA_USER_ID, userId)
             }
+            // Уникальность PendingIntent'ов держится на data-Uri, а не на requestCode:
+            // filterEquals игнорирует extras, но сравнивает data, поэтому разные sms_id дают
+            // заведомо разные интенты. Прежняя схема (smsId.hashCode() и +1) не инъективна —
+            // при совпадении getBroadcast вернул бы существующий PendingIntent с чужим
+            // sms_id, и отчёт уехал бы не по той SMS. Ресивер адресуется классом: манифестный
+            // intent-filter объявлен без <data> и интент с Uri через него не прошёл бы.
+            fun reportIntent(cls: Class<*>, action: String) =
+                Intent(context, cls)
+                    .setAction(action)
+                    .setData(SmsBroadcastContract.reportUri(action, task.smsId).toUri())
+                    .apply(taskExtras)
+
             val sentIntent = PendingIntent.getBroadcast(
-                context, task.smsId.hashCode(),
-                Intent(SmsBroadcastContract.ACTION_SENT)
-                    .setPackage(context.packageName)
-                    .apply(taskExtras),
+                context, 0,
+                reportIntent(SmsSentReceiver::class.java, SmsBroadcastContract.ACTION_SENT),
                 flags
             )
             val deliveredIntent = PendingIntent.getBroadcast(
-                context, task.smsId.hashCode() + 1,
-                Intent(SmsBroadcastContract.ACTION_DELIVERED)
-                    .setPackage(context.packageName)
-                    .apply(taskExtras),
+                context, 0,
+                reportIntent(SmsDeliveredReceiver::class.java, SmsBroadcastContract.ACTION_DELIVERED),
                 flags
             )
 

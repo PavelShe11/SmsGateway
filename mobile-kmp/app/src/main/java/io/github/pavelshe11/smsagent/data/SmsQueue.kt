@@ -21,8 +21,10 @@ import java.io.OutputStream
 @Serializable
 data class PendingSmsStatus(
     val smsId: String,
-    val phone: String,
-    val text: String,
+    /** Пусто у записи-«только отчёт», воссозданной по позднему callback'у (§17). */
+    val phone: String = "",
+    /** Пусто по той же причине: тело нужно для отправки, а не для отчёта. */
+    val text: String = "",
     val status: SmsStatus,
     val createdAt: Long = System.currentTimeMillis(),
     val error: String? = null,
@@ -71,8 +73,6 @@ class SmsQueue private constructor(
     val incoming: Flow<List<PendingIncomingSms>> = store.data.map { it.incoming }
 
     companion object {
-        private const val MAX_OUTGOING = 50
-
         fun open(file: File): SmsQueue {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             val store = DataStoreFactory.create(serializer = QueueFileSerializer, scope = scope) { file }
@@ -98,8 +98,11 @@ class SmsQueue private constructor(
                 list[idx] = list[idx].copy(synced = false)
                 return@updateData q.copy(outgoing = list)
             }
-            val list = listOf(PendingSmsStatus(smsId, phone, text, SmsStatus.PROCESSING)) + q.outgoing
-            q.copy(outgoing = list.take(MAX_OUTGOING))
+            // Предела у файла нет намеренно (§2): длину ограничивает сервер, не выдавая
+            // сверх queue_capacity, а остальное — недосланные отчёты, которые уедут при
+            // первом же соединении. Вытеснение по переполнению молча уносило самую старую
+            // запись, а вместе с ней — защиту от повторной отправки (§17, §18).
+            q.copy(outgoing = listOf(PendingSmsStatus(smsId, phone, text, SmsStatus.PROCESSING)) + q.outgoing)
         }
         return added
     }
@@ -121,8 +124,11 @@ class SmsQueue private constructor(
     }
 
     /**
-     * Сервер подтвердил [status]. Терминальный статус означает, что запись отработала — её больше
-     * нечего хранить.
+     * Сервер подтвердил [status]. Запись живёт, пока по ней есть работа или
+     * несинхронизированный статус (§17) — то есть только в PROCESSING. Подтверждённый
+     * `sent` означает, что работа закончена и отчитываться больше не о чем: держать запись
+     * до ответа оператора значило бы копить её ради callback'а, который может не прийти.
+     * Поздний `delivered` воссоздаст запись через [addReport].
      *
      * Compare-and-set по статусу, а не голое synced = true: пока запрос был в сети, broadcast мог
      * записать более поздний статус — подтверждение относится к прошлому состоянию и должно
@@ -132,10 +138,26 @@ class SmsQueue private constructor(
         store.updateData { q ->
             val idx = q.outgoing.indexOfFirst { it.smsId == smsId }
             if (idx < 0 || q.outgoing[idx].status != status) return@updateData q
-            if (status.isTerminal) return@updateData q.copy(outgoing = q.outgoing.filterNot { it.smsId == smsId })
+            if (status != SmsStatus.PROCESSING) {
+                return@updateData q.copy(outgoing = q.outgoing.filterNot { it.smsId == smsId })
+            }
             val list = q.outgoing.toMutableList()
             list[idx] = list[idx].copy(synced = true)
             q.copy(outgoing = list)
+        }
+    }
+
+    /**
+     * Поздний отчёт по записи, которой в очереди уже нет: подтверждённый `sent` её удалил,
+     * а оператор ответил позже (§17). Создаём «только отчёт» из данных intent'а и дописываем
+     * в ХВОСТ — к самым старым, чтобы она уехала в общем порядке досылки, а не вперёд работы.
+     */
+    suspend fun addReport(smsId: String, status: SmsStatus, error: String?, simSlot: Int?) {
+        store.updateData { q ->
+            if (q.outgoing.any { it.smsId == smsId }) return@updateData q
+            q.copy(outgoing = q.outgoing + PendingSmsStatus(
+                smsId = smsId, status = status, error = error, simSlot = simSlot,
+            ))
         }
     }
 
