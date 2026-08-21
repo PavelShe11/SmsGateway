@@ -78,11 +78,12 @@
               <div style="font-size:12px;color:#666666;margin-top:2px">Макс. количество SMS, которые могут ожидать отправки на этом устройстве.</div>
             </div>
             <div style="display:inline-flex;align-items:center;gap:6px;font-family:'JetBrains Mono',monospace;font-size:12px;color:#666666;white-space:nowrap;flex-shrink:0">
-              <span>{{ d.queue }} /</span>
+              <span :title="d.backlog > 0 ? `${d.queue} назначено + ${d.backlog} ожидает свободного места` : null">{{ d.queue }}<template v-if="d.backlog > 0"> + <span style="color:#FF6400">{{ d.backlog }}</span></template> /</span>
               <BaseInput
                 type="number"
                 mono
-                :min="0"
+                :min="1"
+                :max="200"
                 :model-value="String(queueCapacity)"
                 :style="{ width: '60px' }"
                 @update:modelValue="onQueueCapInput"
@@ -255,17 +256,36 @@ const restarting = ref(false)
 const confirmDelete = ref(false)
 const confirmRestart = ref(false)
 
-// Ёмкость очереди (localStorage, per-device)
-const queueCapacity = ref(0)
+// Ёмкость очереди — серверная настройка устройства (§2 sms-dispatch-design.md), не localStorage:
+// её читает гейт выдачи и видит мобильный клиент, поэтому значение обязано быть общим.
+const QUEUE_CAP_MIN = 1
+const QUEUE_CAP_MAX = 200
 const queueCapDraft = ref(null)
-function loadQueueCap() { queueCapacity.value = Number(localStorage.getItem(`device.queue_cap.${deviceId.value}`) || 0) }
-function onQueueCapInput(val) { queueCapDraft.value = Math.max(0, parseInt(val) || 0); queueCapacity.value = queueCapDraft.value }
-function commitQueueCap() {
-  if (queueCapDraft.value == null) return
-  localStorage.setItem(`device.queue_cap.${deviceId.value}`, String(queueCapDraft.value))
-  emitToast({ text: 'Ёмкость очереди обновлена' })
-  queueCapDraft.value = null
+const queueCapacity = computed(() => queueCapDraft.value ?? d.value?.queue_capacity ?? QUEUE_CAP_MIN)
+
+function onQueueCapInput(val) {
+  const n = parseInt(val)
+  queueCapDraft.value = Number.isNaN(n) ? null : n
 }
+
+async function commitQueueCap() {
+  const n = queueCapDraft.value
+  queueCapDraft.value = null
+  if (n == null || n === d.value?.queue_capacity) return
+  if (n < QUEUE_CAP_MIN || n > QUEUE_CAP_MAX) {
+    emitToast({ text: `Ёмкость очереди: от ${QUEUE_CAP_MIN} до ${QUEUE_CAP_MAX}`, kind: 'error' })
+    return
+  }
+  try {
+    await store.updateDevice(deviceId.value, { queue_capacity: n })
+    d.value.queue_capacity = n
+    emitToast({ text: 'Ёмкость очереди обновлена' })
+  } catch {
+    emitToast({ text: 'Не удалось обновить', kind: 'error' })
+  }
+}
+
+defineExpose({ queueCapacity, onQueueCapInput, commitQueueCap })
 
 // Вес Weighted RR (localStorage, shared with BalancingScreen)
 const balancerStrategy = ref(localStorage.getItem('balancer.strategy') || 'random')
@@ -443,7 +463,6 @@ watch(deviceId, load)
 
 onMounted(() => {
   load()
-  loadQueueCap()
   loadWeights()
   smsStore.fetchRecent()
   document.addEventListener('click', onDocClickOverflow, { capture: true })

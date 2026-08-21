@@ -12,7 +12,7 @@
       :style="inputStyle"
       @input="$emit('update:modelValue', $event.target.value)"
       @focus="focused = true"
-      @blur="focused = false"
+      @blur="focused = false; $emit('blur', $event)"
       @keyup.enter="$emit('enter')"
     />
     <slot name="suffix"/>
@@ -36,7 +36,7 @@ const props = defineProps({
   max:         { type: Number, default: undefined },
 })
 
-defineEmits(['update:modelValue', 'enter'])
+defineEmits(['update:modelValue', 'enter', 'blur'])
 
 const focused = ref(false)
 
