@@ -27,6 +27,7 @@ var (
 	// Device
 	ErrDeviceBoundToAnotherAccount = errors.New("device is bound to another account")
 	ErrDeviceNotOwned              = errors.New("device not found or not bound to this account")
+	ErrInvalidQueueCapacity        = errors.New("queue_capacity must be between 1 and 200")
 
 	// Sim
 	ErrSimNotOwned    = errors.New("sim not found or not bound to this account")

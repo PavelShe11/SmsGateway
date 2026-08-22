@@ -76,6 +76,7 @@ func (r *SmsRepo) Create(ctx context.Context, sms *entity.Sms) (*entity.Sms, err
 		Status:                   entity.SmsStatus(row.Status),
 		Error:                    nullStringToPtr(row.ErrorMessage),
 		DeviceID:                 nullUUIDToPtr(row.DeviceID),
+		AssignedDeviceID:         nullUUIDToPtr(row.AssignedDeviceID),
 		DeviceTookID:             nullUUIDToPtr(row.DeviceTookID),
 		SimID:                    nullUUIDToPtr(row.SimID),
 		SimTookID:                nullUUIDToPtr(row.SimTookID),
@@ -104,6 +105,7 @@ func (r *SmsRepo) FindByID(ctx context.Context, id, userID uuid.UUID) (*entity.S
 		Status:                   entity.SmsStatus(row.Status),
 		Error:                    nullStringToPtr(row.ErrorMessage),
 		DeviceID:                 nullUUIDToPtr(row.DeviceID),
+		AssignedDeviceID:         nullUUIDToPtr(row.AssignedDeviceID),
 		DeviceTookID:             nullUUIDToPtr(row.DeviceTookID),
 		DeviceTookName:           nullStringToPtr(row.DeviceTookName),
 		SimID:                    nullUUIDToPtr(row.SimID),
@@ -191,6 +193,7 @@ func (r *SmsRepo) List(ctx context.Context, params service.ListSmsParams) ([]*en
 			Status:                   entity.SmsStatus(row.Status),
 			Error:                    nullStringToPtr(row.ErrorMessage),
 			DeviceID:                 nullUUIDToPtr(row.DeviceID),
+			AssignedDeviceID:         nullUUIDToPtr(row.AssignedDeviceID),
 			DeviceTookID:             nullUUIDToPtr(row.DeviceTookID),
 			DeviceTookName:           nullStringToPtr(row.DeviceTookName),
 			SimID:                    nullUUIDToPtr(row.SimID),
@@ -237,6 +240,7 @@ func (r *SmsRepo) FindPendingForDevice(ctx context.Context, userID, deviceID uui
 		Direction:                entity.SmsDirection(row.Direction),
 		Status:                   entity.SmsStatus(row.Status),
 		DeviceID:                 nullUUIDToPtr(row.DeviceID),
+		AssignedDeviceID:         nullUUIDToPtr(row.AssignedDeviceID),
 		DeviceTookID:             nullUUIDToPtr(row.DeviceTookID),
 		SimID:                    nullUUIDToPtr(row.SimID),
 		SimTookID:                nullUUIDToPtr(row.SimTookID),
@@ -248,8 +252,8 @@ func (r *SmsRepo) FindPendingForDevice(ctx context.Context, userID, deviceID uui
 
 func (r *SmsRepo) ClaimForDevice(ctx context.Context, smsID, deviceID uuid.UUID) (bool, error) {
 	n, err := r.q.ClaimSmsForDevice(ctx, sqlcdb.ClaimSmsForDeviceParams{
-		DeviceID: uuid.NullUUID{UUID: deviceID, Valid: true},
-		ID:       smsID,
+		AssignedDeviceID: uuid.NullUUID{UUID: deviceID, Valid: true},
+		ID:               smsID,
 	})
 	if err != nil {
 		return false, err
@@ -360,11 +364,11 @@ func (r *SmsRepo) CreateIncomingBatch(ctx context.Context, userID, deviceID uuid
 	}
 
 	return r.q.CreateIncomingSmsBatch(ctx, sqlcdb.CreateIncomingSmsBatchParams{
-		Column1: userID,
-		Column2: messages,
-		Column3: phones,
-		Column4: deviceID,
-		Column5: simIDs,
+		UserID:       userID,
+		Messages:     messages,
+		PhoneNumbers: phones,
+		DeviceTookID: deviceID,
+		SimTookIds:   simIDs,
 	})
 }
 

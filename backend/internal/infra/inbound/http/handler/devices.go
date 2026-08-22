@@ -17,16 +17,17 @@ import (
 type DeviceServiceInterface interface {
 	ListDevices(ctx context.Context, userID uuid.UUID) ([]*entity.Device, error)
 	GetByID(ctx context.Context, id, userID uuid.UUID) (*entity.Device, error)
-	EditDevice(ctx context.Context, id, userID uuid.UUID, isActive *bool, defaultSimID *string, name *string) error
+	EditDevice(ctx context.Context, id, userID uuid.UUID, isActive *bool, defaultSimID *string, name *string, queueCapacity *int32) error
 	UnbindDevice(ctx context.Context, id, userID uuid.UUID) error
 	CreateBindingSession(ctx context.Context, userID uuid.UUID) (*entity.DeviceBindingSession, error)
 	BindDeviceByID(ctx context.Context, bindingID uuid.UUID, name, androidID string) (*entity.Device, string, error)
 }
 
-// DeviceSenderInterface — часть sender.Ws, нужная HTTP-хендлеру устройств.
+// DeviceSenderInterface — часть sender.Ws, нужная HTTP-хендлеру устройств. Пуши
+// device_state/config при смене настроек уехали в DeviceService (см. EditDevice) —
+// хендлеру из sender.Ws остаётся только команда рестарта.
 type DeviceSenderInterface interface {
 	SendRestartCommand(deviceID uuid.UUID) bool
-	SendDeviceState(deviceID uuid.UUID, isActive bool)
 }
 
 // DeviceSmsDispatcher — интерфейс, нужный хендлеру, чтобы раздать накопленные
@@ -44,8 +45,20 @@ type DevicesHandler struct {
 	log    *zap.Logger
 }
 
-func NewDevicesHandler(svc DeviceServiceInterface, sender DeviceSenderInterface, smsSvc DeviceSmsDispatcher, apiURL string, log *zap.Logger) *DevicesHandler {
-	return &DevicesHandler{svc: svc, sender: sender, smsSvc: smsSvc, apiURL: apiURL, log: log.Named("devices-handler")}
+func NewDevicesHandler(
+	svc DeviceServiceInterface,
+	sender DeviceSenderInterface,
+	smsSvc DeviceSmsDispatcher,
+	apiURL string,
+	log *zap.Logger,
+) *DevicesHandler {
+	return &DevicesHandler{
+		svc:    svc,
+		sender: sender,
+		smsSvc: smsSvc,
+		apiURL: apiURL,
+		log:    log.Named("devices-handler"),
+	}
 }
 
 // ── Request / Response structs ────────────────────────────────────────
@@ -53,9 +66,10 @@ func NewDevicesHandler(svc DeviceServiceInterface, sender DeviceSenderInterface,
 // editDeviceRequest.DefaultSimID: поле отсутствует — не менять; "" — сбросить в авто;
 // непустая строка — id конкретной SIM из sim_list ответа GET /devices.
 type editDeviceRequest struct {
-	IsActive     *bool   `json:"is_active"`
-	DefaultSimID *string `json:"default_sim_id"`
-	Name         *string `json:"name"`
+	IsActive      *bool   `json:"is_active"`
+	DefaultSimID  *string `json:"default_sim_id"`
+	Name          *string `json:"name"`
+	QueueCapacity *int32  `json:"queue_capacity"`
 }
 
 type connectLinkResponse struct {
@@ -72,14 +86,18 @@ type simResponse struct {
 }
 
 type deviceResponse struct {
-	DeviceID       string        `json:"device_id"`
-	ShortID        string        `json:"short_id"`
-	Name           string        `json:"name"`
-	IsOnline       bool          `json:"is_online"`
-	IsActive       bool          `json:"is_active"`
-	Battery        int32         `json:"battery"`
-	IsCharging     bool          `json:"is_charging"`
-	Queue          int32         `json:"queue"`
+	DeviceID   string `json:"device_id"`
+	ShortID    string `json:"short_id"`
+	Name       string `json:"name"`
+	IsOnline   bool   `json:"is_online"`
+	IsActive   bool   `json:"is_active"`
+	Battery    int32  `json:"battery"`
+	IsCharging bool   `json:"is_charging"`
+	// Queue — уже назначено гейтом этому телефону, всегда ≤ QueueCapacity (§2 sms-dispatch-design.md).
+	Queue int32 `json:"queue"`
+	// Backlog — адресовано этому телефону, но гейт ещё не выдал место (ждёт, пока Queue освободится).
+	Backlog        int32         `json:"backlog"`
+	QueueCapacity  int32         `json:"queue_capacity"`
 	LastOnlineDate *int64        `json:"last_online_date"`
 	DefaultSimID   *string       `json:"default_sim_id"`
 	SimList        []simResponse `json:"sim_list"`
@@ -115,6 +133,8 @@ func deviceToResponse(d *entity.Device) deviceResponse {
 		Battery:        d.Battery,
 		IsCharging:     d.IsCharging,
 		Queue:          d.Queue,
+		Backlog:        d.Backlog,
+		QueueCapacity:  d.QueueCapacity,
 		DefaultSimID:   defaultSimID,
 		SimList:        sims,
 		AgentVersion:   d.AgentVersion,
@@ -156,7 +176,7 @@ func (h *DevicesHandler) CreateConnectLink(c *gin.Context) {
 	}
 
 	connectURL, _ := url.JoinPath(h.apiURL, "connect", bc.ID.String())
-	
+
 	c.JSON(http.StatusOK, connectLinkResponse{
 		ConnectURL: connectURL,
 		ExpiresAt:  bc.ExpiresAt.Unix(),
@@ -281,9 +301,13 @@ func (h *DevicesHandler) EditDevice(c *gin.Context) {
 		activating = !before.IsActive
 	}
 
-	if err := h.svc.EditDevice(c.Request.Context(), id, userID, req.IsActive, req.DefaultSimID, req.Name); err != nil {
+	if err := h.svc.EditDevice(c.Request.Context(), id, userID, req.IsActive, req.DefaultSimID, req.Name, req.QueueCapacity); err != nil {
 		if errors.Is(err, apperr.ErrInvalidSimID) {
 			common.RespondInvalidRequest(c, "invalid default_sim_id format")
+			return
+		}
+		if errors.Is(err, apperr.ErrInvalidQueueCapacity) {
+			common.RespondInvalidRequest(c, err.Error())
 			return
 		}
 		h.log.Error("edit device failed", zap.String("id", id.String()), zap.Error(err))
@@ -291,11 +315,14 @@ func (h *DevicesHandler) EditDevice(c *gin.Context) {
 		return
 	}
 
-	if req.IsActive != nil {
-		h.sender.SendDeviceState(id, *req.IsActive)
-	}
 	if activating {
 		// Устройство включили — раздаём накопившийся бэклог (§5, триггер 4).
+		h.smsSvc.DispatchNextSmsForUser(c.Request.Context(), userID)
+	}
+	if req.QueueCapacity != nil {
+		// Повышение ёмкости освобождает места, но ACK-цепочка в этот момент стоит: она
+		// движется только на отчётах устройства, а забитый телефон отчитается лишь когда
+		// отправит текущее. Без этого вызова бэклог ждал бы ближайшего sent (§5, триггер 5).
 		h.smsSvc.DispatchNextSmsForUser(c.Request.Context(), userID)
 	}
 

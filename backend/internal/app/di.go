@@ -284,6 +284,8 @@ func (d *diContainer) DeviceService() *service.DeviceService {
 			Notifier:    d.WsSender(),
 			SessionRepo: d.DeviceSessionRepo(),
 			UserRepo:    d.UserRepo(),
+			PanelURL:    d.Config().HTTP.PanelURL,
+			Version:     d.Config().App.Version,
 			Log:         d.Logger(),
 		})
 	}

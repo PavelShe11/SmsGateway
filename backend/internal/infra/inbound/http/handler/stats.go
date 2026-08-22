@@ -41,10 +41,11 @@ type minBatteryResponse struct {
 }
 
 type deviceStatsResponse struct {
-	Total      int32               `json:"total"`
-	Online     int32               `json:"online"`
-	TotalQueue int32               `json:"total_queue"`
-	MinBattery *minBatteryResponse `json:"min_battery"`
+	Total        int32               `json:"total"`
+	Online       int32               `json:"online"`
+	TotalQueue   int32               `json:"total_queue"`
+	TotalBacklog int32               `json:"total_backlog"`
+	MinBattery   *minBatteryResponse `json:"min_battery"`
 }
 
 type statsResponse struct {
@@ -100,9 +101,10 @@ func (h *StatsHandler) Get(c *gin.Context) {
 			DeliveryError: result.Outgoing.DeliveryError,
 		},
 		Devices: deviceStatsResponse{
-			Total:      result.Devices.Total,
-			Online:     result.Devices.Online,
-			TotalQueue: result.Devices.TotalQueue,
+			Total:        result.Devices.Total,
+			Online:       result.Devices.Online,
+			TotalQueue:   result.Devices.TotalQueue,
+			TotalBacklog: result.Devices.TotalBacklog,
 		},
 	}
 	resp.Incoming.Count = result.IncomingCount

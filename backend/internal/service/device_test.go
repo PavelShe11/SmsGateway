@@ -26,24 +26,132 @@ func (f *fakeDeviceRepoOnline) SetOnline(ctx context.Context, id uuid.UUID, isOn
 
 type fakeConnectionNotifier struct {
 	configCalledFor      uuid.UUID
+	configPanelURL       string
+	configCapacity       int32
 	deviceStateCalledFor uuid.UUID
+	deviceStateValue     bool
 }
 
-func (f *fakeConnectionNotifier) SendConfig(deviceID, userID uuid.UUID, panelURL, version string) {
+func (f *fakeConnectionNotifier) SendConfig(deviceID, userID uuid.UUID, panelURL, version string, queueCapacity int32) {
 	f.configCalledFor = deviceID
+	f.configPanelURL = panelURL
+	f.configCapacity = queueCapacity
 }
 func (f *fakeConnectionNotifier) SendDeviceState(deviceID uuid.UUID, isActive bool) {
 	f.deviceStateCalledFor = deviceID
+	f.deviceStateValue = isActive
+}
+
+type fakeDeviceRepoUpdateSettings struct {
+	DeviceRepository
+	called      bool
+	gotCapacity *int32
+}
+
+func (f *fakeDeviceRepoUpdateSettings) UpdateSettings(_ context.Context, _, _ uuid.UUID, _ *bool, _ bool, _ *uuid.UUID, _ *string, queueCapacity *int32) error {
+	f.called = true
+	f.gotCapacity = queueCapacity
+	return nil
+}
+
+// Границы ёмкости — бизнес-правило (§2 docs/sms-dispatch-design.md), а не деталь HTTP:
+// хендлер лишь оборачивает apperr.ErrInvalidQueueCapacity в 400, сама проверка живёт здесь.
+func TestEditDevice_QueueCapacityOutOfRange(t *testing.T) {
+	for _, capacity := range []int32{0, -1, 201} {
+		repo := &fakeDeviceRepoUpdateSettings{}
+		svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Log: zap.NewNop()})
+
+		err := svc.EditDevice(context.Background(), uuid.New(), uuid.New(), nil, nil, nil, &capacity)
+		if !errors.Is(err, apperr.ErrInvalidQueueCapacity) {
+			t.Fatalf("capacity=%d: expected ErrInvalidQueueCapacity, got %v", capacity, err)
+		}
+		if repo.called {
+			t.Fatalf("capacity=%d: must be rejected before reaching the repo", capacity)
+		}
+	}
+}
+
+func TestEditDevice_QueueCapacityBoundsAccepted(t *testing.T) {
+	for _, capacity := range []int32{1, 200} {
+		repo := &fakeDeviceRepoUpdateSettings{}
+		svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Notifier: &fakeConnectionNotifier{}, Log: zap.NewNop()})
+
+		if err := svc.EditDevice(context.Background(), uuid.New(), uuid.New(), nil, nil, nil, &capacity); err != nil {
+			t.Fatalf("capacity=%d: unexpected error %v", capacity, err)
+		}
+		if !repo.called || repo.gotCapacity == nil || *repo.gotCapacity != capacity {
+			t.Fatalf("capacity=%d: must reach the repo", capacity)
+		}
+	}
+}
+
+// Поле не прислали — не менять: nil должен доехать до репо как nil, а не как повод
+// применить проверку границ (иначе PATCH с одним is_active падал бы с 400 на пустом месте).
+func TestEditDevice_QueueCapacityOmittedSkipsValidation(t *testing.T) {
+	repo := &fakeDeviceRepoUpdateSettings{}
+	svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Log: zap.NewNop()})
+
+	if err := svc.EditDevice(context.Background(), uuid.New(), uuid.New(), nil, nil, nil, nil); err != nil {
+		t.Fatalf("nil capacity must not trigger the bounds check, got %v", err)
+	}
+	if !repo.called || repo.gotCapacity != nil {
+		t.Fatal("nil capacity must reach the repo as nil")
+	}
+}
+
+// EditDevice пушит is_active/config устройству только на реальном изменении поля — та же
+// логика, что раньше жила в handler'е (см. EditDevice в devices.go до переноса): что
+// отправить устройству при смене настроек — бизнес-решение, а не HTTP-оркестрация.
+func TestEditDevice_PushesStateAndConfigOnChange(t *testing.T) {
+	deviceID := uuid.New()
+	repo := &fakeDeviceRepoUpdateSettings{}
+	notifier := &fakeConnectionNotifier{}
+	svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Notifier: notifier, PanelURL: "http://panel.local", Version: "1.0.0", Log: zap.NewNop()})
+
+	isActive := true
+	capacity := int32(50)
+	if err := svc.EditDevice(context.Background(), deviceID, uuid.New(), &isActive, nil, nil, &capacity); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if notifier.deviceStateCalledFor != deviceID || !notifier.deviceStateValue {
+		t.Fatalf("expected SendDeviceState(true) for %s", deviceID)
+	}
+	// Мобильный клиент присваивает panel_url безусловно — пустое значение затрёт
+	// сохранённое и сломает переход в панель.
+	if notifier.configCalledFor != deviceID || notifier.configPanelURL == "" || notifier.configCapacity != capacity {
+		t.Fatalf("expected SendConfig(%s, panelURL=non-empty, capacity=%d), got deviceID=%s panelURL=%q capacity=%d",
+			deviceID, capacity, notifier.configCalledFor, notifier.configPanelURL, notifier.configCapacity)
+	}
+}
+
+// Смена других настроек (например, name) не должна тревожить устройство лишними пушами.
+func TestEditDevice_OtherFieldsDoNotPushAnything(t *testing.T) {
+	repo := &fakeDeviceRepoUpdateSettings{}
+	notifier := &fakeConnectionNotifier{}
+	svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Notifier: notifier, PanelURL: "http://panel.local", Version: "1.0.0", Log: zap.NewNop()})
+
+	name := "phone"
+	if err := svc.EditDevice(context.Background(), uuid.New(), uuid.New(), nil, nil, &name, nil); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if notifier.deviceStateCalledFor != uuid.Nil {
+		t.Fatalf("did not expect SendDeviceState, got call for %s", notifier.deviceStateCalledFor)
+	}
+	if notifier.configCalledFor != uuid.Nil {
+		t.Fatalf("did not expect SendConfig, got call for %s", notifier.configCalledFor)
+	}
 }
 
 func TestDeviceService_Connect_SetsOnlineAndPushesConfigAndState(t *testing.T) {
 	deviceID := uuid.New()
 	repo := &fakeDeviceRepoOnline{}
 	notifier := &fakeConnectionNotifier{}
-	svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Notifier: notifier, Log: zap.NewNop()})
+	svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Notifier: notifier, PanelURL: "http://panel.local", Version: "1.0.0", Log: zap.NewNop()})
 
 	device := &entity.Device{ID: deviceID, IsActive: true}
-	if err := svc.Connect(context.Background(), device, uuid.New(), "http://panel.local", "1.0.0"); err != nil {
+	if err := svc.Connect(context.Background(), device, uuid.New()); err != nil {
 		t.Fatalf("Connect failed: %v", err)
 	}
 

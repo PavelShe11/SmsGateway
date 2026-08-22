@@ -22,6 +22,7 @@ type Sms struct {
 	Status                   SmsStatus
 	Error                    *string
 	DeviceID                 *uuid.UUID
+	AssignedDeviceID         *uuid.UUID
 	DeviceTookID             *uuid.UUID
 	DeviceTookName           *string
 	SimID                    *uuid.UUID

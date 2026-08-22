@@ -23,7 +23,7 @@ func (f fakeDeviceServiceInterface) ListDevices(ctx context.Context, userID uuid
 func (f fakeDeviceServiceInterface) GetByID(ctx context.Context, id, userID uuid.UUID) (*entity.Device, error) {
 	return f.device, nil
 }
-func (f fakeDeviceServiceInterface) EditDevice(ctx context.Context, id, userID uuid.UUID, isActive *bool, defaultSimID *string, name *string) error {
+func (f fakeDeviceServiceInterface) EditDevice(ctx context.Context, id, userID uuid.UUID, isActive *bool, defaultSimID *string, name *string, queueCapacity *int32) error {
 	return nil
 }
 func (f fakeDeviceServiceInterface) UnbindDevice(ctx context.Context, id, userID uuid.UUID) error {
@@ -45,7 +45,6 @@ func (f *fakeDeviceSender) SendRestartCommand(deviceID uuid.UUID) bool {
 	f.restartCalledFor = deviceID
 	return f.restartResult
 }
-func (f *fakeDeviceSender) SendDeviceState(deviceID uuid.UUID, isActive bool) {}
 
 type fakeSmsDispatcher struct {
 	dispatchedFor []uuid.UUID

@@ -20,7 +20,7 @@ type DeviceRepository interface {
 	// FindByIDRaw возвращает устройство без фильтра по владельцу — нужен для auth-путей,
 	// где текущий владелец сессии ещё неизвестен на момент лукапа.
 	FindByIDRaw(ctx context.Context, id uuid.UUID) (*entity.Device, error)
-	UpdateSettings(ctx context.Context, id, userID uuid.UUID, isActive *bool, clearDefaultSim bool, defaultSimID *uuid.UUID, name *string) error
+	UpdateSettings(ctx context.Context, id, userID uuid.UUID, isActive *bool, clearDefaultSim bool, defaultSimID *uuid.UUID, name *string, queueCapacity *int32) error
 	Delete(ctx context.Context, id, userID uuid.UUID) error
 	Create(ctx context.Context, userID uuid.UUID, name, shortID, androidID string) (*entity.Device, error)
 	FindByAndroidID(ctx context.Context, androidID string) (*entity.Device, error)
@@ -78,7 +78,7 @@ type DeviceDisconnector interface {
 // DeviceConnectionNotifier — часть sender.Ws, нужная сервису чтобы отправить
 // актуальный конфиг и состояние устройству сразу после подключения.
 type DeviceConnectionNotifier interface {
-	SendConfig(deviceID, userID uuid.UUID, panelURL, version string)
+	SendConfig(deviceID, userID uuid.UUID, panelURL, version string, queueCapacity int32)
 	SendDeviceState(deviceID uuid.UUID, isActive bool)
 }
 
@@ -91,11 +91,13 @@ type DeviceService struct {
 	notifier    DeviceConnectionNotifier
 	sessionRepo DeviceSessionRepository
 	userRepo    UnbindStrategyReader
+	panelURL    string
+	version     string
 	log         *zap.Logger
 }
 
 // DeviceDeps — зависимости DeviceService. Структурой, а не позиционными аргументами:
-// их девять, тесты подставляют осмысленными лишь одну-две, а остальные nil — в
+// их одиннадцать, тесты подставляют осмысленными лишь одну-две, а остальные nil — в
 // позиционном вызове это вырождается в цепочку nil, где перепутанный порядок компилятор
 // уже не ловит.
 type DeviceDeps struct {
@@ -107,7 +109,12 @@ type DeviceDeps struct {
 	Notifier    DeviceConnectionNotifier
 	SessionRepo DeviceSessionRepository
 	UserRepo    UnbindStrategyReader
-	Log         *zap.Logger
+	// PanelURL/Version — то, что сервис пушит устройству вместе с конфигом (Connect,
+	// EditDevice). Берутся из config.Config при сборке DI, а не прокидываются как
+	// параметры метода: это зависимость сервиса от окружения, а не от вызывающего handler'а.
+	PanelURL string
+	Version  string
+	Log      *zap.Logger
 }
 
 func NewDeviceService(d DeviceDeps) *DeviceService {
@@ -120,6 +127,8 @@ func NewDeviceService(d DeviceDeps) *DeviceService {
 		notifier:    d.Notifier,
 		sessionRepo: d.SessionRepo,
 		userRepo:    d.UserRepo,
+		panelURL:    d.PanelURL,
+		version:     d.Version,
 		log:         d.Log.Named("device-service"),
 	}
 }
@@ -132,11 +141,23 @@ func (s *DeviceService) GetByID(ctx context.Context, id, userID uuid.UUID) (*ent
 	return s.deviceRepo.FindByID(ctx, id, userID)
 }
 
+// Границы ёмкости очереди (§2 docs/sms-dispatch-design.md). Дублируют CHECK в миграции
+// намеренно: пользователь должен получить понятную ошибку с текстом, а не 500 от
+// нарушения constraint'а.
+const (
+	minQueueCapacity = 1
+	maxQueueCapacity = 200
+)
+
 // EditDevice — defaultSimID: nil значит "не менять", "" значит "сбросить в авто",
 // непустая строка — новый sim_id (должен быть валидным UUID). Строковый wire-формат
 // разбирается здесь, а не в handler'е — та же граница ответственности, что и у
 // resolveSimTookID для sim_id в SmsService.
-func (s *DeviceService) EditDevice(ctx context.Context, id, userID uuid.UUID, isActive *bool, defaultSimID *string, name *string) error {
+func (s *DeviceService) EditDevice(ctx context.Context, id, userID uuid.UUID, isActive *bool, defaultSimID *string, name *string, queueCapacity *int32) error {
+	if queueCapacity != nil && (*queueCapacity < minQueueCapacity || *queueCapacity > maxQueueCapacity) {
+		return apperr.ErrInvalidQueueCapacity
+	}
+
 	var clear bool
 	var simID *uuid.UUID
 	if defaultSimID != nil {
@@ -150,7 +171,19 @@ func (s *DeviceService) EditDevice(ctx context.Context, id, userID uuid.UUID, is
 			simID = &parsed
 		}
 	}
-	return s.deviceRepo.UpdateSettings(ctx, id, userID, isActive, clear, simID, name)
+	if err := s.deviceRepo.UpdateSettings(ctx, id, userID, isActive, clear, simID, name, queueCapacity); err != nil {
+		return err
+	}
+
+	if isActive != nil {
+		s.notifier.SendDeviceState(id, *isActive)
+	}
+	if queueCapacity != nil {
+		// Телефону значение нужно только для знаменателя в уведомлении (§2) — своей логики
+		// он на нём не строит, поэтому неудачная отправка ничего не ломает.
+		s.notifier.SendConfig(id, userID, s.panelURL, s.version, *queueCapacity)
+	}
+	return nil
 }
 
 func (s *DeviceService) releaseSim(ctx context.Context, simID, fromDeviceID, userID uuid.UUID, strategy string) error {
@@ -465,11 +498,11 @@ func (s *DeviceService) SetOnline(ctx context.Context, deviceID uuid.UUID, isOnl
 // device_state. WHY здесь, а не в WS-слое: "что происходит при подключении
 // устройства" — это бизнес-решение, а не протокольная механика; sender.Ws
 // остаётся чистым outbound-адаптером, ничего не решающим самостоятельно.
-func (s *DeviceService) Connect(ctx context.Context, device *entity.Device, userID uuid.UUID, panelURL, version string) error {
+func (s *DeviceService) Connect(ctx context.Context, device *entity.Device, userID uuid.UUID) error {
 	if err := s.deviceRepo.SetOnline(ctx, device.ID, true); err != nil {
 		return err
 	}
-	s.notifier.SendConfig(device.ID, userID, panelURL, version)
+	s.notifier.SendConfig(device.ID, userID, s.panelURL, s.version, device.QueueCapacity)
 	s.notifier.SendDeviceState(device.ID, device.IsActive)
 	return nil
 }

@@ -1316,6 +1316,10 @@ const docTemplate = `{
                 "android_version": {
                     "type": "string"
                 },
+                "backlog": {
+                    "description": "Backlog — адресовано этому телефону, но гейт ещё не выдал место (ждёт, пока Queue освободится).",
+                    "type": "integer"
+                },
                 "battery": {
                     "type": "integer"
                 },
@@ -1341,6 +1345,10 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "queue": {
+                    "description": "Queue — уже назначено гейтом этому телефону, всегда ≤ QueueCapacity (§2 sms-dispatch-design.md).",
+                    "type": "integer"
+                },
+                "queue_capacity": {
                     "type": "integer"
                 },
                 "short_id": {
@@ -1366,6 +1374,9 @@ const docTemplate = `{
                 "total": {
                     "type": "integer"
                 },
+                "total_backlog": {
+                    "type": "integer"
+                },
                 "total_queue": {
                     "type": "integer"
                 }
@@ -1382,6 +1393,9 @@ const docTemplate = `{
                 },
                 "name": {
                     "type": "string"
+                },
+                "queue_capacity": {
+                    "type": "integer"
                 }
             }
         },

@@ -31,6 +31,7 @@ func mapDevice(row sqlcdb.Device) *entity.Device {
 		Battery:        row.Battery,
 		IsCharging:     row.IsCharging,
 		IsOnline:       row.IsOnline,
+		QueueCapacity:  row.QueueCapacity,
 		CreatedAt:      row.CreatedAt,
 		AgentVersion:   nullStringToPtr(row.AgentVersion),
 		AndroidVersion: nullStringToPtr(row.AndroidVersion),
@@ -53,7 +54,9 @@ func mapDeviceListRow(row sqlcdb.FindAllDevicesByUserIDRow) *entity.Device {
 		Battery:        row.Battery,
 		IsCharging:     row.IsCharging,
 		IsOnline:       row.IsOnline,
+		QueueCapacity:  row.QueueCapacity,
 		Queue:          row.Queue,
+		Backlog:        row.Backlog,
 		CreatedAt:      row.CreatedAt,
 		AgentVersion:   nullStringToPtr(row.AgentVersion),
 		AndroidVersion: nullStringToPtr(row.AndroidVersion),
@@ -76,7 +79,9 @@ func mapDeviceByIDRow(row sqlcdb.FindDeviceByIDRow) *entity.Device {
 		Battery:        row.Battery,
 		IsCharging:     row.IsCharging,
 		IsOnline:       row.IsOnline,
+		QueueCapacity:  row.QueueCapacity,
 		Queue:          row.Queue,
+		Backlog:        row.Backlog,
 		CreatedAt:      row.CreatedAt,
 		AgentVersion:   nullStringToPtr(row.AgentVersion),
 		AndroidVersion: nullStringToPtr(row.AndroidVersion),
@@ -135,7 +140,9 @@ func mapDeviceByAndroidIDRow(row sqlcdb.FindDeviceByAndroidIDRow) *entity.Device
 		Battery:        row.Battery,
 		IsCharging:     row.IsCharging,
 		IsOnline:       row.IsOnline,
+		QueueCapacity:  row.QueueCapacity,
 		Queue:          row.Queue,
+		Backlog:        row.Backlog,
 		CreatedAt:      row.CreatedAt,
 		AgentVersion:   nullStringToPtr(row.AgentVersion),
 		AndroidVersion: nullStringToPtr(row.AndroidVersion),
@@ -213,7 +220,7 @@ func (r *DeviceRepo) FindByIDRaw(ctx context.Context, id uuid.UUID) (*entity.Dev
 // UpdateSettings — clearDefaultSim=true сбрасывает default_sim_id в NULL ("авто"),
 // defaultSimID!=nil выставляет конкретную SIM; оба варианта взаимоисключающие
 // (см. EditDevice, разбирающий строку запроса в эту пару).
-func (r *DeviceRepo) UpdateSettings(ctx context.Context, id, userID uuid.UUID, isActive *bool, clearDefaultSim bool, defaultSimID *uuid.UUID, name *string) error {
+func (r *DeviceRepo) UpdateSettings(ctx context.Context, id, userID uuid.UUID, isActive *bool, clearDefaultSim bool, defaultSimID *uuid.UUID, name *string, queueCapacity *int32) error {
 	params := sqlcdb.UpdateDeviceSettingsParams{
 		ID:              id,
 		UserID:          uuid.NullUUID{UUID: userID, Valid: true},
@@ -227,6 +234,9 @@ func (r *DeviceRepo) UpdateSettings(ctx context.Context, id, userID uuid.UUID, i
 	}
 	if name != nil {
 		params.Name = sql.NullString{String: *name, Valid: true}
+	}
+	if queueCapacity != nil {
+		params.QueueCapacity = sql.NullInt32{Int32: *queueCapacity, Valid: true}
 	}
 	return r.q.UpdateDeviceSettings(ctx, params)
 }
@@ -316,9 +326,10 @@ func (r *DeviceRepo) GetStatsSummary(ctx context.Context, userID uuid.UUID) (ent
 		return entity.DeviceStatsSummary{}, err
 	}
 	return entity.DeviceStatsSummary{
-		Total:      row.Total,
-		Online:     row.Online,
-		TotalQueue: row.TotalQueue,
+		Total:        row.Total,
+		Online:       row.Online,
+		TotalQueue:   row.TotalQueue,
+		TotalBacklog: row.TotalBacklog,
 	}, nil
 }
 

@@ -3,6 +3,7 @@ package repo
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"os"
 	"testing"
 
@@ -60,6 +61,13 @@ func insertDevice(t *testing.T, tx *sql.Tx, userID *uuid.UUID) uuid.UUID {
 	return id
 }
 
+func setCapacity(t *testing.T, tx *sql.Tx, deviceID uuid.UUID, capacity int) {
+	t.Helper()
+	if _, err := tx.Exec(`UPDATE devices SET queue_capacity = $2 WHERE id = $1`, deviceID, capacity); err != nil {
+		t.Fatalf("set capacity: %v", err)
+	}
+}
+
 func insertSim(t *testing.T, tx *sql.Tx, deviceID uuid.UUID, slot int) uuid.UUID {
 	t.Helper()
 	var id uuid.UUID
@@ -72,24 +80,41 @@ func insertSim(t *testing.T, tx *sql.Tx, deviceID uuid.UUID, slot int) uuid.UUID
 	return id
 }
 
-func insertPendingSms(t *testing.T, tx *sql.Tx, userID uuid.UUID, deviceID, simID *uuid.UUID) uuid.UUID {
+// deviceID — пожелание пользователя ("кому адресована"), assignedDeviceID — выдача сервера
+// ("кто её сейчас держит"): после разделения полей это два независимых входа.
+func insertPendingSms(t *testing.T, tx *sql.Tx, userID uuid.UUID, deviceID, assignedDeviceID, simID *uuid.UUID) uuid.UUID {
 	t.Helper()
 	var id uuid.UUID
 	if err := tx.QueryRow(
-		`INSERT INTO sms (user_id, message, correspondent_phone_number, direction, status, device_id, sim_id)
-		 VALUES ($1, 'test', '+70000000000', 'outgoing', 'pending', $2, $3) RETURNING id`,
-		userID, deviceID, simID,
+		`INSERT INTO sms (user_id, message, correspondent_phone_number, direction, status, device_id, assigned_device_id, sim_id)
+		 VALUES ($1, 'test', '+70000000000', 'outgoing', 'pending', $2, $3, $4) RETURNING id`,
+		userID, deviceID, assignedDeviceID, simID,
 	).Scan(&id); err != nil {
 		t.Fatalf("insert sms: %v", err)
 	}
 	return id
 }
 
-func readSms(t *testing.T, tx *sql.Tx, smsID uuid.UUID) (status string, deviceID, deviceTookID uuid.NullUUID) {
+// assignSms кладёт SMS, уже занимающую место на устройстве.
+func assignSms(t *testing.T, tx *sql.Tx, userID, deviceID uuid.UUID, status string) uuid.UUID {
+	t.Helper()
+	var id uuid.UUID
+	if err := tx.QueryRow(
+		`INSERT INTO sms (user_id, message, correspondent_phone_number, direction, status, assigned_device_id)
+		 VALUES ($1, 'm', '+70000000000', 'outgoing', $2, $3) RETURNING id`,
+		userID, status, deviceID,
+	).Scan(&id); err != nil {
+		t.Fatalf("insert assigned sms: %v", err)
+	}
+	return id
+}
+
+// Результат клейма живёт в assigned_device_id — device_id остаётся пожеланием пользователя.
+func readSms(t *testing.T, tx *sql.Tx, smsID uuid.UUID) (status string, assignedDeviceID, deviceTookID uuid.NullUUID) {
 	t.Helper()
 	if err := tx.QueryRow(
-		`SELECT status, device_id, device_took_id FROM sms WHERE id = $1`, smsID,
-	).Scan(&status, &deviceID, &deviceTookID); err != nil {
+		`SELECT status, assigned_device_id, device_took_id FROM sms WHERE id = $1`, smsID,
+	).Scan(&status, &assignedDeviceID, &deviceTookID); err != nil {
 		t.Fatalf("read sms: %v", err)
 	}
 	return
@@ -98,8 +123,8 @@ func readSms(t *testing.T, tx *sql.Tx, smsID uuid.UUID) (status string, deviceID
 func claim(t *testing.T, q *sqlcdb.Queries, deviceID, smsID uuid.UUID) int64 {
 	t.Helper()
 	n, err := q.ClaimSmsForDevice(context.Background(), sqlcdb.ClaimSmsForDeviceParams{
-		DeviceID: uuid.NullUUID{UUID: deviceID, Valid: true},
-		ID:       smsID,
+		AssignedDeviceID: uuid.NullUUID{UUID: deviceID, Valid: true},
+		ID:               smsID,
 	})
 	if err != nil {
 		t.Fatalf("claim: %v", err)
@@ -113,7 +138,7 @@ func TestClaim_UnassignedSms_OnlyFirstDeviceWins(t *testing.T) {
 	userID := insertUser(t, tx)
 	d1 := insertDevice(t, tx, &userID)
 	d2 := insertDevice(t, tx, &userID)
-	smsID := insertPendingSms(t, tx, userID, nil, nil)
+	smsID := insertPendingSms(t, tx, userID, nil, nil, nil)
 
 	if n := claim(t, q, d1, smsID); n != 1 {
 		t.Fatalf("first claim must win, got %d affected rows", n)
@@ -122,9 +147,9 @@ func TestClaim_UnassignedSms_OnlyFirstDeviceWins(t *testing.T) {
 		t.Fatalf("second claim must lose, got %d affected rows", n)
 	}
 
-	_, deviceID, _ := readSms(t, tx, smsID)
-	if !deviceID.Valid || deviceID.UUID != d1 {
-		t.Fatalf("device_id must stay with the winner %s, got %v", d1, deviceID)
+	_, assigned, _ := readSms(t, tx, smsID)
+	if !assigned.Valid || assigned.UUID != d1 {
+		t.Fatalf("assigned_device_id must stay with the winner %s, got %v", d1, assigned)
 	}
 }
 
@@ -133,7 +158,7 @@ func TestClaim_KeepsPendingAndLeavesDeviceTookEmpty(t *testing.T) {
 	q, tx := newTestTx(t)
 	userID := insertUser(t, tx)
 	deviceID := insertDevice(t, tx, &userID)
-	smsID := insertPendingSms(t, tx, userID, nil, nil)
+	smsID := insertPendingSms(t, tx, userID, nil, nil, nil)
 
 	claim(t, q, deviceID, smsID)
 
@@ -151,7 +176,7 @@ func TestClaim_SameDeviceAgain_Succeeds(t *testing.T) {
 	q, tx := newTestTx(t)
 	userID := insertUser(t, tx)
 	deviceID := insertDevice(t, tx, &userID)
-	smsID := insertPendingSms(t, tx, userID, nil, nil)
+	smsID := insertPendingSms(t, tx, userID, nil, nil, nil)
 
 	claim(t, q, deviceID, smsID)
 	if n := claim(t, q, deviceID, smsID); n != 1 {
@@ -159,21 +184,21 @@ func TestClaim_SameDeviceAgain_Succeeds(t *testing.T) {
 	}
 }
 
-// 4. "hold"-fallback: адресат больше не устройство владельца SMS — назначение перезаписывается.
+// 4. "hold"-fallback: держатель больше не устройство владельца SMS — выдача перезаписывается.
 func TestClaim_HoldFallback_ReassignsFromForeignDevice(t *testing.T) {
 	q, tx := newTestTx(t)
 	userID := insertUser(t, tx)
 	foreign := insertDevice(t, tx, nil) // уже отвязано: user_id IS NULL
 	mine := insertDevice(t, tx, &userID)
-	smsID := insertPendingSms(t, tx, userID, &foreign, nil)
+	smsID := insertPendingSms(t, tx, userID, nil, &foreign, nil)
 
 	if n := claim(t, q, mine, smsID); n != 1 {
-		t.Fatalf("claim must reassign sms addressed to a device that is no longer ours, got %d", n)
+		t.Fatalf("claim must reassign sms held by a device that is no longer ours, got %d", n)
 	}
 
-	_, deviceID, _ := readSms(t, tx, smsID)
-	if !deviceID.Valid || deviceID.UUID != mine {
-		t.Fatalf("device_id must be rewritten to %s, got %v", mine, deviceID)
+	_, assigned, _ := readSms(t, tx, smsID)
+	if !assigned.Valid || assigned.UUID != mine {
+		t.Fatalf("assigned_device_id must be rewritten to %s, got %v", mine, assigned)
 	}
 }
 
@@ -184,20 +209,21 @@ func TestClaim_SimOfAnotherDevice_Rejected(t *testing.T) {
 	withSim := insertDevice(t, tx, &userID)
 	other := insertDevice(t, tx, &userID)
 	simID := insertSim(t, tx, withSim, 0)
-	smsID := insertPendingSms(t, tx, userID, nil, &simID)
+	smsID := insertPendingSms(t, tx, userID, nil, nil, &simID)
 
 	if n := claim(t, q, other, smsID); n != 0 {
 		t.Fatalf("device without the addressed sim must not claim, got %d affected rows", n)
 	}
 }
 
-// 6. Первый отчёт фиксирует SMS только за назначенным устройством.
+// 6. Первый отчёт фиксирует SMS только за устройством, которому она ВЫДАНА: у ничьей SMS
+// device_id остаётся NULL, и авторизоваться первому processing больше не по чему.
 func TestUpdateSmsDeviceTook_FirstReportRequiresAssignment(t *testing.T) {
 	q, tx := newTestTx(t)
 	userID := insertUser(t, tx)
 	assigned := insertDevice(t, tx, &userID)
 	stranger := insertDevice(t, tx, &userID)
-	smsID := insertPendingSms(t, tx, userID, &assigned, nil)
+	smsID := insertPendingSms(t, tx, userID, nil, &assigned, nil)
 
 	report := func(deviceID uuid.UUID) {
 		t.Helper()
@@ -219,5 +245,185 @@ func TestUpdateSmsDeviceTook_FirstReportRequiresAssignment(t *testing.T) {
 	status, _, took := readSms(t, tx, smsID)
 	if status != "processing" || !took.Valid || took.UUID != assigned {
 		t.Fatalf("assigned device must take the sms: status=%q took=%v", status, took)
+	}
+}
+
+// 7. Гейт: при заполненной ёмкости новая SMS телефону не достаётся.
+func TestClaim_FullCapacity_Rejected(t *testing.T) {
+	q, tx := newTestTx(t)
+	userID := insertUser(t, tx)
+	deviceID := insertDevice(t, tx, &userID)
+	setCapacity(t, tx, deviceID, 2)
+	assignSms(t, tx, userID, deviceID, "pending")
+	assignSms(t, tx, userID, deviceID, "processing")
+
+	smsID := insertPendingSms(t, tx, userID, nil, nil, nil)
+	if n := claim(t, q, deviceID, smsID); n != 0 {
+		t.Fatalf("claim must be rejected when capacity is full, got %d affected rows", n)
+	}
+}
+
+// 8. pending считается занятым местом наравне с processing — иначе гейт слеп к залпу.
+func TestClaim_PendingOccupiesSlot(t *testing.T) {
+	q, tx := newTestTx(t)
+	userID := insertUser(t, tx)
+	deviceID := insertDevice(t, tx, &userID)
+	setCapacity(t, tx, deviceID, 1)
+	assignSms(t, tx, userID, deviceID, "pending")
+
+	smsID := insertPendingSms(t, tx, userID, nil, nil, nil)
+	if n := claim(t, q, deviceID, smsID); n != 0 {
+		t.Fatalf("pending must occupy a slot, got %d affected rows", n)
+	}
+}
+
+// 9. sent освобождает место: ёмкость считает только pending и processing.
+func TestClaim_SentFreesSlot(t *testing.T) {
+	q, tx := newTestTx(t)
+	userID := insertUser(t, tx)
+	deviceID := insertDevice(t, tx, &userID)
+	setCapacity(t, tx, deviceID, 1)
+	assignSms(t, tx, userID, deviceID, "sent")
+
+	smsID := insertPendingSms(t, tx, userID, nil, nil, nil)
+	if n := claim(t, q, deviceID, smsID); n != 1 {
+		t.Fatalf("sent must free the slot, got %d affected rows", n)
+	}
+}
+
+// 10. Переотправка уже выданного проходит при полной ёмкости: место уже занято этой же
+// SMS, и требовать под неё второе означало бы навсегда запереть телефон с полной очередью.
+func TestClaim_ReDispatchIgnoresFullCapacity(t *testing.T) {
+	q, tx := newTestTx(t)
+	userID := insertUser(t, tx)
+	deviceID := insertDevice(t, tx, &userID)
+	setCapacity(t, tx, deviceID, 1)
+	smsID := assignSms(t, tx, userID, deviceID, "pending")
+
+	if n := claim(t, q, deviceID, smsID); n != 1 {
+		t.Fatalf("re-dispatch of an already assigned sms must pass the gate, got %d", n)
+	}
+}
+
+// 11. Ёмкость считается по устройству, а не по аккаунту: сосед не отнимает места.
+func TestClaim_CapacityIsPerDevice(t *testing.T) {
+	q, tx := newTestTx(t)
+	userID := insertUser(t, tx)
+	busy := insertDevice(t, tx, &userID)
+	free := insertDevice(t, tx, &userID)
+	setCapacity(t, tx, busy, 1)
+	setCapacity(t, tx, free, 1)
+	assignSms(t, tx, userID, busy, "pending")
+
+	smsID := insertPendingSms(t, tx, userID, nil, nil, nil)
+	if n := claim(t, q, free, smsID); n != 1 {
+		t.Fatalf("a free device must claim regardless of its neighbour, got %d", n)
+	}
+}
+
+// 12. SMS, выданная другому телефону, чужому не достаётся — даже будучи ничьей по адресации.
+func TestClaim_AssignedToAnotherDevice_Rejected(t *testing.T) {
+	q, tx := newTestTx(t)
+	userID := insertUser(t, tx)
+	holder := insertDevice(t, tx, &userID)
+	other := insertDevice(t, tx, &userID)
+	smsID := assignSms(t, tx, userID, holder, "pending")
+
+	if n := claim(t, q, other, smsID); n != 0 {
+		t.Fatalf("sms assigned to another device must not be claimed, got %d", n)
+	}
+}
+
+// 13. Выборка не отдаёт кандидата при полной ёмкости — иначе клейм отказывал бы вхолостую.
+// Место занимает processing-SMS: сама она кандидатом быть не может (выборка берёт только
+// pending), поэтому единственный кандидат — новая ничья, и её обязан отсечь гейт.
+func TestFindPending_FullCapacity_ReturnsNothing(t *testing.T) {
+	q, tx := newTestTx(t)
+	userID := insertUser(t, tx)
+	deviceID := insertDevice(t, tx, &userID)
+	setCapacity(t, tx, deviceID, 1)
+	assignSms(t, tx, userID, deviceID, "processing")
+	insertPendingSms(t, tx, userID, nil, nil, nil)
+
+	_, err := q.FindPendingSmsForDevice(context.Background(), sqlcdb.FindPendingSmsForDeviceParams{
+		UserID: userID, ID: deviceID,
+	})
+	if !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("expected no candidate when capacity is full, got err=%v", err)
+	}
+}
+
+// 14. Уже выданное этому телефону выбирается при полной ёмкости — это путь переотправки.
+func TestFindPending_ReDispatchAtFullCapacity(t *testing.T) {
+	q, tx := newTestTx(t)
+	userID := insertUser(t, tx)
+	deviceID := insertDevice(t, tx, &userID)
+	setCapacity(t, tx, deviceID, 1)
+	smsID := assignSms(t, tx, userID, deviceID, "pending")
+
+	row, err := q.FindPendingSmsForDevice(context.Background(), sqlcdb.FindPendingSmsForDeviceParams{
+		UserID: userID, ID: deviceID,
+	})
+	if err != nil {
+		t.Fatalf("expected the already-assigned sms to be selectable, got %v", err)
+	}
+	if row.ID != smsID {
+		t.Fatalf("expected sms %s, got %s", smsID, row.ID)
+	}
+}
+
+// 15. Выборка не отдаёт SMS, выданную соседнему телефону: иначе одна такая в голове
+// очереди при LIMIT 1 навсегда перекрывала бы доступ ко всем остальным.
+func TestFindPending_AssignedToAnotherDevice_Skipped(t *testing.T) {
+	q, tx := newTestTx(t)
+	userID := insertUser(t, tx)
+	holder := insertDevice(t, tx, &userID)
+	other := insertDevice(t, tx, &userID)
+	assignSms(t, tx, userID, holder, "pending")
+
+	_, err := q.FindPendingSmsForDevice(context.Background(), sqlcdb.FindPendingSmsForDeviceParams{
+		UserID: userID, ID: other,
+	})
+	if !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("sms held by another device must not be selectable, got err=%v", err)
+	}
+}
+
+// 16. "reassign" снимает и пожелание, и выдачу — иначе SMS осталась бы прибитой к телефону.
+func TestUnbind_ReassignClearsAssignment(t *testing.T) {
+	q, tx := newTestTx(t)
+	userID := insertUser(t, tx)
+	deviceID := insertDevice(t, tx, &userID)
+	smsID := assignSms(t, tx, userID, deviceID, "pending")
+
+	if err := q.ClearDeviceIDForPendingSms(context.Background(), sqlcdb.ClearDeviceIDForPendingSmsParams{
+		DeviceID: uuid.NullUUID{UUID: deviceID, Valid: true}, UserID: userID,
+	}); err != nil {
+		t.Fatalf("clear: %v", err)
+	}
+
+	var assigned uuid.NullUUID
+	if err := tx.QueryRow(`SELECT assigned_device_id FROM sms WHERE id = $1`, smsID).Scan(&assigned); err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	if assigned.Valid {
+		t.Fatalf("assigned_device_id must be cleared, got %v", assigned.UUID)
+	}
+}
+
+// 17. DeviceHasAnySms видит выданное: иначе устройство удалится физически, и ON DELETE
+// SET NULL молча превратит cancel/hold обратно в reassign.
+func TestDeviceHasAnySms_SeesAssigned(t *testing.T) {
+	q, tx := newTestTx(t)
+	userID := insertUser(t, tx)
+	deviceID := insertDevice(t, tx, &userID)
+	assignSms(t, tx, userID, deviceID, "pending")
+
+	has, err := q.DeviceHasAnySms(context.Background(), uuid.NullUUID{UUID: deviceID, Valid: true})
+	if err != nil {
+		t.Fatalf("has any: %v", err)
+	}
+	if !has {
+		t.Fatal("device with an assigned sms must be reported as having sms")
 	}
 }

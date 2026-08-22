@@ -16,7 +16,7 @@ import (
 
 const cancelPendingSmsForDevice = `-- name: CancelPendingSmsForDevice :exec
 UPDATE sms SET status = 'canceled', updated_at = NOW()
-WHERE device_id = $1 AND user_id = $2 AND status = 'pending'
+WHERE (device_id = $1 OR assigned_device_id = $1) AND user_id = $2 AND status = 'pending'
 `
 
 type CancelPendingSmsForDeviceParams struct {
@@ -46,7 +46,7 @@ func (q *Queries) CancelPendingSmsForSim(ctx context.Context, arg CancelPendingS
 
 const claimSmsForDevice = `-- name: ClaimSmsForDevice :execrows
 UPDATE sms s
-SET device_id = $1, updated_at = NOW()
+SET assigned_device_id = $1, updated_at = NOW()
 FROM devices d
 WHERE s.id = $2
   AND s.status = 'pending'
@@ -56,29 +56,36 @@ WHERE s.id = $2
     SELECT 1 FROM sims sim WHERE sim.id = s.sim_id AND sim.device_id = $1
   ))
   AND (
-    -- ничья SMS: обычный захват, здесь и разрешается гонка между устройствами
-    s.device_id IS NULL
+    -- ещё никому не выдана: обычный захват, здесь и разрешается гонка между устройствами
+    s.assigned_device_id IS NULL
     -- уже наша: повторная выдача той же задачи, ACK по которой ещё не пришёл
-    OR s.device_id = $1
-    -- "hold"-fallback (зеркалит FindPendingSmsForDevice): адресат больше не устройство
-    -- владельца SMS — перезаписываем назначение на того, кто реально может отправить
-    OR NOT EXISTS (SELECT 1 FROM devices pd WHERE pd.id = s.device_id AND pd.user_id = s.user_id)
+    OR s.assigned_device_id = $1
+    -- выдана устройству, которое больше не принадлежит владельцу SMS — перезаписываем
+    OR NOT EXISTS (SELECT 1 FROM devices ad
+                   WHERE ad.id = s.assigned_device_id AND ad.user_id = s.user_id)
+  )
+  AND (
+    -- переотправка уже выданного места не требует, новое назначение — требует
+    s.assigned_device_id = $1
+    OR d.queue_capacity > (SELECT COUNT(*) FROM sms o
+                           WHERE o.assigned_device_id = $1 AND o.status IN ('pending', 'processing'))
   )
 `
 
 type ClaimSmsForDeviceParams struct {
-	DeviceID uuid.NullUUID `json:"device_id"`
-	ID       uuid.UUID     `json:"id"`
+	AssignedDeviceID uuid.NullUUID `json:"assigned_device_id"`
+	ID               uuid.UUID     `json:"id"`
 }
 
-// Клейм — это НАЗНАЧЕНИЕ устройства (s.device_id), а не смена статуса: статус остаётся
+// Клейм — это ВЫДАЧА устройству (s.assigned_device_id), а не смена статуса: статус остаётся
 // 'pending', пока само устройство не подтвердит приём задачи через PATCH /sms/{id}
 // {status: processing} (см. UpdateSmsDeviceTook). Атомарно перепроверяет владение прямо
 // в CAS: между выбором кандидата (FindPendingSmsForDevice) и этим захватом устройство или
 // выбранная SIM могли уже уйти к другому аккаунту через параллельный heartbeat/отвязку —
-// если так, 0 affected rows.
+// если так, 0 affected rows. Гейт здесь повторяется намеренно: между SELECT и UPDATE место
+// мог занять параллельный проход.
 func (q *Queries) ClaimSmsForDevice(ctx context.Context, arg ClaimSmsForDeviceParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, claimSmsForDevice, arg.DeviceID, arg.ID)
+	result, err := q.db.ExecContext(ctx, claimSmsForDevice, arg.AssignedDeviceID, arg.ID)
 	if err != nil {
 		return 0, err
 	}
@@ -86,8 +93,8 @@ func (q *Queries) ClaimSmsForDevice(ctx context.Context, arg ClaimSmsForDevicePa
 }
 
 const clearDeviceIDForPendingSms = `-- name: ClearDeviceIDForPendingSms :exec
-UPDATE sms SET device_id = NULL, updated_at = NOW()
-WHERE device_id = $1 AND user_id = $2 AND status = 'pending'
+UPDATE sms SET device_id = NULL, assigned_device_id = NULL, updated_at = NOW()
+WHERE (device_id = $1 OR assigned_device_id = $1) AND user_id = $2 AND status = 'pending'
 `
 
 type ClearDeviceIDForPendingSmsParams struct {
@@ -95,6 +102,8 @@ type ClearDeviceIDForPendingSmsParams struct {
 	UserID   uuid.UUID     `json:"user_id"`
 }
 
+// "reassign": SMS должна снова стать ничьей — снимается и пожелание пользователя (device_id),
+// и выдача сервера (assigned_device_id).
 func (q *Queries) ClearDeviceIDForPendingSms(ctx context.Context, arg ClearDeviceIDForPendingSmsParams) error {
 	_, err := q.db.ExecContext(ctx, clearDeviceIDForPendingSms, arg.DeviceID, arg.UserID)
 	return err
@@ -142,7 +151,9 @@ WHERE s.user_id = $1
   AND ($3::text = '' OR s.status = ANY(string_to_array($3, ',')))
   AND ($4::text = '' OR s.direction::text = $4)
   AND ($5::text = '' OR s.correspondent_phone_number ILIKE '%' || $5 || '%')
-  AND ($6::text = '' OR s.device_id::text = $6 OR s.device_took_id::text = $6)
+  AND ($6::text = '' OR s.device_id::text = $6
+       OR s.assigned_device_id::text = $6
+       OR s.device_took_id::text = $6)
   AND ($7::timestamp = '0001-01-01' OR s.created_at >= $7)
   AND ($8::timestamp = '0001-01-01' OR s.created_at <= $8)
 `
@@ -254,7 +265,7 @@ func (q *Queries) CountSmsByStatusForPeriod(ctx context.Context, arg CountSmsByS
 const createIncomingSms = `-- name: CreateIncomingSms :one
 INSERT INTO sms (user_id, message, correspondent_phone_number, direction, status, device_took_id, sim_took_id)
 VALUES ($1, $2, $3, 'incoming', 'pending', $4, $5)
-RETURNING id, user_id, message, correspondent_phone_number, direction, status, error_message, device_id, device_took_id, sim_id, sim_took_id, created_at, updated_at
+RETURNING id, user_id, message, correspondent_phone_number, direction, status, error_message, device_id, assigned_device_id, device_took_id, sim_id, sim_took_id, created_at, updated_at
 `
 
 type CreateIncomingSmsParams struct {
@@ -274,6 +285,7 @@ type CreateIncomingSmsRow struct {
 	Status                   string         `json:"status"`
 	ErrorMessage             sql.NullString `json:"error_message"`
 	DeviceID                 uuid.NullUUID  `json:"device_id"`
+	AssignedDeviceID         uuid.NullUUID  `json:"assigned_device_id"`
 	DeviceTookID             uuid.NullUUID  `json:"device_took_id"`
 	SimID                    uuid.NullUUID  `json:"sim_id"`
 	SimTookID                uuid.NullUUID  `json:"sim_took_id"`
@@ -299,6 +311,7 @@ func (q *Queries) CreateIncomingSms(ctx context.Context, arg CreateIncomingSmsPa
 		&i.Status,
 		&i.ErrorMessage,
 		&i.DeviceID,
+		&i.AssignedDeviceID,
 		&i.DeviceTookID,
 		&i.SimID,
 		&i.SimTookID,
@@ -320,20 +333,20 @@ SELECT $1::uuid,
 `
 
 type CreateIncomingSmsBatchParams struct {
-	Column1 uuid.UUID `json:"column_1"`
-	Column2 []string  `json:"column_2"`
-	Column3 []string  `json:"column_3"`
-	Column4 uuid.UUID `json:"column_4"`
-	Column5 []string  `json:"column_5"`
+	UserID       uuid.UUID `json:"user_id"`
+	Messages     []string  `json:"messages"`
+	PhoneNumbers []string  `json:"phone_numbers"`
+	DeviceTookID uuid.UUID `json:"device_took_id"`
+	SimTookIds   []string  `json:"sim_took_ids"`
 }
 
 func (q *Queries) CreateIncomingSmsBatch(ctx context.Context, arg CreateIncomingSmsBatchParams) error {
 	_, err := q.db.ExecContext(ctx, createIncomingSmsBatch,
-		arg.Column1,
-		pq.Array(arg.Column2),
-		pq.Array(arg.Column3),
-		arg.Column4,
-		pq.Array(arg.Column5),
+		arg.UserID,
+		pq.Array(arg.Messages),
+		pq.Array(arg.PhoneNumbers),
+		arg.DeviceTookID,
+		pq.Array(arg.SimTookIds),
 	)
 	return err
 }
@@ -341,7 +354,7 @@ func (q *Queries) CreateIncomingSmsBatch(ctx context.Context, arg CreateIncoming
 const createSms = `-- name: CreateSms :one
 INSERT INTO sms (user_id, message, correspondent_phone_number, direction, status, device_id, sim_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, user_id, message, correspondent_phone_number, direction, status, error_message, device_id, device_took_id, sim_id, sim_took_id, created_at, updated_at
+RETURNING id, user_id, message, correspondent_phone_number, direction, status, error_message, device_id, assigned_device_id, device_took_id, sim_id, sim_took_id, created_at, updated_at
 `
 
 type CreateSmsParams struct {
@@ -363,6 +376,7 @@ type CreateSmsRow struct {
 	Status                   string         `json:"status"`
 	ErrorMessage             sql.NullString `json:"error_message"`
 	DeviceID                 uuid.NullUUID  `json:"device_id"`
+	AssignedDeviceID         uuid.NullUUID  `json:"assigned_device_id"`
 	DeviceTookID             uuid.NullUUID  `json:"device_took_id"`
 	SimID                    uuid.NullUUID  `json:"sim_id"`
 	SimTookID                uuid.NullUUID  `json:"sim_took_id"`
@@ -390,6 +404,7 @@ func (q *Queries) CreateSms(ctx context.Context, arg CreateSmsParams) (CreateSms
 		&i.Status,
 		&i.ErrorMessage,
 		&i.DeviceID,
+		&i.AssignedDeviceID,
 		&i.DeviceTookID,
 		&i.SimID,
 		&i.SimTookID,
@@ -415,15 +430,17 @@ func (q *Queries) DeleteSms(ctx context.Context, arg DeleteSmsParams) error {
 
 const deviceHasAnySms = `-- name: DeviceHasAnySms :one
 SELECT EXISTS(
-    SELECT 1 FROM sms WHERE device_took_id = $1 OR device_id = $1
+    SELECT 1 FROM sms
+    WHERE device_took_id = $1 OR device_id = $1 OR assigned_device_id = $1
 ) AS has_any
 `
 
 // Проверяется ПОСЛЕ применения unbind-стратегии (см. service.UnbindDevice): для "reassign"
-// стратегия уже обнулила device_id у pending SMS, поэтому останется только device_took_id
-// (реальная история отправки). Для "cancel"/"hold" device_id намеренно не зануляется —
-// их нужно учитывать здесь, иначе устройство будет ошибочно удалено физически, а
-// ON DELETE SET NULL на sms.device_id молча превратит cancel/hold обратно в reassign.
+// стратегия уже обнулила device_id и assigned_device_id у pending SMS, поэтому останется
+// только device_took_id (реальная история отправки). Для "cancel"/"hold" они намеренно не
+// зануляются — их нужно учитывать здесь, иначе устройство будет ошибочно удалено физически,
+// а ON DELETE SET NULL на sms.device_id/assigned_device_id молча превратит cancel/hold
+// обратно в reassign.
 func (q *Queries) DeviceHasAnySms(ctx context.Context, deviceTookID uuid.NullUUID) (bool, error) {
 	row := q.db.QueryRowContext(ctx, deviceHasAnySms, deviceTookID)
 	var has_any bool
@@ -434,7 +451,7 @@ func (q *Queries) DeviceHasAnySms(ctx context.Context, deviceTookID uuid.NullUUI
 const findPendingSmsForDevice = `-- name: FindPendingSmsForDevice :one
 SELECT
     s.id, s.user_id, s.message, s.correspondent_phone_number, s.direction, s.status, s.error_message,
-    s.device_id, s.device_took_id, s.sim_id, s.sim_took_id, s.created_at, s.updated_at,
+    s.device_id, s.assigned_device_id, s.device_took_id, s.sim_id, s.sim_took_id, s.created_at, s.updated_at,
     sim.slot AS sim_slot
 FROM sms s
 LEFT JOIN sims sim ON sim.id = s.sim_id
@@ -442,6 +459,7 @@ WHERE s.user_id = $1
   AND s.direction = 'outgoing'
   AND s.status = 'pending'
   AND EXISTS (SELECT 1 FROM devices d WHERE d.id = $2 AND d.is_active = true)
+  -- Адресация: чего хотел пользователь (device_id/sim_id — "requested" из §0).
   AND (
     (s.device_id IS NULL AND s.sim_id IS NULL)
     OR s.device_id = $2
@@ -454,7 +472,25 @@ WHERE s.user_id = $1
       AND NOT EXISTS (SELECT 1 FROM devices pd WHERE pd.id = s.device_id AND pd.user_id = s.user_id)
     )
   )
-ORDER BY s.created_at ASC
+  -- Назначение и гейт (§2). Разделены намеренно: SMS, уже выданная этому телефону, место
+  -- занимает и проходит без проверки — иначе телефон с полной очередью после реконнекта
+  -- не получил бы заново ни одной своей задачи и не смог бы её освободить. Свободное
+  -- место нужно только под НОВОЕ назначение.
+  AND (
+    s.assigned_device_id = $2
+    OR (
+      (
+        s.assigned_device_id IS NULL
+        -- Зеркалит "hold"-исключение выше: выдана устройству, которое больше не наше.
+        OR NOT EXISTS (SELECT 1 FROM devices ad
+                       WHERE ad.id = s.assigned_device_id AND ad.user_id = s.user_id)
+      )
+      AND (SELECT d.queue_capacity FROM devices d WHERE d.id = $2) >
+          (SELECT COUNT(*) FROM sms o
+           WHERE o.assigned_device_id = $2 AND o.status IN ('pending', 'processing'))
+    )
+  )
+ORDER BY s.created_at ASC, s.id ASC
 LIMIT 1
 `
 
@@ -472,6 +508,7 @@ type FindPendingSmsForDeviceRow struct {
 	Status                   string         `json:"status"`
 	ErrorMessage             sql.NullString `json:"error_message"`
 	DeviceID                 uuid.NullUUID  `json:"device_id"`
+	AssignedDeviceID         uuid.NullUUID  `json:"assigned_device_id"`
 	DeviceTookID             uuid.NullUUID  `json:"device_took_id"`
 	SimID                    uuid.NullUUID  `json:"sim_id"`
 	SimTookID                uuid.NullUUID  `json:"sim_took_id"`
@@ -480,6 +517,8 @@ type FindPendingSmsForDeviceRow struct {
 	SimSlot                  sql.NullInt32  `json:"sim_slot"`
 }
 
+// id ASC вторичным ключом: при совпадении created_at до микросекунды порядок между
+// такими строками иначе не определён (§3).
 func (q *Queries) FindPendingSmsForDevice(ctx context.Context, arg FindPendingSmsForDeviceParams) (FindPendingSmsForDeviceRow, error) {
 	row := q.db.QueryRowContext(ctx, findPendingSmsForDevice, arg.UserID, arg.ID)
 	var i FindPendingSmsForDeviceRow
@@ -492,6 +531,7 @@ func (q *Queries) FindPendingSmsForDevice(ctx context.Context, arg FindPendingSm
 		&i.Status,
 		&i.ErrorMessage,
 		&i.DeviceID,
+		&i.AssignedDeviceID,
 		&i.DeviceTookID,
 		&i.SimID,
 		&i.SimTookID,
@@ -505,7 +545,7 @@ func (q *Queries) FindPendingSmsForDevice(ctx context.Context, arg FindPendingSm
 const findSmsByID = `-- name: FindSmsByID :one
 SELECT
     s.id, s.user_id, s.message, s.correspondent_phone_number, s.direction, s.status, s.error_message,
-    s.device_id, s.device_took_id, s.sim_id, s.sim_took_id, s.created_at, s.updated_at,
+    s.device_id, s.assigned_device_id, s.device_took_id, s.sim_id, s.sim_took_id, s.created_at, s.updated_at,
     d_took.name AS device_took_name,
     s_took.slot AS sim_took_slot
 FROM sms s
@@ -529,6 +569,7 @@ type FindSmsByIDRow struct {
 	Status                   string         `json:"status"`
 	ErrorMessage             sql.NullString `json:"error_message"`
 	DeviceID                 uuid.NullUUID  `json:"device_id"`
+	AssignedDeviceID         uuid.NullUUID  `json:"assigned_device_id"`
 	DeviceTookID             uuid.NullUUID  `json:"device_took_id"`
 	SimID                    uuid.NullUUID  `json:"sim_id"`
 	SimTookID                uuid.NullUUID  `json:"sim_took_id"`
@@ -550,6 +591,7 @@ func (q *Queries) FindSmsByID(ctx context.Context, arg FindSmsByIDParams) (FindS
 		&i.Status,
 		&i.ErrorMessage,
 		&i.DeviceID,
+		&i.AssignedDeviceID,
 		&i.DeviceTookID,
 		&i.SimID,
 		&i.SimTookID,
@@ -564,7 +606,7 @@ func (q *Queries) FindSmsByID(ctx context.Context, arg FindSmsByIDParams) (FindS
 const listSms = `-- name: ListSms :many
 SELECT
     s.id, s.user_id, s.message, s.correspondent_phone_number, s.direction, s.status, s.error_message,
-    s.device_id, s.device_took_id, s.sim_id, s.sim_took_id, s.created_at, s.updated_at,
+    s.device_id, s.assigned_device_id, s.device_took_id, s.sim_id, s.sim_took_id, s.created_at, s.updated_at,
     d_took.name AS device_took_name,
     s_took.slot AS sim_took_slot
 FROM sms s
@@ -575,7 +617,9 @@ WHERE s.user_id = $1
   AND ($3::text = '' OR s.status = ANY(string_to_array($3, ',')))
   AND ($4::text = '' OR s.direction::text = $4)
   AND ($5::text = '' OR s.correspondent_phone_number ILIKE '%' || $5 || '%')
-  AND ($6::text = '' OR s.device_id::text = $6 OR s.device_took_id::text = $6)
+  AND ($6::text = '' OR s.device_id::text = $6
+       OR s.assigned_device_id::text = $6
+       OR s.device_took_id::text = $6)
   AND ($7::timestamp = '0001-01-01' OR s.created_at >= $7)
   AND ($8::timestamp = '0001-01-01' OR s.created_at <= $8)
 ORDER BY
@@ -608,6 +652,7 @@ type ListSmsRow struct {
 	Status                   string         `json:"status"`
 	ErrorMessage             sql.NullString `json:"error_message"`
 	DeviceID                 uuid.NullUUID  `json:"device_id"`
+	AssignedDeviceID         uuid.NullUUID  `json:"assigned_device_id"`
 	DeviceTookID             uuid.NullUUID  `json:"device_took_id"`
 	SimID                    uuid.NullUUID  `json:"sim_id"`
 	SimTookID                uuid.NullUUID  `json:"sim_took_id"`
@@ -647,6 +692,7 @@ func (q *Queries) ListSms(ctx context.Context, arg ListSmsParams) ([]ListSmsRow,
 			&i.Status,
 			&i.ErrorMessage,
 			&i.DeviceID,
+			&i.AssignedDeviceID,
 			&i.DeviceTookID,
 			&i.SimID,
 			&i.SimTookID,
@@ -688,7 +734,7 @@ func (q *Queries) SimHasAnySms(ctx context.Context, simTookID uuid.NullUUID) (bo
 const updateSmsDeviceTook = `-- name: UpdateSmsDeviceTook :exec
 UPDATE sms SET device_took_id = $1, sim_took_id = $2, status = $3, error_message = $4, updated_at = NOW()
 WHERE id = $5
-  AND (device_took_id = $1 OR (device_took_id IS NULL AND device_id = $1))
+  AND (device_took_id = $1 OR (device_took_id IS NULL AND assigned_device_id = $1))
 `
 
 type UpdateSmsDeviceTookParams struct {
@@ -700,10 +746,12 @@ type UpdateSmsDeviceTookParams struct {
 }
 
 // Первый отчёт устройства (обычно processing) фиксирует SMS за ним — device_took_id ещё
-// NULL, поэтому фиксация разрешается только если SMS этому устройству и была назначена
-// (device_id), иначе чужое устройство могло бы присвоить себе неназначенную задачу.
+// NULL, поэтому фиксация разрешается только если SMS этому устройству и была ВЫДАНА
+// (assigned_device_id), иначе чужое устройство могло бы присвоить себе невыданную задачу.
+// Именно assigned_device_id, а не device_id: у ничьей SMS device_id остаётся NULL (это
+// пожелание пользователя, а не выдача), и первый processing по ней был бы отвергнут.
 // Последующие отчёты (sent/delivered/...) проходят уже по проставленному device_took_id и
-// от текущего device_id не зависят — взявшее задачу устройство обязано довести её до конца
+// от текущей выдачи не зависят — взявшее задачу устройство обязано довести её до конца
 // даже после того, как перестало принадлежать этому аккаунту (§19).
 func (q *Queries) UpdateSmsDeviceTook(ctx context.Context, arg UpdateSmsDeviceTookParams) error {
 	_, err := q.db.ExecContext(ctx, updateSmsDeviceTook,

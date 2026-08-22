@@ -80,6 +80,7 @@ type Device struct {
 	AndroidVersion sql.NullString `json:"android_version"`
 	AndroidID      sql.NullString `json:"android_id"`
 	DefaultSimID   uuid.NullUUID  `json:"default_sim_id"`
+	QueueCapacity  int32          `json:"queue_capacity"`
 }
 
 type DeviceBindingSession struct {
@@ -136,6 +137,7 @@ type Sm struct {
 	SimID                    uuid.NullUUID  `json:"sim_id"`
 	SimTookID                uuid.NullUUID  `json:"sim_took_id"`
 	ErrorMessage             sql.NullString `json:"error_message"`
+	AssignedDeviceID         uuid.NullUUID  `json:"assigned_device_id"`
 }
 
 type SmsStatus struct {

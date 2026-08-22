@@ -16,7 +16,7 @@ import (
 // WsDeviceService — интерфейс, нужный WsHandler для регистрации подключения.
 // *service.DeviceService удовлетворяет ему неявно.
 type WsDeviceService interface {
-	Connect(ctx context.Context, device *entity.Device, userID uuid.UUID, panelURL, version string) error
+	Connect(ctx context.Context, device *entity.Device, userID uuid.UUID) error
 	SetOnline(ctx context.Context, deviceID uuid.UUID, isOnline bool) error
 }
 
@@ -114,7 +114,7 @@ func (h *WsHandler) ServeWS(c *gin.Context) {
 	h.controller.Register(device.ID, conn, session.UserID)
 
 	ctx := c.Request.Context()
-	if err := h.deviceSvc.Connect(ctx, device, session.UserID, h.cfg.HTTP.PanelURL, h.cfg.App.Version); err != nil {
+	if err := h.deviceSvc.Connect(ctx, device, session.UserID); err != nil {
 		h.log.Error("device connect failed", zap.String("device_id", device.ID.String()), zap.Error(err))
 	}
 	h.smsSvc.DispatchNextSmsForDevice(ctx, device)

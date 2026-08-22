@@ -25,6 +25,8 @@ type Device struct {
 	IsCharging     bool
 	IsOnline       bool
 	Queue          int32
+	Backlog        int32
+	QueueCapacity  int32
 	LastOnlineAt   *time.Time
 	SimList        []SimInfo
 	CreatedAt      time.Time
@@ -34,9 +36,10 @@ type Device struct {
 }
 
 type DeviceStatsSummary struct {
-	Total      int32
-	Online     int32
-	TotalQueue int32
+	Total        int32
+	Online       int32
+	TotalQueue   int32
+	TotalBacklog int32
 }
 
 type MinBatteryDevice struct {

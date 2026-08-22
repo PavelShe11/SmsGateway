@@ -29,10 +29,11 @@ type OutgoingStats struct {
 }
 
 type DeviceStats struct {
-	Total      int32
-	Online     int32
-	TotalQueue int32
-	MinBattery *entity.MinBatteryDevice
+	Total        int32
+	Online       int32
+	TotalQueue   int32
+	TotalBacklog int32
+	MinBattery   *entity.MinBatteryDevice
 }
 
 type StatsResult struct {
@@ -98,10 +99,11 @@ func (s *StatsService) Get(ctx context.Context, userID uuid.UUID, period string)
 		},
 		IncomingCount: incomingCount,
 		Devices: DeviceStats{
-			Total:      summary.Total,
-			Online:     summary.Online,
-			TotalQueue: summary.TotalQueue,
-			MinBattery: minBattery,
+			Total:        summary.Total,
+			Online:       summary.Online,
+			TotalQueue:   summary.TotalQueue,
+			TotalBacklog: summary.TotalBacklog,
+			MinBattery:   minBattery,
 		},
 	}, nil
 }
