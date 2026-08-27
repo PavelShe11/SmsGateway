@@ -16,7 +16,7 @@ import (
 const createDevice = `-- name: CreateDevice :one
 INSERT INTO devices (user_id, name, short_id, android_id)
 VALUES ($1, $2, $3, $4)
-RETURNING id, user_id, name, is_active, battery, is_charging, is_online, last_online_at, created_at, short_id, agent_version, android_version, android_id, default_sim_id, queue_capacity
+RETURNING id, user_id, name, is_active, battery, is_charging, is_online, last_online_at, created_at, short_id, agent_version, android_version, android_id, default_sim_id, queue_capacity, balancer_weight
 `
 
 type CreateDeviceParams struct {
@@ -50,6 +50,7 @@ func (q *Queries) CreateDevice(ctx context.Context, arg CreateDeviceParams) (Dev
 		&i.AndroidID,
 		&i.DefaultSimID,
 		&i.QueueCapacity,
+		&i.BalancerWeight,
 	)
 	return i, err
 }
@@ -69,17 +70,17 @@ func (q *Queries) DeleteDevice(ctx context.Context, arg DeleteDeviceParams) erro
 }
 
 const findAllDevicesByUserID = `-- name: FindAllDevicesByUserID :many
-SELECT d.id, d.user_id, d.name, d.is_active, d.battery, d.is_charging, d.is_online, d.last_online_at, d.created_at, d.short_id, d.agent_version, d.android_version, d.android_id, d.default_sim_id, d.queue_capacity,
+SELECT d.id, d.user_id, d.name, d.is_active, d.battery, d.is_charging, d.is_online, d.last_online_at, d.created_at, d.short_id, d.agent_version, d.android_version, d.android_id, d.default_sim_id, d.queue_capacity, d.balancer_weight,
   (SELECT COUNT(*) FROM sms s
    WHERE s.assigned_device_id = d.id AND s.status IN ('pending', 'processing'))::int AS queue,
-  -- Адресовано этому телефону (device_id = d.id), но гейт ещё не назначил место
+  -- Адресовано этому телефону (requested_device_id = d.id), но гейт ещё не назначил место
   -- (assigned_device_id IS NULL) — реальный бэклог сверх того, что уже "занято".
   -- assigned_device_id для такой SMS не может стать ЧУЖИМ, пока устройство d.id
   -- принадлежит владельцу этой SMS (см. FindPendingSmsForDevice — единственный путь
   -- переназначения чужому требует, чтобы исходное устройство уже не принадлежало
   -- владельцу), поэтому "не назначено" здесь однозначно и не пересекается с queue.
   (SELECT COUNT(*) FROM sms s
-   WHERE s.device_id = d.id AND s.assigned_device_id IS NULL AND s.status = 'pending')::int AS backlog
+   WHERE s.requested_device_id = d.id AND s.assigned_device_id IS NULL AND s.status = 'pending')::int AS backlog
 FROM devices d
 WHERE d.user_id = $1
 ORDER BY d.created_at DESC
@@ -101,6 +102,7 @@ type FindAllDevicesByUserIDRow struct {
 	AndroidID      sql.NullString `json:"android_id"`
 	DefaultSimID   uuid.NullUUID  `json:"default_sim_id"`
 	QueueCapacity  int32          `json:"queue_capacity"`
+	BalancerWeight int32          `json:"balancer_weight"`
 	Queue          int32          `json:"queue"`
 	Backlog        int32          `json:"backlog"`
 }
@@ -130,6 +132,7 @@ func (q *Queries) FindAllDevicesByUserID(ctx context.Context, userID uuid.NullUU
 			&i.AndroidID,
 			&i.DefaultSimID,
 			&i.QueueCapacity,
+			&i.BalancerWeight,
 			&i.Queue,
 			&i.Backlog,
 		); err != nil {
@@ -146,12 +149,101 @@ func (q *Queries) FindAllDevicesByUserID(ctx context.Context, userID uuid.NullUU
 	return items, nil
 }
 
+const findBalancerCandidates = `-- name: FindBalancerCandidates :many
+SELECT d.id, d.user_id, d.name, d.is_active, d.battery, d.is_charging, d.is_online, d.last_online_at, d.created_at, d.short_id, d.agent_version, d.android_version, d.android_id, d.default_sim_id, d.queue_capacity, d.balancer_weight,
+  (SELECT COUNT(*) FROM sms s
+   WHERE s.assigned_device_id = d.id
+     AND s.status IN ('pending', 'processing'))::int AS queue
+FROM devices d
+WHERE d.user_id = $1 AND d.is_online = true AND d.is_active = true
+ORDER BY d.id ASC
+`
+
+type FindBalancerCandidatesRow struct {
+	ID             uuid.UUID      `json:"id"`
+	UserID         uuid.NullUUID  `json:"user_id"`
+	Name           string         `json:"name"`
+	IsActive       bool           `json:"is_active"`
+	Battery        int32          `json:"battery"`
+	IsCharging     bool           `json:"is_charging"`
+	IsOnline       bool           `json:"is_online"`
+	LastOnlineAt   sql.NullTime   `json:"last_online_at"`
+	CreatedAt      time.Time      `json:"created_at"`
+	ShortID        string         `json:"short_id"`
+	AgentVersion   sql.NullString `json:"agent_version"`
+	AndroidVersion sql.NullString `json:"android_version"`
+	AndroidID      sql.NullString `json:"android_id"`
+	DefaultSimID   uuid.NullUUID  `json:"default_sim_id"`
+	QueueCapacity  int32          `json:"queue_capacity"`
+	BalancerWeight int32          `json:"balancer_weight"`
+	Queue          int32          `json:"queue"`
+}
+
+// Этапы 2+3 стадии 1 (§7): кандидаты и их нагрузка одним запросом — queue приходит той
+// же строкой, что и ёмкость, разделять значило бы два запроса вместо одного.
+//
+// Источник — БД, а не hub.ConnectedDevicesForUser: тот process-local map, и если
+// устройства аккаунта разбросаны по инстансам, покажет только часть парка (§7).
+//
+// d.* целиком, а не выбранные колонки: строка маппится в обычный entity.Device, который
+// и уходит в стратегию (см. balancer.Balancer). Набор оснований для решения у каждой
+// стратегии свой, и урезать его заранее значило бы расширять запрос под каждую новую.
+//
+// queue — та же метрика, что у гейта §2 (выдано и не отчитано sent/send_error), и тот же
+// подзапрос, что в FindAllDevicesByUserID. backlog здесь не нужен: он про адресованные,
+// ещё не назначенные SMS, а их проход и так увидит в очереди аккаунта.
+//
+// ORDER BY id: порядок обхода round_robin задан id (§4). Отсортировать здесь дешевле,
+// чем в каждом проходе. Ключ — именно id, а не name: name ничем не ограничен (уникального
+// индекса на (user_id, name) нет) и редактируется, а одинаковые имена вешали круг —
+// закладка «первый строго после якоря» не находила второго тёзку никогда.
+func (q *Queries) FindBalancerCandidates(ctx context.Context, userID uuid.NullUUID) ([]FindBalancerCandidatesRow, error) {
+	rows, err := q.db.QueryContext(ctx, findBalancerCandidates, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FindBalancerCandidatesRow
+	for rows.Next() {
+		var i FindBalancerCandidatesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Name,
+			&i.IsActive,
+			&i.Battery,
+			&i.IsCharging,
+			&i.IsOnline,
+			&i.LastOnlineAt,
+			&i.CreatedAt,
+			&i.ShortID,
+			&i.AgentVersion,
+			&i.AndroidVersion,
+			&i.AndroidID,
+			&i.DefaultSimID,
+			&i.QueueCapacity,
+			&i.BalancerWeight,
+			&i.Queue,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const findDeviceByAndroidID = `-- name: FindDeviceByAndroidID :one
-SELECT d.id, d.user_id, d.name, d.is_active, d.battery, d.is_charging, d.is_online, d.last_online_at, d.created_at, d.short_id, d.agent_version, d.android_version, d.android_id, d.default_sim_id, d.queue_capacity,
+SELECT d.id, d.user_id, d.name, d.is_active, d.battery, d.is_charging, d.is_online, d.last_online_at, d.created_at, d.short_id, d.agent_version, d.android_version, d.android_id, d.default_sim_id, d.queue_capacity, d.balancer_weight,
   (SELECT COUNT(*) FROM sms s
    WHERE s.assigned_device_id = d.id AND s.status IN ('pending', 'processing'))::int AS queue,
   (SELECT COUNT(*) FROM sms s
-   WHERE s.device_id = d.id AND s.assigned_device_id IS NULL AND s.status = 'pending')::int AS backlog
+   WHERE s.requested_device_id = d.id AND s.assigned_device_id IS NULL AND s.status = 'pending')::int AS backlog
 FROM devices d
 WHERE d.android_id = $1
 LIMIT 1
@@ -173,6 +265,7 @@ type FindDeviceByAndroidIDRow struct {
 	AndroidID      sql.NullString `json:"android_id"`
 	DefaultSimID   uuid.NullUUID  `json:"default_sim_id"`
 	QueueCapacity  int32          `json:"queue_capacity"`
+	BalancerWeight int32          `json:"balancer_weight"`
 	Queue          int32          `json:"queue"`
 	Backlog        int32          `json:"backlog"`
 }
@@ -196,6 +289,7 @@ func (q *Queries) FindDeviceByAndroidID(ctx context.Context, androidID sql.NullS
 		&i.AndroidID,
 		&i.DefaultSimID,
 		&i.QueueCapacity,
+		&i.BalancerWeight,
 		&i.Queue,
 		&i.Backlog,
 	)
@@ -203,11 +297,11 @@ func (q *Queries) FindDeviceByAndroidID(ctx context.Context, androidID sql.NullS
 }
 
 const findDeviceByID = `-- name: FindDeviceByID :one
-SELECT d.id, d.user_id, d.name, d.is_active, d.battery, d.is_charging, d.is_online, d.last_online_at, d.created_at, d.short_id, d.agent_version, d.android_version, d.android_id, d.default_sim_id, d.queue_capacity,
+SELECT d.id, d.user_id, d.name, d.is_active, d.battery, d.is_charging, d.is_online, d.last_online_at, d.created_at, d.short_id, d.agent_version, d.android_version, d.android_id, d.default_sim_id, d.queue_capacity, d.balancer_weight,
   (SELECT COUNT(*) FROM sms s
    WHERE s.assigned_device_id = d.id AND s.status IN ('pending', 'processing'))::int AS queue,
   (SELECT COUNT(*) FROM sms s
-   WHERE s.device_id = d.id AND s.assigned_device_id IS NULL AND s.status = 'pending')::int AS backlog
+   WHERE s.requested_device_id = d.id AND s.assigned_device_id IS NULL AND s.status = 'pending')::int AS backlog
 FROM devices d
 WHERE d.id = $1 AND d.user_id = $2
 LIMIT 1
@@ -234,6 +328,7 @@ type FindDeviceByIDRow struct {
 	AndroidID      sql.NullString `json:"android_id"`
 	DefaultSimID   uuid.NullUUID  `json:"default_sim_id"`
 	QueueCapacity  int32          `json:"queue_capacity"`
+	BalancerWeight int32          `json:"balancer_weight"`
 	Queue          int32          `json:"queue"`
 	Backlog        int32          `json:"backlog"`
 }
@@ -257,6 +352,7 @@ func (q *Queries) FindDeviceByID(ctx context.Context, arg FindDeviceByIDParams) 
 		&i.AndroidID,
 		&i.DefaultSimID,
 		&i.QueueCapacity,
+		&i.BalancerWeight,
 		&i.Queue,
 		&i.Backlog,
 	)
@@ -264,7 +360,7 @@ func (q *Queries) FindDeviceByID(ctx context.Context, arg FindDeviceByIDParams) 
 }
 
 const findDeviceByIDRaw = `-- name: FindDeviceByIDRaw :one
-SELECT id, user_id, name, is_active, battery, is_charging, is_online, last_online_at, created_at, short_id, agent_version, android_version, android_id, default_sim_id, queue_capacity FROM devices WHERE id = $1 LIMIT 1
+SELECT id, user_id, name, is_active, battery, is_charging, is_online, last_online_at, created_at, short_id, agent_version, android_version, android_id, default_sim_id, queue_capacity, balancer_weight FROM devices WHERE id = $1 LIMIT 1
 `
 
 func (q *Queries) FindDeviceByIDRaw(ctx context.Context, id uuid.UUID) (Device, error) {
@@ -286,6 +382,7 @@ func (q *Queries) FindDeviceByIDRaw(ctx context.Context, id uuid.UUID) (Device, 
 		&i.AndroidID,
 		&i.DefaultSimID,
 		&i.QueueCapacity,
+		&i.BalancerWeight,
 	)
 	return i, err
 }
@@ -298,7 +395,7 @@ SELECT
                 WHERE s.assigned_device_id = d.id
                   AND s.status IN ('pending', 'processing'))), 0)::int AS total_queue,
   COALESCE(SUM((SELECT COUNT(*) FROM sms s
-                WHERE s.device_id = d.id AND s.assigned_device_id IS NULL
+                WHERE s.requested_device_id = d.id AND s.assigned_device_id IS NULL
                   AND s.status = 'pending')), 0)::int AS total_backlog
 FROM devices d
 WHERE d.user_id = $1
@@ -420,7 +517,8 @@ SET is_active = COALESCE($3, is_active),
         ELSE COALESCE($5, default_sim_id)
     END,
     name = COALESCE($6, name),
-    queue_capacity = COALESCE($7, queue_capacity)
+    queue_capacity = COALESCE($7, queue_capacity),
+    balancer_weight = COALESCE($8, balancer_weight)
 WHERE id = $1 AND user_id = $2
 `
 
@@ -432,6 +530,7 @@ type UpdateDeviceSettingsParams struct {
 	DefaultSimID    uuid.NullUUID  `json:"default_sim_id"`
 	Name            sql.NullString `json:"name"`
 	QueueCapacity   sql.NullInt32  `json:"queue_capacity"`
+	BalancerWeight  sql.NullInt32  `json:"balancer_weight"`
 }
 
 // clear_default_sim — отдельный явный флаг, а не просто NULL в default_sim_id: COALESCE не
@@ -446,6 +545,7 @@ func (q *Queries) UpdateDeviceSettings(ctx context.Context, arg UpdateDeviceSett
 		arg.DefaultSimID,
 		arg.Name,
 		arg.QueueCapacity,
+		arg.BalancerWeight,
 	)
 	return err
 }

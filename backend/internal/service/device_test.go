@@ -46,11 +46,15 @@ type fakeDeviceRepoUpdateSettings struct {
 	DeviceRepository
 	called      bool
 	gotCapacity *int32
+	gotWeight   *int32
+	before      *entity.Device
+	findCalled  bool
 }
 
-func (f *fakeDeviceRepoUpdateSettings) UpdateSettings(_ context.Context, _, _ uuid.UUID, _ *bool, _ bool, _ *uuid.UUID, _ *string, queueCapacity *int32) error {
+func (f *fakeDeviceRepoUpdateSettings) UpdateSettings(_ context.Context, _, _ uuid.UUID, _ *bool, _ bool, _ *uuid.UUID, _ *string, queueCapacity *int32, balancerWeight *int32) error {
 	f.called = true
 	f.gotCapacity = queueCapacity
+	f.gotWeight = balancerWeight
 	return nil
 }
 
@@ -61,7 +65,7 @@ func TestEditDevice_QueueCapacityOutOfRange(t *testing.T) {
 		repo := &fakeDeviceRepoUpdateSettings{}
 		svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Log: zap.NewNop()})
 
-		err := svc.EditDevice(context.Background(), uuid.New(), uuid.New(), nil, nil, nil, &capacity)
+		_, err := svc.EditDevice(context.Background(), uuid.New(), uuid.New(), nil, nil, nil, &capacity, nil)
 		if !errors.Is(err, apperr.ErrInvalidQueueCapacity) {
 			t.Fatalf("capacity=%d: expected ErrInvalidQueueCapacity, got %v", capacity, err)
 		}
@@ -76,7 +80,7 @@ func TestEditDevice_QueueCapacityBoundsAccepted(t *testing.T) {
 		repo := &fakeDeviceRepoUpdateSettings{}
 		svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Notifier: &fakeConnectionNotifier{}, Log: zap.NewNop()})
 
-		if err := svc.EditDevice(context.Background(), uuid.New(), uuid.New(), nil, nil, nil, &capacity); err != nil {
+		if _, err := svc.EditDevice(context.Background(), uuid.New(), uuid.New(), nil, nil, nil, &capacity, nil); err != nil {
 			t.Fatalf("capacity=%d: unexpected error %v", capacity, err)
 		}
 		if !repo.called || repo.gotCapacity == nil || *repo.gotCapacity != capacity {
@@ -91,11 +95,63 @@ func TestEditDevice_QueueCapacityOmittedSkipsValidation(t *testing.T) {
 	repo := &fakeDeviceRepoUpdateSettings{}
 	svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Log: zap.NewNop()})
 
-	if err := svc.EditDevice(context.Background(), uuid.New(), uuid.New(), nil, nil, nil, nil); err != nil {
+	if _, err := svc.EditDevice(context.Background(), uuid.New(), uuid.New(), nil, nil, nil, nil, nil); err != nil {
 		t.Fatalf("nil capacity must not trigger the bounds check, got %v", err)
 	}
 	if !repo.called || repo.gotCapacity != nil {
 		t.Fatal("nil capacity must reach the repo as nil")
+	}
+}
+
+// Ноль запрещён: исключение устройства делает is_active, а два переключателя с
+// одинаковым эффектом только путают (§2, §4).
+func TestEditDevice_RejectsWeightOutOfRange(t *testing.T) {
+	for _, weight := range []int32{0, -1, 101} {
+		repo := &fakeDeviceRepoUpdateSettings{}
+		svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Log: zap.NewNop()})
+
+		_, err := svc.EditDevice(context.Background(), uuid.New(), uuid.New(), nil, nil, nil, nil, &weight)
+		if !errors.Is(err, apperr.ErrInvalidBalancerWeight) {
+			t.Fatalf("вес %d должен отвергаться, got %v", weight, err)
+		}
+		if repo.called {
+			t.Fatalf("weight=%d: must be rejected before reaching the repo", weight)
+		}
+	}
+}
+
+func TestEditDevice_AcceptsWeightBounds(t *testing.T) {
+	for _, weight := range []int32{1, 100} {
+		repo := &fakeDeviceRepoUpdateSettings{}
+		svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Notifier: &fakeConnectionNotifier{}, Log: zap.NewNop()})
+
+		if _, err := svc.EditDevice(context.Background(), uuid.New(), uuid.New(), nil, nil, nil, nil, &weight); err != nil {
+			t.Fatalf("вес %d должен приниматься: %v", weight, err)
+		}
+		if !repo.called || repo.gotWeight == nil || *repo.gotWeight != weight {
+			t.Fatalf("weight=%d: must reach the repo", weight)
+		}
+	}
+}
+
+// Вес — настройка сервера, до телефона она не доходит вовсе (§4): SendConfig/SendDeviceState
+// не должны срабатывать на изменение одного только веса.
+func TestEditDevice_WeightDoesNotReachDevice(t *testing.T) {
+	deviceID := uuid.New()
+	repo := &fakeDeviceRepoUpdateSettings{}
+	notifier := &fakeConnectionNotifier{}
+	svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Notifier: notifier, PanelURL: "http://panel.local", Version: "1.0.0", Log: zap.NewNop()})
+
+	weight := int32(5)
+	if _, err := svc.EditDevice(context.Background(), deviceID, uuid.New(), nil, nil, nil, nil, &weight); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if notifier.configCalledFor != uuid.Nil {
+		t.Fatal("изменение веса не должно слать server:config")
+	}
+	if notifier.deviceStateCalledFor != uuid.Nil {
+		t.Fatal("изменение веса не должно слать device_state")
 	}
 }
 
@@ -110,7 +166,7 @@ func TestEditDevice_PushesStateAndConfigOnChange(t *testing.T) {
 
 	isActive := true
 	capacity := int32(50)
-	if err := svc.EditDevice(context.Background(), deviceID, uuid.New(), &isActive, nil, nil, &capacity); err != nil {
+	if _, err := svc.EditDevice(context.Background(), deviceID, uuid.New(), &isActive, nil, nil, &capacity, nil); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
@@ -132,7 +188,7 @@ func TestEditDevice_OtherFieldsDoNotPushAnything(t *testing.T) {
 	svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Notifier: notifier, PanelURL: "http://panel.local", Version: "1.0.0", Log: zap.NewNop()})
 
 	name := "phone"
-	if err := svc.EditDevice(context.Background(), uuid.New(), uuid.New(), nil, nil, &name, nil); err != nil {
+	if _, err := svc.EditDevice(context.Background(), uuid.New(), uuid.New(), nil, nil, &name, nil, nil); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
@@ -760,5 +816,89 @@ func TestSyncSims_ReleasesSimNoLongerReported(t *testing.T) {
 	}
 	if len(store.deletedCalledFor) != 1 {
 		t.Fatalf("expected sim with no sms history to be hard-deleted after release")
+	}
+}
+
+// --- Триггеры 4 и 5 (§5): решение о проходе принимает сервис, а не хендлер. ---
+
+// before — состояние устройства ДО апдейта. Переходы (§5) считаются относительно него:
+// после UpdateSettings прежнее значение уже недоступно, поэтому читать его обязан тот же
+// метод, что и меняет.
+func (f *fakeDeviceRepoUpdateSettings) FindByID(_ context.Context, _, _ uuid.UUID) (*entity.Device, error) {
+	f.findCalled = true
+	if f.before == nil {
+		return &entity.Device{}, nil
+	}
+	return f.before, nil
+}
+
+func editWithBefore(t *testing.T, before *entity.Device, isActive *bool, capacity *int32) bool {
+	t.Helper()
+	repo := &fakeDeviceRepoUpdateSettings{before: before}
+	svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Notifier: &fakeConnectionNotifier{}, Log: zap.NewNop()})
+	dispatchNeeded, err := svc.EditDevice(context.Background(), uuid.New(), uuid.New(), isActive, nil, nil, capacity, nil)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	return dispatchNeeded
+}
+
+// Триггер 4 — проход нужен на ПЕРЕХОДЕ false→true, а не на каждом PATCH с is_active:true.
+// Повторное включение уже активного телефона мест в парке не прибавляет.
+func TestEditDevice_DispatchNeededOnActivationOnly(t *testing.T) {
+	on, off := true, false
+
+	if !editWithBefore(t, &entity.Device{IsActive: false}, &on, nil) {
+		t.Fatal("включение выключенного — в парке появился исполнитель, проход нужен")
+	}
+	if editWithBefore(t, &entity.Device{IsActive: true}, &on, nil) {
+		t.Fatal("уже активен — перехода нет, проход не нужен")
+	}
+	if editWithBefore(t, &entity.Device{IsActive: true}, &off, nil) {
+		t.Fatal("выключение — исполнителей стало меньше, проход не нужен")
+	}
+}
+
+// Триггер 5 — только РОСТ ёмкости. Снижение и то же значение мест не прибавляют, и
+// проход гарантированно ничего бы не выдал.
+func TestEditDevice_DispatchNeededOnCapacityGrowthOnly(t *testing.T) {
+	grow, shrink, same := int32(20), int32(10), int32(20)
+
+	if !editWithBefore(t, &entity.Device{QueueCapacity: 10}, nil, &grow) {
+		t.Fatal("рост ёмкости — мест прибавилось, проход нужен")
+	}
+	if editWithBefore(t, &entity.Device{QueueCapacity: 20}, nil, &shrink) {
+		t.Fatal("снижение ёмкости — мест не прибавится, проход не нужен")
+	}
+	if editWithBefore(t, &entity.Device{QueueCapacity: 20}, nil, &same) {
+		t.Fatal("то же значение — ничего не изменилось, проход не нужен")
+	}
+}
+
+// Активация вместе с ростом ёмкости — это по-прежнему ОДИН повод для прохода, а не два:
+// решение булево, и хендлеру незачем знать, какой из двух триггеров сработал.
+func TestEditDevice_ActivationWithGrowthIsOneReason(t *testing.T) {
+	on, grow := true, int32(15)
+	if !editWithBefore(t, &entity.Device{IsActive: false, QueueCapacity: 5}, &on, &grow) {
+		t.Fatal("оба перехода сразу — проход нужен")
+	}
+}
+
+// Поля, не влияющие на места в парке, состояние ДО апдейта читать не заставляют: лишний
+// SELECT на каждое переименование не нужен, а проход не нужен тем более.
+func TestEditDevice_UnrelatedFieldsNeedNoDispatch(t *testing.T) {
+	name := "новое имя"
+	repo := &fakeDeviceRepoUpdateSettings{before: &entity.Device{IsActive: true, QueueCapacity: 30}}
+	svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Notifier: &fakeConnectionNotifier{}, Log: zap.NewNop()})
+
+	dispatchNeeded, err := svc.EditDevice(context.Background(), uuid.New(), uuid.New(), nil, nil, &name, nil, nil)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if dispatchNeeded {
+		t.Fatal("переименование мест в парке не меняет")
+	}
+	if repo.findCalled {
+		t.Fatal("состояние ДО апдейта читать незачем: ни is_active, ни queue_capacity не менялись")
 	}
 }

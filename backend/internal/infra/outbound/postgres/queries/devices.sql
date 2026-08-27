@@ -2,14 +2,14 @@
 SELECT d.*,
   (SELECT COUNT(*) FROM sms s
    WHERE s.assigned_device_id = d.id AND s.status IN ('pending', 'processing'))::int AS queue,
-  -- Адресовано этому телефону (device_id = d.id), но гейт ещё не назначил место
+  -- Адресовано этому телефону (requested_device_id = d.id), но гейт ещё не назначил место
   -- (assigned_device_id IS NULL) — реальный бэклог сверх того, что уже "занято".
   -- assigned_device_id для такой SMS не может стать ЧУЖИМ, пока устройство d.id
   -- принадлежит владельцу этой SMS (см. FindPendingSmsForDevice — единственный путь
   -- переназначения чужому требует, чтобы исходное устройство уже не принадлежало
   -- владельцу), поэтому "не назначено" здесь однозначно и не пересекается с queue.
   (SELECT COUNT(*) FROM sms s
-   WHERE s.device_id = d.id AND s.assigned_device_id IS NULL AND s.status = 'pending')::int AS backlog
+   WHERE s.requested_device_id = d.id AND s.assigned_device_id IS NULL AND s.status = 'pending')::int AS backlog
 FROM devices d
 WHERE d.user_id = $1
 ORDER BY d.created_at DESC;
@@ -19,7 +19,7 @@ SELECT d.*,
   (SELECT COUNT(*) FROM sms s
    WHERE s.assigned_device_id = d.id AND s.status IN ('pending', 'processing'))::int AS queue,
   (SELECT COUNT(*) FROM sms s
-   WHERE s.device_id = d.id AND s.assigned_device_id IS NULL AND s.status = 'pending')::int AS backlog
+   WHERE s.requested_device_id = d.id AND s.assigned_device_id IS NULL AND s.status = 'pending')::int AS backlog
 FROM devices d
 WHERE d.id = $1 AND d.user_id = $2
 LIMIT 1;
@@ -38,7 +38,8 @@ SET is_active = COALESCE(sqlc.narg('is_active'), is_active),
         ELSE COALESCE(sqlc.narg('default_sim_id'), default_sim_id)
     END,
     name = COALESCE(sqlc.narg('name'), name),
-    queue_capacity = COALESCE(sqlc.narg('queue_capacity'), queue_capacity)
+    queue_capacity = COALESCE(sqlc.narg('queue_capacity'), queue_capacity),
+    balancer_weight = COALESCE(sqlc.narg('balancer_weight'), balancer_weight)
 WHERE id = $1 AND user_id = $2;
 
 -- name: DeleteDevice :exec
@@ -70,7 +71,7 @@ SELECT
                 WHERE s.assigned_device_id = d.id
                   AND s.status IN ('pending', 'processing'))), 0)::int AS total_queue,
   COALESCE(SUM((SELECT COUNT(*) FROM sms s
-                WHERE s.device_id = d.id AND s.assigned_device_id IS NULL
+                WHERE s.requested_device_id = d.id AND s.assigned_device_id IS NULL
                   AND s.status = 'pending')), 0)::int AS total_backlog
 FROM devices d
 WHERE d.user_id = $1;
@@ -86,7 +87,7 @@ SELECT d.*,
   (SELECT COUNT(*) FROM sms s
    WHERE s.assigned_device_id = d.id AND s.status IN ('pending', 'processing'))::int AS queue,
   (SELECT COUNT(*) FROM sms s
-   WHERE s.device_id = d.id AND s.assigned_device_id IS NULL AND s.status = 'pending')::int AS backlog
+   WHERE s.requested_device_id = d.id AND s.assigned_device_id IS NULL AND s.status = 'pending')::int AS backlog
 FROM devices d
 WHERE d.android_id = $1
 LIMIT 1;
@@ -96,3 +97,30 @@ UPDATE devices SET user_id = $2 WHERE id = $1;
 
 -- name: GetDeviceUserID :one
 SELECT user_id FROM devices WHERE id = $1;
+
+-- name: FindBalancerCandidates :many
+-- Этапы 2+3 стадии 1 (§7): кандидаты и их нагрузка одним запросом — queue приходит той
+-- же строкой, что и ёмкость, разделять значило бы два запроса вместо одного.
+--
+-- Источник — БД, а не hub.ConnectedDevicesForUser: тот process-local map, и если
+-- устройства аккаунта разбросаны по инстансам, покажет только часть парка (§7).
+--
+-- d.* целиком, а не выбранные колонки: строка маппится в обычный entity.Device, который
+-- и уходит в стратегию (см. balancer.Balancer). Набор оснований для решения у каждой
+-- стратегии свой, и урезать его заранее значило бы расширять запрос под каждую новую.
+--
+-- queue — та же метрика, что у гейта §2 (выдано и не отчитано sent/send_error), и тот же
+-- подзапрос, что в FindAllDevicesByUserID. backlog здесь не нужен: он про адресованные,
+-- ещё не назначенные SMS, а их проход и так увидит в очереди аккаунта.
+--
+-- ORDER BY id: порядок обхода round_robin задан id (§4). Отсортировать здесь дешевле,
+-- чем в каждом проходе. Ключ — именно id, а не name: name ничем не ограничен (уникального
+-- индекса на (user_id, name) нет) и редактируется, а одинаковые имена вешали круг —
+-- закладка «первый строго после якоря» не находила второго тёзку никогда.
+SELECT d.*,
+  (SELECT COUNT(*) FROM sms s
+   WHERE s.assigned_device_id = d.id
+     AND s.status IN ('pending', 'processing'))::int AS queue
+FROM devices d
+WHERE d.user_id = $1 AND d.is_online = true AND d.is_active = true
+ORDER BY d.id ASC;

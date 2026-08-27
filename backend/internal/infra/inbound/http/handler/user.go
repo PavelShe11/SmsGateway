@@ -15,6 +15,8 @@ import (
 type UserServiceInterface interface {
 	GetUnbindStrategy(ctx context.Context, userID uuid.UUID) (string, error)
 	UpdateUnbindStrategy(ctx context.Context, userID uuid.UUID, strategy string) error
+	GetBalancerStrategy(ctx context.Context, userID uuid.UUID) (string, error)
+	UpdateBalancerStrategy(ctx context.Context, userID uuid.UUID, strategy string) error
 }
 
 type UserHandler struct {
@@ -28,9 +30,14 @@ func NewUserHandler(svc UserServiceInterface, log *zap.Logger) *UserHandler {
 
 type userSettingsResponse struct {
 	UnbindPendingSmsStrategy string `json:"unbind_pending_sms_strategy"`
+	BalancerStrategy         string `json:"balancer_strategy"`
 }
 
 type updateUnbindStrategyRequest struct {
+	Strategy string `json:"strategy" binding:"required"`
+}
+
+type updateBalancerStrategyRequest struct {
 	Strategy string `json:"strategy" binding:"required"`
 }
 
@@ -53,7 +60,16 @@ func (h *UserHandler) GetSettings(c *gin.Context) {
 		common.RespondInternalError(c)
 		return
 	}
-	c.JSON(http.StatusOK, userSettingsResponse{UnbindPendingSmsStrategy: strategy})
+	balancerStrategy, err := h.svc.GetBalancerStrategy(c.Request.Context(), userID)
+	if err != nil {
+		h.log.Error("get user settings failed", zap.Error(err))
+		common.RespondInternalError(c)
+		return
+	}
+	c.JSON(http.StatusOK, userSettingsResponse{
+		UnbindPendingSmsStrategy: strategy,
+		BalancerStrategy:         balancerStrategy,
+	})
 }
 
 // UpdateUnbindStrategy godoc
@@ -82,6 +98,38 @@ func (h *UserHandler) UpdateUnbindStrategy(c *gin.Context) {
 			return
 		}
 		h.log.Error("update unbind strategy failed", zap.Error(err))
+		common.RespondInternalError(c)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+// UpdateBalancerStrategy godoc
+//
+//	@Summary	Изменить стратегию балансировки SMS между устройствами
+//	@Tags		users
+//	@Accept		json
+//	@Param		request	body	updateBalancerStrategyRequest	true	"random|least_loaded|round_robin|weighted_round_robin|smooth_weighted_round_robin"
+//	@Success	204
+//	@Failure	400	{object}	common.ErrorResponse
+//	@Failure	401	{object}	common.ErrorResponse
+//	@Failure	500	{object}	common.ErrorResponse
+//	@Security	sessionAuth
+//	@Security	apiKeyAuth
+//	@Router		/users/me/balancer-strategy [patch]
+func (h *UserHandler) UpdateBalancerStrategy(c *gin.Context) {
+	userID := c.MustGet("user_id").(uuid.UUID)
+	var req updateBalancerStrategyRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		common.RespondInvalidRequest(c, err.Error())
+		return
+	}
+	if err := h.svc.UpdateBalancerStrategy(c.Request.Context(), userID, req.Strategy); err != nil {
+		if errors.Is(err, apperr.ErrInvalidBalancerStrategy) {
+			common.RespondInvalidRequest(c, "invalid strategy, valid values: random, least_loaded, round_robin, weighted_round_robin, smooth_weighted_round_robin")
+			return
+		}
+		h.log.Error("update balancer strategy failed", zap.Error(err))
 		common.RespondInternalError(c)
 		return
 	}

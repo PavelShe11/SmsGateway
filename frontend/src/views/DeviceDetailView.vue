@@ -100,7 +100,7 @@
             <BaseSelect :modelValue="d.default_sim_id || ''" :options="simOptions" @update:modelValue="setDefaultSim"/>
           </div>
 
-          <div v-if="isWeightedRR" :style="settingRowStyle">
+          <div v-if="isWeighted" :style="settingRowStyle">
             <div style="flex:1 1 160px">
               <div style="font-size:13px;font-weight:600;color:#FFFFFF">Вес (Weighted RR)</div>
               <div style="font-size:12px;color:#666666;margin-top:2px">SMS подряд через это устройство до перехода к следующему.</div>
@@ -109,6 +109,8 @@
               <BaseInput
                 type="number"
                 mono
+                :min="1"
+                :max="100"
                 :model-value="String(deviceWeight)"
                 :style="{ width: '80px' }"
                 @update:modelValue="onWeightInput"
@@ -118,7 +120,7 @@
             </div>
           </div>
 
-          <div v-if="isWeightedRR" style="margin-top:4px;padding:12px;background:#161616;border:1px solid #242424;border-radius:8px">
+          <div v-if="isWeighted" style="margin-top:4px;padding:12px;background:#161616;border:1px solid #242424;border-radius:8px">
             <div style="font-size:10px;font-weight:700;color:#666666;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:8px">Доля трафика</div>
             <div style="display:flex;align-items:center;gap:10px">
               <div style="flex:1;height:4px;background:#242424;border-radius:2px;overflow:hidden">
@@ -233,6 +235,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useDevicesStore } from '../stores/devices'
 import { useSmsStore } from '../stores/sms'
 import { getDevice, restartDevice } from '../api/devices'
+import { getUserSettings } from '../api/user'
 import { STATUS_META } from '../tokens'
 import KpiTile from '../components/ui/KpiTile.vue'
 import SectionHead from '../components/ui/SectionHead.vue'
@@ -285,28 +288,38 @@ async function commitQueueCap() {
   }
 }
 
-defineExpose({ queueCapacity, onQueueCapInput, commitQueueCap })
-
-// Вес Weighted RR (localStorage, shared with BalancingScreen)
-const balancerStrategy = ref(localStorage.getItem('balancer.strategy') || 'random')
-const balancerWeights  = ref({})
-const isWeightedRR = computed(() => balancerStrategy.value === 'weighted_rr')
-function loadWeights() { try { balancerWeights.value = JSON.parse(localStorage.getItem('balancer.weights') || '{}') } catch {} }
-const deviceWeight = computed(() => balancerWeights.value[deviceId.value] ?? 1)
+// Вес Weighted RR — серверная настройка устройства (§4 sms-dispatch-design.md), тот же
+// паттерн черновика, что и у queue_capacity выше: единственный источник — d.balancer_weight.
+const WEIGHT_MIN = 1
+const WEIGHT_MAX = 100
+const balancerStrategy = ref('least_loaded')
+const isWeighted = computed(() => balancerStrategy.value.endsWith('weighted_round_robin'))
 const weightDraft = ref(null)
-const totalWeight = computed(() => store.devices.filter(d => d.is_active).reduce((s, dev) => s + (balancerWeights.value[dev.device_id] ?? 1), 0))
+const deviceWeight = computed(() => weightDraft.value ?? d.value?.balancer_weight ?? WEIGHT_MIN)
+const totalWeight = computed(() => store.devices.filter(dev => dev.is_active).reduce((s, dev) => s + (dev.device_id === deviceId.value ? deviceWeight.value : (dev.balancer_weight ?? 1)), 0))
 const trafficPct = computed(() => totalWeight.value > 0 ? Math.round((deviceWeight.value / totalWeight.value) * 100) : 0)
+
 function onWeightInput(val) {
-  const n = Math.max(0, parseInt(val) || 0)
-  weightDraft.value = n
-  balancerWeights.value = { ...balancerWeights.value, [deviceId.value]: n }
+  const n = parseInt(val)
+  weightDraft.value = Number.isNaN(n) ? null : n
 }
-function commitWeight() {
-  if (weightDraft.value == null) return
-  localStorage.setItem('balancer.weights', JSON.stringify(balancerWeights.value))
-  emitToast({ text: 'Вес обновлён' })
+
+async function commitWeight() {
+  const val = weightDraft.value
   weightDraft.value = null
+  if (val == null) return
+  const n = Math.min(WEIGHT_MAX, Math.max(WEIGHT_MIN, val))
+  if (n === d.value?.balancer_weight) return
+  try {
+    await store.updateDevice(deviceId.value, { balancer_weight: n })
+    if (d.value) d.value.balancer_weight = n
+    emitToast({ text: 'Вес обновлён' })
+  } catch {
+    emitToast({ text: 'Не удалось обновить', kind: 'error' })
+  }
 }
+
+defineExpose({ queueCapacity, onQueueCapInput, commitQueueCap, deviceWeight, onWeightInput, commitWeight, balancerStrategy, isWeighted })
 
 const deviceId = computed(() => route.params.id)
 
@@ -369,7 +382,7 @@ function simTooltip(s) {
 }
 
 const recentSms = computed(() =>
-  smsStore.recentList.filter(r => r.device_id === deviceId.value || r.device_took_id === deviceId.value).slice(0, 10)
+  smsStore.recentList.filter(r => r.requested_device_id === deviceId.value || r.device_took_id === deviceId.value).slice(0, 10)
 )
 
 const settingRowStyle = {
@@ -463,7 +476,7 @@ watch(deviceId, load)
 
 onMounted(() => {
   load()
-  loadWeights()
+  getUserSettings().then(({ data }) => { balancerStrategy.value = data.balancer_strategy }).catch(() => {})
   smsStore.fetchRecent()
   document.addEventListener('click', onDocClickOverflow, { capture: true })
 })

@@ -65,6 +65,25 @@ type ApiKey struct {
 	LastUsedAt sql.NullTime `json:"last_used_at"`
 }
 
+type BalancerNativeWeight struct {
+	UserID       uuid.UUID     `json:"user_id"`
+	LastDeviceID uuid.NullUUID `json:"last_device_id"`
+	CurrentCount int32         `json:"current_count"`
+	UpdatedAt    time.Time     `json:"updated_at"`
+}
+
+type BalancerRoundRobin struct {
+	UserID       uuid.UUID     `json:"user_id"`
+	LastDeviceID uuid.NullUUID `json:"last_device_id"`
+	UpdatedAt    time.Time     `json:"updated_at"`
+}
+
+type BalancerSmoothWeight struct {
+	DeviceID      uuid.UUID `json:"device_id"`
+	CurrentWeight int32     `json:"current_weight"`
+	UpdatedAt     time.Time `json:"updated_at"`
+}
+
 type Device struct {
 	ID             uuid.UUID      `json:"id"`
 	UserID         uuid.NullUUID  `json:"user_id"`
@@ -81,6 +100,7 @@ type Device struct {
 	AndroidID      sql.NullString `json:"android_id"`
 	DefaultSimID   uuid.NullUUID  `json:"default_sim_id"`
 	QueueCapacity  int32          `json:"queue_capacity"`
+	BalancerWeight int32          `json:"balancer_weight"`
 }
 
 type DeviceBindingSession struct {
@@ -129,15 +149,17 @@ type Sm struct {
 	Message                  string         `json:"message"`
 	CorrespondentPhoneNumber string         `json:"correspondent_phone_number"`
 	Direction                SmsDirection   `json:"direction"`
-	DeviceID                 uuid.NullUUID  `json:"device_id"`
+	RequestedDeviceID        uuid.NullUUID  `json:"requested_device_id"`
 	DeviceTookID             uuid.NullUUID  `json:"device_took_id"`
 	CreatedAt                time.Time      `json:"created_at"`
 	UpdatedAt                time.Time      `json:"updated_at"`
 	Status                   string         `json:"status"`
-	SimID                    uuid.NullUUID  `json:"sim_id"`
+	RequestedSimID           uuid.NullUUID  `json:"requested_sim_id"`
 	SimTookID                uuid.NullUUID  `json:"sim_took_id"`
 	ErrorMessage             sql.NullString `json:"error_message"`
 	AssignedDeviceID         uuid.NullUUID  `json:"assigned_device_id"`
+	AssignedAt               sql.NullTime   `json:"assigned_at"`
+	HandedAt                 sql.NullTime   `json:"handed_at"`
 }
 
 type SmsStatus struct {
@@ -149,4 +171,5 @@ type User struct {
 	Email                    string    `json:"email"`
 	CreatedAt                time.Time `json:"created_at"`
 	UnbindPendingSmsStrategy string    `json:"unbind_pending_sms_strategy"`
+	BalancerStrategy         string    `json:"balancer_strategy"`
 }

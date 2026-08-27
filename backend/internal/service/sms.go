@@ -7,6 +7,7 @@ import (
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
+	"github.com/PavelShe11/SmsGateway/backend/internal/service/balancer"
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 )
@@ -56,6 +57,9 @@ type SmsSender interface {
 type SimFinder interface {
 	GetByDeviceAndSlot(ctx context.Context, deviceID uuid.UUID, slot int32) (entity.Sim, error)
 	GetByID(ctx context.Context, id uuid.UUID) (entity.Sim, error)
+	// GetByUserIDAndPhoneNumber — резолюция from_phone_number (§0): альтернативный способ
+	// адресации по номеру вместо sim_id, уже скоупленный по владельцу.
+	GetByUserIDAndPhoneNumber(ctx context.Context, userID uuid.UUID, phoneNumber string) (entity.Sim, error)
 }
 
 // DeviceLookup — доступ к реальному текущему состоянию устройства (nullable-владелец),
@@ -73,11 +77,54 @@ type SmsRepository interface {
 	Delete(ctx context.Context, id, userID uuid.UUID) error
 	List(ctx context.Context, params ListSmsParams) ([]*entity.Sms, int64, error)
 	CountByStatus(ctx context.Context, userID uuid.UUID) (map[string]int64, error)
-	FindPendingForDevice(ctx context.Context, userID, deviceID uuid.UUID) (*entity.Sms, error)
-	ClaimForDevice(ctx context.Context, smsID, deviceID uuid.UUID) (bool, error)
 	UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, simTookID *uuid.UUID, status entity.SmsStatus, errMsg *string) error
 	CreateIncoming(ctx context.Context, userID, deviceID uuid.UUID, simID *uuid.UUID, phone, message string) (*entity.Sms, error)
 	CreateIncomingBatch(ctx context.Context, userID, deviceID uuid.UUID, items []IncomingItem) error
+
+	// MarkHanded/UnmarkHanded/FindHandedForDevice — стадия 3 (§7), вне лока прохода
+	// (как и DispatchStore.Claim, стадия 1): проставляют/снимают handed_at и находят
+	// задачи, уже отданные конкретному телефону, для переотправки при его реконнекте (§16).
+	MarkHanded(ctx context.Context, smsID, deviceID uuid.UUID) (bool, error)
+	UnmarkHanded(ctx context.Context, smsID, deviceID uuid.UUID) error
+	FindHandedForDevice(ctx context.Context, deviceID uuid.UUID) ([]*entity.Sms, error)
+}
+
+// PendingSms — SMS из очереди прохода вместе с ответами на вопросы о ТЕКУЩЕМ состоянии
+// парка. Три добавленных поля вычисляет FindPendingSmsForUser (§6, §7), в таблице sms их
+// нет: SIM могла переехать в другой телефон, а адресат — вообще перестать принадлежать
+// владельцу SMS. В entity.Sms им не место — для всех прочих путей (Create, FindByID,
+// List) они всегда пусты; читает их только eligibleFor.
+type PendingSms struct {
+	*entity.Sms
+
+	// SimDeviceID — в каком телефоне запрошенная SIM стоит СЕЙЧАС, а не кому её выписали.
+	SimDeviceID *uuid.UUID
+	// DeviceLost/SimLost — адресат или SIM больше не принадлежат владельцу SMS, пожелание
+	// стало неисполнимым, и SMS должна уехать любому кандидату (§19).
+	DeviceLost bool
+	SimLost    bool
+}
+
+// DispatchStore — доступ к БД в границах одной транзакции прохода. Отдельный интерфейс,
+// а не методы SmsRepository: эти запросы обязаны идти под тем же локом и в той же
+// транзакции, что и фиксация выдачи, — вызвать их «просто так» не должно быть возможно.
+type DispatchStore interface {
+	// Состояния стратегий — тем же соединением и под тем же локом, что и всё остальное.
+	// Встроен целиком: балансировщик получает st как StateStore и зовёт ровно ту пару
+	// методов, что соответствует его таблице.
+	balancer.StateStore
+
+	Candidates(ctx context.Context, userID uuid.UUID) ([]*entity.Device, error)
+	PendingQueue(ctx context.Context, userID uuid.UUID, limit int32) ([]*PendingSms, error)
+	Claim(ctx context.Context, smsID, deviceID uuid.UUID) (bool, error)
+	Strategy(ctx context.Context, userID uuid.UUID) (string, error)
+}
+
+// DispatchTx — граница транзакции прохода. Открывает её, первой строкой берёт
+// pg_advisory_xact_lock(user_id) и отдаёт хранилище внутрь. Лок снимается сам на
+// COMMIT/ROLLBACK (§7), поэтому «забыть отпустить» здесь нечего.
+type DispatchTx interface {
+	WithUserLock(ctx context.Context, userID uuid.UUID, fn func(DispatchStore) error) error
 }
 
 type SmsService struct {
@@ -86,16 +133,42 @@ type SmsService struct {
 	sender       SmsSender
 	simFinder    SimFinder
 	deviceLookup DeviceLookup
+	dispatchTx   DispatchTx
 	log          *zap.Logger
 }
 
-func NewSmsService(smsRepo SmsRepository, hub SmsDeviceLocator, sender SmsSender, simFinder SimFinder, deviceLookup DeviceLookup, log *zap.Logger) *SmsService {
-	return &SmsService{smsRepo: smsRepo, hub: hub, sender: sender, simFinder: simFinder, deviceLookup: deviceLookup, log: log.Named("sms-service")}
+func NewSmsService(smsRepo SmsRepository, hub SmsDeviceLocator, sender SmsSender, simFinder SimFinder, deviceLookup DeviceLookup, dispatchTx DispatchTx, log *zap.Logger) *SmsService {
+	return &SmsService{smsRepo: smsRepo, hub: hub, sender: sender, simFinder: simFinder, deviceLookup: deviceLookup, dispatchTx: dispatchTx, log: log.Named("sms-service")}
 }
 
-// Send создаёт новое исходящее SMS со статусом pending.
-func (s *SmsService) Send(ctx context.Context, userID uuid.UUID, message, correspondentPhoneNumber string, deviceID *uuid.UUID, simID *uuid.UUID) (uuid.UUID, error) {
-	if err := s.validateSendTarget(ctx, userID, deviceID, simID); err != nil {
+// Send создаёт новое исходящее SMS со статусом pending. fromPhoneNumber — альтернативный
+// способ адресации: вместо requested_sim_id клиент присылает номер, и сервис сам находит
+// SIM с этим номером среди SIM отправителя (взаимоисключающе с requested_device_id и
+// requested_sim_id — резолюция такая же цель прохода, как и остальная валидация ниже, и
+// не должна дублироваться HTTP-хендлером, который в неё не входит).
+func (s *SmsService) Send(
+	ctx context.Context,
+	userID uuid.UUID,
+	message, correspondentPhoneNumber string,
+	requestedDeviceID *uuid.UUID,
+	requestedSimID *uuid.UUID,
+	fromPhoneNumber *string,
+) (uuid.UUID, error) {
+	if fromPhoneNumber != nil {
+		if requestedDeviceID != nil || requestedSimID != nil {
+			return uuid.Nil, apperr.ErrFromPhoneNumberConflict
+		}
+		sim, err := s.simFinder.GetByUserIDAndPhoneNumber(ctx, userID, *fromPhoneNumber)
+		if err != nil {
+			if errors.Is(err, apperr.ErrNotFound) {
+				return uuid.Nil, apperr.ErrFromPhoneNumberNotFound
+			}
+			return uuid.Nil, err
+		}
+		requestedSimID = &sim.ID
+	}
+
+	if err := s.validateSendTarget(ctx, userID, requestedDeviceID, requestedSimID); err != nil {
 		return uuid.Nil, err
 	}
 
@@ -105,8 +178,8 @@ func (s *SmsService) Send(ctx context.Context, userID uuid.UUID, message, corres
 		CorrespondentPhoneNumber: correspondentPhoneNumber,
 		Direction:                entity.SmsDirectionOutgoing,
 		Status:                   entity.SmsStatusPending,
-		DeviceID:                 deviceID,
-		SimID:                    simID,
+		RequestedDeviceID:        requestedDeviceID,
+		RequestedSimID:           requestedSimID,
 	}
 	created, err := s.smsRepo.Create(ctx, sms)
 	if err != nil {
@@ -114,9 +187,8 @@ func (s *SmsService) Send(ctx context.Context, userID uuid.UUID, message, corres
 		return uuid.Nil, err
 	}
 
-	if s.hub != nil {
-		s.DispatchNextSmsForUser(ctx, userID)
-	}
+	// Триггер 1 (§5): создана SMS — появилась работа, проход обязан пойти.
+	s.DispatchForUser(ctx, userID)
 
 	return created.ID, nil
 }
@@ -125,9 +197,9 @@ func (s *SmsService) Send(ctx context.Context, userID uuid.UUID, message, corres
 // привязаны к этому аккаунту. Без проверки несуществующий ID падает FK-нарушением (500),
 // а чужой — молча уезжает произвольному устройству отправителя (ветка "hold" в
 // FindPendingSmsForDevice), т.е. SMS уходит не с того номера, что просил клиент.
-func (s *SmsService) validateSendTarget(ctx context.Context, userID uuid.UUID, deviceID, simID *uuid.UUID) error {
-	if deviceID != nil {
-		owns, err := s.userOwnsDevice(ctx, userID, *deviceID)
+func (s *SmsService) validateSendTarget(ctx context.Context, userID uuid.UUID, requestedDeviceID, requestedSimID *uuid.UUID) error {
+	if requestedDeviceID != nil {
+		owns, err := s.userOwnsDevice(ctx, userID, *requestedDeviceID)
 		if err != nil {
 			return err
 		}
@@ -135,11 +207,11 @@ func (s *SmsService) validateSendTarget(ctx context.Context, userID uuid.UUID, d
 			return apperr.ErrDeviceNotOwned
 		}
 	}
-	if simID == nil {
+	if requestedSimID == nil {
 		return nil
 	}
 
-	sim, err := s.simFinder.GetByID(ctx, *simID)
+	sim, err := s.simFinder.GetByID(ctx, *requestedSimID)
 	if err != nil {
 		if errors.Is(err, apperr.ErrNotFound) {
 			return apperr.ErrSimNotOwned
@@ -147,12 +219,12 @@ func (s *SmsService) validateSendTarget(ctx context.Context, userID uuid.UUID, d
 		return err
 	}
 	// Владение SIM транзитивно: sims.device_id -> devices.user_id (миграция 000016),
-	// поэтому ничья SIM (device_id IS NULL) не принадлежит никому.
+	// поэтому ничья SIM (sims.device_id IS NULL) не принадлежит никому.
 	if sim.DeviceID == nil {
 		return apperr.ErrSimNotOwned
 	}
-	if deviceID != nil {
-		if *sim.DeviceID != *deviceID {
+	if requestedDeviceID != nil {
+		if *sim.DeviceID != *requestedDeviceID {
 			return apperr.ErrSimNotOnDevice
 		}
 		return nil // владение этим устройством уже проверено выше
@@ -178,58 +250,6 @@ func (s *SmsService) userOwnsDevice(ctx context.Context, userID, deviceID uuid.U
 	return owner != nil && *owner == userID, nil
 }
 
-func (s *SmsService) DispatchNextSmsForUser(ctx context.Context, userID uuid.UUID) {
-	if s.hub == nil {
-		return
-	}
-	for _, deviceID := range s.hub.ConnectedDevicesForUser(userID) {
-		device, err := s.deviceLookup.FindByIDRaw(ctx, deviceID)
-		if err != nil {
-			s.log.Warn("device lookup failed, skipping next-sms dispatch", zap.String("device_id", deviceID.String()), zap.Error(err))
-			continue
-		}
-		s.DispatchNextSmsForDevice(ctx, device)
-	}
-}
-
-func (s *SmsService) DispatchNextSmsForDevice(ctx context.Context, device *entity.Device) {
-	if s.sender == nil {
-		return
-	}
-	if device.UserID == nil {
-		return // устройство отвязано — новых задач ему не даём, только дослать статус уже взятого
-	}
-
-	sms, err := s.smsRepo.FindPendingForDevice(ctx, *device.UserID, device.ID)
-	if err != nil {
-		s.log.Debug("no pending SMS for device", zap.String("device_id", device.ID.String()), zap.Error(err))
-		return
-	}
-
-	claimed, err := s.smsRepo.ClaimForDevice(ctx, sms.ID, device.ID)
-	if err != nil {
-		s.log.Error("claim SMS failed", zap.String("sms_id", sms.ID.String()), zap.Error(err))
-		return
-	}
-	if !claimed {
-		s.log.Debug("sms claim rejected: already claimed by another device, or device/sim ownership changed since dispatch", zap.String("sms_id", sms.ID.String()))
-		return
-	}
-
-	if err := s.sender.SendSmsTask(device.ID, sms); err != nil {
-		// Отката нет намеренно: SMS остаётся заклеймленной за этим устройством и уедет
-		// при следующем триггере (§5), как правило — при его реконнекте. Снять клейм
-		// вправе только стратегия отвязки (§19).
-		s.log.Warn("send task:send_sms failed, sms stays claimed for this device",
-			zap.String("sms_id", sms.ID.String()),
-			zap.String("device_id", device.ID.String()),
-			zap.Error(err))
-		return
-	}
-
-	s.log.Info("task:send_sms sent", zap.String("sms_id", sms.ID.String()), zap.String("device_id", device.ID.String()))
-}
-
 // GetByID возвращает SMS по ID (с проверкой принадлежности пользователю).
 func (s *SmsService) GetByID(ctx context.Context, id, userID uuid.UUID) (*entity.Sms, error) {
 	sms, err := s.smsRepo.FindByID(ctx, id, userID)
@@ -252,7 +272,37 @@ func (s *SmsService) UpdateStatus(ctx context.Context, id, userID uuid.UUID, sta
 	if !entity.CanTransition(currentSms.Status, status) {
 		return apperr.ErrInvalidSmsStatus
 	}
+	if status == entity.SmsStatusCanceled {
+		if err := s.canCancel(ctx, currentSms); err != nil {
+			return err
+		}
+	}
 	return s.smsRepo.UpdateStatus(ctx, id, userID, status, errMsg)
+}
+
+// canCancel — граница §14. Проставленный handed_at означает, что телефон о задаче,
+// вероятно, уже знает, и об отмене не узнает: отменять на сервере нечего, останется
+// только расхождение состояний.
+//
+// Исключение §19: отвязанное устройство новых задач не получает, а если всё-таки
+// отправит старую, отчёт придёт по draining-сессии и будет виден — риска дубля нет.
+// Без этого исключения потерянная или уничтоженная SIM держала бы SMS вечно, а ручного
+// выхода не было бы вовсе.
+func (s *SmsService) canCancel(ctx context.Context, sms *entity.Sms) error {
+	if sms.HandedAt == nil || sms.AssignedDeviceID == nil {
+		return nil
+	}
+	owner, err := s.deviceLookup.FindUserIDByDeviceID(ctx, *sms.AssignedDeviceID)
+	if err != nil {
+		if errors.Is(err, apperr.ErrNotFound) {
+			return nil // устройства больше нет вовсе — держать SMS не за кого
+		}
+		return err
+	}
+	if owner == nil || *owner != sms.UserID {
+		return nil
+	}
+	return apperr.ErrSmsAlreadyHanded
 }
 
 // Delete удаляет SMS.
@@ -276,11 +326,6 @@ func (s *SmsService) CountByStatus(ctx context.Context, userID uuid.UUID) (map[s
 	return s.smsRepo.CountByStatus(ctx, userID)
 }
 
-// FindPendingForDevice возвращает первый pending исходящий SMS для устройства.
-func (s *SmsService) FindPendingForDevice(ctx context.Context, userID, deviceID uuid.UUID) (*entity.Sms, error) {
-	return s.smsRepo.FindPendingForDevice(ctx, userID, deviceID)
-}
-
 func (s *SmsService) UpdateDeviceTook(ctx context.Context, params UpdateDeviceTookParams) error {
 	simTookID, err := s.resolveSimTookID(ctx, params.DeviceID, params.SimSlot, params.SimID)
 	if err != nil {
@@ -302,12 +347,23 @@ func (s *SmsService) UpdateDeviceTook(ctx context.Context, params UpdateDeviceTo
 		return err
 	}
 
-	device, err := s.deviceLookup.FindByIDRaw(ctx, params.DeviceID)
-	if err != nil {
-		s.log.Warn("device lookup failed, skipping next-sms dispatch", zap.String("device_id", params.DeviceID.String()), zap.Error(err))
+	// Триггер 2 (§5): место освобождает только отчёт об окончании работы телефона над
+	// SMS. processing места не освобождает — и pending, и processing входят в занятые
+	// (§2), отчёт лишь подтверждает, что задача дошла. delivered/delivery_error тоже:
+	// место сервер освободил раньше, на sent, а ответ оператора мест не прибавляет.
+	if params.Status != entity.SmsStatusSent && params.Status != entity.SmsStatusSendError {
 		return nil
 	}
-	s.DispatchNextSmsForDevice(ctx, device)
+	// Область — весь парк, а не отчитавшееся устройство. Изменение локально, но широкий
+	// проход здесь самое дешёвое самолечение: он срабатывает всякий раз, когда работа
+	// вообще идёт, и разбирает состояние «у соседа есть места, а работа стоит» (§5).
+	owner, err := s.deviceLookup.FindUserIDByDeviceID(ctx, params.DeviceID)
+	if err != nil || owner == nil {
+		s.log.Warn("device owner lookup failed, skipping dispatch",
+			zap.String("device_id", params.DeviceID.String()), zap.Error(err))
+		return nil
+	}
+	s.DispatchForUser(ctx, *owner)
 	return nil
 }
 

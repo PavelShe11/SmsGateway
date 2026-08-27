@@ -61,8 +61,8 @@ func (r *SmsRepo) Create(ctx context.Context, sms *entity.Sms) (*entity.Sms, err
 		CorrespondentPhoneNumber: sms.CorrespondentPhoneNumber,
 		Direction:                sqlcdb.SmsDirection(sms.Direction),
 		Status:                   string(sms.Status),
-		DeviceID:                 ptrToNullUUID(sms.DeviceID),
-		SimID:                    ptrToNullUUID(sms.SimID),
+		RequestedDeviceID:        ptrToNullUUID(sms.RequestedDeviceID),
+		RequestedSimID:           ptrToNullUUID(sms.RequestedSimID),
 	})
 	if err != nil {
 		return nil, err
@@ -75,10 +75,10 @@ func (r *SmsRepo) Create(ctx context.Context, sms *entity.Sms) (*entity.Sms, err
 		Direction:                entity.SmsDirection(row.Direction),
 		Status:                   entity.SmsStatus(row.Status),
 		Error:                    nullStringToPtr(row.ErrorMessage),
-		DeviceID:                 nullUUIDToPtr(row.DeviceID),
+		RequestedDeviceID:        nullUUIDToPtr(row.RequestedDeviceID),
 		AssignedDeviceID:         nullUUIDToPtr(row.AssignedDeviceID),
 		DeviceTookID:             nullUUIDToPtr(row.DeviceTookID),
-		SimID:                    nullUUIDToPtr(row.SimID),
+		RequestedSimID:           nullUUIDToPtr(row.RequestedSimID),
 		SimTookID:                nullUUIDToPtr(row.SimTookID),
 		CreatedAt:                row.CreatedAt,
 		UpdatedAt:                row.UpdatedAt,
@@ -104,11 +104,11 @@ func (r *SmsRepo) FindByID(ctx context.Context, id, userID uuid.UUID) (*entity.S
 		Direction:                entity.SmsDirection(row.Direction),
 		Status:                   entity.SmsStatus(row.Status),
 		Error:                    nullStringToPtr(row.ErrorMessage),
-		DeviceID:                 nullUUIDToPtr(row.DeviceID),
+		RequestedDeviceID:        nullUUIDToPtr(row.RequestedDeviceID),
 		AssignedDeviceID:         nullUUIDToPtr(row.AssignedDeviceID),
 		DeviceTookID:             nullUUIDToPtr(row.DeviceTookID),
 		DeviceTookName:           nullStringToPtr(row.DeviceTookName),
-		SimID:                    nullUUIDToPtr(row.SimID),
+		RequestedSimID:           nullUUIDToPtr(row.RequestedSimID),
 		SimTookID:                nullUUIDToPtr(row.SimTookID),
 		SimTookSlot:              nullInt32ToPtr(row.SimTookSlot),
 		CreatedAt:                row.CreatedAt,
@@ -192,11 +192,11 @@ func (r *SmsRepo) List(ctx context.Context, params service.ListSmsParams) ([]*en
 			Direction:                entity.SmsDirection(row.Direction),
 			Status:                   entity.SmsStatus(row.Status),
 			Error:                    nullStringToPtr(row.ErrorMessage),
-			DeviceID:                 nullUUIDToPtr(row.DeviceID),
+			RequestedDeviceID:        nullUUIDToPtr(row.RequestedDeviceID),
 			AssignedDeviceID:         nullUUIDToPtr(row.AssignedDeviceID),
 			DeviceTookID:             nullUUIDToPtr(row.DeviceTookID),
 			DeviceTookName:           nullStringToPtr(row.DeviceTookName),
-			SimID:                    nullUUIDToPtr(row.SimID),
+			RequestedSimID:           nullUUIDToPtr(row.RequestedSimID),
 			SimTookID:                nullUUIDToPtr(row.SimTookID),
 			SimTookSlot:              nullInt32ToPtr(row.SimTookSlot),
 			CreatedAt:                row.CreatedAt,
@@ -239,10 +239,10 @@ func (r *SmsRepo) FindPendingForDevice(ctx context.Context, userID, deviceID uui
 		CorrespondentPhoneNumber: row.CorrespondentPhoneNumber,
 		Direction:                entity.SmsDirection(row.Direction),
 		Status:                   entity.SmsStatus(row.Status),
-		DeviceID:                 nullUUIDToPtr(row.DeviceID),
+		RequestedDeviceID:        nullUUIDToPtr(row.RequestedDeviceID),
 		AssignedDeviceID:         nullUUIDToPtr(row.AssignedDeviceID),
 		DeviceTookID:             nullUUIDToPtr(row.DeviceTookID),
-		SimID:                    nullUUIDToPtr(row.SimID),
+		RequestedSimID:           nullUUIDToPtr(row.RequestedSimID),
 		SimTookID:                nullUUIDToPtr(row.SimTookID),
 		ToSimSlot:                nullInt32ToPtr(row.SimSlot),
 		CreatedAt:                row.CreatedAt,
@@ -296,6 +296,59 @@ func (r *SmsRepo) CreateIncoming(ctx context.Context, userID, deviceID uuid.UUID
 	}, nil
 }
 
+// MarkHanded — обёртка над MarkSmsHanded (§7): ставится ДО записи в сокет. Ноль строк
+// означает, что пометку успел поставить кто-то другой — тогда и писать в сокет не наше
+// дело (сам вызов sender'а решает hand в service).
+func (r *SmsRepo) MarkHanded(ctx context.Context, smsID, deviceID uuid.UUID) (bool, error) {
+	n, err := r.q.MarkSmsHanded(ctx, sqlcdb.MarkSmsHandedParams{
+		ID:               smsID,
+		AssignedDeviceID: uuid.NullUUID{UUID: deviceID, Valid: true},
+	})
+	if err != nil {
+		return false, err
+	}
+	return n == 1, nil
+}
+
+// UnmarkHanded — обёртка над UnmarkSmsHanded: снимает пометку после неудачной записи
+// в сокет, возвращая бронь в общий подбор без отмены самой выдачи (§7).
+func (r *SmsRepo) UnmarkHanded(ctx context.Context, smsID, deviceID uuid.UUID) error {
+	return r.q.UnmarkSmsHanded(ctx, sqlcdb.UnmarkSmsHandedParams{
+		ID:               smsID,
+		AssignedDeviceID: uuid.NullUUID{UUID: deviceID, Valid: true},
+	})
+}
+
+// FindHandedForDevice — обёртка над FindHandedSmsForDevice: задачи, уже отданные этому
+// телефону, для переотправки при его реконнекте (§7, §16).
+func (r *SmsRepo) FindHandedForDevice(ctx context.Context, deviceID uuid.UUID) ([]*entity.Sms, error) {
+	rows, err := r.q.FindHandedSmsForDevice(ctx, uuid.NullUUID{UUID: deviceID, Valid: true})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*entity.Sms, 0, len(rows))
+	for _, row := range rows {
+		sms := &entity.Sms{
+			ID:                       row.ID,
+			UserID:                   row.UserID,
+			Message:                  row.Message,
+			CorrespondentPhoneNumber: row.CorrespondentPhoneNumber,
+			Status:                   entity.SmsStatus(row.Status),
+			RequestedDeviceID:        nullUUIDToPtr(row.RequestedDeviceID),
+			RequestedSimID:           nullUUIDToPtr(row.RequestedSimID),
+			AssignedDeviceID:         nullUUIDToPtr(row.AssignedDeviceID),
+			ToSimSlot:                nullInt32ToPtr(row.RequestedSimSlot),
+			CreatedAt:                row.CreatedAt,
+			UpdatedAt:                row.UpdatedAt,
+		}
+		if row.HandedAt.Valid {
+			sms.HandedAt = &row.HandedAt.Time
+		}
+		out = append(out, sms)
+	}
+	return out, nil
+}
+
 func (r *SmsRepo) DeviceHasAnySms(ctx context.Context, deviceID uuid.UUID) (bool, error) {
 	return r.q.DeviceHasAnySms(ctx, uuid.NullUUID{UUID: deviceID, Valid: true})
 }
@@ -307,15 +360,15 @@ func (r *SmsRepo) ApplyUnbindStrategy(ctx context.Context, deviceID, userID uuid
 	switch strategy {
 	case "cancel":
 		return r.q.CancelPendingSmsForDevice(ctx, sqlcdb.CancelPendingSmsForDeviceParams{
-			DeviceID: uuid.NullUUID{UUID: deviceID, Valid: true},
-			UserID:   userID,
+			RequestedDeviceID: uuid.NullUUID{UUID: deviceID, Valid: true},
+			UserID:            userID,
 		})
 	case "hold":
 		return nil
 	default: // "reassign" и любое неизвестное историческое значение
 		return r.q.ClearDeviceIDForPendingSms(ctx, sqlcdb.ClearDeviceIDForPendingSmsParams{
-			DeviceID: uuid.NullUUID{UUID: deviceID, Valid: true},
-			UserID:   userID,
+			RequestedDeviceID: uuid.NullUUID{UUID: deviceID, Valid: true},
+			UserID:            userID,
 		})
 	}
 }
@@ -382,15 +435,15 @@ func (r *SmsRepo) ApplySimUnbindStrategy(ctx context.Context, simID, userID uuid
 	switch strategy {
 	case "cancel":
 		return r.q.CancelPendingSmsForSim(ctx, sqlcdb.CancelPendingSmsForSimParams{
-			SimID:  uuid.NullUUID{UUID: simID, Valid: true},
-			UserID: userID,
+			RequestedSimID: uuid.NullUUID{UUID: simID, Valid: true},
+			UserID:         userID,
 		})
 	case "hold":
 		return nil
 	default: // "reassign" и любое неизвестное историческое значение
 		return r.q.ClearSimIDForPendingSms(ctx, sqlcdb.ClearSimIDForPendingSmsParams{
-			SimID:  uuid.NullUUID{UUID: simID, Valid: true},
-			UserID: userID,
+			RequestedSimID: uuid.NullUUID{UUID: simID, Valid: true},
+			UserID:         userID,
 		})
 	}
 }

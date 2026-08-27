@@ -461,7 +461,7 @@ function formatTime(ts) {
 
 function deviceName(r) {
   return r.device_took_name || (() => {
-    const id = r.device_took_id || r.device_id
+    const id = r.device_took_id || r.requested_device_id
     return devicesStore.devices.find(d => d.device_id === id)?.name || ''
   })()
 }
@@ -473,8 +473,8 @@ function simSlot(r) {
 
 async function handleSend() {
   const payload = { correspondent_phone_number: phoneNumber.value, message: messageText.value }
-  if (selectedDevice.value) payload.device_id = selectedDevice.value
-  if (selectedSim.value && selectedSim.value !== '-2') payload.sim_id = selectedSim.value
+  if (selectedDevice.value) payload.requested_device_id = selectedDevice.value
+  if (selectedSim.value && selectedSim.value !== '-2') payload.requested_sim_id = selectedSim.value
   try {
     await sms.send(payload)
     phoneNumber.value = ''

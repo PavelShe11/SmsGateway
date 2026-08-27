@@ -17,7 +17,9 @@ import (
 type DeviceServiceInterface interface {
 	ListDevices(ctx context.Context, userID uuid.UUID) ([]*entity.Device, error)
 	GetByID(ctx context.Context, id, userID uuid.UUID) (*entity.Device, error)
-	EditDevice(ctx context.Context, id, userID uuid.UUID, isActive *bool, defaultSimID *string, name *string, queueCapacity *int32) error
+	// EditDevice возвращает признак того, что изменение требует прохода диспетчеризации
+	// (триггеры 4 и 5, §5) — решение принимает сервис, хендлер только исполняет.
+	EditDevice(ctx context.Context, id, userID uuid.UUID, isActive *bool, defaultSimID *string, name *string, queueCapacity *int32, balancerWeight *int32) (bool, error)
 	UnbindDevice(ctx context.Context, id, userID uuid.UUID) error
 	CreateBindingSession(ctx context.Context, userID uuid.UUID) (*entity.DeviceBindingSession, error)
 	BindDeviceByID(ctx context.Context, bindingID uuid.UUID, name, androidID string) (*entity.Device, string, error)
@@ -30,11 +32,13 @@ type DeviceSenderInterface interface {
 	SendRestartCommand(deviceID uuid.UUID) bool
 }
 
-// DeviceSmsDispatcher — интерфейс, нужный хендлеру, чтобы раздать накопленные
-// SMS-задачи после реактивации устройства (триггер 4, docs/sms-dispatch-design.md §5).
-// Координация здесь, а не в DeviceService: сервисы одного слоя не зависят друг от друга.
+// DeviceSmsDispatcher — интерфейс, нужный хендлеру, чтобы запустить полный проход по
+// парку после реактивации устройства или роста его ёмкости (триггеры 4 и 5,
+// docs/sms-dispatch-design.md §5). Здесь только вызов: РЕШАЕТ, нужен ли проход,
+// DeviceService.EditDevice. Координация двух сервисов остаётся на этом этаже, потому что
+// сервисы одного слоя не зависят друг от друга.
 type DeviceSmsDispatcher interface {
-	DispatchNextSmsForUser(ctx context.Context, userID uuid.UUID)
+	DispatchForUser(ctx context.Context, userID uuid.UUID)
 }
 
 type DevicesHandler struct {
@@ -70,6 +74,9 @@ type editDeviceRequest struct {
 	DefaultSimID  *string `json:"default_sim_id"`
 	Name          *string `json:"name"`
 	QueueCapacity *int32  `json:"queue_capacity"`
+	// BalancerWeight — настройка сервера для распределения SMS между устройствами (§4
+	// docs/sms-dispatch-design.md); до мобильного приложения не доходит.
+	BalancerWeight *int32 `json:"balancer_weight"`
 }
 
 type connectLinkResponse struct {
@@ -284,24 +291,12 @@ func (h *DevicesHandler) EditDevice(c *gin.Context) {
 	}
 	userID := userIDVal.(uuid.UUID)
 
-	// Триггер 4 (§5) срабатывает только на переходе false → true, поэтому текущее
-	// значение читаем ДО апдейта — после него оно уже новое.
-	activating := false
-	if req.IsActive != nil && *req.IsActive {
-		before, err := h.svc.GetByID(c.Request.Context(), id, userID)
-		if err != nil {
-			if errors.Is(err, apperr.ErrNotFound) {
-				c.JSON(http.StatusNotFound, gin.H{"error": "device not found"})
-				return
-			}
-			h.log.Error("get device failed", zap.String("id", id.String()), zap.Error(err))
-			common.RespondInternalError(c)
+	dispatchNeeded, err := h.svc.EditDevice(c.Request.Context(), id, userID, req.IsActive, req.DefaultSimID, req.Name, req.QueueCapacity, req.BalancerWeight)
+	if err != nil {
+		if errors.Is(err, apperr.ErrNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "device not found"})
 			return
 		}
-		activating = !before.IsActive
-	}
-
-	if err := h.svc.EditDevice(c.Request.Context(), id, userID, req.IsActive, req.DefaultSimID, req.Name, req.QueueCapacity); err != nil {
 		if errors.Is(err, apperr.ErrInvalidSimID) {
 			common.RespondInvalidRequest(c, "invalid default_sim_id format")
 			return
@@ -310,20 +305,20 @@ func (h *DevicesHandler) EditDevice(c *gin.Context) {
 			common.RespondInvalidRequest(c, err.Error())
 			return
 		}
+		if errors.Is(err, apperr.ErrInvalidBalancerWeight) {
+			common.RespondInvalidRequest(c, err.Error())
+			return
+		}
 		h.log.Error("edit device failed", zap.String("id", id.String()), zap.Error(err))
 		common.RespondInternalError(c)
 		return
 	}
 
-	if activating {
-		// Устройство включили — раздаём накопившийся бэклог (§5, триггер 4).
-		h.smsSvc.DispatchNextSmsForUser(c.Request.Context(), userID)
-	}
-	if req.QueueCapacity != nil {
-		// Повышение ёмкости освобождает места, но ACK-цепочка в этот момент стоит: она
-		// движется только на отчётах устройства, а забитый телефон отчитается лишь когда
-		// отправит текущее. Без этого вызова бэклог ждал бы ближайшего sent (§5, триггер 5).
-		h.smsSvc.DispatchNextSmsForUser(c.Request.Context(), userID)
+	// Триггеры 4 и 5 (§5). Что считать поводом для прохода — решил DeviceService; здесь
+	// остаётся только позвать SmsService, потому что сервисы одного слоя не зависят друг
+	// от друга и координировать их — дело этого этажа.
+	if dispatchNeeded {
+		h.smsSvc.DispatchForUser(c.Request.Context(), userID)
 	}
 
 	c.Status(http.StatusNoContent)

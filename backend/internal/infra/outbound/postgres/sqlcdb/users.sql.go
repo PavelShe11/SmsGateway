@@ -12,7 +12,7 @@ import (
 )
 
 const createUser = `-- name: CreateUser :one
-INSERT INTO users (email) VALUES ($1) RETURNING id, email, created_at, unbind_pending_sms_strategy
+INSERT INTO users (email) VALUES ($1) RETURNING id, email, created_at, unbind_pending_sms_strategy, balancer_strategy
 `
 
 func (q *Queries) CreateUser(ctx context.Context, email string) (User, error) {
@@ -23,12 +23,13 @@ func (q *Queries) CreateUser(ctx context.Context, email string) (User, error) {
 		&i.Email,
 		&i.CreatedAt,
 		&i.UnbindPendingSmsStrategy,
+		&i.BalancerStrategy,
 	)
 	return i, err
 }
 
 const findUserByEmail = `-- name: FindUserByEmail :one
-SELECT id, email, created_at, unbind_pending_sms_strategy FROM users WHERE email = $1 LIMIT 1
+SELECT id, email, created_at, unbind_pending_sms_strategy, balancer_strategy FROM users WHERE email = $1 LIMIT 1
 `
 
 func (q *Queries) FindUserByEmail(ctx context.Context, email string) (User, error) {
@@ -39,8 +40,20 @@ func (q *Queries) FindUserByEmail(ctx context.Context, email string) (User, erro
 		&i.Email,
 		&i.CreatedAt,
 		&i.UnbindPendingSmsStrategy,
+		&i.BalancerStrategy,
 	)
 	return i, err
+}
+
+const getBalancerStrategy = `-- name: GetBalancerStrategy :one
+SELECT balancer_strategy FROM users WHERE id = $1
+`
+
+func (q *Queries) GetBalancerStrategy(ctx context.Context, id uuid.UUID) (string, error) {
+	row := q.db.QueryRowContext(ctx, getBalancerStrategy, id)
+	var balancer_strategy string
+	err := row.Scan(&balancer_strategy)
+	return balancer_strategy, err
 }
 
 const getUnbindStrategy = `-- name: GetUnbindStrategy :one
@@ -52,6 +65,20 @@ func (q *Queries) GetUnbindStrategy(ctx context.Context, id uuid.UUID) (string, 
 	var unbind_pending_sms_strategy string
 	err := row.Scan(&unbind_pending_sms_strategy)
 	return unbind_pending_sms_strategy, err
+}
+
+const updateBalancerStrategy = `-- name: UpdateBalancerStrategy :exec
+UPDATE users SET balancer_strategy = $2 WHERE id = $1
+`
+
+type UpdateBalancerStrategyParams struct {
+	ID               uuid.UUID `json:"id"`
+	BalancerStrategy string    `json:"balancer_strategy"`
+}
+
+func (q *Queries) UpdateBalancerStrategy(ctx context.Context, arg UpdateBalancerStrategyParams) error {
+	_, err := q.db.ExecContext(ctx, updateBalancerStrategy, arg.ID, arg.BalancerStrategy)
+	return err
 }
 
 const updateUnbindStrategy = `-- name: UpdateUnbindStrategy :exec

@@ -23,8 +23,8 @@ func (f fakeDeviceServiceInterface) ListDevices(ctx context.Context, userID uuid
 func (f fakeDeviceServiceInterface) GetByID(ctx context.Context, id, userID uuid.UUID) (*entity.Device, error) {
 	return f.device, nil
 }
-func (f fakeDeviceServiceInterface) EditDevice(ctx context.Context, id, userID uuid.UUID, isActive *bool, defaultSimID *string, name *string, queueCapacity *int32) error {
-	return nil
+func (f fakeDeviceServiceInterface) EditDevice(ctx context.Context, id, userID uuid.UUID, isActive *bool, defaultSimID *string, name *string, queueCapacity *int32, balancerWeight *int32) (bool, error) {
+	return false, nil
 }
 func (f fakeDeviceServiceInterface) UnbindDevice(ctx context.Context, id, userID uuid.UUID) error {
 	return nil
@@ -50,7 +50,7 @@ type fakeSmsDispatcher struct {
 	dispatchedFor []uuid.UUID
 }
 
-func (f *fakeSmsDispatcher) DispatchNextSmsForUser(ctx context.Context, userID uuid.UUID) {
+func (f *fakeSmsDispatcher) DispatchForUser(ctx context.Context, userID uuid.UUID) {
 	f.dispatchedFor = append(f.dispatchedFor, userID)
 }
 
@@ -108,33 +108,24 @@ func TestDevicesHandler_RestartDevice_DeviceOffline_Returns409(t *testing.T) {
 	}
 }
 
-// Триггер 4 (docs/sms-dispatch-design.md §5): бэклог раздаётся только на переходе
-// is_active false → true, не на каждом PATCH с is_active: true.
-func TestDevicesHandler_EditDevice_DispatchesOnlyOnActivation(t *testing.T) {
+// Триггеры 4 и 5 (§5) на этом этаже сводятся к одному: позвать проход тогда и только
+// тогда, когда DeviceService сказал, что изменение освободило места. САМИ переходы
+// (false→true, рост ёмкости) — его дело и покрыты в service/device_test.go; хендлеру
+// решать нечего, иначе правило §5 жило бы в двух слоях сразу.
+func TestDevicesHandler_EditDevice_DispatchesOnServiceDecision(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	for _, tc := range []struct {
-		body         string
-		wasActive    bool
-		wantDispatch bool
-	}{
-		{`{"is_active":true}`, false, true},
-		{`{"is_active":true}`, true, false},
-		{`{"is_active":false}`, true, false},
-		{`{"name":"phone"}`, false, false},
-	} {
+	for _, dispatchNeeded := range []bool{true, false} {
 		deviceID, userID := uuid.New(), uuid.New()
 		dispatcher := &fakeSmsDispatcher{}
-		h := NewDevicesHandler(
-			fakeDeviceServiceInterface{device: &entity.Device{ID: deviceID, UserID: &userID, IsActive: tc.wasActive}},
-			&fakeDeviceSender{},
-			dispatcher,
-			"",
-			zap.NewNop(),
-		)
+		svc := &capturingDeviceService{
+			fakeDeviceServiceInterface: fakeDeviceServiceInterface{device: &entity.Device{ID: deviceID, UserID: &userID}},
+			dispatchNeeded:             dispatchNeeded,
+		}
+		h := NewDevicesHandler(svc, &fakeDeviceSender{}, dispatcher, "", zap.NewNop())
 
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
-		c.Request = httptest.NewRequest(http.MethodPatch, "/devices/"+deviceID.String(), strings.NewReader(tc.body))
+		c.Request = httptest.NewRequest(http.MethodPatch, "/devices/"+deviceID.String(), strings.NewReader(`{"is_active":true}`))
 		c.Request.Header.Set("Content-Type", "application/json")
 		c.Set("device_id", deviceID)
 		c.Set("user_id", userID)
@@ -143,13 +134,13 @@ func TestDevicesHandler_EditDevice_DispatchesOnlyOnActivation(t *testing.T) {
 		c.Writer.WriteHeaderNow()
 
 		if w.Code != http.StatusNoContent {
-			t.Fatalf("%s (was_active=%v): expected 204, got %d", tc.body, tc.wasActive, w.Code)
+			t.Fatalf("dispatchNeeded=%v: expected 204, got %d", dispatchNeeded, w.Code)
 		}
-		if got := len(dispatcher.dispatchedFor) == 1; got != tc.wantDispatch {
-			t.Fatalf("%s (was_active=%v): dispatch called=%v, want %v", tc.body, tc.wasActive, got, tc.wantDispatch)
+		if got := len(dispatcher.dispatchedFor) == 1; got != dispatchNeeded {
+			t.Fatalf("dispatchNeeded=%v: dispatch called=%v", dispatchNeeded, got)
 		}
-		if tc.wantDispatch && dispatcher.dispatchedFor[0] != userID {
-			t.Fatalf("%s: dispatched for %s, want %s", tc.body, dispatcher.dispatchedFor[0], userID)
+		if dispatchNeeded && dispatcher.dispatchedFor[0] != userID {
+			t.Fatalf("dispatched for %s, want %s", dispatcher.dispatchedFor[0], userID)
 		}
 	}
 }

@@ -19,13 +19,18 @@ import (
 type capturingDeviceService struct {
 	fakeDeviceServiceInterface
 	gotCapacity *int32
+	gotWeight   *int32
 	called      bool
+	// dispatchNeeded — то, что вернул бы настоящий DeviceService, решив, что изменение
+	// освободило места (§5). Сам расчёт перехода теперь его дело, не хендлера.
+	dispatchNeeded bool
 }
 
-func (s *capturingDeviceService) EditDevice(_ context.Context, _, _ uuid.UUID, _ *bool, _ *string, _ *string, queueCapacity *int32) error {
+func (s *capturingDeviceService) EditDevice(_ context.Context, _, _ uuid.UUID, _ *bool, _ *string, _ *string, queueCapacity *int32, balancerWeight *int32) (bool, error) {
 	s.called = true
 	s.gotCapacity = queueCapacity
-	return nil
+	s.gotWeight = balancerWeight
+	return s.dispatchNeeded, nil
 }
 
 func patchCapacity(t *testing.T, body string) (*httptest.ResponseRecorder, *capturingDeviceService) {
@@ -55,11 +60,14 @@ type erroringDeviceService struct {
 	fakeDeviceServiceInterface
 }
 
-func (erroringDeviceService) EditDevice(_ context.Context, _, _ uuid.UUID, _ *bool, _ *string, _ *string, queueCapacity *int32) error {
+func (erroringDeviceService) EditDevice(_ context.Context, _, _ uuid.UUID, _ *bool, _ *string, _ *string, queueCapacity *int32, balancerWeight *int32) (bool, error) {
 	if queueCapacity != nil && (*queueCapacity < 1 || *queueCapacity > 200) {
-		return apperr.ErrInvalidQueueCapacity
+		return false, apperr.ErrInvalidQueueCapacity
 	}
-	return nil
+	if balancerWeight != nil && (*balancerWeight < 1 || *balancerWeight > 100) {
+		return false, apperr.ErrInvalidBalancerWeight
+	}
+	return false, nil
 }
 
 func TestEditDevice_QueueCapacityOutOfRange(t *testing.T) {
@@ -105,30 +113,44 @@ func TestEditDevice_QueueCapacityOmitted(t *testing.T) {
 	}
 }
 
-// patchWith — тот же PATCH, но интересует пробуждение диспатча, а не код ответа.
-// Пуши device_state/config уехали в DeviceService.EditDevice (см. service/device_test.go).
-func patchWith(t *testing.T, body string) *fakeSmsDispatcher {
-	t.Helper()
-	gin.SetMode(gin.TestMode)
-	dispatcher := &fakeSmsDispatcher{}
-	h := NewDevicesHandler(&capturingDeviceService{}, &fakeDeviceSender{}, dispatcher, "", zap.NewNop())
+func TestEditDevice_BalancerWeightOutOfRange(t *testing.T) {
+	for _, body := range []string{`{"balancer_weight":0}`, `{"balancer_weight":-1}`, `{"balancer_weight":101}`} {
+		gin.SetMode(gin.TestMode)
+		svc := erroringDeviceService{fakeDeviceServiceInterface{device: &entity.Device{IsActive: true}}}
+		h := NewDevicesHandler(svc, &fakeDeviceSender{}, &fakeSmsDispatcher{}, "", zap.NewNop())
 
-	rec := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(rec)
-	c.Request = httptest.NewRequest(http.MethodPatch, "/devices/x", strings.NewReader(body))
-	c.Request.Header.Set("Content-Type", "application/json")
-	c.Set("device_id", uuid.New())
-	c.Set("user_id", uuid.New())
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodPatch, "/devices/x", strings.NewReader(body))
+		c.Request.Header.Set("Content-Type", "application/json")
+		c.Set("device_id", uuid.New())
+		c.Set("user_id", uuid.New())
 
-	h.EditDevice(c)
-	return dispatcher
+		h.EditDevice(c)
+		c.Writer.WriteHeaderNow()
+
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("%s: expected 400, got %d, body=%s", body, rec.Code, rec.Body.String())
+		}
+	}
 }
 
-// Повышение ёмкости освобождает места, но ACK-цепочка в этот момент стоит: она движется
-// только на отчётах устройства, а забитый телефон отчитается лишь отправив текущее.
-func TestEditDevice_CapacityWakesDispatch(t *testing.T) {
-	dispatcher := patchWith(t, `{"queue_capacity":50}`)
-	if len(dispatcher.dispatchedFor) != 1 {
-		t.Fatalf("expected dispatch to be woken once, got %d", len(dispatcher.dispatchedFor))
+func TestEditDevice_BalancerWeightBoundsAccepted(t *testing.T) {
+	for _, body := range []string{`{"balancer_weight":1}`, `{"balancer_weight":100}`} {
+		rec, svc := patchCapacity(t, body)
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("%s: expected 204, got %d", body, rec.Code)
+		}
+		if !svc.called || svc.gotWeight == nil {
+			t.Fatalf("%s: weight must reach the service", body)
+		}
+	}
+}
+
+// Поле не прислали — не менять: nil должен доехать до сервиса как nil.
+func TestEditDevice_BalancerWeightOmitted(t *testing.T) {
+	_, svc := patchCapacity(t, `{"is_active":true}`)
+	if svc.gotWeight != nil {
+		t.Fatalf("omitted balancer_weight must arrive as nil, got %d", *svc.gotWeight)
 	}
 }

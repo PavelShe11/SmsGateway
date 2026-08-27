@@ -11,3 +11,7 @@ export const getUserSettings = () =>
 /** PATCH /users/me/unbind-strategy — стратегия для pending SMS при отвязке устройства/SIM */
 export const updateUnbindStrategy = (strategy) =>
   client.patch('/users/me/unbind-strategy', { strategy })
+
+/** PATCH /users/me/balancer-strategy — стратегия распределения SMS по устройствам */
+export const updateBalancerStrategy = (strategy) =>
+  client.patch('/users/me/balancer-strategy', { strategy })

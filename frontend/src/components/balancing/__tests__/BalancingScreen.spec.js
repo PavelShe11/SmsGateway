@@ -1,0 +1,125 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { mount } from '@vue/test-utils'
+
+// Node 26 объявляет собственный глобальный localStorage (недоступный без --localstorage-file)
+// и он перекрывает jsdom-овский — подставляем минимальную реализацию вручную, как в
+// DeviceDetailView.capacity.spec.js, чтобы проверить, что экран его больше не трогает.
+Object.defineProperty(globalThis, 'localStorage', {
+  configurable: true,
+  value: (() => {
+    const m = new Map()
+    return {
+      getItem:    (k) => (m.has(k) ? m.get(k) : null),
+      setItem:    (k, v) => m.set(k, String(v)),
+      removeItem: (k) => m.delete(k),
+      clear:      () => m.clear(),
+    }
+  })(),
+})
+
+const updateDevice = vi.fn()
+const devicesFixture = [
+  { device_id: 'dev-1', name: 'Alpha', is_active: true, is_online: true, balancer_weight: 5 },
+  { device_id: 'dev-2', name: 'Beta',  is_active: true, is_online: true, balancer_weight: 1 },
+]
+
+vi.mock('../../../stores/devices', () => ({
+  useDevicesStore: () => ({ devices: devicesFixture, updateDevice }),
+}))
+vi.mock('../../../api/user', () => ({
+  getUserSettings:        vi.fn(),
+  updateBalancerStrategy: vi.fn(),
+}))
+vi.mock('../../../composables/useToast', () => ({
+  emitToast: vi.fn(),
+}))
+
+import { getUserSettings, updateBalancerStrategy } from '../../../api/user'
+import BalancingScreen from '../BalancingScreen.vue'
+
+const flush = () => new Promise(r => setTimeout(r))
+
+function mountScreen() {
+  return mount(BalancingScreen)
+}
+
+describe('BalancingScreen — балансировка (API вместо localStorage)', () => {
+  beforeEach(() => {
+    updateDevice.mockReset()
+    updateDevice.mockResolvedValue(undefined)
+    getUserSettings.mockReset()
+    getUserSettings.mockResolvedValue({ data: { balancer_strategy: 'least_loaded' } })
+    updateBalancerStrategy.mockReset()
+    updateBalancerStrategy.mockResolvedValue(undefined)
+    localStorage.clear()
+  })
+
+  // Карточка одна, значений два: пользователь выбирает семейство, режим внутри него.
+  it('карточка Weighted RR подсвечена при обоих взвешенных значениях', async () => {
+    for (const strat of ['weighted_round_robin', 'smooth_weighted_round_robin']) {
+      getUserSettings.mockResolvedValueOnce({ data: { balancer_strategy: strat } })
+      const wrapper = mountScreen()
+      await flush()
+      expect(wrapper.vm.activeCard).toBe('weighted')
+    }
+  })
+
+  it('переключение режима шлёт соответствующее значение стратегии', async () => {
+    const wrapper = mountScreen()
+    await flush()
+
+    await wrapper.vm.handleMode('smooth_weighted_round_robin')
+
+    expect(updateBalancerStrategy).toHaveBeenCalledWith('smooth_weighted_round_robin')
+  })
+
+  // Выбор карточки отправляет ПОСЛЕДНИЙ выбранный режим, а не новое значение:
+  // семейство помнит, каким оно было.
+  it('возврат к Weighted RR восстанавливает выбранный режим', async () => {
+    const wrapper = mountScreen()
+    await flush()
+
+    await wrapper.vm.handleMode('smooth_weighted_round_robin')
+    await wrapper.vm.handleSelect('round_robin')
+    updateBalancerStrategy.mockClear()
+    await wrapper.vm.handleSelect('weighted')
+
+    expect(updateBalancerStrategy).toHaveBeenCalledWith('smooth_weighted_round_robin')
+    expect(wrapper.vm.strategy).toBe('smooth_weighted_round_robin')
+  })
+
+  // Оптимистичное обновление обязано откатываться, иначе UI разойдётся с сервером.
+  it('откатывает подсветку, если запрос упал', async () => {
+    updateBalancerStrategy.mockRejectedValueOnce(new Error('boom'))
+    const wrapper = mountScreen()
+    await flush()
+
+    await wrapper.vm.handleSelect('round_robin')
+
+    expect(wrapper.vm.strategy).toBe('least_loaded')
+  })
+
+  // localStorage больше не источник: значение приходит с сервера.
+  it('читает стратегию из настроек пользователя, а не из localStorage', async () => {
+    getUserSettings.mockResolvedValueOnce({ data: { balancer_strategy: 'round_robin' } })
+    const wrapper = mountScreen()
+    await flush()
+
+    expect(wrapper.vm.strategy).toBe('round_robin')
+    expect(localStorage.getItem('balancer.strategy')).toBeNull()
+  })
+
+  // Ноль больше не вводится — минимум 1, максимум 100.
+  it('обрезает вес до диапазона 1..100', async () => {
+    const wrapper = mountScreen()
+    await flush()
+
+    wrapper.vm.onWeightInput('dev-1', '500')
+    await wrapper.vm.commitWeight(devicesFixture[0])
+    expect(updateDevice).toHaveBeenCalledWith('dev-1', { balancer_weight: 100 })
+
+    wrapper.vm.onWeightInput('dev-1', '-5')
+    await wrapper.vm.commitWeight(devicesFixture[0])
+    expect(updateDevice).toHaveBeenCalledWith('dev-1', { balancer_weight: 1 })
+  })
+})

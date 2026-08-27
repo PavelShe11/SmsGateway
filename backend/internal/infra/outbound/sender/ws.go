@@ -48,8 +48,8 @@ func (s *Ws) SendSmsTask(deviceID uuid.UUID, sms *entity.Sms) error {
 		toSim = *sms.ToSimSlot
 	}
 	simID := ""
-	if sms.SimID != nil {
-		simID = sms.SimID.String()
+	if sms.RequestedSimID != nil {
+		simID = sms.RequestedSimID.String()
 	}
 
 	payload, err := marshalEvent("task:send_sms", map[string]any{

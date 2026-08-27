@@ -35,6 +35,7 @@ type diContainer struct {
 	deviceRepo         *repo.DeviceRepo
 	bindingSessionRepo *repo.BindingSessionRepo
 	deviceSessionRepo  *repo.DeviceSessionRepo
+	dispatchRepo       *repo.DispatchRepo
 
 	authService   *service.AuthService
 	smsService    *service.SmsService
@@ -187,6 +188,13 @@ func (d *diContainer) ApiKeyRepo() *repo.ApiKeyRepo {
 	return d.apiKeyRepo
 }
 
+func (d *diContainer) DispatchRepo() *repo.DispatchRepo {
+	if d.dispatchRepo == nil {
+		d.dispatchRepo = repo.NewDispatchRepo(d.DB())
+	}
+	return d.dispatchRepo
+}
+
 func (d *diContainer) SmsService() *service.SmsService {
 	if d.smsService == nil {
 		d.smsService = service.NewSmsService(
@@ -195,6 +203,7 @@ func (d *diContainer) SmsService() *service.SmsService {
 			d.WsSender(),
 			d.SimRepo(),
 			d.DeviceRepo(),
+			d.DispatchRepo(),
 			d.Logger())
 	}
 	return d.smsService
@@ -235,7 +244,6 @@ func (d *diContainer) SmsHandler() *handler.SmsHandler {
 	if d.smsHandler == nil {
 		d.smsHandler = handler.NewSmsHandler(
 			d.SmsService(),
-			d.SimRepo(),
 			d.DeviceService(),
 			d.Logger(),
 		)

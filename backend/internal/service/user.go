@@ -4,15 +4,35 @@ import (
 	"context"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
+	"github.com/PavelShe11/SmsGateway/backend/internal/service/balancer"
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 )
 
-var validUnbindStrategies = map[string]bool{"reassign": true, "cancel": true, "hold": true}
+var validUnbindStrategies = map[string]bool{
+	"reassign": true, 
+	"cancel": true, 
+	"hold": true,
+}
 
+var validBalancerStrategies = map[string]bool{
+	balancer.Random: true, 
+	balancer.LeastLoaded: true, 
+	balancer.RoundRobin: true,
+	balancer.WeightedRoundRobin: true, 
+	balancer.SmoothWeightedRoundRobin: true,
+}
+
+// UnbindStrategyRepository — имя осталось от исходной задачи (unbind-стратегия), хотя
+// интерфейс с добавлением стратегии балансировки уже не только про неё: переименование
+// в UserRepository столкнулось бы с одноимённым интерфейсом в service/auth.go
+// (FindByEmail/Create), а единственный потребитель здесь как был, так и остался один —
+// UserService.
 type UnbindStrategyRepository interface {
 	GetUnbindStrategy(ctx context.Context, userID uuid.UUID) (string, error)
 	UpdateUnbindStrategy(ctx context.Context, userID uuid.UUID, strategy string) error
+	GetBalancerStrategy(ctx context.Context, userID uuid.UUID) (string, error)
+	UpdateBalancerStrategy(ctx context.Context, userID uuid.UUID, strategy string) error
 }
 
 type UserService struct {
@@ -33,4 +53,18 @@ func (s *UserService) UpdateUnbindStrategy(ctx context.Context, userID uuid.UUID
 		return apperr.ErrInvalidUnbindStrategy
 	}
 	return s.repo.UpdateUnbindStrategy(ctx, userID, strategy)
+}
+
+func (s *UserService) GetBalancerStrategy(ctx context.Context, userID uuid.UUID) (string, error) {
+	return s.repo.GetBalancerStrategy(ctx, userID)
+}
+
+func (s *UserService) UpdateBalancerStrategy(ctx context.Context, userID uuid.UUID, strategy string) error {
+	if !validBalancerStrategies[strategy] {
+		return apperr.ErrInvalidBalancerStrategy
+	}
+	// Состояние прежней стратегии не чистится: у каждой своя таблица, и возврат к ней
+	// продолжит круг с того места, где он был брошен. Обнулять было бы хуже —
+	// случайное переключение туда-обратно сбрасывало бы ротацию.
+	return s.repo.UpdateBalancerStrategy(ctx, userID, strategy)
 }

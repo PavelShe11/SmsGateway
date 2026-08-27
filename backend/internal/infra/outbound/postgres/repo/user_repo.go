@@ -46,3 +46,11 @@ func (r *UserRepo) GetUnbindStrategy(ctx context.Context, userID uuid.UUID) (str
 func (r *UserRepo) UpdateUnbindStrategy(ctx context.Context, userID uuid.UUID, strategy string) error {
 	return r.q.UpdateUnbindStrategy(ctx, sqlcdb.UpdateUnbindStrategyParams{ID: userID, UnbindPendingSmsStrategy: strategy})
 }
+
+func (r *UserRepo) GetBalancerStrategy(ctx context.Context, userID uuid.UUID) (string, error) {
+	return r.q.GetBalancerStrategy(ctx, userID)
+}
+
+func (r *UserRepo) UpdateBalancerStrategy(ctx context.Context, userID uuid.UUID, strategy string) error {
+	return r.q.UpdateBalancerStrategy(ctx, sqlcdb.UpdateBalancerStrategyParams{ID: userID, BalancerStrategy: strategy})
+}

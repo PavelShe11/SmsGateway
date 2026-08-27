@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres/sqlcdb"
 	"github.com/google/uuid"
@@ -68,6 +69,44 @@ func setCapacity(t *testing.T, tx *sql.Tx, deviceID uuid.UUID, capacity int) {
 	}
 }
 
+func setOnline(t *testing.T, tx *sql.Tx, deviceID uuid.UUID, online bool) {
+	t.Helper()
+	if _, err := tx.Exec(`UPDATE devices SET is_online = $2 WHERE id = $1`, deviceID, online); err != nil {
+		t.Fatalf("set online: %v", err)
+	}
+}
+
+func setActive(t *testing.T, tx *sql.Tx, deviceID uuid.UUID, active bool) {
+	t.Helper()
+	if _, err := tx.Exec(`UPDATE devices SET is_active = $2 WHERE id = $1`, deviceID, active); err != nil {
+		t.Fatalf("set active: %v", err)
+	}
+}
+
+// setHanded — телефон, возможно, уже получил задачу в сокет: бронь больше не
+// пересматриваема (§6, §8).
+func setHanded(t *testing.T, tx *sql.Tx, smsID uuid.UUID) {
+	t.Helper()
+	if _, err := tx.Exec(`UPDATE sms SET handed_at = NOW() WHERE id = $1`, smsID); err != nil {
+		t.Fatalf("set handed: %v", err)
+	}
+}
+
+// insertPendingSmsAt — для проверки FIFO нужен явный created_at, а не NOW() по умолчанию:
+// вставки в цикле в пределах одной транзакции могут получить неразличимый момент времени.
+func insertPendingSmsAt(t *testing.T, tx *sql.Tx, userID uuid.UUID, at time.Time) uuid.UUID {
+	t.Helper()
+	var id uuid.UUID
+	if err := tx.QueryRow(
+		`INSERT INTO sms (user_id, message, correspondent_phone_number, direction, status, created_at, updated_at)
+		 VALUES ($1, 'test', '+70000000000', 'outgoing', 'pending', $2, $2) RETURNING id`,
+		userID, at,
+	).Scan(&id); err != nil {
+		t.Fatalf("insert pending sms at: %v", err)
+	}
+	return id
+}
+
 func insertSim(t *testing.T, tx *sql.Tx, deviceID uuid.UUID, slot int) uuid.UUID {
 	t.Helper()
 	var id uuid.UUID
@@ -86,7 +125,7 @@ func insertPendingSms(t *testing.T, tx *sql.Tx, userID uuid.UUID, deviceID, assi
 	t.Helper()
 	var id uuid.UUID
 	if err := tx.QueryRow(
-		`INSERT INTO sms (user_id, message, correspondent_phone_number, direction, status, device_id, assigned_device_id, sim_id)
+		`INSERT INTO sms (user_id, message, correspondent_phone_number, direction, status, requested_device_id, assigned_device_id, requested_sim_id)
 		 VALUES ($1, 'test', '+70000000000', 'outgoing', 'pending', $2, $3, $4) RETURNING id`,
 		userID, deviceID, assignedDeviceID, simID,
 	).Scan(&id); err != nil {
@@ -132,7 +171,10 @@ func claim(t *testing.T, q *sqlcdb.Queries, deviceID, smsID uuid.UUID) int64 {
 	return n
 }
 
-// 1. Гонка за ничью SMS: замок работает, второй участник уходит ни с чем.
+// 1. Гонка за ничью SMS: замок работает, второй участник уходит ни с чем — ПОСЛЕ того,
+// как первая выдача помечена handed_at. До этого момента бронь намеренно пересматриваема
+// любым кандидатом (§6, §8) — см. TestClaim_UnhandedAssignedToAnotherDevice_CanBeReassigned;
+// защита от повторного клейма начинается ровно с handed_at, а не с самого факта выдачи.
 func TestClaim_UnassignedSms_OnlyFirstDeviceWins(t *testing.T) {
 	q, tx := newTestTx(t)
 	userID := insertUser(t, tx)
@@ -143,6 +185,7 @@ func TestClaim_UnassignedSms_OnlyFirstDeviceWins(t *testing.T) {
 	if n := claim(t, q, d1, smsID); n != 1 {
 		t.Fatalf("first claim must win, got %d affected rows", n)
 	}
+	setHanded(t, tx, smsID) // задача ушла в сокет — бронь больше не пересматриваема
 	if n := claim(t, q, d2, smsID); n != 0 {
 		t.Fatalf("second claim must lose, got %d affected rows", n)
 	}
@@ -217,7 +260,7 @@ func TestClaim_SimOfAnotherDevice_Rejected(t *testing.T) {
 }
 
 // 6. Первый отчёт фиксирует SMS только за устройством, которому она ВЫДАНА: у ничьей SMS
-// device_id остаётся NULL, и авторизоваться первому processing больше не по чему.
+// requested_device_id остаётся NULL, и авторизоваться первому processing больше не по чему.
 func TestUpdateSmsDeviceTook_FirstReportRequiresAssignment(t *testing.T) {
 	q, tx := newTestTx(t)
 	userID := insertUser(t, tx)
@@ -321,16 +364,38 @@ func TestClaim_CapacityIsPerDevice(t *testing.T) {
 	}
 }
 
-// 12. SMS, выданная другому телефону, чужому не достаётся — даже будучи ничьей по адресации.
-func TestClaim_AssignedToAnotherDevice_Rejected(t *testing.T) {
+// 12а. Бронь без handed_at пересматриваема ПОЛНОСТЬЮ (§6, §8): проход может отдать её
+// не только исходному держателю, а любому кандидату — телефон о ней ещё не знает,
+// риска дубля нет. Это то же поведение, что даёт FindPendingSmsForUser (branch 2).
+func TestClaim_UnhandedAssignedToAnotherDevice_CanBeReassigned(t *testing.T) {
+	q, tx := newTestTx(t)
+	userID := insertUser(t, tx)
+	holder := insertDevice(t, tx, &userID)
+	other := insertDevice(t, tx, &userID)
+	smsID := assignSms(t, tx, userID, holder, "pending") // handed_at пуст
+
+	if n := claim(t, q, other, smsID); n != 1 {
+		t.Fatalf("unhanded reservation must be reassignable to another candidate, got %d", n)
+	}
+
+	_, assigned, _ := readSms(t, tx, smsID)
+	if !assigned.Valid || assigned.UUID != other {
+		t.Fatalf("assigned_device_id must move to the new claimant %s, got %v", other, assigned)
+	}
+}
+
+// 12б. С проставленным handed_at телефон, возможно, уже получил задачу — отдавать её
+// другому означает риск дубля (§16), и чужой claim должен быть отвергнут.
+func TestClaim_HandedAssignedToAnotherDevice_Rejected(t *testing.T) {
 	q, tx := newTestTx(t)
 	userID := insertUser(t, tx)
 	holder := insertDevice(t, tx, &userID)
 	other := insertDevice(t, tx, &userID)
 	smsID := assignSms(t, tx, userID, holder, "pending")
+	setHanded(t, tx, smsID)
 
 	if n := claim(t, q, other, smsID); n != 0 {
-		t.Fatalf("sms assigned to another device must not be claimed, got %d", n)
+		t.Fatalf("sms already handed to another device must not be claimed, got %d", n)
 	}
 }
 
@@ -397,7 +462,7 @@ func TestUnbind_ReassignClearsAssignment(t *testing.T) {
 	smsID := assignSms(t, tx, userID, deviceID, "pending")
 
 	if err := q.ClearDeviceIDForPendingSms(context.Background(), sqlcdb.ClearDeviceIDForPendingSmsParams{
-		DeviceID: uuid.NullUUID{UUID: deviceID, Valid: true}, UserID: userID,
+		RequestedDeviceID: uuid.NullUUID{UUID: deviceID, Valid: true}, UserID: userID,
 	}); err != nil {
 		t.Fatalf("clear: %v", err)
 	}

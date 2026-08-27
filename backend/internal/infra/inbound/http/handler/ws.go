@@ -20,10 +20,11 @@ type WsDeviceService interface {
 	SetOnline(ctx context.Context, deviceID uuid.UUID, isOnline bool) error
 }
 
-// WsSmsDispatcher — интерфейс, нужный WsHandler чтобы отправить накопленные
-// SMS-задачи сразу после подключения устройства.
+// WsSmsDispatcher — интерфейс, нужный WsHandler, чтобы на подключении устройства сначала
+// переотправить задачи с проставленным handed_at, а потом провести полный проход по
+// парку (триггер 3, docs/sms-dispatch-design.md §5).
 type WsSmsDispatcher interface {
-	DispatchNextSmsForDevice(ctx context.Context, device *entity.Device)
+	DispatchForDevice(ctx context.Context, device *entity.Device)
 }
 
 // WsHandler — чистый HTTP-слой: апгрейд соединения и делегирование остального
@@ -117,7 +118,7 @@ func (h *WsHandler) ServeWS(c *gin.Context) {
 	if err := h.deviceSvc.Connect(ctx, device, session.UserID); err != nil {
 		h.log.Error("device connect failed", zap.String("device_id", device.ID.String()), zap.Error(err))
 	}
-	h.smsSvc.DispatchNextSmsForDevice(ctx, device)
+	h.smsSvc.DispatchForDevice(ctx, device)
 
 	h.controller.Serve(ctx, device.ID, conn)
 

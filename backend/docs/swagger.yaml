@@ -120,6 +120,11 @@ definitions:
     type: object
   internal_infra_inbound_http_handler.editDeviceRequest:
     properties:
+      balancer_weight:
+        description: |-
+          BalancerWeight — настройка сервера для распределения SMS между устройствами (§4
+          docs/sms-dispatch-design.md); до мобильного приложения не доходит.
+        type: integer
       default_sim_id:
         type: string
       is_active:
@@ -209,13 +214,13 @@ definitions:
     properties:
       correspondent_phone_number:
         type: string
-      device_id:
-        type: string
       from_phone_number:
         type: string
       message:
         type: string
-      sim_id:
+      requested_device_id:
+        type: string
+      requested_sim_id:
         type: string
     required:
     - correspondent_phone_number
@@ -266,11 +271,11 @@ definitions:
     type: object
   internal_infra_inbound_http_handler.smsResponse:
     properties:
+      assigned_device_id:
+        type: string
       correspondent_phone_number:
         type: string
       created_at:
-        type: string
-      device_id:
         type: string
       device_took_id:
         type: string
@@ -284,7 +289,9 @@ definitions:
         type: string
       message:
         type: string
-      sim_id:
+      requested_device_id:
+        type: string
+      requested_sim_id:
         type: string
       sim_took_id:
         type: string
@@ -312,6 +319,13 @@ definitions:
       is_active:
         type: boolean
     type: object
+  internal_infra_inbound_http_handler.updateBalancerStrategyRequest:
+    properties:
+      strategy:
+        type: string
+    required:
+    - strategy
+    type: object
   internal_infra_inbound_http_handler.updateSmsStatusRequest:
     properties:
       error:
@@ -334,6 +348,8 @@ definitions:
     type: object
   internal_infra_inbound_http_handler.userSettingsResponse:
     properties:
+      balancer_strategy:
+        type: string
       unbind_pending_sms_strategy:
         type: string
     type: object
@@ -964,11 +980,12 @@ paths:
       consumes:
       - application/json
       description: |-
-        Устройство-отправитель можно задать явно через device_id/sim_id, либо указать
-        from_phone_number — номер конкретной SIM-карты; from_phone_number взаимоисключающе
-        с device_id и sim_id. Если ничего не указано, устройство выбирается автоматически.
-        Указанные device_id/sim_id/from_phone_number должны быть привязаны к аккаунту
-        отправителя, иначе — 400.
+        Устройство-отправитель можно задать явно через requested_device_id/requested_sim_id,
+        либо указать from_phone_number — номер конкретной SIM-карты; from_phone_number
+        взаимоисключающе с requested_device_id и requested_sim_id. Если ничего не указано,
+        устройство выбирается автоматически. Указанные
+        requested_device_id/requested_sim_id/from_phone_number должны быть привязаны
+        к аккаунту отправителя, иначе — 400.
       parameters:
       - description: Параметры отправки
         in: body
@@ -979,8 +996,8 @@ paths:
       produces:
       - application/json
       responses:
-        "200":
-          description: OK
+        "201":
+          description: Created
           schema:
             additionalProperties:
               type: string
@@ -1031,6 +1048,38 @@ paths:
       summary: Статистика для дашборда
       tags:
       - stats
+  /users/me/balancer-strategy:
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: random|least_loaded|round_robin|weighted_round_robin|smooth_weighted_round_robin
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.updateBalancerStrategyRequest'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      - apiKeyAuth: []
+      summary: Изменить стратегию балансировки SMS между устройствами
+      tags:
+      - users
   /users/me/settings:
     get:
       produces:

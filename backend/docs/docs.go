@@ -808,7 +808,7 @@ const docTemplate = `{
                         "apiKeyAuth": []
                     }
                 ],
-                "description": "Устройство-отправитель можно задать явно через device_id/sim_id, либо указать\nfrom_phone_number — номер конкретной SIM-карты; from_phone_number взаимоисключающе\nс device_id и sim_id. Если ничего не указано, устройство выбирается автоматически.\nУказанные device_id/sim_id/from_phone_number должны быть привязаны к аккаунту\nотправителя, иначе — 400.",
+                "description": "Устройство-отправитель можно задать явно через requested_device_id/requested_sim_id,\nлибо указать from_phone_number — номер конкретной SIM-карты; from_phone_number\nвзаимоисключающе с requested_device_id и requested_sim_id. Если ничего не указано,\nустройство выбирается автоматически. Указанные\nrequested_device_id/requested_sim_id/from_phone_number должны быть привязаны\nк аккаунту отправителя, иначе — 400.",
                 "consumes": [
                     "application/json"
                 ],
@@ -831,8 +831,8 @@ const docTemplate = `{
                     }
                 ],
                 "responses": {
-                    "200": {
-                        "description": "OK",
+                    "201": {
+                        "description": "Created",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -1068,6 +1068,59 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/internal_infra_inbound_http_handler.statsResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/users/me/balancer-strategy": {
+            "patch": {
+                "security": [
+                    {
+                        "sessionAuth": []
+                    },
+                    {
+                        "apiKeyAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "users"
+                ],
+                "summary": "Изменить стратегию балансировки SMS между устройствами",
+                "parameters": [
+                    {
+                        "description": "random|least_loaded|round_robin|weighted_round_robin|smooth_weighted_round_robin",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_infra_inbound_http_handler.updateBalancerStrategyRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse"
                         }
                     },
                     "401": {
@@ -1385,6 +1438,10 @@ const docTemplate = `{
         "internal_infra_inbound_http_handler.editDeviceRequest": {
             "type": "object",
             "properties": {
+                "balancer_weight": {
+                    "description": "BalancerWeight — настройка сервера для распределения SMS между устройствами (§4\ndocs/sms-dispatch-design.md); до мобильного приложения не доходит.",
+                    "type": "integer"
+                },
                 "default_sim_id": {
                     "type": "string"
                 },
@@ -1525,16 +1582,16 @@ const docTemplate = `{
                 "correspondent_phone_number": {
                     "type": "string"
                 },
-                "device_id": {
-                    "type": "string"
-                },
                 "from_phone_number": {
                     "type": "string"
                 },
                 "message": {
                     "type": "string"
                 },
-                "sim_id": {
+                "requested_device_id": {
+                    "type": "string"
+                },
+                "requested_sim_id": {
                     "type": "string"
                 }
             }
@@ -1608,13 +1665,13 @@ const docTemplate = `{
         "internal_infra_inbound_http_handler.smsResponse": {
             "type": "object",
             "properties": {
+                "assigned_device_id": {
+                    "type": "string"
+                },
                 "correspondent_phone_number": {
                     "type": "string"
                 },
                 "created_at": {
-                    "type": "string"
-                },
-                "device_id": {
                     "type": "string"
                 },
                 "device_took_id": {
@@ -1635,7 +1692,10 @@ const docTemplate = `{
                 "message": {
                     "type": "string"
                 },
-                "sim_id": {
+                "requested_device_id": {
+                    "type": "string"
+                },
+                "requested_sim_id": {
                     "type": "string"
                 },
                 "sim_took_id": {
@@ -1679,6 +1739,17 @@ const docTemplate = `{
                 }
             }
         },
+        "internal_infra_inbound_http_handler.updateBalancerStrategyRequest": {
+            "type": "object",
+            "required": [
+                "strategy"
+            ],
+            "properties": {
+                "strategy": {
+                    "type": "string"
+                }
+            }
+        },
         "internal_infra_inbound_http_handler.updateSmsStatusRequest": {
             "type": "object",
             "required": [
@@ -1713,6 +1784,9 @@ const docTemplate = `{
         "internal_infra_inbound_http_handler.userSettingsResponse": {
             "type": "object",
             "properties": {
+                "balancer_strategy": {
+                    "type": "string"
+                },
                 "unbind_pending_sms_strategy": {
                     "type": "string"
                 }

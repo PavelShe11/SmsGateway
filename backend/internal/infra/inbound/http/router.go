@@ -119,6 +119,7 @@ func NewRouter(
 	{
 		usersGroup.GET("/me/settings", userHandler.GetSettings)
 		usersGroup.PATCH("/me/unbind-strategy", userHandler.UpdateUnbindStrategy)
+		usersGroup.PATCH("/me/balancer-strategy", userHandler.UpdateBalancerStrategy)
 	}
 
 	g.GET("/stats", apiKeyAuthMiddleware, sessionAuthMiddleware, statsHandler.Get)

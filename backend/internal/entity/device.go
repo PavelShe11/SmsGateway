@@ -27,6 +27,7 @@ type Device struct {
 	Queue          int32
 	Backlog        int32
 	QueueCapacity  int32
+	BalancerWeight int32
 	LastOnlineAt   *time.Time
 	SimList        []SimInfo
 	CreatedAt      time.Time

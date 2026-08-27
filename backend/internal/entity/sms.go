@@ -21,14 +21,24 @@ type Sms struct {
 	Direction                SmsDirection
 	Status                   SmsStatus
 	Error                    *string
-	DeviceID                 *uuid.UUID
-	AssignedDeviceID         *uuid.UUID
-	DeviceTookID             *uuid.UUID
-	DeviceTookName           *string
-	SimID                    *uuid.UUID
-	SimTookID                *uuid.UUID
-	SimTookSlot              *int32
-	ToSimSlot                *int32
-	CreatedAt                time.Time
-	UpdatedAt                time.Time
+
+	// Пожелание пользователя (§0): пишется при создании, сервером не меняется.
+	RequestedDeviceID *uuid.UUID
+	RequestedSimID    *uuid.UUID
+
+	// Выдача сервера (§0): пока не NULL, SMS занимает место в ёмкости этого телефона.
+	AssignedDeviceID *uuid.UUID
+	AssignedAt       *time.Time
+	// Пустой HandedAt — телефон об SMS точно не знает, бронь пересматриваема (§6).
+	HandedAt *time.Time
+
+	// Факт отправки (§0): кто реально взял задачу в работу и с какой SIM отправил.
+	DeviceTookID   *uuid.UUID
+	DeviceTookName *string
+	SimTookID      *uuid.UUID
+	SimTookSlot    *int32
+
+	ToSimSlot *int32
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }

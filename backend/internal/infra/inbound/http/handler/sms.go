@@ -16,7 +16,7 @@ import (
 )
 
 type SmsServiceInterface interface {
-	Send(ctx context.Context, userID uuid.UUID, message, correspondentPhoneNumber string, deviceID *uuid.UUID, simID *uuid.UUID) (uuid.UUID, error)
+	Send(ctx context.Context, userID uuid.UUID, message, correspondentPhoneNumber string, requestedDeviceID *uuid.UUID, requestedSimID *uuid.UUID, fromPhoneNumber *string) (uuid.UUID, error)
 	GetByID(ctx context.Context, id, userID uuid.UUID) (*entity.Sms, error)
 	UpdateStatus(ctx context.Context, id, userID uuid.UUID, status entity.SmsStatus, errMsg *string) error
 	UpdateDeviceTook(ctx context.Context, params service.UpdateDeviceTookParams) error
@@ -29,12 +29,7 @@ type SmsServiceInterface interface {
 
 /*
 TODO: Убрать ws.Hab из handler - зивисимости объявляются не в виде конкртеных реализаций а в виде интерфейсов.
-TODO: Нужно переработать работу с сервисом. Сервис не должен превращаться ещё один слой репозитория а должен инкапсулировать логику. Логика не должна проинкать в handler
 */
-
-type SimFinder interface {
-	GetByUserIDAndPhoneNumber(ctx context.Context, userID uuid.UUID, phoneNumber string) (entity.Sim, error)
-}
 
 // SimClaimer резолвит SIM устройства по снимку, присланному вместе с входящей SMS
 // (claim/reject/upsert — та же бизнес-логика, что и у heartbeat-синка, см. DeviceService).
@@ -44,17 +39,15 @@ type SimClaimer interface {
 
 type SmsHandler struct {
 	svc        SmsServiceInterface
-	simFinder  SimFinder
 	simClaimer SimClaimer
 	log        *zap.Logger
 }
 
 const errInvalidSimID = "invalid sim_id format"
-const errFromPhoneNumberConflict = "from_phone_number cannot be combined with device_id or sim_id"
-const errFromPhoneNumberNotFound = "no SIM found with the given from_phone_number"
+const errInvalidRequestedSimID = "invalid requested_sim_id format"
 
-func NewSmsHandler(svc SmsServiceInterface, simFinder SimFinder, simClaimer SimClaimer, log *zap.Logger) *SmsHandler {
-	return &SmsHandler{svc: svc, simFinder: simFinder, simClaimer: simClaimer, log: log.Named("sms-handler")}
+func NewSmsHandler(svc SmsServiceInterface, simClaimer SimClaimer, log *zap.Logger) *SmsHandler {
+	return &SmsHandler{svc: svc, simClaimer: simClaimer, log: log.Named("sms-handler")}
 }
 
 // ── Request / Response structs ────────────────────────────────────────────────
@@ -62,8 +55,8 @@ func NewSmsHandler(svc SmsServiceInterface, simFinder SimFinder, simClaimer SimC
 type sendSmsRequest struct {
 	Message                  string  `json:"message" binding:"required"`
 	CorrespondentPhoneNumber string  `json:"correspondent_phone_number" binding:"required"`
-	DeviceID                 *string `json:"device_id"`
-	SimID                    *string `json:"sim_id"`
+	RequestedDeviceID        *string `json:"requested_device_id"`
+	RequestedSimID           *string `json:"requested_sim_id"`
 	FromPhoneNumber          *string `json:"from_phone_number"`
 }
 
@@ -113,10 +106,11 @@ type smsResponse struct {
 	Direction                string  `json:"direction"`
 	Status                   string  `json:"status"`
 	Error                    *string `json:"error,omitempty"`
-	DeviceID                 *string `json:"device_id,omitempty"`
+	RequestedDeviceID        *string `json:"requested_device_id,omitempty"`
+	RequestedSimID           *string `json:"requested_sim_id,omitempty"`
+	AssignedDeviceID         *string `json:"assigned_device_id,omitempty"`
 	DeviceTookID             *string `json:"device_took_id,omitempty"`
 	DeviceTookName           *string `json:"device_took_name,omitempty"`
-	SimID                    *string `json:"sim_id,omitempty"`
 	SimTookID                *string `json:"sim_took_id,omitempty"`
 	SimTookSlot              *int32  `json:"sim_took_slot,omitempty"`
 	CreatedAt                string  `json:"created_at"`
@@ -176,17 +170,21 @@ func smsToResponse(s *entity.Sms) smsResponse {
 		CreatedAt:                s.CreatedAt.Format(time.RFC3339),
 		UpdatedAt:                s.UpdatedAt.Format(time.RFC3339),
 	}
-	if s.DeviceID != nil {
-		v := s.DeviceID.String()
-		r.DeviceID = &v
+	if s.RequestedDeviceID != nil {
+		v := s.RequestedDeviceID.String()
+		r.RequestedDeviceID = &v
+	}
+	if s.AssignedDeviceID != nil {
+		v := s.AssignedDeviceID.String()
+		r.AssignedDeviceID = &v
 	}
 	if s.DeviceTookID != nil {
 		v := s.DeviceTookID.String()
 		r.DeviceTookID = &v
 	}
-	if s.SimID != nil {
-		v := s.SimID.String()
-		r.SimID = &v
+	if s.RequestedSimID != nil {
+		v := s.RequestedSimID.String()
+		r.RequestedSimID = &v
 	}
 	if s.SimTookID != nil {
 		v := s.SimTookID.String()
@@ -201,16 +199,17 @@ func smsToResponse(s *entity.Sms) smsResponse {
 // Send godoc
 //
 //	@Summary		Отправить SMS
-//	@Description	Устройство-отправитель можно задать явно через device_id/sim_id, либо указать
-//	@Description	from_phone_number — номер конкретной SIM-карты; from_phone_number взаимоисключающе
-//	@Description	с device_id и sim_id. Если ничего не указано, устройство выбирается автоматически.
-//	@Description	Указанные device_id/sim_id/from_phone_number должны быть привязаны к аккаунту
-//	@Description	отправителя, иначе — 400.
+//	@Description	Устройство-отправитель можно задать явно через requested_device_id/requested_sim_id,
+//	@Description	либо указать from_phone_number — номер конкретной SIM-карты; from_phone_number
+//	@Description	взаимоисключающе с requested_device_id и requested_sim_id. Если ничего не указано,
+//	@Description	устройство выбирается автоматически. Указанные
+//	@Description	requested_device_id/requested_sim_id/from_phone_number должны быть привязаны
+//	@Description	к аккаунту отправителя, иначе — 400.
 //	@Tags			sms
 //	@Accept			json
 //	@Produce		json
 //	@Param			request	body		sendSmsRequest	true	"Параметры отправки"
-//	@Success		200		{object}	map[string]string
+//	@Success		201		{object}	map[string]string
 //	@Failure		400		{object}	common.ErrorResponse
 //	@Failure		401		{object}	common.ErrorResponse
 //	@Failure		500		{object}	common.ErrorResponse
@@ -231,47 +230,38 @@ func (h *SmsHandler) Send(c *gin.Context) {
 	}
 	userID := userIDVal.(uuid.UUID)
 
-	var deviceID *uuid.UUID
-	if req.DeviceID != nil {
-		parsed, err := uuid.Parse(*req.DeviceID)
+	var requestedDeviceID *uuid.UUID
+	if req.RequestedDeviceID != nil {
+		parsed, err := uuid.Parse(*req.RequestedDeviceID)
 		if err != nil {
-			common.RespondInvalidRequest(c, "invalid device_id format")
+			common.RespondInvalidRequest(c, "invalid requested_device_id format")
 			return
 		}
-		deviceID = &parsed
+		requestedDeviceID = &parsed
 	}
 
-	var simID *uuid.UUID
-	if req.SimID != nil {
-		parsed, err := uuid.Parse(*req.SimID)
+	var requestedSimID *uuid.UUID
+	if req.RequestedSimID != nil {
+		parsed, err := uuid.Parse(*req.RequestedSimID)
 		if err != nil {
-			common.RespondInvalidRequest(c, errInvalidSimID)
+			common.RespondInvalidRequest(c, errInvalidRequestedSimID)
 			return
 		}
-		simID = &parsed
+		requestedSimID = &parsed
 	}
 
-	if req.FromPhoneNumber != nil {
-		if deviceID != nil || simID != nil {
-			common.RespondInvalidRequest(c, errFromPhoneNumberConflict)
-			return
-		}
-		sim, err := h.simFinder.GetByUserIDAndPhoneNumber(c.Request.Context(), userID, *req.FromPhoneNumber)
-		if err != nil {
-			if errors.Is(err, apperr.ErrNotFound) {
-				common.RespondInvalidRequest(c, errFromPhoneNumberNotFound)
-				return
-			}
-			h.log.Error("resolve from_phone_number failed", zap.Error(err))
-			common.RespondInternalError(c)
-			return
-		}
-		simID = &sim.ID
-	}
-
-	id, err := h.svc.Send(c.Request.Context(), userID, req.Message, req.CorrespondentPhoneNumber, deviceID, simID)
+	id, err := h.svc.Send(
+		c.Request.Context(),
+		userID,
+		req.Message,
+		req.CorrespondentPhoneNumber,
+		requestedDeviceID,
+		requestedSimID,
+		req.FromPhoneNumber,
+	)
 	if err != nil {
-		if errors.Is(err, apperr.ErrDeviceNotOwned) || errors.Is(err, apperr.ErrSimNotOwned) || errors.Is(err, apperr.ErrSimNotOnDevice) {
+		if errors.Is(err, apperr.ErrDeviceNotOwned) || errors.Is(err, apperr.ErrSimNotOwned) || errors.Is(err, apperr.ErrSimNotOnDevice) ||
+			errors.Is(err, apperr.ErrFromPhoneNumberConflict) || errors.Is(err, apperr.ErrFromPhoneNumberNotFound) {
 			common.RespondInvalidRequest(c, err.Error())
 			return
 		}
@@ -280,7 +270,7 @@ func (h *SmsHandler) Send(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"id": id.String()})
+	c.JSON(http.StatusCreated, gin.H{"id": id.String()})
 }
 
 // Receive godoc
@@ -331,7 +321,7 @@ func (h *SmsHandler) Receive(c *gin.Context) {
 			if err != nil {
 				h.log.Warn("claim sim for incoming sms failed", zap.Error(err))
 			} else {
-				simID = resolved  
+				simID = resolved
 			}
 		}
 		items = append(items, service.IncomingItem{
@@ -450,6 +440,8 @@ func (h *SmsHandler) UpdateStatus(c *gin.Context) {
 		switch {
 		case errors.Is(err, apperr.ErrInvalidSmsStatus):
 			c.JSON(http.StatusConflict, gin.H{"error": "invalid sms status transition"})
+		case errors.Is(err, apperr.ErrSmsAlreadyHanded):
+			c.JSON(http.StatusConflict, gin.H{"error": "sms already handed to device"})
 		case errors.Is(err, apperr.ErrInvalidSimID):
 			common.RespondInvalidRequest(c, errInvalidSimID)
 		default:

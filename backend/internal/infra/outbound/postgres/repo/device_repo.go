@@ -32,6 +32,7 @@ func mapDevice(row sqlcdb.Device) *entity.Device {
 		IsCharging:     row.IsCharging,
 		IsOnline:       row.IsOnline,
 		QueueCapacity:  row.QueueCapacity,
+		BalancerWeight: row.BalancerWeight,
 		CreatedAt:      row.CreatedAt,
 		AgentVersion:   nullStringToPtr(row.AgentVersion),
 		AndroidVersion: nullStringToPtr(row.AndroidVersion),
@@ -55,6 +56,7 @@ func mapDeviceListRow(row sqlcdb.FindAllDevicesByUserIDRow) *entity.Device {
 		IsCharging:     row.IsCharging,
 		IsOnline:       row.IsOnline,
 		QueueCapacity:  row.QueueCapacity,
+		BalancerWeight: row.BalancerWeight,
 		Queue:          row.Queue,
 		Backlog:        row.Backlog,
 		CreatedAt:      row.CreatedAt,
@@ -80,6 +82,7 @@ func mapDeviceByIDRow(row sqlcdb.FindDeviceByIDRow) *entity.Device {
 		IsCharging:     row.IsCharging,
 		IsOnline:       row.IsOnline,
 		QueueCapacity:  row.QueueCapacity,
+		BalancerWeight: row.BalancerWeight,
 		Queue:          row.Queue,
 		Backlog:        row.Backlog,
 		CreatedAt:      row.CreatedAt,
@@ -141,6 +144,7 @@ func mapDeviceByAndroidIDRow(row sqlcdb.FindDeviceByAndroidIDRow) *entity.Device
 		IsCharging:     row.IsCharging,
 		IsOnline:       row.IsOnline,
 		QueueCapacity:  row.QueueCapacity,
+		BalancerWeight: row.BalancerWeight,
 		Queue:          row.Queue,
 		Backlog:        row.Backlog,
 		CreatedAt:      row.CreatedAt,
@@ -220,7 +224,7 @@ func (r *DeviceRepo) FindByIDRaw(ctx context.Context, id uuid.UUID) (*entity.Dev
 // UpdateSettings — clearDefaultSim=true сбрасывает default_sim_id в NULL ("авто"),
 // defaultSimID!=nil выставляет конкретную SIM; оба варианта взаимоисключающие
 // (см. EditDevice, разбирающий строку запроса в эту пару).
-func (r *DeviceRepo) UpdateSettings(ctx context.Context, id, userID uuid.UUID, isActive *bool, clearDefaultSim bool, defaultSimID *uuid.UUID, name *string, queueCapacity *int32) error {
+func (r *DeviceRepo) UpdateSettings(ctx context.Context, id, userID uuid.UUID, isActive *bool, clearDefaultSim bool, defaultSimID *uuid.UUID, name *string, queueCapacity *int32, balancerWeight *int32) error {
 	params := sqlcdb.UpdateDeviceSettingsParams{
 		ID:              id,
 		UserID:          uuid.NullUUID{UUID: userID, Valid: true},
@@ -237,6 +241,9 @@ func (r *DeviceRepo) UpdateSettings(ctx context.Context, id, userID uuid.UUID, i
 	}
 	if queueCapacity != nil {
 		params.QueueCapacity = sql.NullInt32{Int32: *queueCapacity, Valid: true}
+	}
+	if balancerWeight != nil {
+		params.BalancerWeight = sql.NullInt32{Int32: *balancerWeight, Valid: true}
 	}
 	return r.q.UpdateDeviceSettings(ctx, params)
 }

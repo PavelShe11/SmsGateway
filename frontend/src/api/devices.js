@@ -14,7 +14,7 @@ export const createConnectLink = () =>
 
 /**
  * PATCH /devices/{device_id} — изменение настроек устройства
- * @param {{ device_id: string, is_active?: boolean, default_sim_id?: string, name?: string, queue_capacity?: number }} payload
+ * @param {{ device_id: string, is_active?: boolean, default_sim_id?: string, name?: string, queue_capacity?: number, balancer_weight?: number }} payload
  */
 export const editDevice = ({ device_id, ...patch }) =>
   client.patch(`/devices/${device_id}`, patch)

@@ -1,0 +1,115 @@
+package handler
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
+	"github.com/PavelShe11/SmsGateway/backend/internal/service"
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+	"go.uber.org/zap"
+)
+
+// fakeSmsService — минимальный SmsServiceInterface, запоминающий последний вызов Send:
+// признак того, дошло ли поле до сервиса, не зависит от вида ответа.
+type fakeSmsService struct {
+	lastSend struct {
+		RequestedDeviceID *uuid.UUID
+		RequestedSimID    *uuid.UUID
+	}
+}
+
+func (f *fakeSmsService) Send(ctx context.Context, userID uuid.UUID, message, correspondentPhoneNumber string, requestedDeviceID *uuid.UUID, requestedSimID *uuid.UUID, fromPhoneNumber *string) (uuid.UUID, error) {
+	f.lastSend.RequestedDeviceID = requestedDeviceID
+	f.lastSend.RequestedSimID = requestedSimID
+	return uuid.New(), nil
+}
+
+func (f *fakeSmsService) GetByID(ctx context.Context, id, userID uuid.UUID) (*entity.Sms, error) {
+	return nil, nil
+}
+
+func (f *fakeSmsService) UpdateStatus(ctx context.Context, id, userID uuid.UUID, status entity.SmsStatus, errMsg *string) error {
+	return nil
+}
+
+func (f *fakeSmsService) UpdateDeviceTook(ctx context.Context, params service.UpdateDeviceTookParams) error {
+	return nil
+}
+
+func (f *fakeSmsService) CreateIncoming(ctx context.Context, userID, deviceID uuid.UUID, simID *uuid.UUID, phone, message string) (*entity.Sms, error) {
+	return nil, nil
+}
+
+func (f *fakeSmsService) CreateIncomingBatch(ctx context.Context, userID, deviceID uuid.UUID, items []service.IncomingItem) error {
+	return nil
+}
+
+func (f *fakeSmsService) Delete(ctx context.Context, id, userID uuid.UUID) error {
+	return nil
+}
+
+func (f *fakeSmsService) List(ctx context.Context, params service.ListSmsParams) ([]*entity.Sms, int64, error) {
+	return nil, 0, nil
+}
+
+func (f *fakeSmsService) CountByStatus(ctx context.Context, userID uuid.UUID) (map[string]int64, error) {
+	return nil, nil
+}
+
+var deviceID = uuid.New()
+var svc = &fakeSmsService{}
+
+// doRequest прогоняет тело запроса через настоящий SmsHandler.Send, минуя роутер:
+// авторизация (user_id) выставляется так же, как её выставляет middleware в проде.
+func doRequest(t *testing.T, method, path, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	svc.lastSend = struct {
+		RequestedDeviceID *uuid.UUID
+		RequestedSimID    *uuid.UUID
+	}{}
+	h := NewSmsHandler(svc, nil, zap.NewNop())
+
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(method, path, strings.NewReader(body))
+	c.Request.Header.Set("Content-Type", "application/json")
+	c.Set("user_id", uuid.New())
+
+	h.Send(c)
+	c.Writer.WriteHeaderNow()
+	return rec
+}
+
+// Контракт сломан намеренно и без алиасов: старое имя должно перестать приниматься,
+// иначе клиент продолжит слать device_id и молча получит SMS без адресации.
+func TestSendSms_UsesRequestedDeviceID(t *testing.T) {
+	body := `{"message":"m","correspondent_phone_number":"+70000000000",` +
+		`"requested_device_id":"` + deviceID.String() + `"}`
+
+	rec := doRequest(t, http.MethodPost, "/sms/send", body)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("requested_device_id должен приниматься, got %d: %s", rec.Code, rec.Body)
+	}
+	if got := svc.lastSend.RequestedDeviceID; got == nil || *got != deviceID {
+		t.Fatalf("requested_device_id должен доехать до сервиса, got %v", got)
+	}
+}
+
+func TestSendSms_OldDeviceIDIgnored(t *testing.T) {
+	body := `{"message":"m","correspondent_phone_number":"+70000000000",` +
+		`"device_id":"` + deviceID.String() + `"}`
+
+	rec := doRequest(t, http.MethodPost, "/sms/send", body)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("запрос корректен, got %d", rec.Code)
+	}
+	if svc.lastSend.RequestedDeviceID != nil {
+		t.Fatal("старое имя device_id не должно распознаваться — переходного периода нет")
+	}
+}

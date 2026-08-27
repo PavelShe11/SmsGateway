@@ -20,7 +20,7 @@ type DeviceRepository interface {
 	// FindByIDRaw возвращает устройство без фильтра по владельцу — нужен для auth-путей,
 	// где текущий владелец сессии ещё неизвестен на момент лукапа.
 	FindByIDRaw(ctx context.Context, id uuid.UUID) (*entity.Device, error)
-	UpdateSettings(ctx context.Context, id, userID uuid.UUID, isActive *bool, clearDefaultSim bool, defaultSimID *uuid.UUID, name *string, queueCapacity *int32) error
+	UpdateSettings(ctx context.Context, id, userID uuid.UUID, isActive *bool, clearDefaultSim bool, defaultSimID *uuid.UUID, name *string, queueCapacity *int32, balancerWeight *int32) error
 	Delete(ctx context.Context, id, userID uuid.UUID) error
 	Create(ctx context.Context, userID uuid.UUID, name, shortID, androidID string) (*entity.Device, error)
 	FindByAndroidID(ctx context.Context, androidID string) (*entity.Device, error)
@@ -147,15 +147,26 @@ func (s *DeviceService) GetByID(ctx context.Context, id, userID uuid.UUID) (*ent
 const (
 	minQueueCapacity = 1
 	maxQueueCapacity = 200
+
+	minBalancerWeight = 1
+	maxBalancerWeight = 100
 )
 
 // EditDevice — defaultSimID: nil значит "не менять", "" значит "сбросить в авто",
 // непустая строка — новый sim_id (должен быть валидным UUID). Строковый wire-формат
 // разбирается здесь, а не в handler'е — та же граница ответственности, что и у
 // resolveSimTookID для sim_id в SmsService.
-func (s *DeviceService) EditDevice(ctx context.Context, id, userID uuid.UUID, isActive *bool, defaultSimID *string, name *string, queueCapacity *int32) error {
+// EditDevice возвращает dispatchNeeded — признак того, что изменение освободило парку
+// места и требует прохода диспетчеризации (триггеры 4 и 5, §5 docs/sms-dispatch-design.md).
+// Сам проход отсюда не запускается: SmsService — сервис того же слоя, и звать его вправе
+// только вызывающая сторона этажом выше (см. DeviceSmsDispatcher в handler/devices.go).
+func (s *DeviceService) EditDevice(ctx context.Context, id, userID uuid.UUID, isActive *bool, defaultSimID *string, name *string, queueCapacity *int32, balancerWeight *int32) (bool, error) {
 	if queueCapacity != nil && (*queueCapacity < minQueueCapacity || *queueCapacity > maxQueueCapacity) {
-		return apperr.ErrInvalidQueueCapacity
+		return false, apperr.ErrInvalidQueueCapacity
+	}
+	// Ноль запрещён намеренно: исключение устройства делает is_active (§2, §4).
+	if balancerWeight != nil && (*balancerWeight < minBalancerWeight || *balancerWeight > maxBalancerWeight) {
+		return false, apperr.ErrInvalidBalancerWeight
 	}
 
 	var clear bool
@@ -166,13 +177,29 @@ func (s *DeviceService) EditDevice(ctx context.Context, id, userID uuid.UUID, is
 		} else {
 			parsed, err := uuid.Parse(*defaultSimID)
 			if err != nil {
-				return apperr.ErrInvalidSimID
+				return false, apperr.ErrInvalidSimID
 			}
 			simID = &parsed
 		}
 	}
-	if err := s.deviceRepo.UpdateSettings(ctx, id, userID, isActive, clear, simID, name, queueCapacity); err != nil {
-		return err
+
+	// Оба триггера срабатывают на ПЕРЕХОДЕ, а не на самом факте присланного поля (§5):
+	// повторное включение активного телефона исполнителей не добавляет, снижение ёмкости
+	// мест не освобождает. Прежнее состояние читается только когда есть что сравнивать —
+	// переименованию лишний SELECT ни к чему.
+	var dispatchNeeded bool
+	if isActive != nil || queueCapacity != nil {
+		before, err := s.deviceRepo.FindByID(ctx, id, userID)
+		if err != nil {
+			return false, err
+		}
+		activating := isActive != nil && *isActive && !before.IsActive
+		capacityGrew := queueCapacity != nil && *queueCapacity > before.QueueCapacity
+		dispatchNeeded = activating || capacityGrew
+	}
+
+	if err := s.deviceRepo.UpdateSettings(ctx, id, userID, isActive, clear, simID, name, queueCapacity, balancerWeight); err != nil {
+		return false, err
 	}
 
 	if isActive != nil {
@@ -183,7 +210,10 @@ func (s *DeviceService) EditDevice(ctx context.Context, id, userID uuid.UUID, is
 		// он на нём не строит, поэтому неудачная отправка ничего не ломает.
 		s.notifier.SendConfig(id, userID, s.panelURL, s.version, *queueCapacity)
 	}
-	return nil
+	// balancerWeight намеренно не уходит устройству ни через SendConfig, ни через
+	// SendDeviceState: это настройка сервера, до мобильного приложения она не доходит
+	// вовсе (§4 docs/sms-dispatch-design.md).
+	return dispatchNeeded, nil
 }
 
 func (s *DeviceService) releaseSim(ctx context.Context, simID, fromDeviceID, userID uuid.UUID, strategy string) error {
