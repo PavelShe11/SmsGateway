@@ -259,6 +259,28 @@ func TestClaim_SimOfAnotherDevice_Rejected(t *testing.T) {
 	}
 }
 
+// 5а. Адресат офлайн, но всё ещё наш — это НЕ "потерян" (requested_device_lost смотрит
+// только на существование/владение, is_online не участвует, см. FindPendingSmsForUser).
+// Другое устройство того же аккаунта не должно суметь перехватить эту SMS, пока адресат
+// просто не в сети: она обязана ждать его возврата, а не уехать соседу.
+func TestClaim_RequestedDeviceOffline_OtherDeviceRejected(t *testing.T) {
+	q, tx := newTestTx(t)
+	userID := insertUser(t, tx)
+	addressee := insertDevice(t, tx, &userID)
+	other := insertDevice(t, tx, &userID)
+	setOnline(t, tx, addressee, false)
+	setOnline(t, tx, other, true)
+	smsID := insertPendingSms(t, tx, userID, &addressee, nil, nil)
+
+	if n := claim(t, q, other, smsID); n != 0 {
+		t.Fatalf("online device must not steal an sms addressed to an offline-but-owned device, got %d affected rows", n)
+	}
+
+	if n := claim(t, q, addressee, smsID); n != 1 {
+		t.Fatalf("the addressee itself must still be able to claim its own sms, got %d affected rows", n)
+	}
+}
+
 // 6. Первый отчёт фиксирует SMS только за устройством, которому она ВЫДАНА: у ничьей SMS
 // requested_device_id остаётся NULL, и авторизоваться первому processing больше не по чему.
 func TestUpdateSmsDeviceTook_FirstReportRequiresAssignment(t *testing.T) {

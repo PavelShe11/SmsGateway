@@ -92,7 +92,28 @@ func (s *SmsService) assign(
 	var out []assignment
 	for _, sms := range queue {
 		eligible := eligibleFor(sms, candidates)
-		picked := b.Pick(eligible)
+
+		// Адресованная SMS (устройство/SIM ещё наши) идёт в обход балансировщика целиком —
+		// не только выбором, но и Record'ом: если бы он всё равно срабатывал, адресованный
+		// трафик двигал бы ротацию/веса, посчитанные только для ничьих SMS (§4), и
+		// следующая ничья SMS того же прохода уехала бы не тому. Как только адресат
+		// потерян, addressed гаснет вместе с ограничением в eligibleFor, и SMS становится
+		// обычной ничьей — её раскладывает стратегия.
+		//
+		// Получатель ищется ПО ЛИЧНОСТИ, а не по позиции в срезе. eligibleFor и так
+		// оставляет адресованной SMS максимум одного кандидата, и eligible[0] дал бы тот же
+		// результат — но держал бы это допущение снаружи кода, который на нём стоит: любое
+		// послабление предиката молча превратило бы «её телефон» в «первый попавшийся».
+		// Поиск по id не зависит от предиката вовсе — не тот телефон он вернуть не может.
+		var picked *entity.Device
+		if addressed(sms) {
+			// nil означает «этого телефона среди кандидатов нет»: офлайн, неактивен, забит
+			// или SIM сейчас вообще ни в одном нашем устройстве. Никто не берёт — SMS ждёт
+			// свой телефон, а не уезжает к соседнему.
+			picked = candidateByID(eligible, addressee(sms))
+		} else {
+			picked = b.Pick(eligible)
+		}
 		if picked == nil {
 			continue // разместить некуда — SMS остаётся в очереди до следующего триггера
 		}
@@ -116,11 +137,40 @@ func (s *SmsService) assign(
 		releaseSlot(candidates, sms.AssignedDeviceID)
 		takeSlot(candidates, picked.ID)
 
-		b.Record(picked)
+		if !addressed(sms) {
+			b.Record(picked)
+		}
 		sms.AssignedDeviceID = &picked.ID
 		out = append(out, assignment{deviceID: picked.ID, sms: sms.Sms})
 	}
 	return out
+}
+
+// addressed — тот же критерий, что различает ветки eligibleFor (§6): SMS адресована
+// конкретному устройству/SIM, и адресат ещё наш. Вынесен отдельно, потому что assign
+// должен знать об адресации ДО выбора — чтобы не подпускать балансировщик к такой SMS
+// вовсе, а не просто не сохранять его решение.
+func addressed(sms *PendingSms) bool {
+	return (sms.RequestedSimID != nil && !sms.SimLost) ||
+		(sms.RequestedDeviceID != nil && !sms.DeviceLost)
+}
+
+// addressee — телефон, за которым закреплена SMS, или nil, если закреплять не за кем.
+// Порядок веток тот же, что и у ограничений eligibleFor: пока адресат наш, получатель —
+// он, где бы ни стояла SIM; отпал по отвязке — держит SIM, и получатель тот, в ком она
+// стоит сейчас (§19). nil возвращается и когда SIM не стоит ни в одном устройстве: SMS
+// адресована, ждать её есть кому, но прямо сейчас отдавать некому.
+//
+// Обе половины — «куда», а не «можно ли»: право на выдачу проверяет eligibleFor, и искать
+// результат addressee нужно именно среди её кандидатов, иначе мимо пройдёт гейт ёмкости.
+func addressee(sms *PendingSms) *uuid.UUID {
+	if sms.RequestedDeviceID != nil && !sms.DeviceLost {
+		return sms.RequestedDeviceID
+	}
+	if sms.RequestedSimID != nil && !sms.SimLost {
+		return sms.SimDeviceID
+	}
+	return nil
 }
 
 // eligibleFor — «кому эта SMS может достаться» (§6, этап 5). Предикат живёт в коде
@@ -136,18 +186,24 @@ func eligibleFor(sms *PendingSms, candidates []*entity.Device) []*entity.Device 
 		if freeSlots(d) <= 0 {
 			continue
 		}
-		switch {
-		case sms.RequestedSimID != nil && !sms.SimLost:
-			// Телефон, в котором эта SIM стоит СЕЙЧАС, а не тот, кому адресовали: она
-			// могла переехать между проходами, и на этом держится hold (§19).
-			if sms.SimDeviceID == nil || *sms.SimDeviceID != d.ID {
-				continue
-			}
-		case sms.RequestedDeviceID != nil && !sms.DeviceLost:
-			// Адресованная — ровно этот телефон, и только если он среди кандидатов.
-			if *sms.RequestedDeviceID != d.ID {
-				continue
-			}
+		// Устройство и SIM — два независимых ограничения, а не ветки одного выбора: ровно
+		// так их складывает условие фиксации (ClaimSmsForDevice, §8), и предикат подбора
+		// обязан с ним совпадать. Приоритет SIM над устройством расходился с SQL ровно на
+		// случае «указаны оба, SIM переехала»: проход выбирал новый телефон SIM, а UPDATE
+		// отказывал — SMS молча пропускалась каждым проходом.
+		//
+		// Ограничение перестаёт действовать, только когда становится неисполнимым, — то
+		// есть при отвязке (DeviceLost/SimLost, §19). Пока телефон наш, выбор пользователя
+		// держит SMS за ним: не онлайн — значит ждём, а не едем к другому.
+		if sms.RequestedDeviceID != nil && !sms.DeviceLost && *sms.RequestedDeviceID != d.ID {
+			continue
+		}
+		// Телефон, в котором эта SIM стоит СЕЙЧАС, а не тот, кому адресовали: она могла
+		// переехать между проходами, и на этом держится hold (§19). Переезд меняет
+		// получателя только у SMS, за которой не закреплено ещё и устройство.
+		if sms.RequestedSimID != nil && !sms.SimLost &&
+			(sms.SimDeviceID == nil || *sms.SimDeviceID != d.ID) {
+			continue
 		}
 		// Ничья (или адресат/SIM больше не наши, §19) — подходит любой кандидат.
 		out = append(out, d)

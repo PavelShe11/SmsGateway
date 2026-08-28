@@ -344,6 +344,47 @@ func TestRunPass_TakesUserLock(t *testing.T) {
 	}
 }
 
+// Адресованная SMS идёт в обход балансировщика целиком (§4): её выдача не должна
+// двигать ротацию round_robin, иначе следующая ничья SMS того же прохода уехала бы не
+// по кругу "А, Б, В", а с перекосом на адресованный трафик.
+func TestRunPass_AddressedSmsDoesNotAdvanceRotation(t *testing.T) {
+	store := newFakeStore(devices("А", "Б", "В"), nil, balancer.RoundRobin)
+	addressee := store.deviceByName("Б").id
+	store.pending = []*PendingSms{
+		{Sms: &entity.Sms{ID: uuid.New(), Status: entity.SmsStatusPending, RequestedDeviceID: &addressee}},
+	}
+	store.addPending(2) // две ничьих следом
+
+	svc := newTestSmsService(store)
+	svc.DispatchForUser(context.Background(), store.userID)
+
+	// Адресованная уходит своему телефону (Б), ротация не сдвинута — обе ничьих идут
+	// по кругу с начала: А, потом Б. Без фикса первая ничья уехала бы В (круг после Б).
+	if got := store.assignedNames(); got != "БАБ" {
+		t.Fatalf("адресованная не должна двигать ротацию, got %s", got)
+	}
+}
+
+// Офлайн-устройство не входит в candidates (FindBalancerCandidates фильтрует is_online,
+// §7) — адресованная на него SMS остаётся в очереди до его возврата (§19), а ничьи SMS
+// того же прохода продолжают распределяться балансировщиком как ни в чём не бывало:
+// один недоступный адресат не останавливает раскладку остальных.
+func TestRunPass_AddressedToOfflineDeviceWaitsWhileFreeSmsIsBalanced(t *testing.T) {
+	store := newFakeStore(devices("А", "Б"), nil, balancer.RoundRobin)
+	offline := uuid.New() // не в store.devices — офлайн-устройство кандидатом не стало
+	store.pending = []*PendingSms{
+		{Sms: &entity.Sms{ID: uuid.New(), Status: entity.SmsStatusPending, RequestedDeviceID: &offline}},
+	}
+	store.addPending(2) // две ничьих следом
+
+	svc := newTestSmsService(store)
+	svc.DispatchForUser(context.Background(), store.userID)
+
+	if got := store.assignedNames(); got != "АБ" {
+		t.Fatalf("адресованная на офлайн-устройство должна ждать, ничьи — разложиться по кругу, got %s", got)
+	}
+}
+
 // Доставка — ВНЕ лока: тормозящий сокет иначе остановил бы весь аккаунт.
 func TestRunPass_DeliversAfterCommit(t *testing.T) {
 	store := newFakeStore(devices("А"), pendingQueue(1), balancer.RoundRobin)
