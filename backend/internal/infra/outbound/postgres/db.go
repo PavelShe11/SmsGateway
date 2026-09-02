@@ -15,11 +15,17 @@ import (
 	"go.uber.org/zap"
 )
 
-func NewDB(config config.DBConfig, log *zap.Logger) (*sqlx.DB, error) {
-	dsn := fmt.Sprintf(
+// DSN — единственное место сборки строки подключения: кроме пула её использует
+// слушатель сигналов, открывающий собственное соединение.
+func DSN(cfg config.DBConfig) string {
+	return fmt.Sprintf(
 		"postgres://%s:%s@%s:%s/%s?sslmode=disable",
-		config.User, config.Password, config.Host, config.Port, config.Name,
+		cfg.User, cfg.Password, cfg.Host, cfg.Port, cfg.Name,
 	)
+}
+
+func NewDB(config config.DBConfig, log *zap.Logger) (*sqlx.DB, error) {
+	dsn := DSN(config)
 
 	log.Info("connecting to database",
 		zap.String("host", config.Host),

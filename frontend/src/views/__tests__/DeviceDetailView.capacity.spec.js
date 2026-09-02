@@ -26,7 +26,7 @@ vi.mock('vue-router', () => ({
 }))
 vi.mock('../../api/devices', () => ({
   getDevice:     vi.fn(() => Promise.resolve({ device_id: 'dev-1', queue: 3, queue_capacity: 30, backlog: 5, sim_list: [] })),
-  restartDevice: vi.fn(),
+  reconnectDevice: vi.fn(),
 }))
 vi.mock('../../stores/devices', () => ({
   useDevicesStore: () => ({ devices: [], updateDevice, syncDevice: vi.fn(), removeDevice: vi.fn() }),

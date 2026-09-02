@@ -285,11 +285,24 @@ func ptrStr(s *string) string {
 	return *s
 }
 
-func (r *DeviceRepo) SetOnline(ctx context.Context, id uuid.UUID, isOnline bool) error {
+func (r *DeviceRepo) SetOnline(ctx context.Context, id, connID uuid.UUID) error {
 	return r.q.SetDeviceOnline(ctx, sqlcdb.SetDeviceOnlineParams{
-		ID:       id,
-		IsOnline: isOnline,
+		ID:           id,
+		OnlineConnID: uuid.NullUUID{UUID: connID, Valid: true},
 	})
+}
+
+// SetOffline возвращает false, когда устройство уже держит другое соединение —
+// для вызывающего это не ошибка, а штатный исход переезда между инстансами.
+func (r *DeviceRepo) SetOffline(ctx context.Context, id, connID uuid.UUID) (bool, error) {
+	n, err := r.q.SetDeviceOffline(ctx, sqlcdb.SetDeviceOfflineParams{
+		ID:           id,
+		OnlineConnID: uuid.NullUUID{UUID: connID, Valid: true},
+	})
+	if err != nil {
+		return false, err
+	}
+	return n == 1, nil
 }
 
 // FindByAndroidID ищет физическую строку devices по android_id — единственному, не

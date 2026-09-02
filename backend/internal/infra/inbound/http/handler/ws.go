@@ -16,8 +16,8 @@ import (
 // WsDeviceService — интерфейс, нужный WsHandler для регистрации подключения.
 // *service.DeviceService удовлетворяет ему неявно.
 type WsDeviceService interface {
-	Connect(ctx context.Context, device *entity.Device, userID uuid.UUID) error
-	SetOnline(ctx context.Context, deviceID uuid.UUID, isOnline bool) error
+	Connect(ctx context.Context, device *entity.Device, userID, connID uuid.UUID) error
+	Disconnect(ctx context.Context, deviceID, connID uuid.UUID) (bool, error)
 }
 
 // WsSmsDispatcher — интерфейс, нужный WsHandler, чтобы на подключении устройства сначала
@@ -112,10 +112,13 @@ func (h *WsHandler) ServeWS(c *gin.Context) {
 	}
 	defer conn.Close()
 
-	h.controller.Register(device.ID, conn, session.UserID)
+	// connID — та же роль, что у указателя *websocket.Conn в controller.Disconnect,
+	// только выраженная значением, которое видно из другого процесса.
+	connID := uuid.New()
+	h.controller.Register(device.ID, conn, session.UserID, connID)
 
 	ctx := c.Request.Context()
-	if err := h.deviceSvc.Connect(ctx, device, session.UserID); err != nil {
+	if err := h.deviceSvc.Connect(ctx, device, session.UserID, connID); err != nil {
 		h.log.Error("device connect failed", zap.String("device_id", device.ID.String()), zap.Error(err))
 	}
 	h.smsSvc.DispatchForDevice(ctx, device)
@@ -123,6 +126,10 @@ func (h *WsHandler) ServeWS(c *gin.Context) {
 	h.controller.Serve(ctx, device.ID, conn)
 
 	if h.controller.Disconnect(device.ID, conn) {
-		_ = h.deviceSvc.SetOnline(ctx, device.ID, false)
+		// Соединение уже разорвано, и request-контекст к этому моменту может быть
+		// отменён — снятие онлайна не должно зависеть от его живости.
+		if _, err := h.deviceSvc.Disconnect(context.WithoutCancel(ctx), device.ID, connID); err != nil {
+			h.log.Error("device disconnect failed", zap.String("device_id", device.ID.String()), zap.Error(err))
+		}
 	}
 }

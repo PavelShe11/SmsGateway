@@ -229,31 +229,41 @@ func (noopSender) SendSmsTask(uuid.UUID, *entity.Sms) error { return nil }
 
 // recordingSender замечает, была ли отправка сделана уже ПОСЛЕ того, как fakeStore
 // закрыл свой "лок" (WithUserLock вернул управление) — то есть что deliver идёт вне
-// транзакции прохода (§7).
+// транзакции прохода (§7). sent — записанные вызовы, нужны тестам Task 4
+// (dispatch_deliver_test.go), которым важен сам факт и число записей в сокет.
 type recordingSender struct {
 	store           *fakeStore
 	sentAfterCommit bool
+	sent            []*entity.Sms
 }
 
-func (r *recordingSender) SendSmsTask(uuid.UUID, *entity.Sms) error {
+func (r *recordingSender) SendSmsTask(_ uuid.UUID, sms *entity.Sms) error {
 	if r.store != nil && !r.store.locked {
 		r.sentAfterCommit = true
 	}
+	r.sent = append(r.sent, sms)
 	return nil
 }
+
+// alwaysLocalLocator — «все устройства этого инстанса», нужен там, где сама
+// локальность/удалённость (Task 4) не входит в предмет теста: раскладка стадии 1
+// проверяется здесь, а не маршрутизация между инстансами (см. dispatch_deliver_test.go).
+type alwaysLocalLocator struct{}
+
+func (alwaysLocalLocator) Get(id uuid.UUID) (uuid.UUID, bool) { return id, true }
 
 // smsRepo здесь — не nil: с Task 7 deliver() идёт через hand(), а тому нужен
 // MarkHanded/UnmarkHanded. handRepo (dispatch_hand_test.go) с markResult=true по
 // умолчанию ведёт себя как раньше — просто пропускает вызов дальше к sender'у.
 func newTestSmsService(store *fakeStore) *SmsService {
-	return NewSmsService(newHandRepo(), nil, noopSender{}, nil, nil, store, zap.NewNop())
+	return NewSmsService(newHandRepo(), alwaysLocalLocator{}, noopSender{}, nil, nil, store, nil, zap.NewNop())
 }
 
 func newTestSmsServiceWithSender(store *fakeStore, sender SmsSender) *SmsService {
 	if rs, ok := sender.(*recordingSender); ok {
 		rs.store = store
 	}
-	return NewSmsService(newHandRepo(), nil, sender, nil, nil, store, zap.NewNop())
+	return NewSmsService(newHandRepo(), alwaysLocalLocator{}, sender, nil, nil, store, nil, zap.NewNop())
 }
 
 // --- tests ---

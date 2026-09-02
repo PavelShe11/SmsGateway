@@ -132,7 +132,7 @@
           </div>
 
           <div style="display:flex;gap:6px;margin-top:12px;justify-content:flex-end;border-top:1px solid #242424;padding-top:12px">
-            <BaseButton variant="secondary" icon="rotateCcw" :disabled="!d.is_online || restarting" @click="confirmRestart = true">Перезапустить</BaseButton>
+            <BaseButton data-test="reconnect" variant="secondary" icon="rotateCcw" :disabled="!d.is_online || reconnecting" @click="confirmReconnect = true">Переподключить</BaseButton>
             <BaseButton variant="destructive" icon="unlink" @click="confirmDelete = true">Отвязать</BaseButton>
           </div>
         </div>
@@ -219,12 +219,13 @@
     />
 
     <JbConfirm
-      :open="confirmRestart"
-      title="Перезапустить агент?"
+      data-test="reconnect-confirm"
+      :open="confirmReconnect"
+      title="Переподключить агент?"
       body="Устройство ненадолго отключится от шлюза, активные SMS вернутся в очередь."
-      confirm-label="Перезапустить"
-      @cancel="confirmRestart = false"
-      @confirm="doRestart"
+      confirm-label="Переподключить"
+      @cancel="confirmReconnect = false"
+      @confirm="doReconnect"
     />
   </div>
 </template>
@@ -234,7 +235,7 @@ import { ref, computed, onMounted, onBeforeUnmount, watch, inject } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useDevicesStore } from '../stores/devices'
 import { useSmsStore } from '../stores/sms'
-import { getDevice, restartDevice } from '../api/devices'
+import { getDevice, reconnectDevice } from '../api/devices'
 import { getUserSettings } from '../api/user'
 import { STATUS_META } from '../tokens'
 import KpiTile from '../components/ui/KpiTile.vue'
@@ -255,9 +256,9 @@ const smsStore = useSmsStore()
 
 const d = ref(null)
 const saving = ref(false)
-const restarting = ref(false)
+const reconnecting = ref(false)
 const confirmDelete = ref(false)
-const confirmRestart = ref(false)
+const confirmReconnect = ref(false)
 
 // Ёмкость очереди — серверная настройка устройства (§2 sms-dispatch-design.md), не localStorage:
 // её читает гейт выдачи и видит мобильный клиент, поэтому значение обязано быть общим.
@@ -446,17 +447,17 @@ async function setDefaultSim(val) {
   }
 }
 
-async function doRestart() {
-  confirmRestart.value = false
+async function doReconnect() {
+  confirmReconnect.value = false
   if (!d.value?.is_online) return
-  restarting.value = true
+  reconnecting.value = true
   try {
-    await restartDevice(deviceId.value)
-    emitToast({ text: 'Команда перезапуска отправлена' })
+    await reconnectDevice(deviceId.value)
+    emitToast({ text: 'Команда переподключения отправлена' })
   } catch {
-    emitToast({ text: 'Не удалось перезапустить', kind: 'error' })
+    emitToast({ text: 'Не удалось переподключить', kind: 'error' })
   } finally {
-    restarting.value = false
+    reconnecting.value = false
   }
 }
 

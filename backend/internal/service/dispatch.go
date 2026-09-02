@@ -243,11 +243,44 @@ func candidateByID(candidates []*entity.Device, id *uuid.UUID) *entity.Device {
 	return nil
 }
 
-// deliver — стадия 3 (§7). Идёт уже вне лока: под ним разрешены только выборка, подсчёт
-// мест и фиксация, без сетевых вызовов.
+// deliver — стадия 3 (§7) для тех устройств, чьи сокеты держит этот инстанс, и стадия 2
+// для остальных. Идёт уже вне лока: под ним разрешены только выборка, подсчёт мест и
+// фиксация, без сетевых вызовов.
 func (s *SmsService) deliver(ctx context.Context, assignments []assignment) {
+	remote := make(map[uuid.UUID]struct{})
 	for _, a := range assignments {
-		s.hand(ctx, a.deviceID, a.sms)
+		if _, local := s.locator.Get(a.deviceID); local {
+			s.hand(ctx, a.deviceID, a.sms)
+			continue
+		}
+		remote[a.deviceID] = struct{}{}
+	}
+	// Одна нотификация на устройство, а не на SMS: сигнал несёт только device_id, и
+	// владелец всё равно заберёт весь хвост этого телефона одной выборкой.
+	for deviceID := range remote {
+		if err := s.signals.Publish(ctx, SignalDispatch, deviceID); err != nil {
+			s.log.Error("publish dispatch signal failed",
+				zap.String("device_id", deviceID.String()), zap.Error(err))
+		}
+	}
+}
+
+// DeliverToDevice — исполнение сигнала dispatch на инстансе-владельце. Выдача уже
+// зафиксирована стадией 1, поэтому ни лока, ни повторного подбора здесь нет: только
+// пометка и запись в сокет. Не владеет сокетом — молча выходит: сигнал широковещательный,
+// и «это не про меня» — штатный исход для всех, кроме одного.
+func (s *SmsService) DeliverToDevice(ctx context.Context, deviceID uuid.UUID) {
+	if _, local := s.locator.Get(deviceID); !local {
+		return
+	}
+	list, err := s.smsRepo.FindClaimedUnhandedForDevice(ctx, deviceID)
+	if err != nil {
+		s.log.Error("find claimed sms failed",
+			zap.String("device_id", deviceID.String()), zap.Error(err))
+		return
+	}
+	for _, sms := range list {
+		s.hand(ctx, deviceID, sms)
 	}
 }
 

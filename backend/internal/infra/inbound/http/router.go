@@ -111,7 +111,7 @@ func NewRouter(
 	bindingGroup.Use(sessionAuthMiddleware)
 	{
 		bindingGroup.POST("/connect-link", devicesHandler.CreateConnectLink)
-		bindingGroup.POST("/:device_id/restart", deviceIDScope, devicesHandler.RestartDevice)
+		bindingGroup.POST("/:device_id/reconnect", deviceIDScope, devicesHandler.ReconnectDevice)
 	}
 
 	usersGroup := g.Group("/users")

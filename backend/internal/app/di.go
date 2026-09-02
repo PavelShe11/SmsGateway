@@ -11,6 +11,7 @@ import (
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/http"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/http/handler"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/http/middleware"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/signal"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/ws"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres/repo"
@@ -36,6 +37,9 @@ type diContainer struct {
 	bindingSessionRepo *repo.BindingSessionRepo
 	deviceSessionRepo  *repo.DeviceSessionRepo
 	dispatchRepo       *repo.DispatchRepo
+
+	signalPublisher *postgres.SignalPublisher
+	signalListener  *signal.Listener
 
 	authService   *service.AuthService
 	smsService    *service.SmsService
@@ -195,6 +199,34 @@ func (d *diContainer) DispatchRepo() *repo.DispatchRepo {
 	return d.dispatchRepo
 }
 
+func (d *diContainer) SignalPublisher() *postgres.SignalPublisher {
+	if d.signalPublisher == nil {
+		d.signalPublisher = postgres.NewSignalPublisher(d.DB())
+	}
+	return d.signalPublisher
+}
+
+func (d *diContainer) SignalListener() *signal.Listener {
+	if d.signalListener == nil {
+		router := signal.NewRouter(signal.RouterDeps{
+			Hub:     d.WsController(),
+			Sender:  d.WsSender(),
+			Sms:     d.SmsService(),
+			Devices: d.DeviceService(),
+			Log:     d.Logger(),
+		})
+		d.signalListener = signal.NewListener(postgres.DSN(d.Config().DB), router, d.Logger())
+
+		ctx, cancel := context.WithCancel(context.Background())
+		go d.signalListener.Run(ctx)
+		closer.Add("signal-listener", func(_ context.Context) error {
+			cancel()
+			return nil
+		})
+	}
+	return d.signalListener
+}
+
 func (d *diContainer) SmsService() *service.SmsService {
 	if d.smsService == nil {
 		d.smsService = service.NewSmsService(
@@ -204,6 +236,7 @@ func (d *diContainer) SmsService() *service.SmsService {
 			d.SimRepo(),
 			d.DeviceRepo(),
 			d.DispatchRepo(),
+			d.SignalPublisher(),
 			d.Logger())
 	}
 	return d.smsService
@@ -288,10 +321,11 @@ func (d *diContainer) DeviceService() *service.DeviceService {
 			BindingRepo: d.BindingSessionRepo(),
 			SimRepo:     d.SimRepo(),
 			SmsRepo:     d.SmsRepo(),
-			Hub:         d.WsController(),
+			Signals:     d.SignalPublisher(),
 			Notifier:    d.WsSender(),
 			SessionRepo: d.DeviceSessionRepo(),
 			UserRepo:    d.UserRepo(),
+			Locator:     d.WsController(),
 			PanelURL:    d.Config().HTTP.PanelURL,
 			Version:     d.Config().App.Version,
 			Log:         d.Logger(),
@@ -324,7 +358,7 @@ func (d *diContainer) DeviceHandler() *handler.DevicesHandler {
 	if d.deviceHandler == nil {
 		d.deviceHandler = handler.NewDevicesHandler(
 			d.DeviceService(),
-			d.WsSender(),
+			d.SignalPublisher(),
 			d.SmsService(),
 			d.Config().HTTP.ApiURL,
 			d.Logger(),
@@ -366,7 +400,8 @@ func (d *diContainer) ConnectHandler() *handler.ConnectHandler {
 
 func (d *diContainer) WsHandler() *handler.WsHandler {
 	if d.wsHandler == nil {
-		d.WsRouter() // побочный эффект: регистрирует обработчики событий в WsController.On(...)
+		d.WsRouter()       // побочный эффект: регистрирует обработчики событий в WsController.On(...)
+		d.SignalListener() // побочный эффект: запускает LISTEN на device_signal и его переподключение
 		d.wsHandler = handler.NewWsHandler(
 			d.DeviceService(),
 			d.SmsService(),
@@ -405,6 +440,15 @@ func (d *diContainer) Router() *http.Router {
 			d.UserHandler(),
 		)
 		closer.Add("http-server", r.Stop)
+		closer.Add("ws-connections", func(ctx context.Context) error {
+			for _, c := range d.WsController().CloseAll() {
+				if _, err := d.DeviceService().Disconnect(ctx, c.DeviceID, c.ConnID); err != nil {
+					d.Logger().Warn("set device offline on shutdown failed",
+						zap.String("device_id", c.DeviceID.String()), zap.Error(err))
+				}
+			}
+			return nil
+		})
 		d.router = r
 	}
 	return d.router

@@ -277,7 +277,9 @@ func TestFindHandedSmsForDevice_OnlyHanded(t *testing.T) {
 	setHanded(t, tx, handed)
 	assignSms(t, tx, userID, deviceID, "pending") // без пометки
 
-	rows, err := q.FindHandedSmsForDevice(context.Background(), uuid.NullUUID{UUID: deviceID, Valid: true})
+	rows, err := q.FindSmsForDevice(context.Background(), sqlcdb.FindSmsForDeviceParams{
+		AssignedDeviceID: uuid.NullUUID{UUID: deviceID, Valid: true}, Handed: true,
+	})
 	if err != nil {
 		t.Fatalf("handed: %v", err)
 	}

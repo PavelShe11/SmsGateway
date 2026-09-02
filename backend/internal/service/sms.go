@@ -42,11 +42,11 @@ type ListSmsParams struct {
 	SortDesc                 bool
 }
 
-// SmsDeviceLocator — часть WsHub, нужная сервису для поиска ID подключённых
-// устройств пользователя. Актуальное состояние устройства хаб не хранит —
-// за ним сервис идёт в DeviceLookup.
-type SmsDeviceLocator interface {
-	ConnectedDevicesForUser(userID uuid.UUID) []uuid.UUID
+// DeviceLocator — «держит ли этот инстанс сокет устройства прямо сейчас».
+// controller.Ws.Get уже отвечает ровно на этот вопрос — второй метод, отличающийся
+// только формой ответа, не заводится.
+type DeviceLocator interface {
+	Get(deviceID uuid.UUID) (uuid.UUID, bool)
 }
 
 // SmsSender — часть sender.Ws, нужная сервису для отправки задачи на SMS.
@@ -87,6 +87,10 @@ type SmsRepository interface {
 	MarkHanded(ctx context.Context, smsID, deviceID uuid.UUID) (bool, error)
 	UnmarkHanded(ctx context.Context, smsID, deviceID uuid.UUID) error
 	FindHandedForDevice(ctx context.Context, deviceID uuid.UUID) ([]*entity.Sms, error)
+	// FindClaimedUnhandedForDevice — зеркало FindHandedForDevice по другую сторону границы
+	// handed_at (§7): зафиксированные за телефоном, но ещё не переданные ему задачи. То, что
+	// доставляет инстанс-владелец сокета, получив сигнал dispatch.
+	FindClaimedUnhandedForDevice(ctx context.Context, deviceID uuid.UUID) ([]*entity.Sms, error)
 }
 
 // PendingSms — SMS из очереди прохода вместе с ответами на вопросы о ТЕКУЩЕМ состоянии
@@ -129,16 +133,17 @@ type DispatchTx interface {
 
 type SmsService struct {
 	smsRepo      SmsRepository
-	hub          SmsDeviceLocator
+	locator      DeviceLocator
 	sender       SmsSender
 	simFinder    SimFinder
 	deviceLookup DeviceLookup
 	dispatchTx   DispatchTx
+	signals      SignalPublisher
 	log          *zap.Logger
 }
 
-func NewSmsService(smsRepo SmsRepository, hub SmsDeviceLocator, sender SmsSender, simFinder SimFinder, deviceLookup DeviceLookup, dispatchTx DispatchTx, log *zap.Logger) *SmsService {
-	return &SmsService{smsRepo: smsRepo, hub: hub, sender: sender, simFinder: simFinder, deviceLookup: deviceLookup, dispatchTx: dispatchTx, log: log.Named("sms-service")}
+func NewSmsService(smsRepo SmsRepository, locator DeviceLocator, sender SmsSender, simFinder SimFinder, deviceLookup DeviceLookup, dispatchTx DispatchTx, signals SignalPublisher, log *zap.Logger) *SmsService {
+	return &SmsService{smsRepo: smsRepo, locator: locator, sender: sender, simFinder: simFinder, deviceLookup: deviceLookup, dispatchTx: dispatchTx, signals: signals, log: log.Named("sms-service")}
 }
 
 // Send создаёт новое исходящее SMS со статусом pending. fromPhoneNumber — альтернативный

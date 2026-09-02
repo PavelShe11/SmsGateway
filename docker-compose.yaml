@@ -25,7 +25,16 @@ services:
       context: ./backend/
       dockerfile: Dockerfile
       target: final
-    container_name: sms-gateway-service
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.sms-gateway-api.rule=PathPrefix(`/api/`)"
+      - "traefik.http.routers.sms-gateway-api.entrypoints=web"
+      - "traefik.http.routers.sms-gateway-api.priority=10"
+      - "traefik.http.routers.sms-gateway-api.middlewares=strip-api-prefix@file"
+      - "traefik.http.services.sms-gateway-api.loadbalancer.server.port=${SERVER_PORT}"
+      - "traefik.http.services.sms-gateway-api.loadbalancer.healthcheck.path=/health"
+      - "traefik.http.services.sms-gateway-api.loadbalancer.healthcheck.interval=10s"
+      - "traefik.http.services.sms-gateway-api.loadbalancer.strategy=p2c"
     environment:
       SERVER_PORT: ${SERVER_PORT}
       DB_HOST: sms-gateway-db

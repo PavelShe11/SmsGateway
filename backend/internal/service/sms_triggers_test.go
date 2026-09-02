@@ -38,7 +38,7 @@ func (f *fakeSmsRepoCreate) Create(_ context.Context, sms *entity.Sms) (*entity.
 // отправителя.
 func TestSend_DispatchesForUser(t *testing.T) {
 	spy := &spyDispatchTx{}
-	svc := NewSmsService(&fakeSmsRepoCreate{}, nil, noopSender{}, nil, nil, spy, zap.NewNop())
+	svc := NewSmsService(&fakeSmsRepoCreate{}, nil, noopSender{}, nil, nil, spy, nil, zap.NewNop())
 	userID := uuid.New()
 
 	if _, err := svc.Send(context.Background(), userID, "hi", "+79990000000", nil, nil, nil); err != nil {
@@ -65,7 +65,7 @@ func triggerFixture(fromStatus entity.SmsStatus) (svc *SmsService, spy *spyDispa
 	repo := &fakeSmsRepoForUpdateTook{sms: &entity.Sms{ID: smsID, Status: fromStatus}}
 	deviceLookup := &fakeDeviceLookup{owners: map[uuid.UUID]*uuid.UUID{deviceID: &ownerID}}
 	spy = &spyDispatchTx{}
-	svc = NewSmsService(repo, nil, noopSender{}, nil, deviceLookup, spy, zap.NewNop())
+	svc = NewSmsService(repo, nil, noopSender{}, nil, deviceLookup, spy, nil, zap.NewNop())
 	params = UpdateDeviceTookParams{SmsID: smsID, UserID: sessionUserID, DeviceID: deviceID}
 	return svc, spy, params, ownerID
 }

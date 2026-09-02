@@ -39,7 +39,7 @@ func patchCapacity(t *testing.T, body string) (*httptest.ResponseRecorder, *capt
 	svc := &capturingDeviceService{
 		fakeDeviceServiceInterface: fakeDeviceServiceInterface{device: &entity.Device{IsActive: true}},
 	}
-	h := NewDevicesHandler(svc, &fakeDeviceSender{}, &fakeSmsDispatcher{}, "", zap.NewNop())
+	h := NewDevicesHandler(svc, &spyPublisher{}, &fakeSmsDispatcher{}, "", zap.NewNop())
 
 	rec := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rec)
@@ -74,7 +74,7 @@ func TestEditDevice_QueueCapacityOutOfRange(t *testing.T) {
 	for _, body := range []string{`{"queue_capacity":0}`, `{"queue_capacity":-1}`, `{"queue_capacity":201}`} {
 		gin.SetMode(gin.TestMode)
 		svc := erroringDeviceService{fakeDeviceServiceInterface{device: &entity.Device{IsActive: true}}}
-		h := NewDevicesHandler(svc, &fakeDeviceSender{}, &fakeSmsDispatcher{}, "", zap.NewNop())
+		h := NewDevicesHandler(svc, &spyPublisher{}, &fakeSmsDispatcher{}, "", zap.NewNop())
 
 		rec := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rec)
@@ -117,7 +117,7 @@ func TestEditDevice_BalancerWeightOutOfRange(t *testing.T) {
 	for _, body := range []string{`{"balancer_weight":0}`, `{"balancer_weight":-1}`, `{"balancer_weight":101}`} {
 		gin.SetMode(gin.TestMode)
 		svc := erroringDeviceService{fakeDeviceServiceInterface{device: &entity.Device{IsActive: true}}}
-		h := NewDevicesHandler(svc, &fakeDeviceSender{}, &fakeSmsDispatcher{}, "", zap.NewNop())
+		h := NewDevicesHandler(svc, &spyPublisher{}, &fakeSmsDispatcher{}, "", zap.NewNop())
 
 		rec := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rec)

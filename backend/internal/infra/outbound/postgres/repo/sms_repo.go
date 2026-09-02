@@ -319,10 +319,23 @@ func (r *SmsRepo) UnmarkHanded(ctx context.Context, smsID, deviceID uuid.UUID) e
 	})
 }
 
-// FindHandedForDevice — обёртка над FindHandedSmsForDevice: задачи, уже отданные этому
-// телефону, для переотправки при его реконнекте (§7, §16).
+// FindHandedForDevice — задачи, уже отданные этому телефону, для переотправки при его
+// реконнекте (§7, §16).
 func (r *SmsRepo) FindHandedForDevice(ctx context.Context, deviceID uuid.UUID) ([]*entity.Sms, error) {
-	rows, err := r.q.FindHandedSmsForDevice(ctx, uuid.NullUUID{UUID: deviceID, Valid: true})
+	return r.findForDevice(ctx, deviceID, true)
+}
+
+// FindClaimedUnhandedForDevice — зафиксированные за телефоном, но ещё не отданные ему
+// задачи: то, что должен доставить инстанс-владелец, получив сигнал dispatch (§7).
+func (r *SmsRepo) FindClaimedUnhandedForDevice(ctx context.Context, deviceID uuid.UUID) ([]*entity.Sms, error) {
+	return r.findForDevice(ctx, deviceID, false)
+}
+
+func (r *SmsRepo) findForDevice(ctx context.Context, deviceID uuid.UUID, handed bool) ([]*entity.Sms, error) {
+	rows, err := r.q.FindSmsForDevice(ctx, sqlcdb.FindSmsForDeviceParams{
+		AssignedDeviceID: uuid.NullUUID{UUID: deviceID, Valid: true},
+		Handed:           handed,
+	})
 	if err != nil {
 		return nil, err
 	}

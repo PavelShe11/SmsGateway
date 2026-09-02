@@ -41,10 +41,26 @@ func TestWs_SendSmsTask_DeviceNotConnected_ReturnsError(t *testing.T) {
 	}
 }
 
-func TestWs_SendRestartCommand_DeviceNotConnected_ReturnsFalse(t *testing.T) {
+func TestWs_SendReconnectCommand_DeviceNotConnected_ReturnsFalse(t *testing.T) {
 	s := NewWs(controller.NewWs(zap.NewNop()), zap.NewNop())
 
-	if s.SendRestartCommand(uuid.New()) {
+	if s.SendReconnectCommand(uuid.New()) {
 		t.Fatal("expected false for a device with no registered connection")
+	}
+}
+
+// Имя события — контракт с агентом (GatewayWsHandler.buildRouter), и компилятор
+// его не проверяет: разъехавшись, стороны молча перестанут понимать друг друга.
+func TestMarshalEvent_ReconnectCommandName(t *testing.T) {
+	raw, err := marshalEvent("command:reconnect", nil)
+	if err != nil {
+		t.Fatalf("marshalEvent failed: %v", err)
+	}
+	var msg controller.Message
+	if err := json.Unmarshal(raw, &msg); err != nil {
+		t.Fatalf("unmarshal envelope failed: %v", err)
+	}
+	if msg.Event != "command:reconnect" {
+		t.Fatalf("expected event %q, got %q", "command:reconnect", msg.Event)
 	}
 }

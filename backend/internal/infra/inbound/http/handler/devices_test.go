@@ -36,76 +36,12 @@ func (f fakeDeviceServiceInterface) BindDeviceByID(ctx context.Context, bindingI
 	return nil, "", nil
 }
 
-type fakeDeviceSender struct {
-	restartCalledFor uuid.UUID
-	restartResult    bool
-}
-
-func (f *fakeDeviceSender) SendRestartCommand(deviceID uuid.UUID) bool {
-	f.restartCalledFor = deviceID
-	return f.restartResult
-}
-
 type fakeSmsDispatcher struct {
 	dispatchedFor []uuid.UUID
 }
 
 func (f *fakeSmsDispatcher) DispatchForUser(ctx context.Context, userID uuid.UUID) {
 	f.dispatchedFor = append(f.dispatchedFor, userID)
-}
-
-func TestDevicesHandler_RestartDevice_DeviceOnline_Returns204(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	deviceID, userID := uuid.New(), uuid.New()
-	sender := &fakeDeviceSender{restartResult: true}
-	h := NewDevicesHandler(
-		fakeDeviceServiceInterface{device: &entity.Device{ID: deviceID, UserID: &userID}},
-		sender,
-		&fakeSmsDispatcher{},
-		"",
-		zap.NewNop(),
-	)
-
-	w := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest(http.MethodPost, "/devices/"+deviceID.String()+"/restart", nil)
-	c.Set("device_id", deviceID)
-	c.Set("user_id", userID)
-
-	h.RestartDevice(c)
-	c.Writer.WriteHeaderNow() // flush gin's buffered status (no body write happens on the 204 path)
-
-	if w.Code != http.StatusNoContent {
-		t.Fatalf("expected 204, got %d", w.Code)
-	}
-	if sender.restartCalledFor != deviceID {
-		t.Fatalf("expected SendRestartCommand called for %s, got %s", deviceID, sender.restartCalledFor)
-	}
-}
-
-func TestDevicesHandler_RestartDevice_DeviceOffline_Returns409(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	deviceID, userID := uuid.New(), uuid.New()
-	sender := &fakeDeviceSender{restartResult: false}
-	h := NewDevicesHandler(
-		fakeDeviceServiceInterface{device: &entity.Device{ID: deviceID, UserID: &userID}},
-		sender,
-		&fakeSmsDispatcher{},
-		"",
-		zap.NewNop(),
-	)
-
-	w := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest(http.MethodPost, "/devices/"+deviceID.String()+"/restart", nil)
-	c.Set("device_id", deviceID)
-	c.Set("user_id", userID)
-
-	h.RestartDevice(c)
-
-	if w.Code != http.StatusConflict {
-		t.Fatalf("expected 409, got %d", w.Code)
-	}
 }
 
 // Триггеры 4 и 5 (§5) на этом этаже сводятся к одному: позвать проход тогда и только
@@ -121,7 +57,7 @@ func TestDevicesHandler_EditDevice_DispatchesOnServiceDecision(t *testing.T) {
 			fakeDeviceServiceInterface: fakeDeviceServiceInterface{device: &entity.Device{ID: deviceID, UserID: &userID}},
 			dispatchNeeded:             dispatchNeeded,
 		}
-		h := NewDevicesHandler(svc, &fakeDeviceSender{}, dispatcher, "", zap.NewNop())
+		h := NewDevicesHandler(svc, &spyPublisher{}, dispatcher, "", zap.NewNop())
 
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)

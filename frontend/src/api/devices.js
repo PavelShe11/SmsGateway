@@ -23,6 +23,6 @@ export const editDevice = ({ device_id, ...patch }) =>
 export const unbindDevice = (device_id) =>
   client.post(`/devices/${device_id}/unbind`)
 
-/** POST /devices/{device_id}/restart — перезапуск агента */
-export const restartDevice = (device_id) =>
-  client.post(`/devices/${device_id}/restart`)
+/** POST /devices/{device_id}/reconnect — переподключение агента */
+export const reconnectDevice = (device_id) =>
+  client.post(`/devices/${device_id}/reconnect`)

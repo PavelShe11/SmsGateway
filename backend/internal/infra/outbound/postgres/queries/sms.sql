@@ -283,12 +283,16 @@ WHERE id = $1 AND assigned_device_id = $2 AND handed_at IS NULL;
 UPDATE sms SET handed_at = NULL, updated_at = NOW()
 WHERE id = $1 AND assigned_device_id = $2 AND status = 'pending';
 
--- name: FindHandedSmsForDevice :many
--- Переотправка при реконнекте (§7): решение принято давно и пересмотру не подлежит —
--- телефон, возможно, задачу получил, и отдать её другому значит рискнуть дублем (§16).
--- Без стратегии и без гейта: получатель предопределён, место уже занято. Безопасно за
--- счёт дедупа на устройстве — SmsSender.send отбрасывает уже известный sms_id (§17),
--- в эфир второе SMS не уходит, сервер получает недостающий ACK.
+-- name: FindSmsForDevice :many
+-- Обе стороны границы handed_at (§7) одним запросом.
+--   handed = true  — задачи, уже отданные телефону: переотправка при реконнекте.
+--     Решение пересмотру не подлежит — телефон, возможно, задачу получил, и отдать её
+--     другому значит рискнуть дублем (§16). Без стратегии и без гейта: получатель
+--     предопределён, место уже занято. Безопасно за счёт дедупа на устройстве —
+--     SmsSender.send отбрасывает уже известный sms_id (§17).
+--   handed = false — зафиксированные, но ещё не переданные: доставка по сигналу
+--     dispatch на инстансе-владельце. Лимит не нужен, число таких SMS уже ограничено
+--     ёмкостью очереди устройства (§2).
 SELECT s.id, s.user_id, s.message, s.correspondent_phone_number, s.status,
        s.requested_device_id, s.requested_sim_id, s.assigned_device_id, s.handed_at,
        s.created_at, s.updated_at,
@@ -297,7 +301,7 @@ FROM sms s
 LEFT JOIN sims sim ON sim.id = s.requested_sim_id
 WHERE s.assigned_device_id = $1
   AND s.status = 'pending'
-  AND s.handed_at IS NOT NULL
+  AND (s.handed_at IS NOT NULL) = sqlc.arg('handed')::boolean
 ORDER BY s.created_at ASC, s.id ASC;
 
 -- name: CountSmsByStatusForPeriod :many

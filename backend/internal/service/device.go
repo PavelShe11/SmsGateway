@@ -27,7 +27,8 @@ type DeviceRepository interface {
 	FindUserIDByDeviceID(ctx context.Context, deviceID uuid.UUID) (*uuid.UUID, error)
 	SetOwner(ctx context.Context, deviceID uuid.UUID, userID *uuid.UUID) error
 	UpdateHeartbeat(ctx context.Context, id uuid.UUID, battery int32, isCharging bool, agentVersion, androidVersion *string) error
-	SetOnline(ctx context.Context, id uuid.UUID, isOnline bool) error
+	SetOnline(ctx context.Context, id, connID uuid.UUID) error
+	SetOffline(ctx context.Context, id, connID uuid.UUID) (bool, error)
 }
 
 type DeviceSessionRepository interface {
@@ -68,13 +69,6 @@ type UnbindSmsRepository interface {
 	ApplySimUnbindStrategy(ctx context.Context, simID, userID uuid.UUID, strategy string) error
 }
 
-type DeviceDisconnector interface {
-	// Kick безусловно рвёт текущее соединение устройства, независимо от того,
-	// какое оно — сервис намеренно не знает о транспортном типе *websocket.Conn
-	// (см. Ws.Disconnect в controller), поэтому здесь только имя без параметра.
-	Kick(deviceID uuid.UUID)
-}
-
 // DeviceConnectionNotifier — часть sender.Ws, нужная сервису чтобы отправить
 // актуальный конфиг и состояние устройству сразу после подключения.
 type DeviceConnectionNotifier interface {
@@ -87,10 +81,11 @@ type DeviceService struct {
 	bindingRepo BindingSessionRepository
 	simRepo     SimRepository
 	smsRepo     UnbindSmsRepository
-	hub         DeviceDisconnector
+	signals     SignalPublisher
 	notifier    DeviceConnectionNotifier
 	sessionRepo DeviceSessionRepository
 	userRepo    UnbindStrategyReader
+	locator     DeviceLocator
 	panelURL    string
 	version     string
 	log         *zap.Logger
@@ -105,10 +100,14 @@ type DeviceDeps struct {
 	BindingRepo BindingSessionRepository
 	SimRepo     SimRepository
 	SmsRepo     UnbindSmsRepository
-	Hub         DeviceDisconnector
+	Signals     SignalPublisher
 	Notifier    DeviceConnectionNotifier
 	SessionRepo DeviceSessionRepository
 	UserRepo    UnbindStrategyReader
+	// Locator — «держит ли этот инстанс сокет устройства прямо сейчас», нужен PushConfig,
+	// чтобы не писать в чужой сокет при исполнении сигнала config (тот же интерфейс, что и
+	// у SmsService, объявлен один раз в service/sms.go).
+	Locator DeviceLocator
 	// PanelURL/Version — то, что сервис пушит устройству вместе с конфигом (Connect,
 	// EditDevice). Берутся из config.Config при сборке DI, а не прокидываются как
 	// параметры метода: это зависимость сервиса от окружения, а не от вызывающего handler'а.
@@ -123,10 +122,11 @@ func NewDeviceService(d DeviceDeps) *DeviceService {
 		bindingRepo: d.BindingRepo,
 		simRepo:     d.SimRepo,
 		smsRepo:     d.SmsRepo,
-		hub:         d.Hub,
+		signals:     d.Signals,
 		notifier:    d.Notifier,
 		sessionRepo: d.SessionRepo,
 		userRepo:    d.UserRepo,
+		locator:     d.Locator,
 		panelURL:    d.PanelURL,
 		version:     d.Version,
 		log:         d.Log.Named("device-service"),
@@ -202,18 +202,36 @@ func (s *DeviceService) EditDevice(ctx context.Context, id, userID uuid.UUID, is
 		return false, err
 	}
 
-	if isActive != nil {
-		s.notifier.SendDeviceState(id, *isActive)
-	}
-	if queueCapacity != nil {
-		// Телефону значение нужно только для знаменателя в уведомлении (§2) — своей логики
-		// он на нём не строит, поэтому неудачная отправка ничего не ломает.
-		s.notifier.SendConfig(id, userID, s.panelURL, s.version, *queueCapacity)
+	// PATCH мог прийти на инстанс, который сокетом устройства не владеет: конфиг и
+	// device_state уходят через сигнал, а не в свой notifier напрямую — иначе телефон,
+	// подключённый к соседнему инстансу, ничего бы не получил. Отдельного сигнала на
+	// каждое поле нет: телефон принимает оба события независимо, и лишнее — это одно
+	// сообщение в сокет, а не ветка в протоколе.
+	if isActive != nil || queueCapacity != nil {
+		if err := s.signals.Publish(ctx, SignalConfig, id); err != nil {
+			s.log.Warn("publish config signal failed",
+				zap.String("device_id", id.String()), zap.Error(err))
+		}
 	}
 	// balancerWeight намеренно не уходит устройству ни через SendConfig, ни через
 	// SendDeviceState: это настройка сервера, до мобильного приложения она не доходит
 	// вовсе (§4 docs/sms-dispatch-design.md).
 	return dispatchNeeded, nil
+}
+
+// PushConfig — исполнение сигнала config на инстансе-владельце сокета. Значения
+// перечитываются из БД, а не едут в сигнале: пока нотификация летит, панель могла
+// прислать второй PATCH, и свежая строка вернее копии, снятой до записи.
+func (s *DeviceService) PushConfig(ctx context.Context, deviceID uuid.UUID) {
+	if _, local := s.locator.Get(deviceID); !local {
+		return
+	}
+	device, err := s.deviceRepo.FindByIDRaw(ctx, deviceID)
+	if err != nil || device.UserID == nil {
+		return // отвязано или исчезло, пока сигнал летел
+	}
+	s.notifier.SendConfig(device.ID, *device.UserID, s.panelURL, s.version, device.QueueCapacity)
+	s.notifier.SendDeviceState(device.ID, device.IsActive)
 }
 
 func (s *DeviceService) releaseSim(ctx context.Context, simID, fromDeviceID, userID uuid.UUID, strategy string) error {
@@ -278,14 +296,20 @@ func (s *DeviceService) UnbindDevice(ctx context.Context, deviceID, userID uuid.
 		if err := s.deviceRepo.Delete(ctx, deviceID, userID); err != nil {
 			return err
 		}
-		s.hub.Kick(deviceID)
+		if err := s.signals.Publish(ctx, SignalKick, deviceID); err != nil {
+			s.log.Warn("publish kick signal failed",
+				zap.String("device_id", deviceID.String()), zap.Error(err))
+		}
 		return nil
 	}
 
 	if err := s.deviceRepo.SetOwner(ctx, deviceID, nil); err != nil {
 		return err
 	}
-	s.hub.Kick(deviceID)
+	if err := s.signals.Publish(ctx, SignalKick, deviceID); err != nil {
+		s.log.Warn("publish kick signal failed",
+			zap.String("device_id", deviceID.String()), zap.Error(err))
+	}
 	return nil
 }
 
@@ -519,17 +543,19 @@ func (s *DeviceService) ClaimSimForIncomingSms(ctx context.Context, deviceID uui
 	return &upserted.ID, nil
 }
 
-// SetOnline обновляет статус онлайн.
-func (s *DeviceService) SetOnline(ctx context.Context, deviceID uuid.UUID, isOnline bool) error {
-	return s.deviceRepo.SetOnline(ctx, deviceID, isOnline)
+// Disconnect снимает устройство с онлайна, если сокет с этим connID всё ещё за ним
+// числится. Возврат false означает, что телефон уже переподключился — здесь и на
+// этом инстансе делать больше нечего.
+func (s *DeviceService) Disconnect(ctx context.Context, deviceID, connID uuid.UUID) (bool, error) {
+	return s.deviceRepo.SetOffline(ctx, deviceID, connID)
 }
 
 // Connect помечает устройство онлайн и сразу пушит ему актуальные конфиг и
 // device_state. WHY здесь, а не в WS-слое: "что происходит при подключении
 // устройства" — это бизнес-решение, а не протокольная механика; sender.Ws
 // остаётся чистым outbound-адаптером, ничего не решающим самостоятельно.
-func (s *DeviceService) Connect(ctx context.Context, device *entity.Device, userID uuid.UUID) error {
-	if err := s.deviceRepo.SetOnline(ctx, device.ID, true); err != nil {
+func (s *DeviceService) Connect(ctx context.Context, device *entity.Device, userID, connID uuid.UUID) error {
+	if err := s.deviceRepo.SetOnline(ctx, device.ID, connID); err != nil {
 		return err
 	}
 	s.notifier.SendConfig(device.ID, userID, s.panelURL, s.version, device.QueueCapacity)

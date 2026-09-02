@@ -30,6 +30,7 @@ type EventHandler func(ctx context.Context, deviceID uuid.UUID, data json.RawMes
 type wsConn struct {
 	conn    *websocket.Conn
 	userID  uuid.UUID
+	connID  uuid.UUID
 	writeMu sync.Mutex
 }
 
@@ -61,10 +62,10 @@ func (ws *Ws) On(event string, h EventHandler) *Ws {
 	return ws
 }
 
-func (ws *Ws) Register(deviceID uuid.UUID, conn *websocket.Conn, userID uuid.UUID) {
+func (ws *Ws) Register(deviceID uuid.UUID, conn *websocket.Conn, userID, connID uuid.UUID) {
 	ws.mu.Lock()
 	defer ws.mu.Unlock()
-	ws.conns[deviceID] = &wsConn{conn: conn, userID: userID}
+	ws.conns[deviceID] = &wsConn{conn: conn, userID: userID, connID: connID}
 }
 
 // Disconnect закрывает и удаляет соединение устройства. Если conn != nil,
@@ -104,18 +105,26 @@ func (ws *Ws) Get(deviceID uuid.UUID) (uuid.UUID, bool) {
 	return entry.userID, true
 }
 
-// ConnectedDevicesForUser возвращает ID подключённых устройств пользователя.
-// Актуальное состояние самих устройств — за DeviceLookup/репозиторием, не здесь.
-func (ws *Ws) ConnectedDevicesForUser(userID uuid.UUID) []uuid.UUID {
-	ws.mu.RLock()
-	defer ws.mu.RUnlock()
-	var deviceIDs []uuid.UUID
+// Connection — устройство и идентичность его соединения, достаточные, чтобы снять
+// устройство с онлайна тем же фенсингом, каким его туда поставили.
+type Connection struct {
+	DeviceID uuid.UUID
+	ConnID   uuid.UUID
+}
+
+// CloseAll закрывает все соединения инстанса и опустошает реестр, возвращая то, что
+// в нём было. Вызывается один раз при остановке; после него Write отвечает
+// «device not connected», как для любого неподключённого устройства.
+func (ws *Ws) CloseAll() []Connection {
+	ws.mu.Lock()
+	defer ws.mu.Unlock()
+	out := make([]Connection, 0, len(ws.conns))
 	for deviceID, entry := range ws.conns {
-		if entry.userID == userID {
-			deviceIDs = append(deviceIDs, deviceID)
-		}
+		entry.conn.Close()
+		out = append(out, Connection{DeviceID: deviceID, ConnID: entry.connID})
 	}
-	return deviceIDs
+	ws.conns = make(map[uuid.UUID]*wsConn)
+	return out
 }
 
 func (ws *Ws) entry(deviceID uuid.UUID) (*wsConn, bool) {

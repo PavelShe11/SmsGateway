@@ -61,7 +61,18 @@ SET battery         = $2,
 WHERE id = $1;
 
 -- name: SetDeviceOnline :exec
-UPDATE devices SET is_online = $2, last_online_at = NOW() WHERE id = $1;
+UPDATE devices
+SET is_online = true, online_conn_id = $2, last_online_at = NOW()
+WHERE id = $1;
+
+-- name: SetDeviceOffline :execrows
+-- Снятие онлайна условно по идентичности соединения: read-loop умирающего сокета на
+-- одном инстансе не должен гасить устройство, которое уже переподключилось к другому.
+-- last_online_at намеренно не трогается — поле означает «когда устройство последний раз
+-- было в сети», а не «когда мы это заметили».
+UPDATE devices
+SET is_online = false, online_conn_id = NULL
+WHERE id = $1 AND online_conn_id = $2;
 
 -- name: GetDeviceStatsSummary :one
 SELECT

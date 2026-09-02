@@ -1,14 +1,5 @@
 http:
   routers:
-    sms-gateway-api:
-      rule: "PathPrefix(`/api/`)"
-      service: sms-gateway-service
-      middlewares:
-        - strip-api-prefix
-      entryPoints:
-        - web
-      priority: 10
-
     sms-gateway-panel:
       rule: "PathPrefix(`/`)"
       service: sms-gateway-panel

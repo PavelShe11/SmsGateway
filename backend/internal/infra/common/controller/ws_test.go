@@ -45,7 +45,7 @@ func TestWsController_Disconnect_SameConn_Removes(t *testing.T) {
 	deviceID := uuid.New()
 	conn := newTestWsConn(t)
 
-	c.Register(deviceID, conn, uuid.New())
+	c.Register(deviceID, conn, uuid.New(), uuid.New())
 
 	removed := c.Disconnect(deviceID, conn)
 
@@ -63,17 +63,16 @@ func TestWsController_Disconnect_StaleConn_DoesNotRemoveNewer(t *testing.T) {
 	userID := uuid.New()
 	var oldConn, newConn websocket.Conn
 
-	c.Register(deviceID, &oldConn, userID)
-	c.Register(deviceID, &newConn, userID)
+	c.Register(deviceID, &oldConn, userID, uuid.New())
+	c.Register(deviceID, &newConn, userID, uuid.New())
 
 	removed := c.Disconnect(deviceID, &oldConn)
 
 	if removed {
 		t.Fatal("stale connection must not report removal")
 	}
-	deviceIDs := c.ConnectedDevicesForUser(userID)
-	if len(deviceIDs) != 1 {
-		t.Fatalf("expected the newer registration to survive, got %d devices", len(deviceIDs))
+	if gotUserID, ok := c.Get(deviceID); !ok || gotUserID != userID {
+		t.Fatalf("expected the newer registration to survive, got ok=%v userID=%v", ok, gotUserID)
 	}
 }
 
@@ -82,7 +81,7 @@ func TestWsController_Disconnect_NilConn_ForcesRemoval(t *testing.T) {
 	deviceID := uuid.New()
 	conn := newTestWsConn(t)
 
-	c.Register(deviceID, conn, uuid.New())
+	c.Register(deviceID, conn, uuid.New(), uuid.New())
 
 	removed := c.Disconnect(deviceID, nil)
 
@@ -116,5 +115,44 @@ func TestWsController_On_RegistersHandler_UsedByDispatch(t *testing.T) {
 	h(context.Background(), uuid.New(), nil)
 	if !called {
 		t.Fatal("expected registered handler to be callable")
+	}
+}
+
+// CloseAll отдаёт то, чем инстанс владел, вместе с идентичностью соединений: снимать
+// устройства с онлайна нужно тем же connID, каким их туда поставили.
+func TestCloseAll_ReturnsConnectionsAndEmptiesRegistry(t *testing.T) {
+	ws := NewWs(zap.NewNop())
+	deviceA, connA := uuid.New(), uuid.New()
+	deviceB, connB := uuid.New(), uuid.New()
+	ws.Register(deviceA, newTestWsConn(t), uuid.New(), connA)
+	ws.Register(deviceB, newTestWsConn(t), uuid.New(), connB)
+
+	got := ws.CloseAll()
+
+	if len(got) != 2 {
+		t.Fatalf("got %d connections, want 2", len(got))
+	}
+	byDevice := map[uuid.UUID]uuid.UUID{}
+	for _, c := range got {
+		byDevice[c.DeviceID] = c.ConnID
+	}
+	if byDevice[deviceA] != connA || byDevice[deviceB] != connB {
+		t.Fatalf("conn ids do not match registration: %+v", byDevice)
+	}
+	if len(ws.CloseAll()) != 0 {
+		t.Fatal("registry must be empty after CloseAll")
+	}
+}
+
+// После остановки инстанс не должен делать вид, что всё ещё владеет сокетами:
+// иначе deliver сочтёт устройство локальным и не опубликует сигнал.
+func TestWrite_AfterCloseAllReportsNotConnected(t *testing.T) {
+	ws := NewWs(zap.NewNop())
+	deviceID := uuid.New()
+	ws.Register(deviceID, newTestWsConn(t), uuid.New(), uuid.New())
+	ws.CloseAll()
+
+	if err := ws.Write(deviceID, []byte("{}")); err == nil {
+		t.Fatal("write to a closed registry must fail")
 	}
 }

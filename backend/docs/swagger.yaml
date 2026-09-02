@@ -707,7 +707,7 @@ paths:
       summary: Изменить настройки устройства
       tags:
       - devices
-  /devices/{device_id}/restart:
+  /devices/{device_id}/reconnect:
     post:
       parameters:
       - description: UUID устройства
@@ -736,7 +736,7 @@ paths:
             $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
       security:
       - sessionAuth: []
-      summary: Перезапустить агент на устройстве
+      summary: Переподключить агент на устройстве
       tags:
       - devices
   /devices/{device_id}/unbind:

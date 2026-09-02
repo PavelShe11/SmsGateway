@@ -581,7 +581,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/devices/{device_id}/restart": {
+        "/devices/{device_id}/reconnect": {
             "post": {
                 "security": [
                     {
@@ -591,7 +591,7 @@ const docTemplate = `{
                 "tags": [
                     "devices"
                 ],
-                "summary": "Перезапустить агент на устройстве",
+                "summary": "Переподключить агент на устройстве",
                 "parameters": [
                     {
                         "type": "string",

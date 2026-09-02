@@ -29,14 +29,17 @@ func NewWs(controller *controller.Ws, log *zap.Logger) *Ws {
 	return &Ws{controller: controller, log: log.Named("ws-sender")}
 }
 
-func (s *Ws) SendRestartCommand(deviceID uuid.UUID) bool {
-	payload, err := marshalEvent("command:restart", nil)
+// SendReconnectCommand просит агента разорвать соединение — дальше он встанет
+// заново собственным реконнектом, возможно уже на другом инстансе. Перезапуска
+// процесса здесь нет и никогда не было, поэтому и имя не про рестарт.
+func (s *Ws) SendReconnectCommand(deviceID uuid.UUID) bool {
+	payload, err := marshalEvent("command:reconnect", nil)
 	if err != nil {
-		s.log.Error("marshal command:restart failed", zap.Error(err))
+		s.log.Error("marshal command:reconnect failed", zap.Error(err))
 		return false
 	}
 	if err := s.controller.Write(deviceID, payload); err != nil {
-		s.log.Warn("write command:restart failed", zap.String("device_id", deviceID.String()), zap.Error(err))
+		s.log.Warn("write command:reconnect failed", zap.String("device_id", deviceID.String()), zap.Error(err))
 		return false
 	}
 	return true

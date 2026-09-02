@@ -15,12 +15,12 @@ import (
 type fakeDeviceRepoOnline struct {
 	DeviceRepository
 	onlineCalledWith uuid.UUID
-	onlineValue      bool
+	onlineConnID     uuid.UUID
 }
 
-func (f *fakeDeviceRepoOnline) SetOnline(ctx context.Context, id uuid.UUID, isOnline bool) error {
+func (f *fakeDeviceRepoOnline) SetOnline(ctx context.Context, id, connID uuid.UUID) error {
 	f.onlineCalledWith = id
-	f.onlineValue = isOnline
+	f.onlineConnID = connID
 	return nil
 }
 
@@ -78,7 +78,7 @@ func TestEditDevice_QueueCapacityOutOfRange(t *testing.T) {
 func TestEditDevice_QueueCapacityBoundsAccepted(t *testing.T) {
 	for _, capacity := range []int32{1, 200} {
 		repo := &fakeDeviceRepoUpdateSettings{}
-		svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Notifier: &fakeConnectionNotifier{}, Log: zap.NewNop()})
+		svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Notifier: &fakeConnectionNotifier{}, Signals: &spyPublisher{}, Log: zap.NewNop()})
 
 		if _, err := svc.EditDevice(context.Background(), uuid.New(), uuid.New(), nil, nil, nil, &capacity, nil); err != nil {
 			t.Fatalf("capacity=%d: unexpected error %v", capacity, err)
@@ -155,14 +155,16 @@ func TestEditDevice_WeightDoesNotReachDevice(t *testing.T) {
 	}
 }
 
-// EditDevice пушит is_active/config устройству только на реальном изменении поля — та же
+// EditDevice публикует сигнал config устройству только на реальном изменении поля — та же
 // логика, что раньше жила в handler'е (см. EditDevice в devices.go до переноса): что
-// отправить устройству при смене настроек — бизнес-решение, а не HTTP-оркестрация.
+// отправить устройству при смене настроек — бизнес-решение, а не HTTP-оркестрация. Сама
+// доставка идёт через сигнал (Task 5), а не в свой notifier напрямую — PATCH мог прийти на
+// инстанс, не владеющий сокетом устройства.
 func TestEditDevice_PushesStateAndConfigOnChange(t *testing.T) {
 	deviceID := uuid.New()
 	repo := &fakeDeviceRepoUpdateSettings{}
-	notifier := &fakeConnectionNotifier{}
-	svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Notifier: notifier, PanelURL: "http://panel.local", Version: "1.0.0", Log: zap.NewNop()})
+	signals := &spyPublisher{}
+	svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Signals: signals, PanelURL: "http://panel.local", Version: "1.0.0", Log: zap.NewNop()})
 
 	isActive := true
 	capacity := int32(50)
@@ -170,14 +172,8 @@ func TestEditDevice_PushesStateAndConfigOnChange(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	if notifier.deviceStateCalledFor != deviceID || !notifier.deviceStateValue {
-		t.Fatalf("expected SendDeviceState(true) for %s", deviceID)
-	}
-	// Мобильный клиент присваивает panel_url безусловно — пустое значение затрёт
-	// сохранённое и сломает переход в панель.
-	if notifier.configCalledFor != deviceID || notifier.configPanelURL == "" || notifier.configCapacity != capacity {
-		t.Fatalf("expected SendConfig(%s, panelURL=non-empty, capacity=%d), got deviceID=%s panelURL=%q capacity=%d",
-			deviceID, capacity, notifier.configCalledFor, notifier.configPanelURL, notifier.configCapacity)
+	if len(signals.published) != 1 || signals.published[0].kind != SignalConfig || signals.published[0].deviceID != deviceID {
+		t.Fatalf("expected one config signal for %s, got %+v", deviceID, signals.published)
 	}
 }
 
@@ -207,12 +203,13 @@ func TestDeviceService_Connect_SetsOnlineAndPushesConfigAndState(t *testing.T) {
 	svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Notifier: notifier, PanelURL: "http://panel.local", Version: "1.0.0", Log: zap.NewNop()})
 
 	device := &entity.Device{ID: deviceID, IsActive: true}
-	if err := svc.Connect(context.Background(), device, uuid.New()); err != nil {
+	connID := uuid.New()
+	if err := svc.Connect(context.Background(), device, uuid.New(), connID); err != nil {
 		t.Fatalf("Connect failed: %v", err)
 	}
 
-	if repo.onlineCalledWith != deviceID || !repo.onlineValue {
-		t.Fatalf("expected SetOnline(true) for %s", deviceID)
+	if repo.onlineCalledWith != deviceID || repo.onlineConnID != connID {
+		t.Fatalf("expected SetOnline(%s, %s), got (%s, %s)", deviceID, connID, repo.onlineCalledWith, repo.onlineConnID)
 	}
 	if notifier.configCalledFor != deviceID {
 		t.Fatalf("expected SendConfig for %s", deviceID)
@@ -414,10 +411,6 @@ func (f *fakeDeviceRepoForDelete) SetOwner(ctx context.Context, deviceID uuid.UU
 	return nil
 }
 
-type fakeHub struct{ disconnectCalledFor uuid.UUID }
-
-func (f *fakeHub) Kick(deviceID uuid.UUID) { f.disconnectCalledFor = deviceID }
-
 func TestUnbindDevice_NoHistory_HardDeletes(t *testing.T) {
 	deviceID := uuid.New()
 	userID := uuid.New()
@@ -425,10 +418,10 @@ func TestUnbindDevice_NoHistory_HardDeletes(t *testing.T) {
 	deviceRepo := &fakeDeviceRepoForDelete{}
 	simRepo := newFakeSimStoreForSync()
 	userRepo := &fakeUnbindStrategyRepo{strategy: "reassign"}
-	hub := &fakeHub{}
+	signals := &spyPublisher{}
 	svc := NewDeviceService(DeviceDeps{
 		DeviceRepo: deviceRepo, SimRepo: simRepo, SmsRepo: smsRepo,
-		UserRepo: userRepo, Hub: hub, Log: zap.NewNop(),
+		UserRepo: userRepo, Signals: signals, Log: zap.NewNop(),
 	})
 
 	err := svc.UnbindDevice(context.Background(), deviceID, userID)
@@ -451,10 +444,10 @@ func TestUnbindDevice_WithHistory_RetainsAndAppliesStrategy(t *testing.T) {
 	deviceRepo := &fakeDeviceRepoForDelete{}
 	simRepo := newFakeSimStoreForSync()
 	userRepo := &fakeUnbindStrategyRepo{strategy: "cancel"}
-	hub := &fakeHub{}
+	signals := &spyPublisher{}
 	svc := NewDeviceService(DeviceDeps{
 		DeviceRepo: deviceRepo, SimRepo: simRepo, SmsRepo: smsRepo,
-		UserRepo: userRepo, Hub: hub, Log: zap.NewNop(),
+		UserRepo: userRepo, Signals: signals, Log: zap.NewNop(),
 	})
 
 	err := svc.UnbindDevice(context.Background(), deviceID, userID)
@@ -483,10 +476,10 @@ func TestUnbindDevice_PendingUntakenSms_CancelStrategy_PreventsHardDelete(t *tes
 	deviceRepo := &fakeDeviceRepoForDelete{}
 	simRepo := newFakeSimStoreForSync()
 	userRepo := &fakeUnbindStrategyRepo{strategy: "cancel"}
-	hub := &fakeHub{}
+	signals := &spyPublisher{}
 	svc := NewDeviceService(DeviceDeps{
 		DeviceRepo: deviceRepo, SimRepo: simRepo, SmsRepo: smsRepo,
-		UserRepo: userRepo, Hub: hub, Log: zap.NewNop(),
+		UserRepo: userRepo, Signals: signals, Log: zap.NewNop(),
 	})
 
 	err := svc.UnbindDevice(context.Background(), deviceID, userID)
@@ -512,10 +505,10 @@ func TestUnbindDevice_PendingUntakenSms_ReassignStrategy_AllowsHardDelete(t *tes
 	deviceRepo := &fakeDeviceRepoForDelete{}
 	simRepo := newFakeSimStoreForSync()
 	userRepo := &fakeUnbindStrategyRepo{strategy: "reassign"}
-	hub := &fakeHub{}
+	signals := &spyPublisher{}
 	svc := NewDeviceService(DeviceDeps{
 		DeviceRepo: deviceRepo, SimRepo: simRepo, SmsRepo: smsRepo,
-		UserRepo: userRepo, Hub: hub, Log: zap.NewNop(),
+		UserRepo: userRepo, Signals: signals, Log: zap.NewNop(),
 	})
 
 	err := svc.UnbindDevice(context.Background(), deviceID, userID)
@@ -542,10 +535,10 @@ func TestUnbindDevice_CascadesReleaseToItsSims(t *testing.T) {
 	deviceRepo := &fakeDeviceRepoForDelete{}
 	smsRepo := &fakeUnbindSmsRepo{simHasAny: false}
 	userRepo := &fakeUnbindStrategyRepo{strategy: "reassign"}
-	hub := &fakeHub{}
+	signals := &spyPublisher{}
 	svc := NewDeviceService(DeviceDeps{
 		DeviceRepo: deviceRepo, SimRepo: simStore, SmsRepo: smsRepo,
-		UserRepo: userRepo, Hub: hub, Log: zap.NewNop(),
+		UserRepo: userRepo, Signals: signals, Log: zap.NewNop(),
 	})
 
 	err := svc.UnbindDevice(context.Background(), deviceID, userID)
@@ -835,7 +828,7 @@ func (f *fakeDeviceRepoUpdateSettings) FindByID(_ context.Context, _, _ uuid.UUI
 func editWithBefore(t *testing.T, before *entity.Device, isActive *bool, capacity *int32) bool {
 	t.Helper()
 	repo := &fakeDeviceRepoUpdateSettings{before: before}
-	svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Notifier: &fakeConnectionNotifier{}, Log: zap.NewNop()})
+	svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Signals: &spyPublisher{}, Log: zap.NewNop()})
 	dispatchNeeded, err := svc.EditDevice(context.Background(), uuid.New(), uuid.New(), isActive, nil, nil, capacity, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)

@@ -9,6 +9,7 @@ import (
 	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/common"
+	"github.com/PavelShe11/SmsGateway/backend/internal/service"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"go.uber.org/zap"
@@ -25,13 +26,6 @@ type DeviceServiceInterface interface {
 	BindDeviceByID(ctx context.Context, bindingID uuid.UUID, name, androidID string) (*entity.Device, string, error)
 }
 
-// DeviceSenderInterface — часть sender.Ws, нужная HTTP-хендлеру устройств. Пуши
-// device_state/config при смене настроек уехали в DeviceService (см. EditDevice) —
-// хендлеру из sender.Ws остаётся только команда рестарта.
-type DeviceSenderInterface interface {
-	SendRestartCommand(deviceID uuid.UUID) bool
-}
-
 // DeviceSmsDispatcher — интерфейс, нужный хендлеру, чтобы запустить полный проход по
 // парку после реактивации устройства или роста его ёмкости (триггеры 4 и 5,
 // docs/sms-dispatch-design.md §5). Здесь только вызов: РЕШАЕТ, нужен ли проход,
@@ -42,26 +36,26 @@ type DeviceSmsDispatcher interface {
 }
 
 type DevicesHandler struct {
-	svc    DeviceServiceInterface
-	sender DeviceSenderInterface
-	smsSvc DeviceSmsDispatcher
-	apiURL string
-	log    *zap.Logger
+	svc     DeviceServiceInterface
+	signals service.SignalPublisher
+	smsSvc  DeviceSmsDispatcher
+	apiURL  string
+	log     *zap.Logger
 }
 
 func NewDevicesHandler(
 	svc DeviceServiceInterface,
-	sender DeviceSenderInterface,
+	signals service.SignalPublisher,
 	smsSvc DeviceSmsDispatcher,
 	apiURL string,
 	log *zap.Logger,
 ) *DevicesHandler {
 	return &DevicesHandler{
-		svc:    svc,
-		sender: sender,
-		smsSvc: smsSvc,
-		apiURL: apiURL,
-		log:    log.Named("devices-handler"),
+		svc:     svc,
+		signals: signals,
+		smsSvc:  smsSvc,
+		apiURL:  apiURL,
+		log:     log.Named("devices-handler"),
 	}
 }
 
@@ -359,9 +353,9 @@ func (h *DevicesHandler) UnbindDevice(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
-// RestartDevice godoc
+// ReconnectDevice godoc
 //
-//	@Summary	Перезапустить агент на устройстве
+//	@Summary	Переподключить агент на устройстве
 //	@Tags		devices
 //	@Param		device_id	path	string	true	"UUID устройства"
 //	@Success	204
@@ -370,8 +364,8 @@ func (h *DevicesHandler) UnbindDevice(c *gin.Context) {
 //	@Failure	404	{object}	common.ErrorResponse
 //	@Failure	409	{object}	common.ErrorResponse
 //	@Security	sessionAuth
-//	@Router		/devices/{device_id}/restart [post]
-func (h *DevicesHandler) RestartDevice(c *gin.Context) {
+//	@Router		/devices/{device_id}/reconnect [post]
+func (h *DevicesHandler) ReconnectDevice(c *gin.Context) {
 	id := c.MustGet("device_id").(uuid.UUID)
 
 	userIDVal, ok := c.Get("user_id")
@@ -381,7 +375,8 @@ func (h *DevicesHandler) RestartDevice(c *gin.Context) {
 	}
 	userID := userIDVal.(uuid.UUID)
 
-	if _, err := h.svc.GetByID(c.Request.Context(), id, userID); err != nil {
+	device, err := h.svc.GetByID(c.Request.Context(), id, userID)
+	if err != nil {
 		if errors.Is(err, apperr.ErrNotFound) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "device not found"})
 			return
@@ -390,8 +385,17 @@ func (h *DevicesHandler) RestartDevice(c *gin.Context) {
 		return
 	}
 
-	if !h.sender.SendRestartCommand(id) {
+	// Основание для 409 — БД, а не локальный сокет: инстанс, принявший запрос, не
+	// обязан владеть соединением устройства, и его собственный conns тут ничего
+	// не значит. 204 означает «устройство числится в сети, команда отправлена».
+	if !device.IsOnline {
 		c.JSON(http.StatusConflict, gin.H{"error": "device is not online"})
+		return
+	}
+
+	if err := h.signals.Publish(c.Request.Context(), service.SignalReconnect, id); err != nil {
+		h.log.Error("publish reconnect signal failed", zap.String("id", id.String()), zap.Error(err))
+		common.RespondInternalError(c)
 		return
 	}
 

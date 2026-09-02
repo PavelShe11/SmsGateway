@@ -19,7 +19,7 @@ class GatewayWsHandler(
         .on("task:send_sms", ::sendSms)
         .on("server:config", ::config)
         .on("server:device_state", ::deviceState)
-        .on("command:restart") { _, client -> client.disconnect() }
+        .on("command:reconnect") { _, client -> client.disconnect() }
 
     private suspend fun sendSms(data: JsonElement, client: GatewayWsClient) {
         val task = json.decodeFromJsonElement<SendSmsTask>(data)

@@ -55,6 +55,10 @@ func (r *handRepo) FindHandedForDevice(context.Context, uuid.UUID) ([]*entity.Sm
 	return r.handed, nil
 }
 
+func (r *handRepo) FindClaimedUnhandedForDevice(context.Context, uuid.UUID) ([]*entity.Sms, error) {
+	panic("not used")
+}
+
 func (r *handRepo) Create(context.Context, *entity.Sms) (*entity.Sms, error) { panic("not used") }
 func (r *handRepo) FindByID(context.Context, uuid.UUID, uuid.UUID) (*entity.Sms, error) {
 	panic("not used")
@@ -106,7 +110,7 @@ func (s *handSender) SendSmsTask(_ uuid.UUID, sms *entity.Sms) error {
 }
 
 func newHandTestService(repo SmsRepository, sender SmsSender) *SmsService {
-	return NewSmsService(repo, nil, sender, nil, nil, nil, zap.NewNop())
+	return NewSmsService(repo, nil, sender, nil, nil, nil, nil, zap.NewNop())
 }
 
 // --- hand: тесты ---
@@ -267,7 +271,7 @@ func TestDispatchForDevice_ResendsBeforeNewPass(t *testing.T) {
 	sender := &handSender{order: order}
 	store := &passStore{order: order}
 	userID := uuid.New()
-	svc := NewSmsService(repo, nil, sender, nil, nil, store, zap.NewNop())
+	svc := NewSmsService(repo, nil, sender, nil, nil, store, nil, zap.NewNop())
 
 	svc.DispatchForDevice(context.Background(), &entity.Device{ID: uuid.New(), UserID: &userID})
 
@@ -284,7 +288,7 @@ func TestDispatchForDevice_UnboundGetsNothing(t *testing.T) {
 	repo.handed = []*entity.Sms{{ID: uuid.New()}} // будь путь открыт — было бы что слать
 	sender := &handSender{}
 	store := &passStore{}
-	svc := NewSmsService(repo, nil, sender, nil, nil, store, zap.NewNop())
+	svc := NewSmsService(repo, nil, sender, nil, nil, store, nil, zap.NewNop())
 
 	svc.DispatchForDevice(context.Background(), &entity.Device{ID: uuid.New(), UserID: nil})
 

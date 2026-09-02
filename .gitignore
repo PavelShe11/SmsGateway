@@ -17,3 +17,6 @@ certs/
 
 # Git worktrees
 .worktrees/
+
+# Gradle
+.gradle/

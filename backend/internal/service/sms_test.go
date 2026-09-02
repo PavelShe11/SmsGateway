@@ -76,6 +76,36 @@ func (f *fakeSimFinder) GetByUserIDAndPhoneNumber(ctx context.Context, userID uu
 	return sim, nil
 }
 
+// smsServiceStubs — необязательные зависимости SmsService для теста: нулевое поле
+// получает безопасную заглушку, чтобы каждый тест указывал только то, что проверяет
+// (см. dispatch_deliver_test.go, Task 4).
+type smsServiceStubs struct {
+	smsRepo      SmsRepository
+	sender       SmsSender
+	locator      DeviceLocator
+	signals      SignalPublisher
+	simFinder    SimFinder
+	deviceLookup DeviceLookup
+	dispatchTx   DispatchTx
+}
+
+func newSmsServiceForTest(t *testing.T, stubs smsServiceStubs) *SmsService {
+	t.Helper()
+	if stubs.smsRepo == nil {
+		stubs.smsRepo = newHandRepo()
+	}
+	if stubs.sender == nil {
+		stubs.sender = noopSender{}
+	}
+	if stubs.locator == nil {
+		stubs.locator = fakeLocator{}
+	}
+	if stubs.signals == nil {
+		stubs.signals = &spyPublisher{}
+	}
+	return NewSmsService(stubs.smsRepo, stubs.locator, stubs.sender, stubs.simFinder, stubs.deviceLookup, stubs.dispatchTx, stubs.signals, zap.NewNop())
+}
+
 // TestSend_RejectsForeignSendTarget — device_id/sim_id, не привязанные к аккаунту
 // отправителя, должны отбиваться доменной ошибкой (400), а не доезжать до INSERT,
 // где несуществующий ID даёт FK-нарушение (500), а чужой — молча уходит другому
@@ -97,7 +127,7 @@ func TestSend_RejectsForeignSendTarget(t *testing.T) {
 		ownSimID:     {ID: ownSimID, DeviceID: &ownDeviceID},
 		foreignSimID: {ID: foreignSimID, DeviceID: &foreignDeviceID},
 	}}
-	svc := NewSmsService(&fakeSmsRepoForDispatch{}, nil, nil, simFinder, deviceLookup, nil, zap.NewNop())
+	svc := NewSmsService(&fakeSmsRepoForDispatch{}, nil, nil, simFinder, deviceLookup, nil, nil, zap.NewNop())
 
 	tests := []struct {
 		name     string
@@ -134,7 +164,7 @@ func TestUpdateDeviceTook_DoesNotDispatchToUnboundDevice(t *testing.T) {
 	smsRepo := &fakeSmsRepoForUpdateTook{sms: &entity.Sms{ID: smsID, Status: entity.SmsStatusProcessing}}
 	deviceLookup := &fakeDeviceLookup{} // owners пуст — владельца устройства нет (ErrNotFound)
 	spy := &spyDispatchTx{}
-	svc := NewSmsService(smsRepo, nil, noopSender{}, nil, deviceLookup, spy, zap.NewNop())
+	svc := NewSmsService(smsRepo, nil, noopSender{}, nil, deviceLookup, spy, nil, zap.NewNop())
 
 	err := svc.UpdateDeviceTook(context.Background(), UpdateDeviceTookParams{
 		SmsID:    smsID,

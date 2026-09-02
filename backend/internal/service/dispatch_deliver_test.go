@@ -1,0 +1,125 @@
+package service
+
+import (
+	"context"
+	"testing"
+
+	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
+	"github.com/google/uuid"
+)
+
+// deviceID/otherDeviceID — общие фикстуры для тестов Task 4 (стадия 2 доставки),
+// по аналогии с package-level smsID/userID из sms_cancel_test.go.
+var (
+	deviceID      = uuid.New()
+	otherDeviceID = uuid.New()
+)
+
+// fakeLocator — «этот инстанс держит сокеты только перечисленных устройств».
+type fakeLocator struct{ local map[uuid.UUID]bool }
+
+func (f fakeLocator) Get(id uuid.UUID) (uuid.UUID, bool) {
+	if f.local[id] {
+		return uuid.New(), true
+	}
+	return uuid.Nil, false
+}
+
+// countingSmsRepo — минимальный SmsRepository для DeliverToDevice: считает обращения к
+// FindClaimedUnhandedForDevice отдельно от результата, чтобы "foreign device" было видно
+// по нулю вызовов, а не по пустому списку.
+type countingSmsRepo struct {
+	SmsRepository
+	findCalls int
+	claimed   []*entity.Sms
+}
+
+func (r *countingSmsRepo) FindClaimedUnhandedForDevice(context.Context, uuid.UUID) ([]*entity.Sms, error) {
+	r.findCalls++
+	return r.claimed, nil
+}
+
+func (r *countingSmsRepo) MarkHanded(context.Context, uuid.UUID, uuid.UUID) (bool, error) {
+	return true, nil
+}
+
+// Устройство локально — SMS уходит в сокет прямо здесь, без похода в БД за сигналом.
+// Это сегодняшний одноинстансный путь, и он обязан остаться неизменным.
+func TestDeliver_LocalDeviceGoesStraightToSocket(t *testing.T) {
+	sender := &recordingSender{}
+	signals := &spyPublisher{}
+	svc := newSmsServiceForTest(t, smsServiceStubs{
+		sender: sender, signals: signals, locator: fakeLocator{local: map[uuid.UUID]bool{deviceID: true}},
+	})
+
+	svc.deliver(context.Background(), []assignment{{deviceID: deviceID, sms: &entity.Sms{ID: smsID}}})
+
+	if len(sender.sent) != 1 {
+		t.Fatalf("local device must be served here, got %d writes", len(sender.sent))
+	}
+	if len(signals.published) != 0 {
+		t.Fatalf("local device must not be published: %+v", signals.published)
+	}
+}
+
+// Сокет держит сосед — писать некуда, уезжает сигнал.
+func TestDeliver_RemoteDevicePublishesDispatch(t *testing.T) {
+	sender := &recordingSender{}
+	signals := &spyPublisher{}
+	svc := newSmsServiceForTest(t, smsServiceStubs{
+		sender: sender, signals: signals, locator: fakeLocator{},
+	})
+
+	svc.deliver(context.Background(), []assignment{{deviceID: deviceID, sms: &entity.Sms{ID: smsID}}})
+
+	if len(sender.sent) != 0 {
+		t.Fatalf("remote device must not be written to: %v", sender.sent)
+	}
+	if len(signals.published) != 1 || signals.published[0].kind != SignalDispatch {
+		t.Fatalf("got %+v, want one dispatch", signals.published)
+	}
+}
+
+// Сигнал несёт только device_id, и владелец забирает весь хвост телефона одной
+// выборкой — пять SMS одному телефону не превращаются в пять нотификаций.
+func TestDeliver_OneSignalPerDeviceNotPerSms(t *testing.T) {
+	signals := &spyPublisher{}
+	svc := newSmsServiceForTest(t, smsServiceStubs{signals: signals, locator: fakeLocator{}})
+
+	svc.deliver(context.Background(), []assignment{
+		{deviceID: deviceID, sms: &entity.Sms{ID: uuid.New()}},
+		{deviceID: deviceID, sms: &entity.Sms{ID: uuid.New()}},
+		{deviceID: otherDeviceID, sms: &entity.Sms{ID: uuid.New()}},
+	})
+
+	if len(signals.published) != 2 {
+		t.Fatalf("got %d signals, want one per device", len(signals.published))
+	}
+}
+
+// Сигнал широковещательный: «это не про меня» — штатный исход для всех инстансов,
+// кроме одного, и он не должен стоить даже запроса в базу.
+func TestDeliverToDevice_ForeignDeviceDoesNothing(t *testing.T) {
+	repo := &countingSmsRepo{}
+	svc := newSmsServiceForTest(t, smsServiceStubs{smsRepo: repo, locator: fakeLocator{}})
+
+	svc.DeliverToDevice(context.Background(), deviceID)
+
+	if repo.findCalls != 0 {
+		t.Fatalf("foreign device must not hit the repo, got %d calls", repo.findCalls)
+	}
+}
+
+func TestDeliverToDevice_LocalDeviceSendsClaimedSms(t *testing.T) {
+	sender := &recordingSender{}
+	repo := &countingSmsRepo{claimed: []*entity.Sms{{ID: smsID}}}
+	svc := newSmsServiceForTest(t, smsServiceStubs{
+		smsRepo: repo, sender: sender, locator: fakeLocator{local: map[uuid.UUID]bool{deviceID: true}},
+	})
+
+	svc.DeliverToDevice(context.Background(), deviceID)
+
+	if len(sender.sent) != 1 {
+		t.Fatalf("got %d writes, want 1", len(sender.sent))
+	}
+}

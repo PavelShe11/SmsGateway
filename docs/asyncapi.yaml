@@ -28,6 +28,17 @@ channels:
       taskSendSms:
         $ref: '#/components/messages/TaskSendSms'
 
+  commandReconnect:
+    address: command:reconnect
+    description: |
+      Команда разорвать текущее WS-соединение (Сервер → Устройство). Устройство
+      само переустанавливает соединение штатным реконнектом — с обратным отсчётом,
+      как при любом другом обрыве связи, — возможно уже на другом инстансе backend'а
+      за балансировщиком. Перезапуска процесса на телефоне не происходит.
+    messages:
+      commandReconnect:
+        $ref: '#/components/messages/CommandReconnect'
+
   deviceHeartbeat:
     address: device:heartbeat
     description: Статус устройства каждые 30 секунд (Устройство → Сервер)
@@ -51,6 +62,16 @@ operations:
     channel:
       $ref: '#/channels/deviceHeartbeat'
     summary: Устройство отправляет статус каждые 30 секунд
+
+  sendReconnectCommand:
+    action: send
+    channel:
+      $ref: '#/channels/commandReconnect'
+    summary: Сервер просит устройство переподключиться
+    description: |
+      Публикуется через `POST /devices/{device_id}/reconnect` (панель) и при
+      маршрутизации между инстансами backend'а — исполняет тот инстанс, который
+      физически держит WS-соединение устройства на момент запроса.
 
 components:
   securitySchemes:
@@ -98,6 +119,14 @@ components:
             description: |
               Слот SIM-карты для отправки:
               `-2` — дефолтная (устройство выбирает), `0+` — конкретный слот
+
+    CommandReconnect:
+      name: command:reconnect
+      title: Команда переподключиться
+      summary: Сервер просит устройство разорвать сокет и переподключиться самостоятельно
+      payload:
+        type: "null"
+        description: Данных не несёт — конверт `{"event":"command:reconnect","data":null}`
 
     DeviceHeartbeat:
       name: device:heartbeat

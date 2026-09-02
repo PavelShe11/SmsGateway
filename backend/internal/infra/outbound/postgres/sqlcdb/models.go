@@ -101,6 +101,7 @@ type Device struct {
 	DefaultSimID   uuid.NullUUID  `json:"default_sim_id"`
 	QueueCapacity  int32          `json:"queue_capacity"`
 	BalancerWeight int32          `json:"balancer_weight"`
+	OnlineConnID   uuid.NullUUID  `json:"online_conn_id"`
 }
 
 type DeviceBindingSession struct {

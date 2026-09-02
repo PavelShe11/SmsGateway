@@ -17,3 +17,7 @@ up-debug:
 .PHONY: down-debug
 down-debug:
 	docker compose -f docker-compose.yaml -f docker-compose.debug.yaml down
+
+.PHONY: up-multi
+up-multi:
+	docker compose up -d --build --scale sms-gateway-service=2

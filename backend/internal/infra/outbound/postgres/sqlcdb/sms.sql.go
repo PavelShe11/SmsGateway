@@ -453,75 +453,6 @@ func (q *Queries) DeviceHasAnySms(ctx context.Context, deviceTookID uuid.NullUUI
 	return has_any, err
 }
 
-const findHandedSmsForDevice = `-- name: FindHandedSmsForDevice :many
-SELECT s.id, s.user_id, s.message, s.correspondent_phone_number, s.status,
-       s.requested_device_id, s.requested_sim_id, s.assigned_device_id, s.handed_at,
-       s.created_at, s.updated_at,
-       sim.slot AS requested_sim_slot
-FROM sms s
-LEFT JOIN sims sim ON sim.id = s.requested_sim_id
-WHERE s.assigned_device_id = $1
-  AND s.status = 'pending'
-  AND s.handed_at IS NOT NULL
-ORDER BY s.created_at ASC, s.id ASC
-`
-
-type FindHandedSmsForDeviceRow struct {
-	ID                       uuid.UUID     `json:"id"`
-	UserID                   uuid.UUID     `json:"user_id"`
-	Message                  string        `json:"message"`
-	CorrespondentPhoneNumber string        `json:"correspondent_phone_number"`
-	Status                   string        `json:"status"`
-	RequestedDeviceID        uuid.NullUUID `json:"requested_device_id"`
-	RequestedSimID           uuid.NullUUID `json:"requested_sim_id"`
-	AssignedDeviceID         uuid.NullUUID `json:"assigned_device_id"`
-	HandedAt                 sql.NullTime  `json:"handed_at"`
-	CreatedAt                time.Time     `json:"created_at"`
-	UpdatedAt                time.Time     `json:"updated_at"`
-	RequestedSimSlot         sql.NullInt32 `json:"requested_sim_slot"`
-}
-
-// Переотправка при реконнекте (§7): решение принято давно и пересмотру не подлежит —
-// телефон, возможно, задачу получил, и отдать её другому значит рискнуть дублем (§16).
-// Без стратегии и без гейта: получатель предопределён, место уже занято. Безопасно за
-// счёт дедупа на устройстве — SmsSender.send отбрасывает уже известный sms_id (§17),
-// в эфир второе SMS не уходит, сервер получает недостающий ACK.
-func (q *Queries) FindHandedSmsForDevice(ctx context.Context, assignedDeviceID uuid.NullUUID) ([]FindHandedSmsForDeviceRow, error) {
-	rows, err := q.db.QueryContext(ctx, findHandedSmsForDevice, assignedDeviceID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []FindHandedSmsForDeviceRow
-	for rows.Next() {
-		var i FindHandedSmsForDeviceRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.UserID,
-			&i.Message,
-			&i.CorrespondentPhoneNumber,
-			&i.Status,
-			&i.RequestedDeviceID,
-			&i.RequestedSimID,
-			&i.AssignedDeviceID,
-			&i.HandedAt,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.RequestedSimSlot,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const findPendingSmsForDevice = `-- name: FindPendingSmsForDevice :one
 SELECT
     s.id, s.user_id, s.message, s.correspondent_phone_number, s.direction, s.status, s.error_message,
@@ -779,6 +710,85 @@ func (q *Queries) FindSmsByID(ctx context.Context, arg FindSmsByIDParams) (FindS
 		&i.SimTookSlot,
 	)
 	return i, err
+}
+
+const findSmsForDevice = `-- name: FindSmsForDevice :many
+SELECT s.id, s.user_id, s.message, s.correspondent_phone_number, s.status,
+       s.requested_device_id, s.requested_sim_id, s.assigned_device_id, s.handed_at,
+       s.created_at, s.updated_at,
+       sim.slot AS requested_sim_slot
+FROM sms s
+LEFT JOIN sims sim ON sim.id = s.requested_sim_id
+WHERE s.assigned_device_id = $1
+  AND s.status = 'pending'
+  AND (s.handed_at IS NOT NULL) = $2::boolean
+ORDER BY s.created_at ASC, s.id ASC
+`
+
+type FindSmsForDeviceParams struct {
+	AssignedDeviceID uuid.NullUUID `json:"assigned_device_id"`
+	Handed           bool          `json:"handed"`
+}
+
+type FindSmsForDeviceRow struct {
+	ID                       uuid.UUID     `json:"id"`
+	UserID                   uuid.UUID     `json:"user_id"`
+	Message                  string        `json:"message"`
+	CorrespondentPhoneNumber string        `json:"correspondent_phone_number"`
+	Status                   string        `json:"status"`
+	RequestedDeviceID        uuid.NullUUID `json:"requested_device_id"`
+	RequestedSimID           uuid.NullUUID `json:"requested_sim_id"`
+	AssignedDeviceID         uuid.NullUUID `json:"assigned_device_id"`
+	HandedAt                 sql.NullTime  `json:"handed_at"`
+	CreatedAt                time.Time     `json:"created_at"`
+	UpdatedAt                time.Time     `json:"updated_at"`
+	RequestedSimSlot         sql.NullInt32 `json:"requested_sim_slot"`
+}
+
+// Обе стороны границы handed_at (§7) одним запросом.
+//
+//	handed = true  — задачи, уже отданные телефону: переотправка при реконнекте.
+//	  Решение пересмотру не подлежит — телефон, возможно, задачу получил, и отдать её
+//	  другому значит рискнуть дублем (§16). Без стратегии и без гейта: получатель
+//	  предопределён, место уже занято. Безопасно за счёт дедупа на устройстве —
+//	  SmsSender.send отбрасывает уже известный sms_id (§17).
+//	handed = false — зафиксированные, но ещё не переданные: доставка по сигналу
+//	  dispatch на инстансе-владельце. Лимит не нужен, число таких SMS уже ограничено
+//	  ёмкостью очереди устройства (§2).
+func (q *Queries) FindSmsForDevice(ctx context.Context, arg FindSmsForDeviceParams) ([]FindSmsForDeviceRow, error) {
+	rows, err := q.db.QueryContext(ctx, findSmsForDevice, arg.AssignedDeviceID, arg.Handed)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FindSmsForDeviceRow
+	for rows.Next() {
+		var i FindSmsForDeviceRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Message,
+			&i.CorrespondentPhoneNumber,
+			&i.Status,
+			&i.RequestedDeviceID,
+			&i.RequestedSimID,
+			&i.AssignedDeviceID,
+			&i.HandedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.RequestedSimSlot,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listSms = `-- name: ListSms :many
