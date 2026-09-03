@@ -22,21 +22,22 @@ func NewDeviceRepo(db *sqlx.DB) *DeviceRepo {
 
 func mapDevice(row sqlcdb.Device) *entity.Device {
 	d := &entity.Device{
-		ID:             row.ID,
-		UserID:         nullUUIDToPtr(row.UserID),
-		Name:           row.Name,
-		ShortID:        row.ShortID,
-		IsActive:       row.IsActive,
-		DefaultSimID:   nullUUIDToPtr(row.DefaultSimID),
-		Battery:        row.Battery,
-		IsCharging:     row.IsCharging,
-		IsOnline:       row.IsOnline,
-		QueueCapacity:  row.QueueCapacity,
-		BalancerWeight: row.BalancerWeight,
-		CreatedAt:      row.CreatedAt,
-		AgentVersion:   nullStringToPtr(row.AgentVersion),
-		AndroidVersion: nullStringToPtr(row.AndroidVersion),
-		AndroidID:      nullStringToPtr(row.AndroidID),
+		ID:               row.ID,
+		UserID:           nullUUIDToPtr(row.UserID),
+		Name:             row.Name,
+		ShortID:          row.ShortID,
+		IsActive:         row.IsActive,
+		DefaultSimID:     nullUUIDToPtr(row.DefaultSimID),
+		Battery:          row.Battery,
+		IsCharging:       row.IsCharging,
+		IsOnline:         row.IsOnline,
+		QueueCapacity:    row.QueueCapacity,
+		BalancerWeight:   row.BalancerWeight,
+		CreatedAt:        row.CreatedAt,
+		AgentVersion:     nullStringToPtr(row.AgentVersion),
+		AndroidVersion:   nullStringToPtr(row.AndroidVersion),
+		AndroidID:        nullStringToPtr(row.AndroidID),
+		OnlineInstanceID: nullStringToPtr(row.OnlineInstanceID),
 	}
 	if row.LastOnlineAt.Valid {
 		d.LastOnlineAt = &row.LastOnlineAt.Time
@@ -46,23 +47,24 @@ func mapDevice(row sqlcdb.Device) *entity.Device {
 
 func mapDeviceListRow(row sqlcdb.FindAllDevicesByUserIDRow) *entity.Device {
 	d := &entity.Device{
-		ID:             row.ID,
-		UserID:         nullUUIDToPtr(row.UserID),
-		Name:           row.Name,
-		ShortID:        row.ShortID,
-		IsActive:       row.IsActive,
-		DefaultSimID:   nullUUIDToPtr(row.DefaultSimID),
-		Battery:        row.Battery,
-		IsCharging:     row.IsCharging,
-		IsOnline:       row.IsOnline,
-		QueueCapacity:  row.QueueCapacity,
-		BalancerWeight: row.BalancerWeight,
-		Queue:          row.Queue,
-		Backlog:        row.Backlog,
-		CreatedAt:      row.CreatedAt,
-		AgentVersion:   nullStringToPtr(row.AgentVersion),
-		AndroidVersion: nullStringToPtr(row.AndroidVersion),
-		AndroidID:      nullStringToPtr(row.AndroidID),
+		ID:               row.ID,
+		UserID:           nullUUIDToPtr(row.UserID),
+		Name:             row.Name,
+		ShortID:          row.ShortID,
+		IsActive:         row.IsActive,
+		DefaultSimID:     nullUUIDToPtr(row.DefaultSimID),
+		Battery:          row.Battery,
+		IsCharging:       row.IsCharging,
+		IsOnline:         row.IsOnline,
+		QueueCapacity:    row.QueueCapacity,
+		BalancerWeight:   row.BalancerWeight,
+		Queue:            row.Queue,
+		Backlog:          row.Backlog,
+		CreatedAt:        row.CreatedAt,
+		AgentVersion:     nullStringToPtr(row.AgentVersion),
+		AndroidVersion:   nullStringToPtr(row.AndroidVersion),
+		AndroidID:        nullStringToPtr(row.AndroidID),
+		OnlineInstanceID: nullStringToPtr(row.OnlineInstanceID),
 	}
 	if row.LastOnlineAt.Valid {
 		d.LastOnlineAt = &row.LastOnlineAt.Time
@@ -72,23 +74,24 @@ func mapDeviceListRow(row sqlcdb.FindAllDevicesByUserIDRow) *entity.Device {
 
 func mapDeviceByIDRow(row sqlcdb.FindDeviceByIDRow) *entity.Device {
 	d := &entity.Device{
-		ID:             row.ID,
-		UserID:         nullUUIDToPtr(row.UserID),
-		Name:           row.Name,
-		ShortID:        row.ShortID,
-		IsActive:       row.IsActive,
-		DefaultSimID:   nullUUIDToPtr(row.DefaultSimID),
-		Battery:        row.Battery,
-		IsCharging:     row.IsCharging,
-		IsOnline:       row.IsOnline,
-		QueueCapacity:  row.QueueCapacity,
-		BalancerWeight: row.BalancerWeight,
-		Queue:          row.Queue,
-		Backlog:        row.Backlog,
-		CreatedAt:      row.CreatedAt,
-		AgentVersion:   nullStringToPtr(row.AgentVersion),
-		AndroidVersion: nullStringToPtr(row.AndroidVersion),
-		AndroidID:      nullStringToPtr(row.AndroidID),
+		ID:               row.ID,
+		UserID:           nullUUIDToPtr(row.UserID),
+		Name:             row.Name,
+		ShortID:          row.ShortID,
+		IsActive:         row.IsActive,
+		DefaultSimID:     nullUUIDToPtr(row.DefaultSimID),
+		Battery:          row.Battery,
+		IsCharging:       row.IsCharging,
+		IsOnline:         row.IsOnline,
+		QueueCapacity:    row.QueueCapacity,
+		BalancerWeight:   row.BalancerWeight,
+		Queue:            row.Queue,
+		Backlog:          row.Backlog,
+		CreatedAt:        row.CreatedAt,
+		AgentVersion:     nullStringToPtr(row.AgentVersion),
+		AndroidVersion:   nullStringToPtr(row.AndroidVersion),
+		AndroidID:        nullStringToPtr(row.AndroidID),
+		OnlineInstanceID: nullStringToPtr(row.OnlineInstanceID),
 	}
 	if row.LastOnlineAt.Valid {
 		d.LastOnlineAt = &row.LastOnlineAt.Time
@@ -134,23 +137,24 @@ func (r *DeviceRepo) simListByDeviceIDs(ctx context.Context, deviceIDs []uuid.UU
 
 func mapDeviceByAndroidIDRow(row sqlcdb.FindDeviceByAndroidIDRow) *entity.Device {
 	d := &entity.Device{
-		ID:             row.ID,
-		UserID:         nullUUIDToPtr(row.UserID),
-		Name:           row.Name,
-		ShortID:        row.ShortID,
-		IsActive:       row.IsActive,
-		DefaultSimID:   nullUUIDToPtr(row.DefaultSimID),
-		Battery:        row.Battery,
-		IsCharging:     row.IsCharging,
-		IsOnline:       row.IsOnline,
-		QueueCapacity:  row.QueueCapacity,
-		BalancerWeight: row.BalancerWeight,
-		Queue:          row.Queue,
-		Backlog:        row.Backlog,
-		CreatedAt:      row.CreatedAt,
-		AgentVersion:   nullStringToPtr(row.AgentVersion),
-		AndroidVersion: nullStringToPtr(row.AndroidVersion),
-		AndroidID:      nullStringToPtr(row.AndroidID),
+		ID:               row.ID,
+		UserID:           nullUUIDToPtr(row.UserID),
+		Name:             row.Name,
+		ShortID:          row.ShortID,
+		IsActive:         row.IsActive,
+		DefaultSimID:     nullUUIDToPtr(row.DefaultSimID),
+		Battery:          row.Battery,
+		IsCharging:       row.IsCharging,
+		IsOnline:         row.IsOnline,
+		QueueCapacity:    row.QueueCapacity,
+		BalancerWeight:   row.BalancerWeight,
+		Queue:            row.Queue,
+		Backlog:          row.Backlog,
+		CreatedAt:        row.CreatedAt,
+		AgentVersion:     nullStringToPtr(row.AgentVersion),
+		AndroidVersion:   nullStringToPtr(row.AndroidVersion),
+		AndroidID:        nullStringToPtr(row.AndroidID),
+		OnlineInstanceID: nullStringToPtr(row.OnlineInstanceID),
 	}
 	if row.LastOnlineAt.Valid {
 		d.LastOnlineAt = &row.LastOnlineAt.Time
@@ -285,10 +289,11 @@ func ptrStr(s *string) string {
 	return *s
 }
 
-func (r *DeviceRepo) SetOnline(ctx context.Context, id, connID uuid.UUID) error {
+func (r *DeviceRepo) SetOnline(ctx context.Context, id, connID uuid.UUID, instanceID string) error {
 	return r.q.SetDeviceOnline(ctx, sqlcdb.SetDeviceOnlineParams{
-		ID:           id,
-		OnlineConnID: uuid.NullUUID{UUID: connID, Valid: true},
+		ID:               id,
+		OnlineConnID:     uuid.NullUUID{UUID: connID, Valid: true},
+		OnlineInstanceID: sql.NullString{String: instanceID, Valid: instanceID != ""},
 	})
 }
 

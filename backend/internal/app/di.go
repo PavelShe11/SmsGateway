@@ -326,6 +326,7 @@ func (d *diContainer) DeviceService() *service.DeviceService {
 			SessionRepo: d.DeviceSessionRepo(),
 			UserRepo:    d.UserRepo(),
 			Locator:     d.WsController(),
+			InstanceID:  d.Config().App.InstanceID,
 			PanelURL:    d.Config().HTTP.PanelURL,
 			Version:     d.Config().App.Version,
 			Log:         d.Logger(),

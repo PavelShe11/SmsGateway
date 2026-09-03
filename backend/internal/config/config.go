@@ -17,9 +17,10 @@ type Config struct {
 }
 
 type AppConfig struct {
-	LogLevel string
-	Debug    bool
-	Version  string
+	LogLevel   string
+	Debug      bool
+	Version    string
+	InstanceID string
 }
 
 type DBConfig struct {
@@ -143,10 +144,16 @@ func loadAppConfig() AppConfig {
 		logLevel = "info"
 	}
 
+	instanceID, err := os.Hostname()
+	if err != nil || instanceID == "" {
+		instanceID = "unknown"
+	}
+
 	return AppConfig{
-		LogLevel: logLevel,
-		Debug:    debug,
-		Version:  Version,
+		LogLevel:   logLevel,
+		Debug:      debug,
+		Version:    Version,
+		InstanceID: instanceID,
 	}
 }
 

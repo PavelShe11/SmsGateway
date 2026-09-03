@@ -80,3 +80,14 @@ func TestDevicesHandler_EditDevice_DispatchesOnServiceDecision(t *testing.T) {
 		}
 	}
 }
+
+func TestDeviceToResponse_IncludesOnlineInstanceID(t *testing.T) {
+	instanceID := "instance-a"
+	d := &entity.Device{ID: uuid.New(), OnlineInstanceID: &instanceID}
+
+	resp := deviceToResponse(d)
+
+	if resp.OnlineInstanceID == nil || *resp.OnlineInstanceID != instanceID {
+		t.Fatalf("expected online_instance_id=%s, got %v", instanceID, resp.OnlineInstanceID)
+	}
+}

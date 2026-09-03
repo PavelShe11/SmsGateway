@@ -27,7 +27,7 @@ type DeviceRepository interface {
 	FindUserIDByDeviceID(ctx context.Context, deviceID uuid.UUID) (*uuid.UUID, error)
 	SetOwner(ctx context.Context, deviceID uuid.UUID, userID *uuid.UUID) error
 	UpdateHeartbeat(ctx context.Context, id uuid.UUID, battery int32, isCharging bool, agentVersion, androidVersion *string) error
-	SetOnline(ctx context.Context, id, connID uuid.UUID) error
+	SetOnline(ctx context.Context, id, connID uuid.UUID, instanceID string) error
 	SetOffline(ctx context.Context, id, connID uuid.UUID) (bool, error)
 }
 
@@ -86,6 +86,7 @@ type DeviceService struct {
 	sessionRepo DeviceSessionRepository
 	userRepo    UnbindStrategyReader
 	locator     DeviceLocator
+	instanceID  string
 	panelURL    string
 	version     string
 	log         *zap.Logger
@@ -108,6 +109,10 @@ type DeviceDeps struct {
 	// чтобы не писать в чужой сокет при исполнении сигнала config (тот же интерфейс, что и
 	// у SmsService, объявлен один раз в service/sms.go).
 	Locator DeviceLocator
+	// InstanceID — идентичность текущего инстанса backend'а, пишется вместе с
+	// online_conn_id в SetOnline, чтобы по устройству можно было узнать, какой инстанс
+	// держит его WS-сокет прямо сейчас.
+	InstanceID string
 	// PanelURL/Version — то, что сервис пушит устройству вместе с конфигом (Connect,
 	// EditDevice). Берутся из config.Config при сборке DI, а не прокидываются как
 	// параметры метода: это зависимость сервиса от окружения, а не от вызывающего handler'а.
@@ -127,6 +132,7 @@ func NewDeviceService(d DeviceDeps) *DeviceService {
 		sessionRepo: d.SessionRepo,
 		userRepo:    d.UserRepo,
 		locator:     d.Locator,
+		instanceID:  d.InstanceID,
 		panelURL:    d.PanelURL,
 		version:     d.Version,
 		log:         d.Log.Named("device-service"),
@@ -555,7 +561,7 @@ func (s *DeviceService) Disconnect(ctx context.Context, deviceID, connID uuid.UU
 // устройства" — это бизнес-решение, а не протокольная механика; sender.Ws
 // остаётся чистым outbound-адаптером, ничего не решающим самостоятельно.
 func (s *DeviceService) Connect(ctx context.Context, device *entity.Device, userID, connID uuid.UUID) error {
-	if err := s.deviceRepo.SetOnline(ctx, device.ID, connID); err != nil {
+	if err := s.deviceRepo.SetOnline(ctx, device.ID, connID, s.instanceID); err != nil {
 		return err
 	}
 	s.notifier.SendConfig(device.ID, userID, s.panelURL, s.version, device.QueueCapacity)

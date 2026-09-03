@@ -2,6 +2,7 @@ package repo
 
 import (
 	"context"
+	"database/sql"
 	"testing"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres/sqlcdb"
@@ -110,5 +111,72 @@ func TestUpdateDeviceHeartbeat_KeepsOnlineConnID(t *testing.T) {
 
 	if row := findDeviceRow(t, q, deviceID); row.OnlineConnID.UUID != connID {
 		t.Fatalf("heartbeat overwrote owner: %v", row.OnlineConnID)
+	}
+}
+
+// Переезд между инстансами обновляет владельца-инстанса тем же UPDATE, что и connID;
+// дисконнект снимает оба поля вместе.
+func TestSetDeviceOnline_TracksAndClearsInstanceID(t *testing.T) {
+	q, tx := newTestTx(t)
+	userID := insertUser(t, tx)
+	deviceID := insertDevice(t, tx, &userID)
+	ctx := context.Background()
+
+	if err := q.SetDeviceOnline(ctx, sqlcdb.SetDeviceOnlineParams{
+		ID:               deviceID,
+		OnlineConnID:     uuid.NullUUID{UUID: uuid.New(), Valid: true},
+		OnlineInstanceID: sql.NullString{String: "instance-a", Valid: true},
+	}); err != nil {
+		t.Fatalf("online A: %v", err)
+	}
+	connB := uuid.New()
+	if err := q.SetDeviceOnline(ctx, sqlcdb.SetDeviceOnlineParams{
+		ID:               deviceID,
+		OnlineConnID:     uuid.NullUUID{UUID: connB, Valid: true},
+		OnlineInstanceID: sql.NullString{String: "instance-b", Valid: true},
+	}); err != nil {
+		t.Fatalf("online B: %v", err)
+	}
+
+	row := findDeviceRow(t, q, deviceID)
+	if row.OnlineInstanceID.String != "instance-b" {
+		t.Fatalf("expected instance-b, got %+v", row.OnlineInstanceID)
+	}
+
+	if _, err := q.SetDeviceOffline(ctx, sqlcdb.SetDeviceOfflineParams{
+		ID: deviceID, OnlineConnID: uuid.NullUUID{UUID: connB, Valid: true},
+	}); err != nil {
+		t.Fatalf("offline: %v", err)
+	}
+
+	row = findDeviceRow(t, q, deviceID)
+	if row.OnlineInstanceID.Valid {
+		t.Fatalf("expected online_instance_id cleared, got %+v", row.OnlineInstanceID)
+	}
+}
+
+// FindByIDRaw должен донести online_instance_id из БД до entity.Device — иначе
+// колонка остаётся видна только внутри репозитория.
+func TestDeviceRepo_FindByIDRaw_MapsOnlineInstanceID(t *testing.T) {
+	q, tx := newTestTx(t)
+	userID := insertUser(t, tx)
+	deviceID := insertDevice(t, tx, &userID)
+	ctx := context.Background()
+
+	if err := q.SetDeviceOnline(ctx, sqlcdb.SetDeviceOnlineParams{
+		ID:               deviceID,
+		OnlineConnID:     uuid.NullUUID{UUID: uuid.New(), Valid: true},
+		OnlineInstanceID: sql.NullString{String: "instance-a", Valid: true},
+	}); err != nil {
+		t.Fatalf("online: %v", err)
+	}
+
+	repo := &DeviceRepo{q: q}
+	device, err := repo.FindByIDRaw(ctx, deviceID)
+	if err != nil {
+		t.Fatalf("find: %v", err)
+	}
+	if device.OnlineInstanceID == nil || *device.OnlineInstanceID != "instance-a" {
+		t.Fatalf("expected OnlineInstanceID=instance-a, got %v", device.OnlineInstanceID)
 	}
 }

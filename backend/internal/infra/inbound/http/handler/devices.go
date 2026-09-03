@@ -97,14 +97,15 @@ type deviceResponse struct {
 	// Queue — уже назначено гейтом этому телефону, всегда ≤ QueueCapacity (§2 sms-dispatch-design.md).
 	Queue int32 `json:"queue"`
 	// Backlog — адресовано этому телефону, но гейт ещё не выдал место (ждёт, пока Queue освободится).
-	Backlog        int32         `json:"backlog"`
-	QueueCapacity  int32         `json:"queue_capacity"`
-	LastOnlineDate *int64        `json:"last_online_date"`
-	DefaultSimID   *string       `json:"default_sim_id"`
-	SimList        []simResponse `json:"sim_list"`
-	AgentVersion   *string       `json:"agent_version"`
-	AndroidVersion *string       `json:"android_version"`
-	AndroidID      *string       `json:"android_id"`
+	Backlog          int32         `json:"backlog"`
+	QueueCapacity    int32         `json:"queue_capacity"`
+	LastOnlineDate   *int64        `json:"last_online_date"`
+	DefaultSimID     *string       `json:"default_sim_id"`
+	SimList          []simResponse `json:"sim_list"`
+	AgentVersion     *string       `json:"agent_version"`
+	AndroidVersion   *string       `json:"android_version"`
+	AndroidID        *string       `json:"android_id"`
+	OnlineInstanceID *string       `json:"online_instance_id"`
 }
 
 func deviceToResponse(d *entity.Device) deviceResponse {
@@ -126,21 +127,22 @@ func deviceToResponse(d *entity.Device) deviceResponse {
 	}
 
 	resp := deviceResponse{
-		DeviceID:       d.ID.String(),
-		ShortID:        d.ShortID,
-		Name:           d.Name,
-		IsOnline:       d.IsOnline,
-		IsActive:       d.IsActive,
-		Battery:        d.Battery,
-		IsCharging:     d.IsCharging,
-		Queue:          d.Queue,
-		Backlog:        d.Backlog,
-		QueueCapacity:  d.QueueCapacity,
-		DefaultSimID:   defaultSimID,
-		SimList:        sims,
-		AgentVersion:   d.AgentVersion,
-		AndroidVersion: d.AndroidVersion,
-		AndroidID:      d.AndroidID,
+		DeviceID:         d.ID.String(),
+		ShortID:          d.ShortID,
+		Name:             d.Name,
+		IsOnline:         d.IsOnline,
+		IsActive:         d.IsActive,
+		Battery:          d.Battery,
+		IsCharging:       d.IsCharging,
+		Queue:            d.Queue,
+		Backlog:          d.Backlog,
+		QueueCapacity:    d.QueueCapacity,
+		DefaultSimID:     defaultSimID,
+		SimList:          sims,
+		AgentVersion:     d.AgentVersion,
+		AndroidVersion:   d.AndroidVersion,
+		AndroidID:        d.AndroidID,
+		OnlineInstanceID: d.OnlineInstanceID,
 	}
 	if d.LastOnlineAt != nil {
 		ts := d.LastOnlineAt.Unix()

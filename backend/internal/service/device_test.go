@@ -16,11 +16,13 @@ type fakeDeviceRepoOnline struct {
 	DeviceRepository
 	onlineCalledWith uuid.UUID
 	onlineConnID     uuid.UUID
+	onlineInstanceID string
 }
 
-func (f *fakeDeviceRepoOnline) SetOnline(ctx context.Context, id, connID uuid.UUID) error {
+func (f *fakeDeviceRepoOnline) SetOnline(ctx context.Context, id, connID uuid.UUID, instanceID string) error {
 	f.onlineCalledWith = id
 	f.onlineConnID = connID
+	f.onlineInstanceID = instanceID
 	return nil
 }
 
@@ -200,7 +202,10 @@ func TestDeviceService_Connect_SetsOnlineAndPushesConfigAndState(t *testing.T) {
 	deviceID := uuid.New()
 	repo := &fakeDeviceRepoOnline{}
 	notifier := &fakeConnectionNotifier{}
-	svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Notifier: notifier, PanelURL: "http://panel.local", Version: "1.0.0", Log: zap.NewNop()})
+	svc := NewDeviceService(DeviceDeps{
+		DeviceRepo: repo, Notifier: notifier,
+		InstanceID: "test-instance", PanelURL: "http://panel.local", Version: "1.0.0", Log: zap.NewNop(),
+	})
 
 	device := &entity.Device{ID: deviceID, IsActive: true}
 	connID := uuid.New()
@@ -210,6 +215,9 @@ func TestDeviceService_Connect_SetsOnlineAndPushesConfigAndState(t *testing.T) {
 
 	if repo.onlineCalledWith != deviceID || repo.onlineConnID != connID {
 		t.Fatalf("expected SetOnline(%s, %s), got (%s, %s)", deviceID, connID, repo.onlineCalledWith, repo.onlineConnID)
+	}
+	if repo.onlineInstanceID != "test-instance" {
+		t.Fatalf("expected SetOnline instanceID=test-instance, got %q", repo.onlineInstanceID)
 	}
 	if notifier.configCalledFor != deviceID {
 		t.Fatalf("expected SendConfig for %s", deviceID)

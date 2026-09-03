@@ -62,7 +62,7 @@ WHERE id = $1;
 
 -- name: SetDeviceOnline :exec
 UPDATE devices
-SET is_online = true, online_conn_id = $2, last_online_at = NOW()
+SET is_online = true, online_conn_id = $2, online_instance_id = $3, last_online_at = NOW()
 WHERE id = $1;
 
 -- name: SetDeviceOffline :execrows
@@ -71,7 +71,7 @@ WHERE id = $1;
 -- last_online_at намеренно не трогается — поле означает «когда устройство последний раз
 -- было в сети», а не «когда мы это заметили».
 UPDATE devices
-SET is_online = false, online_conn_id = NULL
+SET is_online = false, online_conn_id = NULL, online_instance_id = NULL
 WHERE id = $1 AND online_conn_id = $2;
 
 -- name: GetDeviceStatsSummary :one

@@ -85,23 +85,24 @@ type BalancerSmoothWeight struct {
 }
 
 type Device struct {
-	ID             uuid.UUID      `json:"id"`
-	UserID         uuid.NullUUID  `json:"user_id"`
-	Name           string         `json:"name"`
-	IsActive       bool           `json:"is_active"`
-	Battery        int32          `json:"battery"`
-	IsCharging     bool           `json:"is_charging"`
-	IsOnline       bool           `json:"is_online"`
-	LastOnlineAt   sql.NullTime   `json:"last_online_at"`
-	CreatedAt      time.Time      `json:"created_at"`
-	ShortID        string         `json:"short_id"`
-	AgentVersion   sql.NullString `json:"agent_version"`
-	AndroidVersion sql.NullString `json:"android_version"`
-	AndroidID      sql.NullString `json:"android_id"`
-	DefaultSimID   uuid.NullUUID  `json:"default_sim_id"`
-	QueueCapacity  int32          `json:"queue_capacity"`
-	BalancerWeight int32          `json:"balancer_weight"`
-	OnlineConnID   uuid.NullUUID  `json:"online_conn_id"`
+	ID               uuid.UUID      `json:"id"`
+	UserID           uuid.NullUUID  `json:"user_id"`
+	Name             string         `json:"name"`
+	IsActive         bool           `json:"is_active"`
+	Battery          int32          `json:"battery"`
+	IsCharging       bool           `json:"is_charging"`
+	IsOnline         bool           `json:"is_online"`
+	LastOnlineAt     sql.NullTime   `json:"last_online_at"`
+	CreatedAt        time.Time      `json:"created_at"`
+	ShortID          string         `json:"short_id"`
+	AgentVersion     sql.NullString `json:"agent_version"`
+	AndroidVersion   sql.NullString `json:"android_version"`
+	AndroidID        sql.NullString `json:"android_id"`
+	DefaultSimID     uuid.NullUUID  `json:"default_sim_id"`
+	QueueCapacity    int32          `json:"queue_capacity"`
+	BalancerWeight   int32          `json:"balancer_weight"`
+	OnlineConnID     uuid.NullUUID  `json:"online_conn_id"`
+	OnlineInstanceID sql.NullString `json:"online_instance_id"`
 }
 
 type DeviceBindingSession struct {

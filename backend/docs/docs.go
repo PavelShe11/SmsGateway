@@ -1397,6 +1397,9 @@ const docTemplate = `{
                 "name": {
                     "type": "string"
                 },
+                "online_instance_id": {
+                    "type": "string"
+                },
                 "queue": {
                     "description": "Queue — уже назначено гейтом этому телефону, всегда ≤ QueueCapacity (§2 sms-dispatch-design.md).",
                     "type": "integer"

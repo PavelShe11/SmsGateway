@@ -15,25 +15,26 @@ type SimInfo struct {
 }
 
 type Device struct {
-	ID             uuid.UUID
-	UserID         *uuid.UUID
-	Name           string
-	ShortID        string
-	IsActive       bool
-	DefaultSimID   *uuid.UUID
-	Battery        int32
-	IsCharging     bool
-	IsOnline       bool
-	Queue          int32
-	Backlog        int32
-	QueueCapacity  int32
-	BalancerWeight int32
-	LastOnlineAt   *time.Time
-	SimList        []SimInfo
-	CreatedAt      time.Time
-	AgentVersion   *string
-	AndroidVersion *string
-	AndroidID      *string
+	ID               uuid.UUID
+	UserID           *uuid.UUID
+	Name             string
+	ShortID          string
+	IsActive         bool
+	DefaultSimID     *uuid.UUID
+	Battery          int32
+	IsCharging       bool
+	IsOnline         bool
+	Queue            int32
+	Backlog          int32
+	QueueCapacity    int32
+	BalancerWeight   int32
+	LastOnlineAt     *time.Time
+	SimList          []SimInfo
+	CreatedAt        time.Time
+	AgentVersion     *string
+	AndroidVersion   *string
+	AndroidID        *string
+	OnlineInstanceID *string
 }
 
 type DeviceStatsSummary struct {
