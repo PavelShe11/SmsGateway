@@ -418,6 +418,14 @@ func (d *diContainer) Router() *http.Router {
 	if d.router == nil {
 		r := http.NewRouter(
 			d.Config().HTTP.AllowedOrigins,
+			middleware.IPRateLimit(
+				d.Config().RateLimit.IPRPS,
+				d.Config().RateLimit.IPBurst,
+			),
+			middleware.UserRateLimit(
+				d.Config().RateLimit.UserRPS,
+				d.Config().RateLimit.UserBurst,
+			),
 			middleware.ApiKeyAuth(
 				d.ApiKeyService(),
 				d.Logger(),

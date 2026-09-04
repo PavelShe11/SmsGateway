@@ -4,16 +4,18 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 )
 
 const Version = "1.0.0"
 
 type Config struct {
-	App  AppConfig
-	DB   DBConfig
-	SMTP SMTPConfig
-	HTTP HTTPConfig
+	App       AppConfig
+	DB        DBConfig
+	SMTP      SMTPConfig
+	HTTP      HTTPConfig
+	RateLimit RateLimitConfig
 }
 
 type AppConfig struct {
@@ -46,6 +48,15 @@ type HTTPConfig struct {
 	AllowedOrigins []string
 }
 
+// RateLimitConfig — пороги token-bucket лимитеров. IPRPS/IPBurst — лимит по
+// IP клиента, UserRPS/UserBurst — лимит на авторизованного пользователя.
+type RateLimitConfig struct {
+	IPRPS     float64
+	IPBurst   int
+	UserRPS   float64
+	UserBurst int
+}
+
 func Load() *Config {
 	return &Config{
 		App: loadAppConfig(),
@@ -63,7 +74,8 @@ func Load() *Config {
 			Password: requireEnv("SMTP_PASS"),
 			From:     requireEnv("SMTP_FROM"),
 		},
-		HTTP: loadHTTPConfig(),
+		HTTP:      loadHTTPConfig(),
+		RateLimit: loadRateLimitConfig(),
 	}
 }
 
@@ -170,4 +182,39 @@ func getEnv(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+// loadRateLimitConfig читает пороги из env, при отсутствии — дефолты,
+// подобранные с запасом над обычной нагрузкой панели/API одного пользователя.
+func loadRateLimitConfig() RateLimitConfig {
+	return RateLimitConfig{
+		IPRPS:     getEnvFloat("RATE_LIMIT_IP_RPS", 20),
+		IPBurst:   getEnvInt("RATE_LIMIT_IP_BURST", 40),
+		UserRPS:   getEnvFloat("RATE_LIMIT_USER_RPS", 5),
+		UserBurst: getEnvInt("RATE_LIMIT_USER_BURST", 10),
+	}
+}
+
+func getEnvFloat(key string, fallback float64) float64 {
+	v := os.Getenv(key)
+	if v == "" {
+		return fallback
+	}
+	f, err := strconv.ParseFloat(v, 64)
+	if err != nil {
+		return fallback
+	}
+	return f
+}
+
+func getEnvInt(key string, fallback int) int {
+	v := os.Getenv(key)
+	if v == "" {
+		return fallback
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		return fallback
+	}
+	return n
 }

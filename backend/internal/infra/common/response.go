@@ -22,3 +22,7 @@ func RespondInvalidRequest(c *gin.Context, msg string) {
 func RespondInternalError(c *gin.Context) {
 	c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
 }
+
+func RespondTooManyRequests(c *gin.Context) {
+	c.JSON(http.StatusTooManyRequests, gin.H{"error": "too many requests"})
+}

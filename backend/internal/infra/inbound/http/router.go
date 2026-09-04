@@ -18,6 +18,8 @@ type Router struct {
 
 func NewRouter(
 	allowedOrigins []string,
+	ipRateLimitMiddleware gin.HandlerFunc,
+	userRateLimitMiddleware gin.HandlerFunc,
 	apiKeyAuthMiddleware gin.HandlerFunc,
 	sessionAuthMiddleware gin.HandlerFunc,
 	deviceTokenMiddleware gin.HandlerFunc,
@@ -32,6 +34,7 @@ func NewRouter(
 	userHandler *handler.UserHandler,
 ) *Router {
 	g := gin.Default()
+	g.Use(ipRateLimitMiddleware)
 
 	allowed := make(map[string]struct{}, len(allowedOrigins))
 	for _, o := range allowedOrigins {
@@ -72,11 +75,11 @@ func NewRouter(
 	{
 		auth.POST("/send-code", authHandler.SendCode)
 		auth.POST("/verify-code", authHandler.VerifyCode)
-		auth.POST("/logout", sessionAuthMiddleware, authHandler.Logout)
+		auth.POST("/logout", sessionAuthMiddleware, userRateLimitMiddleware, authHandler.Logout)
 	}
 
 	smsGroup := g.Group("/sms")
-	smsGroup.Use(apiKeyAuthMiddleware, sessionAuthMiddleware)
+	smsGroup.Use(apiKeyAuthMiddleware, sessionAuthMiddleware, userRateLimitMiddleware)
 	{
 		smsGroup.POST("/send", smsHandler.Send)
 		smsGroup.GET("/:sms_id", smsHandler.Get)
@@ -84,12 +87,12 @@ func NewRouter(
 		smsGroup.DELETE("/:sms_id", smsHandler.Delete)
 	}
 
-	g.PATCH("/sms/:sms_id", deviceTokenMiddleware, apiKeyAuthMiddleware, sessionAuthMiddleware, smsHandler.UpdateStatus)
+	g.PATCH("/sms/:sms_id", deviceTokenMiddleware, apiKeyAuthMiddleware, sessionAuthMiddleware, userRateLimitMiddleware, smsHandler.UpdateStatus)
 
 	g.POST("/sms/receive", deviceTokenMiddleware, smsHandler.Receive)
 
 	apiKeysGroup := g.Group("/api-keys")
-	apiKeysGroup.Use(sessionAuthMiddleware)
+	apiKeysGroup.Use(sessionAuthMiddleware, userRateLimitMiddleware)
 	{
 		apiKeysGroup.GET("", apiKeyHandler.List)
 		apiKeysGroup.POST("", apiKeyHandler.Create)
@@ -98,31 +101,31 @@ func NewRouter(
 	}
 
 	deviceGroup := g.Group("/devices")
-	deviceGroup.Use(apiKeyAuthMiddleware, sessionAuthMiddleware)
+	deviceGroup.Use(apiKeyAuthMiddleware, sessionAuthMiddleware, userRateLimitMiddleware)
 	{
 		deviceGroup.GET("", devicesHandler.GetAllDevices)
 		deviceGroup.GET("/:device_id", deviceIDScope, devicesHandler.GetDevice)
 		deviceGroup.PATCH("/:device_id", deviceIDScope, devicesHandler.EditDevice)
 	}
 
-	g.POST("/devices/:device_id/unbind", deviceTokenMiddleware, apiKeyAuthMiddleware, sessionAuthMiddleware, deviceIDScope, devicesHandler.UnbindDevice)
+	g.POST("/devices/:device_id/unbind", deviceTokenMiddleware, apiKeyAuthMiddleware, sessionAuthMiddleware, userRateLimitMiddleware, deviceIDScope, devicesHandler.UnbindDevice)
 
 	bindingGroup := g.Group("/devices")
-	bindingGroup.Use(sessionAuthMiddleware)
+	bindingGroup.Use(sessionAuthMiddleware, userRateLimitMiddleware)
 	{
 		bindingGroup.POST("/connect-link", devicesHandler.CreateConnectLink)
 		bindingGroup.POST("/:device_id/reconnect", deviceIDScope, devicesHandler.ReconnectDevice)
 	}
 
 	usersGroup := g.Group("/users")
-	usersGroup.Use(apiKeyAuthMiddleware, sessionAuthMiddleware)
+	usersGroup.Use(apiKeyAuthMiddleware, sessionAuthMiddleware, userRateLimitMiddleware)
 	{
 		usersGroup.GET("/me/settings", userHandler.GetSettings)
 		usersGroup.PATCH("/me/unbind-strategy", userHandler.UpdateUnbindStrategy)
 		usersGroup.PATCH("/me/balancer-strategy", userHandler.UpdateBalancerStrategy)
 	}
 
-	g.GET("/stats", apiKeyAuthMiddleware, sessionAuthMiddleware, statsHandler.Get)
+	g.GET("/stats", apiKeyAuthMiddleware, sessionAuthMiddleware, userRateLimitMiddleware, statsHandler.Get)
 
 	g.POST("/connect/:id", connectHandler.Handle)
 
