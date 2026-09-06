@@ -76,6 +76,13 @@ func (f *fakeSimFinder) GetByUserIDAndPhoneNumber(ctx context.Context, userID uu
 	return sim, nil
 }
 
+// noopEventPublisher — заглушка UserEventPublisher для тестов, которым не важна
+// публикация sms/device-событий: nil-интерфейс паникует на вызове метода, а этой
+// заглушке достаточно молча отработать.
+type noopEventPublisher struct{}
+
+func (noopEventPublisher) Publish(context.Context, string, uuid.UUID) error { return nil }
+
 // smsServiceStubs — необязательные зависимости SmsService для теста: нулевое поле
 // получает безопасную заглушку, чтобы каждый тест указывал только то, что проверяет
 // (см. dispatch_deliver_test.go, Task 4).
@@ -87,6 +94,7 @@ type smsServiceStubs struct {
 	simFinder    SimFinder
 	deviceLookup DeviceLookup
 	dispatchTx   DispatchTx
+	events       UserEventPublisher
 }
 
 func newSmsServiceForTest(t *testing.T, stubs smsServiceStubs) *SmsService {
@@ -103,7 +111,10 @@ func newSmsServiceForTest(t *testing.T, stubs smsServiceStubs) *SmsService {
 	if stubs.signals == nil {
 		stubs.signals = &spyPublisher{}
 	}
-	return NewSmsService(stubs.smsRepo, stubs.locator, stubs.sender, stubs.simFinder, stubs.deviceLookup, stubs.dispatchTx, stubs.signals, zap.NewNop())
+	if stubs.events == nil {
+		stubs.events = noopEventPublisher{}
+	}
+	return NewSmsService(stubs.smsRepo, stubs.locator, stubs.sender, stubs.simFinder, stubs.deviceLookup, stubs.dispatchTx, stubs.signals, stubs.events, zap.NewNop())
 }
 
 // TestSend_RejectsForeignSendTarget — device_id/sim_id, не привязанные к аккаунту
@@ -127,7 +138,7 @@ func TestSend_RejectsForeignSendTarget(t *testing.T) {
 		ownSimID:     {ID: ownSimID, DeviceID: &ownDeviceID},
 		foreignSimID: {ID: foreignSimID, DeviceID: &foreignDeviceID},
 	}}
-	svc := NewSmsService(&fakeSmsRepoForDispatch{}, nil, nil, simFinder, deviceLookup, nil, nil, zap.NewNop())
+	svc := NewSmsService(&fakeSmsRepoForDispatch{}, nil, nil, simFinder, deviceLookup, nil, nil, noopEventPublisher{}, zap.NewNop())
 
 	tests := []struct {
 		name     string
@@ -164,7 +175,7 @@ func TestUpdateDeviceTook_DoesNotDispatchToUnboundDevice(t *testing.T) {
 	smsRepo := &fakeSmsRepoForUpdateTook{sms: &entity.Sms{ID: smsID, Status: entity.SmsStatusProcessing}}
 	deviceLookup := &fakeDeviceLookup{} // owners пуст — владельца устройства нет (ErrNotFound)
 	spy := &spyDispatchTx{}
-	svc := NewSmsService(smsRepo, nil, noopSender{}, nil, deviceLookup, spy, nil, zap.NewNop())
+	svc := NewSmsService(smsRepo, nil, noopSender{}, nil, deviceLookup, spy, nil, noopEventPublisher{}, zap.NewNop())
 
 	err := svc.UpdateDeviceTook(context.Background(), UpdateDeviceTookParams{
 		SmsID:    smsID,

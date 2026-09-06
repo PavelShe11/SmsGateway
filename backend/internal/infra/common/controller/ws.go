@@ -106,10 +106,12 @@ func (ws *Ws) Get(deviceID uuid.UUID) (uuid.UUID, bool) {
 }
 
 // Connection — устройство и идентичность его соединения, достаточные, чтобы снять
-// устройство с онлайна тем же фенсингом, каким его туда поставили.
+// устройство с онлайна тем же фенсингом, каким его туда поставили, и уведомить
+// владельца об изменении.
 type Connection struct {
 	DeviceID uuid.UUID
 	ConnID   uuid.UUID
+	UserID   uuid.UUID
 }
 
 // CloseAll закрывает все соединения инстанса и опустошает реестр, возвращая то, что
@@ -121,7 +123,7 @@ func (ws *Ws) CloseAll() []Connection {
 	out := make([]Connection, 0, len(ws.conns))
 	for deviceID, entry := range ws.conns {
 		entry.conn.Close()
-		out = append(out, Connection{DeviceID: deviceID, ConnID: entry.connID})
+		out = append(out, Connection{DeviceID: deviceID, ConnID: entry.connID, UserID: entry.userID})
 	}
 	ws.conns = make(map[uuid.UUID]*wsConn)
 	return out

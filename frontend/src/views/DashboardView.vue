@@ -8,7 +8,7 @@
         <template #right>
           <div style="display:flex;align-items:center;gap:8px">
             <PeriodSwitch :modelValue="stats.period" :options="periodOptions" @update:modelValue="stats.setPeriod($event)"/>
-            <AutoRefreshControl storageKey="dashboard" @refresh="refreshAll()"/>
+            <AutoRefreshControl v-if="degraded" storageKey="dashboard" @refresh="refreshAll()"/>
           </div>
         </template>
       </SectionHead>
@@ -96,10 +96,11 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useStatsStore } from '../stores/stats'
 import { useDevicesStore } from '../stores/devices'
 import { useSmsStore } from '../stores/sms'
+import { useServerEvents } from '../composables/useServerEvents'
 import { STATUS_META } from '../tokens'
 import KpiTile from '../components/ui/KpiTile.vue'
 import SectionHead from '../components/ui/SectionHead.vue'
@@ -113,6 +114,8 @@ import DashboardDeviceList from '../components/dashboard/DashboardDeviceList.vue
 const stats = useStatsStore()
 const devicesStore = useDevicesStore()
 const smsStore = useSmsStore()
+const { on, degraded } = useServerEvents()
+let unsubscribe = []
 
 const mobileTab = ref('sms')
 const mobileTabs = [
@@ -182,5 +185,13 @@ onMounted(() => {
   stats.fetch()
   if (!devicesStore.devices.length) devicesStore.fetchDevices()
   smsStore.fetchRecent()
+
+  unsubscribe.push(on('sms', () => { stats.fetch(); smsStore.fetchRecent() }))
+  unsubscribe.push(on('device', () => devicesStore.fetchDevices()))
+})
+
+onUnmounted(() => {
+  unsubscribe.forEach(off => off())
+  unsubscribe = []
 })
 </script>

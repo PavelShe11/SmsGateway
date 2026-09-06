@@ -1,7 +1,9 @@
 import axios from 'axios'
 
+export const API_BASE = import.meta.env.API_URL || globalThis.__ENV__?.API_URL || '/api'
+
 const client = axios.create({
-  baseURL: import.meta.env.API_URL || globalThis.__ENV__?.API_URL || '/api',
+  baseURL: API_BASE,
   withCredentials: true,
   headers: {
     'Content-Type': 'application/json',

@@ -21,6 +21,9 @@ vi.mock('../../stores/sms', () => ({
 vi.mock('../../composables/useToast', () => ({
   emitToast: vi.fn(),
 }))
+vi.mock('../../composables/useServerEvents', () => ({
+  useServerEvents: () => ({ on: () => () => {}, degraded: { value: false } }),
+}))
 
 import { getDevice, reconnectDevice } from '../../api/devices'
 import DeviceDetailView from '../DeviceDetailView.vue'

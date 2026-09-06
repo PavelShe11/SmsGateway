@@ -11,7 +11,7 @@
     <div class="az-filter-row" style="padding:8px 16px;border-bottom:1px solid #242424;display:flex;gap:8px;align-items:center">
       <BaseInput v-model="q" icon="search" placeholder="Поиск по имени или ID..." :style="{ width: '280px' }"/>
       <span class="hide-mobile" style="flex:1"/>
-      <AutoRefreshControl storageKey="devices" @refresh="store.fetchDevices()"/>
+      <AutoRefreshControl v-if="degraded" storageKey="devices" @refresh="store.fetchDevices()"/>
       <BaseButton variant="secondary" icon="refresh" @click="store.fetchDevices()">Обновить</BaseButton>
     </div>
 
@@ -121,9 +121,10 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, reactive } from 'vue'
+import { ref, computed, onMounted, onUnmounted, reactive } from 'vue'
 import { useRouter } from 'vue-router'
 import { useDevicesStore } from '../stores/devices'
+import { useServerEvents } from '../composables/useServerEvents'
 import BindDeviceModal from '../components/devices/BindDeviceModal.vue'
 import BaseButton from '../components/ui/BaseButton.vue'
 import BaseInput from '../components/ui/BaseInput.vue'
@@ -139,6 +140,8 @@ import { emitToast } from '../composables/useToast'
 const store = useDevicesStore()
 const router = useRouter()
 const showModal = ref(false)
+const { on, degraded } = useServerEvents()
+let unsubscribe = []
 
 const balancerStrategy = ref(localStorage.getItem('balancer.strategy') || 'random')
 const balancerWeights  = ref({})
@@ -302,5 +305,12 @@ async function doDelete() {
 onMounted(() => {
   store.fetchDevices()
   try { balancerWeights.value = JSON.parse(localStorage.getItem('balancer.weights') || '{}') } catch {}
+
+  unsubscribe.push(on('device', () => store.fetchDevices()))
+})
+
+onUnmounted(() => {
+  unsubscribe.forEach(off => off())
+  unsubscribe = []
 })
 </script>

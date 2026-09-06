@@ -110,7 +110,7 @@ func (s *handSender) SendSmsTask(_ uuid.UUID, sms *entity.Sms) error {
 }
 
 func newHandTestService(repo SmsRepository, sender SmsSender) *SmsService {
-	return NewSmsService(repo, nil, sender, nil, nil, nil, nil, zap.NewNop())
+	return NewSmsService(repo, nil, sender, nil, nil, nil, nil, noopEventPublisher{}, zap.NewNop())
 }
 
 // --- hand: тесты ---
@@ -271,7 +271,7 @@ func TestDispatchForDevice_ResendsBeforeNewPass(t *testing.T) {
 	sender := &handSender{order: order}
 	store := &passStore{order: order}
 	userID := uuid.New()
-	svc := NewSmsService(repo, nil, sender, nil, nil, store, nil, zap.NewNop())
+	svc := NewSmsService(repo, nil, sender, nil, nil, store, nil, noopEventPublisher{}, zap.NewNop())
 
 	svc.DispatchForDevice(context.Background(), &entity.Device{ID: uuid.New(), UserID: &userID})
 
@@ -288,7 +288,7 @@ func TestDispatchForDevice_UnboundGetsNothing(t *testing.T) {
 	repo.handed = []*entity.Sms{{ID: uuid.New()}} // будь путь открыт — было бы что слать
 	sender := &handSender{}
 	store := &passStore{}
-	svc := NewSmsService(repo, nil, sender, nil, nil, store, nil, zap.NewNop())
+	svc := NewSmsService(repo, nil, sender, nil, nil, store, nil, noopEventPublisher{}, zap.NewNop())
 
 	svc.DispatchForDevice(context.Background(), &entity.Device{ID: uuid.New(), UserID: nil})
 

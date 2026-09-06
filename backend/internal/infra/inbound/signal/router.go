@@ -2,6 +2,7 @@ package signal
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres"
 	"github.com/PavelShe11/SmsGateway/backend/internal/service"
@@ -61,7 +62,13 @@ func NewRouter(d RouterDeps) *Router {
 	}
 }
 
-func (r *Router) Handle(ctx context.Context, p postgres.SignalPayload) {
+func (r *Router) Handle(ctx context.Context, payload []byte) {
+	var p postgres.SignalPayload
+	if err := json.Unmarshal(payload, &p); err != nil {
+		r.log.Warn("invalid signal payload", zap.String("payload", string(payload)), zap.Error(err))
+		return
+	}
+
 	switch p.Kind {
 	case service.SignalKick:
 		r.hub.Kick(p.DeviceID)

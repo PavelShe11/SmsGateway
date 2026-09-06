@@ -3,7 +3,7 @@
 
     <Teleport to="#az-topbar-extra">
       <template v-if="!actionsCompact">
-        <AutoRefreshControl storageKey="device-detail" @refresh="load()"/>
+        <AutoRefreshControl v-if="degraded" storageKey="device-detail" @refresh="load()"/>
         <BaseButton variant="secondary" icon="refresh" @click="load()">Обновить</BaseButton>
       </template>
       <template v-else>
@@ -25,7 +25,7 @@
               Обновить
             </div>
             <div style="height:1px;background:#2E2E2E;margin:2px 0"/>
-            <AutoRefreshControl storageKey="device-detail" menu @refresh="load()"/>
+            <AutoRefreshControl v-if="degraded" storageKey="device-detail" menu @refresh="load()"/>
           </div>
         </Teleport>
       </template>
@@ -237,6 +237,7 @@ import { useDevicesStore } from '../stores/devices'
 import { useSmsStore } from '../stores/sms'
 import { getDevice, reconnectDevice } from '../api/devices'
 import { getUserSettings } from '../api/user'
+import { useServerEvents } from '../composables/useServerEvents'
 import { STATUS_META } from '../tokens'
 import KpiTile from '../components/ui/KpiTile.vue'
 import SectionHead from '../components/ui/SectionHead.vue'
@@ -253,6 +254,8 @@ const route = useRoute()
 const router = useRouter()
 const store = useDevicesStore()
 const smsStore = useSmsStore()
+const { on, degraded } = useServerEvents()
+let unsubscribe = []
 
 const d = ref(null)
 const saving = ref(false)
@@ -480,9 +483,14 @@ onMounted(() => {
   getUserSettings().then(({ data }) => { balancerStrategy.value = data.balancer_strategy }).catch(() => {})
   smsStore.fetchRecent()
   document.addEventListener('click', onDocClickOverflow, { capture: true })
+
+  unsubscribe.push(on('sms', () => load()))
+  unsubscribe.push(on('device', () => load()))
 })
 
 onBeforeUnmount(() => {
   document.removeEventListener('click', onDocClickOverflow, { capture: true })
+  unsubscribe.forEach(off => off())
+  unsubscribe = []
 })
 </script>

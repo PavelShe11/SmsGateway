@@ -3,6 +3,7 @@ package http
 import (
 	"context"
 	"net/http"
+	"time"
 
 	_ "github.com/PavelShe11/SmsGateway/backend/docs"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/http/handler"
@@ -32,6 +33,7 @@ func NewRouter(
 	wsHandler *handler.WsHandler,
 	connectHandler *handler.ConnectHandler,
 	userHandler *handler.UserHandler,
+	eventsHandler *handler.EventsHandler,
 ) *Router {
 	g := gin.Default()
 	g.Use(ipRateLimitMiddleware)
@@ -127,12 +129,33 @@ func NewRouter(
 
 	g.GET("/stats", apiKeyAuthMiddleware, sessionAuthMiddleware, userRateLimitMiddleware, statsHandler.Get)
 
+	// userRateLimit сюда не вешаем: лимит в rps не имеет смысла для соединения,
+	// которое открывается один раз и висит минутами. Глобальный IP-лимит остаётся —
+	// открытие стрима это один запрос, в burst он укладывается с запасом.
+	// deviceToken/apiKey не нужны: EventSource умеет отправлять только cookie.
+	g.GET("/events", sessionAuthMiddleware, eventsHandler.Stream)
+
 	g.POST("/connect/:id", connectHandler.Handle)
 
 	g.GET("/ws", deviceTokenMiddleware, wsHandler.ServeWS)
 
 	return &Router{
-		srv: &http.Server{Handler: g},
+		// Таймауты обязательны: без них клиент, открывший соединение и замолчавший,
+		// держит горутину до перезапуска процесса (slowloris).
+		//
+		// Два маршрута живут дольше WriteTimeout и делают это законно:
+		//   /ws     — после Hijack при WebSocket-upgrade таймауты http.Server на
+		//             соединение не действуют вовсе, сокет держит собственные
+		//             дедлайны (controller.writeDeadline).
+		//   /events — SSE-стрим снимает дедлайн записи точечно, через
+		//             http.ResponseController, а не отключением его для всех.
+		srv: &http.Server{
+			Handler:           g,
+			ReadHeaderTimeout: 10 * time.Second,
+			ReadTimeout:       30 * time.Second,
+			WriteTimeout:      30 * time.Second,
+			IdleTimeout:       120 * time.Second,
+		},
 	}
 }
 

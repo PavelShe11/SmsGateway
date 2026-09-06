@@ -2,10 +2,8 @@ package signal
 
 import (
 	"context"
-	"encoding/json"
 	"time"
 
-	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres"
 	"github.com/jackc/pgx/v5"
 	"go.uber.org/zap"
 )
@@ -15,9 +13,10 @@ const (
 	reconnectMax = 30 * time.Second
 )
 
-// Handler — то, что делает с разобранным сигналом слой выше (Router).
+// Handler — то, что делает с сырым payload слой выше. Listener не разбирает
+// содержимое: каналов теперь два, и формат payload у них разный.
 type Handler interface {
-	Handle(ctx context.Context, p postgres.SignalPayload)
+	Handle(ctx context.Context, payload []byte)
 }
 
 // Listener владеет отдельным соединением с базой: LISTEN живёт в сессии, а
@@ -25,12 +24,20 @@ type Handler interface {
 // раздавало бы её случайным запросам.
 type Listener struct {
 	dsn     string
+	channel string
 	handler Handler
 	log     *zap.Logger
 }
 
-func NewListener(dsn string, handler Handler, log *zap.Logger) *Listener {
-	return &Listener{dsn: dsn, handler: handler, log: log.Named("signal-listener")}
+func NewListener(dsn, channel string, handler Handler, log *zap.Logger) *Listener {
+	return &Listener{
+		dsn:     dsn,
+		channel: channel,
+		handler: handler,
+		// Канал — в поля логгера: с двумя подписками сообщения без имени канала
+		// перестают различаться.
+		log: log.Named("signal-listener").With(zap.String("channel", channel)),
+	}
 }
 
 // Run возвращается только по отмене контекста. Любая ошибка соединения — не выход,
@@ -69,25 +76,20 @@ func (l *Listener) listen(ctx context.Context) (connected bool, err error) {
 	}
 	defer conn.Close(context.Background())
 
-	if _, err := conn.Exec(ctx, "LISTEN "+postgres.SignalChannel); err != nil {
+	if _, err := conn.Exec(ctx, "LISTEN "+pgx.Identifier{l.channel}.Sanitize()); err != nil {
 		return false, err
 	}
-	l.log.Info("listening for signals", zap.String("channel", postgres.SignalChannel))
+	l.log.Info("listening for signals")
 
 	for {
 		n, err := conn.WaitForNotification(ctx)
 		if err != nil {
 			return true, err
 		}
-		var p postgres.SignalPayload
-		if err := json.Unmarshal([]byte(n.Payload), &p); err != nil {
-			l.log.Warn("invalid signal payload", zap.String("payload", n.Payload), zap.Error(err))
-			continue
-		}
 		// В отдельной горутине: обработка пишет в сокет с дедлайном записи в 10s
 		// (controller.writeDeadline), и синхронный вызов останавливал бы приём
 		// остальных сигналов на всё это время. Контекст отвязан от отмены — сигнал,
 		// взятый в работу, дорабатывается даже если инстанс уже останавливается.
-		go l.handler.Handle(context.WithoutCancel(ctx), p)
+		go l.handler.Handle(context.WithoutCancel(ctx), []byte(n.Payload))
 	}
 }

@@ -793,6 +793,27 @@ paths:
       summary: Создание ссылки для подключения устройства
       tags:
       - devices
+  /events:
+    get:
+      description: 'Держит соединение открытым и присылает уведомления об изменениях:
+        `sms` и `device`. Данные в кадрах не передаются — по событию клиент перечитывает
+        соответствующий REST-эндпоинт.'
+      produces:
+      - text/event-stream
+      responses:
+        "200":
+          description: поток кадров text/event-stream
+          schema:
+            type: string
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      summary: Поток событий панели (SSE)
+      tags:
+      - events
   /sms:
     get:
       description: Счётчики (counters) считаются по всем SMS аккаунта и не зависят

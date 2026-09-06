@@ -17,7 +17,7 @@ import (
 // *service.DeviceService удовлетворяет ему неявно.
 type WsDeviceService interface {
 	Connect(ctx context.Context, device *entity.Device, userID, connID uuid.UUID) error
-	Disconnect(ctx context.Context, deviceID, connID uuid.UUID) (bool, error)
+	Disconnect(ctx context.Context, deviceID, connID, userID uuid.UUID) (bool, error)
 }
 
 // WsSmsDispatcher — интерфейс, нужный WsHandler, чтобы на подключении устройства сначала
@@ -128,7 +128,7 @@ func (h *WsHandler) ServeWS(c *gin.Context) {
 	if h.controller.Disconnect(device.ID, conn) {
 		// Соединение уже разорвано, и request-контекст к этому моменту может быть
 		// отменён — снятие онлайна не должно зависеть от его живости.
-		if _, err := h.deviceSvc.Disconnect(context.WithoutCancel(ctx), device.ID, connID); err != nil {
+		if _, err := h.deviceSvc.Disconnect(context.WithoutCancel(ctx), device.ID, connID, session.UserID); err != nil {
 			h.log.Error("device disconnect failed", zap.String("device_id", device.ID.String()), zap.Error(err))
 		}
 	}

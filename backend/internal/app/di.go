@@ -12,6 +12,7 @@ import (
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/http/handler"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/http/middleware"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/signal"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/userevent"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/ws"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres/repo"
@@ -41,6 +42,10 @@ type diContainer struct {
 	signalPublisher *postgres.SignalPublisher
 	signalListener  *signal.Listener
 
+	userEventPublisher *postgres.UserEventPublisher
+	eventBus           *controller.EventBus
+	userEventListener  *signal.Listener
+
 	authService   *service.AuthService
 	smsService    *service.SmsService
 	apiKeyService *service.ApiKeyService
@@ -62,6 +67,7 @@ type diContainer struct {
 	statsHandler   *handler.StatsHandler
 	connectHandler *handler.ConnectHandler
 	userHandler    *handler.UserHandler
+	eventsHandler  *handler.EventsHandler
 
 	emailSender *sender.Email
 }
@@ -215,7 +221,8 @@ func (d *diContainer) SignalListener() *signal.Listener {
 			Devices: d.DeviceService(),
 			Log:     d.Logger(),
 		})
-		d.signalListener = signal.NewListener(postgres.DSN(d.Config().DB), router, d.Logger())
+		d.signalListener = signal.NewListener(
+			postgres.DSN(d.Config().DB), postgres.SignalChannel, router, d.Logger())
 
 		ctx, cancel := context.WithCancel(context.Background())
 		go d.signalListener.Run(ctx)
@@ -225,6 +232,43 @@ func (d *diContainer) SignalListener() *signal.Listener {
 		})
 	}
 	return d.signalListener
+}
+
+func (d *diContainer) UserEventPublisher() *postgres.UserEventPublisher {
+	if d.userEventPublisher == nil {
+		d.userEventPublisher = postgres.NewUserEventPublisher(d.DB())
+	}
+	return d.userEventPublisher
+}
+
+func (d *diContainer) EventBus() *controller.EventBus {
+	if d.eventBus == nil {
+		d.eventBus = controller.NewEventBus()
+	}
+	return d.eventBus
+}
+
+func (d *diContainer) EventsHandler() *handler.EventsHandler {
+	if d.eventsHandler == nil {
+		d.eventsHandler = handler.NewEventsHandler(d.EventBus(), d.Logger())
+	}
+	return d.eventsHandler
+}
+
+func (d *diContainer) UserEventListener() *signal.Listener {
+	if d.userEventListener == nil {
+		router := userevent.NewRouter(d.EventBus(), d.Logger())
+		d.userEventListener = signal.NewListener(
+			postgres.DSN(d.Config().DB), postgres.UserEventChannel, router, d.Logger())
+
+		ctx, cancel := context.WithCancel(context.Background())
+		go d.userEventListener.Run(ctx)
+		closer.Add("user-event-listener", func(_ context.Context) error {
+			cancel()
+			return nil
+		})
+	}
+	return d.userEventListener
 }
 
 func (d *diContainer) SmsService() *service.SmsService {
@@ -237,6 +281,7 @@ func (d *diContainer) SmsService() *service.SmsService {
 			d.DeviceRepo(),
 			d.DispatchRepo(),
 			d.SignalPublisher(),
+			d.UserEventPublisher(),
 			d.Logger())
 	}
 	return d.smsService
@@ -326,6 +371,7 @@ func (d *diContainer) DeviceService() *service.DeviceService {
 			SessionRepo: d.DeviceSessionRepo(),
 			UserRepo:    d.UserRepo(),
 			Locator:     d.WsController(),
+			Events:      d.UserEventPublisher(),
 			InstanceID:  d.Config().App.InstanceID,
 			PanelURL:    d.Config().HTTP.PanelURL,
 			Version:     d.Config().App.Version,
@@ -401,8 +447,9 @@ func (d *diContainer) ConnectHandler() *handler.ConnectHandler {
 
 func (d *diContainer) WsHandler() *handler.WsHandler {
 	if d.wsHandler == nil {
-		d.WsRouter()       // побочный эффект: регистрирует обработчики событий в WsController.On(...)
-		d.SignalListener() // побочный эффект: запускает LISTEN на device_signal и его переподключение
+		d.WsRouter()          // побочный эффект: регистрирует обработчики событий в WsController.On(...)
+		d.SignalListener()    // побочный эффект: запускает LISTEN на device_signal и его переподключение
+		d.UserEventListener() // побочный эффект: запускает LISTEN на user_event и его переподключение
 		d.wsHandler = handler.NewWsHandler(
 			d.DeviceService(),
 			d.SmsService(),
@@ -447,11 +494,12 @@ func (d *diContainer) Router() *http.Router {
 			d.WsHandler(),
 			d.ConnectHandler(),
 			d.UserHandler(),
+			d.EventsHandler(),
 		)
 		closer.Add("http-server", r.Stop)
 		closer.Add("ws-connections", func(ctx context.Context) error {
 			for _, c := range d.WsController().CloseAll() {
-				if _, err := d.DeviceService().Disconnect(ctx, c.DeviceID, c.ConnID); err != nil {
+				if _, err := d.DeviceService().Disconnect(ctx, c.DeviceID, c.ConnID, c.UserID); err != nil {
 					d.Logger().Warn("set device offline on shutdown failed",
 						zap.String("device_id", c.DeviceID.String()), zap.Error(err))
 				}

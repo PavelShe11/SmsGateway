@@ -43,7 +43,7 @@
       <BaseSelect v-model="dirFilter" :options="dirOptions"/>
       <BaseSelect v-model="deviceFilter" :options="deviceFilterOptions"/>
       <span class="hide-mobile" style="flex:1"/>
-      <AutoRefreshControl storageKey="sms" @refresh="sms.fetchSms()"/>
+      <AutoRefreshControl v-if="degraded" storageKey="sms" @refresh="sms.fetchSms()"/>
       <BaseButton variant="secondary" icon="refresh" @click="sms.fetchSms()">Обновить</BaseButton>
     </div>
 
@@ -209,6 +209,7 @@
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { useSmsStore } from '../stores/sms'
 import { useDevicesStore } from '../stores/devices'
+import { useServerEvents } from '../composables/useServerEvents'
 import { STATUS_META } from '../tokens'
 import BaseButton from '../components/ui/BaseButton.vue'
 import BaseInput from '../components/ui/BaseInput.vue'
@@ -225,6 +226,8 @@ import { emitToast } from '../composables/useToast'
 
 const sms = useSmsStore()
 const devicesStore = useDevicesStore()
+const { on, degraded } = useServerEvents()
+let unsubscribe = []
 
 const tableContainer = ref(null)
 let ro = null
@@ -544,9 +547,13 @@ onMounted(() => {
   ro = new ResizeObserver(recalcPageSize)
   ro.observe(tableContainer.value)
   recalcPageSize()
+
+  unsubscribe.push(on('sms', () => sms.fetchSms()))
 })
 
 onUnmounted(() => {
   ro?.disconnect()
+  unsubscribe.forEach(off => off())
+  unsubscribe = []
 })
 </script>

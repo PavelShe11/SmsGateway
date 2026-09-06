@@ -80,7 +80,7 @@ func TestEditDevice_QueueCapacityOutOfRange(t *testing.T) {
 func TestEditDevice_QueueCapacityBoundsAccepted(t *testing.T) {
 	for _, capacity := range []int32{1, 200} {
 		repo := &fakeDeviceRepoUpdateSettings{}
-		svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Notifier: &fakeConnectionNotifier{}, Signals: &spyPublisher{}, Log: zap.NewNop()})
+		svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Notifier: &fakeConnectionNotifier{}, Signals: &spyPublisher{}, Events: noopEventPublisher{}, Log: zap.NewNop()})
 
 		if _, err := svc.EditDevice(context.Background(), uuid.New(), uuid.New(), nil, nil, nil, &capacity, nil); err != nil {
 			t.Fatalf("capacity=%d: unexpected error %v", capacity, err)
@@ -95,7 +95,7 @@ func TestEditDevice_QueueCapacityBoundsAccepted(t *testing.T) {
 // применить проверку границ (иначе PATCH с одним is_active падал бы с 400 на пустом месте).
 func TestEditDevice_QueueCapacityOmittedSkipsValidation(t *testing.T) {
 	repo := &fakeDeviceRepoUpdateSettings{}
-	svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Log: zap.NewNop()})
+	svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Events: noopEventPublisher{}, Log: zap.NewNop()})
 
 	if _, err := svc.EditDevice(context.Background(), uuid.New(), uuid.New(), nil, nil, nil, nil, nil); err != nil {
 		t.Fatalf("nil capacity must not trigger the bounds check, got %v", err)
@@ -125,7 +125,7 @@ func TestEditDevice_RejectsWeightOutOfRange(t *testing.T) {
 func TestEditDevice_AcceptsWeightBounds(t *testing.T) {
 	for _, weight := range []int32{1, 100} {
 		repo := &fakeDeviceRepoUpdateSettings{}
-		svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Notifier: &fakeConnectionNotifier{}, Log: zap.NewNop()})
+		svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Notifier: &fakeConnectionNotifier{}, Events: noopEventPublisher{}, Log: zap.NewNop()})
 
 		if _, err := svc.EditDevice(context.Background(), uuid.New(), uuid.New(), nil, nil, nil, nil, &weight); err != nil {
 			t.Fatalf("вес %d должен приниматься: %v", weight, err)
@@ -142,7 +142,7 @@ func TestEditDevice_WeightDoesNotReachDevice(t *testing.T) {
 	deviceID := uuid.New()
 	repo := &fakeDeviceRepoUpdateSettings{}
 	notifier := &fakeConnectionNotifier{}
-	svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Notifier: notifier, PanelURL: "http://panel.local", Version: "1.0.0", Log: zap.NewNop()})
+	svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Notifier: notifier, PanelURL: "http://panel.local", Version: "1.0.0", Events: noopEventPublisher{}, Log: zap.NewNop()})
 
 	weight := int32(5)
 	if _, err := svc.EditDevice(context.Background(), deviceID, uuid.New(), nil, nil, nil, nil, &weight); err != nil {
@@ -166,7 +166,7 @@ func TestEditDevice_PushesStateAndConfigOnChange(t *testing.T) {
 	deviceID := uuid.New()
 	repo := &fakeDeviceRepoUpdateSettings{}
 	signals := &spyPublisher{}
-	svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Signals: signals, PanelURL: "http://panel.local", Version: "1.0.0", Log: zap.NewNop()})
+	svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Signals: signals, PanelURL: "http://panel.local", Version: "1.0.0", Events: noopEventPublisher{}, Log: zap.NewNop()})
 
 	isActive := true
 	capacity := int32(50)
@@ -183,7 +183,7 @@ func TestEditDevice_PushesStateAndConfigOnChange(t *testing.T) {
 func TestEditDevice_OtherFieldsDoNotPushAnything(t *testing.T) {
 	repo := &fakeDeviceRepoUpdateSettings{}
 	notifier := &fakeConnectionNotifier{}
-	svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Notifier: notifier, PanelURL: "http://panel.local", Version: "1.0.0", Log: zap.NewNop()})
+	svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Notifier: notifier, PanelURL: "http://panel.local", Version: "1.0.0", Events: noopEventPublisher{}, Log: zap.NewNop()})
 
 	name := "phone"
 	if _, err := svc.EditDevice(context.Background(), uuid.New(), uuid.New(), nil, nil, &name, nil, nil); err != nil {
@@ -204,7 +204,7 @@ func TestDeviceService_Connect_SetsOnlineAndPushesConfigAndState(t *testing.T) {
 	notifier := &fakeConnectionNotifier{}
 	svc := NewDeviceService(DeviceDeps{
 		DeviceRepo: repo, Notifier: notifier,
-		InstanceID: "test-instance", PanelURL: "http://panel.local", Version: "1.0.0", Log: zap.NewNop(),
+		InstanceID: "test-instance", PanelURL: "http://panel.local", Version: "1.0.0", Events: noopEventPublisher{}, Log: zap.NewNop(),
 	})
 
 	device := &entity.Device{ID: deviceID, IsActive: true}
@@ -320,7 +320,7 @@ func TestBindDeviceByID_SameAccountRebind_ReusesDeviceRow(t *testing.T) {
 	deviceRepo := &fakeDeviceRepoForBind{byAndroidID: &entity.Device{ID: existingDeviceID, AndroidID: &androidID}}
 	sessionRepo := &fakeSessionRepoForBind{}
 	svc := NewDeviceService(DeviceDeps{
-		DeviceRepo: deviceRepo, BindingRepo: bindingRepo, SessionRepo: sessionRepo, Log: zap.NewNop(),
+		DeviceRepo: deviceRepo, BindingRepo: bindingRepo, SessionRepo: sessionRepo, Events: noopEventPublisher{}, Log: zap.NewNop(),
 	})
 
 	device, token, err := svc.BindDeviceByID(context.Background(), bindingSession.ID, "My phone", "abc123")
@@ -429,7 +429,7 @@ func TestUnbindDevice_NoHistory_HardDeletes(t *testing.T) {
 	signals := &spyPublisher{}
 	svc := NewDeviceService(DeviceDeps{
 		DeviceRepo: deviceRepo, SimRepo: simRepo, SmsRepo: smsRepo,
-		UserRepo: userRepo, Signals: signals, Log: zap.NewNop(),
+		UserRepo: userRepo, Signals: signals, Events: noopEventPublisher{}, Log: zap.NewNop(),
 	})
 
 	err := svc.UnbindDevice(context.Background(), deviceID, userID)
@@ -455,7 +455,7 @@ func TestUnbindDevice_WithHistory_RetainsAndAppliesStrategy(t *testing.T) {
 	signals := &spyPublisher{}
 	svc := NewDeviceService(DeviceDeps{
 		DeviceRepo: deviceRepo, SimRepo: simRepo, SmsRepo: smsRepo,
-		UserRepo: userRepo, Signals: signals, Log: zap.NewNop(),
+		UserRepo: userRepo, Signals: signals, Events: noopEventPublisher{}, Log: zap.NewNop(),
 	})
 
 	err := svc.UnbindDevice(context.Background(), deviceID, userID)
@@ -487,7 +487,7 @@ func TestUnbindDevice_PendingUntakenSms_CancelStrategy_PreventsHardDelete(t *tes
 	signals := &spyPublisher{}
 	svc := NewDeviceService(DeviceDeps{
 		DeviceRepo: deviceRepo, SimRepo: simRepo, SmsRepo: smsRepo,
-		UserRepo: userRepo, Signals: signals, Log: zap.NewNop(),
+		UserRepo: userRepo, Signals: signals, Events: noopEventPublisher{}, Log: zap.NewNop(),
 	})
 
 	err := svc.UnbindDevice(context.Background(), deviceID, userID)
@@ -516,7 +516,7 @@ func TestUnbindDevice_PendingUntakenSms_ReassignStrategy_AllowsHardDelete(t *tes
 	signals := &spyPublisher{}
 	svc := NewDeviceService(DeviceDeps{
 		DeviceRepo: deviceRepo, SimRepo: simRepo, SmsRepo: smsRepo,
-		UserRepo: userRepo, Signals: signals, Log: zap.NewNop(),
+		UserRepo: userRepo, Signals: signals, Events: noopEventPublisher{}, Log: zap.NewNop(),
 	})
 
 	err := svc.UnbindDevice(context.Background(), deviceID, userID)
@@ -546,7 +546,7 @@ func TestUnbindDevice_CascadesReleaseToItsSims(t *testing.T) {
 	signals := &spyPublisher{}
 	svc := NewDeviceService(DeviceDeps{
 		DeviceRepo: deviceRepo, SimRepo: simStore, SmsRepo: smsRepo,
-		UserRepo: userRepo, Signals: signals, Log: zap.NewNop(),
+		UserRepo: userRepo, Signals: signals, Events: noopEventPublisher{}, Log: zap.NewNop(),
 	})
 
 	err := svc.UnbindDevice(context.Background(), deviceID, userID)
@@ -836,7 +836,7 @@ func (f *fakeDeviceRepoUpdateSettings) FindByID(_ context.Context, _, _ uuid.UUI
 func editWithBefore(t *testing.T, before *entity.Device, isActive *bool, capacity *int32) bool {
 	t.Helper()
 	repo := &fakeDeviceRepoUpdateSettings{before: before}
-	svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Signals: &spyPublisher{}, Log: zap.NewNop()})
+	svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Signals: &spyPublisher{}, Events: noopEventPublisher{}, Log: zap.NewNop()})
 	dispatchNeeded, err := svc.EditDevice(context.Background(), uuid.New(), uuid.New(), isActive, nil, nil, capacity, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -890,7 +890,7 @@ func TestEditDevice_ActivationWithGrowthIsOneReason(t *testing.T) {
 func TestEditDevice_UnrelatedFieldsNeedNoDispatch(t *testing.T) {
 	name := "новое имя"
 	repo := &fakeDeviceRepoUpdateSettings{before: &entity.Device{IsActive: true, QueueCapacity: 30}}
-	svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Notifier: &fakeConnectionNotifier{}, Log: zap.NewNop()})
+	svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Notifier: &fakeConnectionNotifier{}, Events: noopEventPublisher{}, Log: zap.NewNop()})
 
 	dispatchNeeded, err := svc.EditDevice(context.Background(), uuid.New(), uuid.New(), nil, nil, &name, nil, nil)
 	if err != nil {

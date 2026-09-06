@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { sendCode, verifyCode, logout as apiLogout } from '../api/auth'
 import { checkSession as apiCheckSession } from '../api/user'
+import { closeEventStream } from '../composables/useServerEvents'
 
 export const useAuthStore = defineStore('auth', () => {
   const isAuthenticated = ref(false)
@@ -53,6 +54,7 @@ export const useAuthStore = defineStore('auth', () => {
       isAuthenticated.value = false
       email.value = ''
       localStorage.removeItem('user_email')
+      closeEventStream()
     }
   }
 

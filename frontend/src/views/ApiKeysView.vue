@@ -8,7 +8,7 @@
         <div style="font-size:12px;color:#666666;margin-top:2px">Используйте для отправки SMS через HTTP API.</div>
       </div>
       <div style="display:flex;align-items:center;gap:8px">
-        <AutoRefreshControl storageKey="api-keys" @refresh="store.fetchKeys()"/>
+        <BaseButton variant="secondary" icon="refresh" @click="store.fetchKeys()">Обновить</BaseButton>
         <BaseButton variant="primary" icon="plus" @click="creating = true" :disabled="creating">Создать ключ</BaseButton>
       </div>
     </div>
@@ -127,7 +127,6 @@ import EmptyState from '../components/ui/EmptyState.vue'
 import JbModal from '../components/ui/JbModal.vue'
 import JbConfirm from '../components/ui/JbConfirm.vue'
 import AppIcon from '../components/ui/AppIcon.vue'
-import AutoRefreshControl from '../components/ui/AutoRefreshControl.vue'
 import { emitToast } from '../composables/useToast'
 
 const store = useApiKeysStore()

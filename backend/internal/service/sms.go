@@ -139,11 +139,23 @@ type SmsService struct {
 	deviceLookup DeviceLookup
 	dispatchTx   DispatchTx
 	signals      SignalPublisher
+	events       UserEventPublisher
 	log          *zap.Logger
 }
 
-func NewSmsService(smsRepo SmsRepository, locator DeviceLocator, sender SmsSender, simFinder SimFinder, deviceLookup DeviceLookup, dispatchTx DispatchTx, signals SignalPublisher, log *zap.Logger) *SmsService {
-	return &SmsService{smsRepo: smsRepo, locator: locator, sender: sender, simFinder: simFinder, deviceLookup: deviceLookup, dispatchTx: dispatchTx, signals: signals, log: log.Named("sms-service")}
+func NewSmsService(smsRepo SmsRepository, locator DeviceLocator, sender SmsSender, simFinder SimFinder, deviceLookup DeviceLookup, dispatchTx DispatchTx, signals SignalPublisher, events UserEventPublisher, log *zap.Logger) *SmsService {
+	return &SmsService{smsRepo: smsRepo, locator: locator, sender: sender, simFinder: simFinder, deviceLookup: deviceLookup, dispatchTx: dispatchTx, signals: signals, events: events, log: log.Named("sms-service")}
+}
+
+// notifyUser сообщает панели пользователя, что состав или статусы его SMS
+// изменились. Ошибка только логируется: операция уже состоялась, откатывать её
+// из-за недоставленного уведомления нечего, а панель всё равно имеет ручное
+// обновление и переподключение стрима.
+func (s *SmsService) notifyUser(ctx context.Context, userID uuid.UUID) {
+	if err := s.events.Publish(ctx, EventSms, userID); err != nil {
+		s.log.Warn("publish sms event failed",
+			zap.String("user_id", userID.String()), zap.Error(err))
+	}
 }
 
 // Send создаёт новое исходящее SMS со статусом pending. fromPhoneNumber — альтернативный
@@ -194,6 +206,8 @@ func (s *SmsService) Send(
 
 	// Триггер 1 (§5): создана SMS — появилась работа, проход обязан пойти.
 	s.DispatchForUser(ctx, userID)
+
+	s.notifyUser(ctx, userID)
 
 	return created.ID, nil
 }
@@ -282,7 +296,11 @@ func (s *SmsService) UpdateStatus(ctx context.Context, id, userID uuid.UUID, sta
 			return err
 		}
 	}
-	return s.smsRepo.UpdateStatus(ctx, id, userID, status, errMsg)
+	if err := s.smsRepo.UpdateStatus(ctx, id, userID, status, errMsg); err != nil {
+		return err
+	}
+	s.notifyUser(ctx, userID)
+	return nil
 }
 
 // canCancel — граница §14. Проставленный handed_at означает, что телефон о задаче,
@@ -312,7 +330,11 @@ func (s *SmsService) canCancel(ctx context.Context, sms *entity.Sms) error {
 
 // Delete удаляет SMS.
 func (s *SmsService) Delete(ctx context.Context, id, userID uuid.UUID) error {
-	return s.smsRepo.Delete(ctx, id, userID)
+	if err := s.smsRepo.Delete(ctx, id, userID); err != nil {
+		return err
+	}
+	s.notifyUser(ctx, userID)
+	return nil
 }
 
 // List возвращает список SMS с пагинацией.
@@ -351,6 +373,7 @@ func (s *SmsService) UpdateDeviceTook(ctx context.Context, params UpdateDeviceTo
 	if err := s.smsRepo.UpdateDeviceTook(ctx, params.SmsID, params.DeviceID, simTookID, params.Status, params.Error); err != nil {
 		return err
 	}
+	s.notifyUser(ctx, params.UserID)
 
 	// Триггер 2 (§5): место освобождает только отчёт об окончании работы телефона над
 	// SMS. processing места не освобождает — и pending, и processing входят в занятые
@@ -392,10 +415,22 @@ func (s *SmsService) resolveSimTookID(ctx context.Context, deviceID uuid.UUID, s
 
 // CreateIncoming создаёт запись входящего SMS.
 func (s *SmsService) CreateIncoming(ctx context.Context, userID, deviceID uuid.UUID, simID *uuid.UUID, phone, message string) (*entity.Sms, error) {
-	return s.smsRepo.CreateIncoming(ctx, userID, deviceID, simID, phone, message)
+	sms, err := s.smsRepo.CreateIncoming(ctx, userID, deviceID, simID, phone, message)
+	if err != nil {
+		return nil, err
+	}
+	s.notifyUser(ctx, userID)
+	return sms, nil
 }
 
 // CreateIncomingBatch создаёт несколько входящих SMS за раз.
+//
+// Одно событие на весь батч, а не на элемент: уведомление идемпотентно, и приём
+// полусотни входящих не должен превращаться в полсотни перечитываний.
 func (s *SmsService) CreateIncomingBatch(ctx context.Context, userID, deviceID uuid.UUID, items []IncomingItem) error {
-	return s.smsRepo.CreateIncomingBatch(ctx, userID, deviceID, items)
+	if err := s.smsRepo.CreateIncomingBatch(ctx, userID, deviceID, items); err != nil {
+		return err
+	}
+	s.notifyUser(ctx, userID)
+	return nil
 }

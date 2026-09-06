@@ -683,6 +683,37 @@ const docTemplate = `{
                 }
             }
         },
+        "/events": {
+            "get": {
+                "security": [
+                    {
+                        "sessionAuth": []
+                    }
+                ],
+                "description": "Держит соединение открытым и присылает уведомления об изменениях: ` + "`" + `sms` + "`" + ` и ` + "`" + `device` + "`" + `. Данные в кадрах не передаются — по событию клиент перечитывает соответствующий REST-эндпоинт.",
+                "produces": [
+                    "text/event-stream"
+                ],
+                "tags": [
+                    "events"
+                ],
+                "summary": "Поток событий панели (SSE)",
+                "responses": {
+                    "200": {
+                        "description": "поток кадров text/event-stream",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/sms": {
             "get": {
                 "security": [

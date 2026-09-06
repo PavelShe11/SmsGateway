@@ -2,6 +2,7 @@ package signal
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres"
@@ -40,10 +41,14 @@ func TestRouter_RoutesKickAndReconnect(t *testing.T) {
 	r := NewRouter(RouterDeps{Hub: hub, Sender: sender, Sms: sms, Devices: devices, Log: zap.NewNop()})
 	deviceID := uuid.New()
 
-	r.Handle(context.Background(), postgres.SignalPayload{Kind: service.SignalKick, DeviceID: deviceID})
-	r.Handle(context.Background(), postgres.SignalPayload{Kind: service.SignalReconnect, DeviceID: deviceID})
-	r.Handle(context.Background(), postgres.SignalPayload{Kind: service.SignalDispatch, DeviceID: deviceID})
-	r.Handle(context.Background(), postgres.SignalPayload{Kind: service.SignalConfig, DeviceID: deviceID})
+	send := func(kind string) {
+		payload, _ := json.Marshal(postgres.SignalPayload{Kind: kind, DeviceID: deviceID})
+		r.Handle(context.Background(), payload)
+	}
+	send(service.SignalKick)
+	send(service.SignalReconnect)
+	send(service.SignalDispatch)
+	send(service.SignalConfig)
 
 	if len(hub.kicked) != 1 || hub.kicked[0] != deviceID {
 		t.Fatalf("kick not routed: %v", hub.kicked)
@@ -65,9 +70,21 @@ func TestRouter_IgnoresUnknownKind(t *testing.T) {
 	hub, sender := &spyHub{}, &spyReconnector{}
 	r := NewRouter(RouterDeps{Hub: hub, Sender: sender, Log: zap.NewNop()})
 
-	r.Handle(context.Background(), postgres.SignalPayload{Kind: "no-such-kind", DeviceID: uuid.New()})
+	payload, _ := json.Marshal(postgres.SignalPayload{Kind: "no-such-kind", DeviceID: uuid.New()})
+	r.Handle(context.Background(), payload)
 
 	if len(hub.kicked) != 0 || len(sender.reconnected) != 0 {
 		t.Fatal("unknown kind must route nowhere")
+	}
+}
+
+func TestRouter_SkipsInvalidPayload(t *testing.T) {
+	hub := &spyHub{}
+	r := NewRouter(RouterDeps{Hub: hub, Sender: &spyReconnector{}, Sms: &spyDeliverer{}, Devices: &spyDevicePusher{}, Log: zap.NewNop()})
+
+	r.Handle(context.Background(), []byte("not json"))
+
+	if len(hub.kicked) != 0 {
+		t.Fatal("invalid payload must not route anywhere")
 	}
 }
