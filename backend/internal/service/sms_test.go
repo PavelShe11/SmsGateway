@@ -83,6 +83,10 @@ type noopEventPublisher struct{}
 
 func (noopEventPublisher) Publish(context.Context, string, uuid.UUID) error { return nil }
 
+func (noopEventPublisher) PublishWithData(context.Context, string, uuid.UUID, string) error {
+	return nil
+}
+
 // smsServiceStubs — необязательные зависимости SmsService для теста: нулевое поле
 // получает безопасную заглушку, чтобы каждый тест указывал только то, что проверяет
 // (см. dispatch_deliver_test.go, Task 4).

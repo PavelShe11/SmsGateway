@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/common"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/common/controller"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"go.uber.org/zap"
@@ -21,7 +22,7 @@ const (
 
 // EventSubscriber — часть controller.EventBus, нужная хендлеру.
 type EventSubscriber interface {
-	Subscribe(userID uuid.UUID) (<-chan string, func())
+	Subscribe(userID uuid.UUID) (<-chan controller.Event, func())
 }
 
 type EventsHandler struct {
@@ -36,7 +37,7 @@ func NewEventsHandler(bus EventSubscriber, log *zap.Logger) *EventsHandler {
 // Stream godoc
 //
 //	@Summary		Поток событий панели (SSE)
-//	@Description	Держит соединение открытым и присылает уведомления об изменениях: `sms` и `device`. Данные в кадрах не передаются — по событию клиент перечитывает соответствующий REST-эндпоинт.
+//	@Description	Держит соединение открытым и присылает уведомления об изменениях: `sms` и `device` приходят без данных (клиент перечитывает REST-эндпоинт), остальные виды событий могут нести небольшую JSON-полезную нагрузку в data.
 //	@Tags			events
 //	@Produce		text/event-stream
 //	@Success		200	{string}	string	"поток кадров text/event-stream"
@@ -85,13 +86,13 @@ func (h *EventsHandler) Stream(c *gin.Context) {
 	heartbeat := time.NewTicker(sseHeartbeat)
 	defer heartbeat.Stop()
 
-	pending := make(map[string]struct{})
+	pending := make(map[string]string)
 	var flush <-chan time.Time
 
 	for {
 		select {
-		case kind := <-ch:
-			pending[kind] = struct{}{}
+		case ev := <-ch:
+			pending[ev.Kind] = ev.Data
 			// Таймер заводится только первым событием окна: перезапуск на каждом
 			// превратил бы непрерывный поток изменений в бесконечную отсрочку.
 			if flush == nil {
@@ -99,8 +100,11 @@ func (h *EventsHandler) Stream(c *gin.Context) {
 			}
 
 		case <-flush:
-			for kind := range pending {
-				if !write("event: " + kind + "\ndata: {}\n\n") {
+			for kind, data := range pending {
+				if data == "" {
+					data = "{}"
+				}
+				if !write("event: " + kind + "\ndata: " + data + "\n\n") {
 					return
 				}
 				delete(pending, kind)

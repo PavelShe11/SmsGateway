@@ -77,13 +77,14 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import QRCode from 'qrcode'
-import { createConnectLink } from '../../api/devices'
+import { createConnectLink, getDevice } from '../../api/devices'
 import AppIcon from '../ui/AppIcon.vue'
 import BaseButton from '../ui/BaseButton.vue'
 import JbModal from '../ui/JbModal.vue'
 import { emitToast } from '../../composables/useToast'
+import { useServerEvents } from '../../composables/useServerEvents'
 
-defineEmits(['close'])
+const emit = defineEmits(['close'])
 
 const connectUrl = ref('')
 const expiresAt  = ref(0)
@@ -92,6 +93,9 @@ const tick       = ref(0)
 const copied     = ref(false)
 const qrDataUrl  = ref('')
 let timer = null
+let unsubscribeBound = null
+
+const { on } = useServerEvents()
 
 const secondsLeft = computed(() => {
   // eslint-disable-next-line no-unused-expressions
@@ -123,6 +127,29 @@ async function renderQR() {
 watch(connectUrl, renderQR)
 watch(expired,    renderQR)
 
+// subscribeToBound — вызывается один раз на каждую сгенерированную ссылку: у новой
+// ссылки новый sessionId, а значит и новое имя события. Старая подписка (если
+// пользователь успел сгенерировать новую ссылку после истечения) снимается, иначе
+// диалог продолжал бы слушать давно нерелевантную сессию.
+function subscribeToBound(sessionId) {
+  unsubscribeBound?.()
+  unsubscribeBound = on(`bound:${sessionId}`, async (data) => {
+    let deviceName = ''
+    try {
+      const { deviceId } = JSON.parse(data)
+      deviceName = (await getDevice(deviceId)).name
+    } catch {
+      // Устройство точно привязано (событие вообще не пришло бы иначе) — тост
+      // покажем и без имени, деталь не стоит того, чтобы диалог завис открытым.
+    }
+    emitToast({
+      text: deviceName ? `Устройство «${deviceName}» успешно привязано` : 'Устройство успешно привязано',
+      kind: 'ok',
+    })
+    emit('close')
+  })
+}
+
 async function generate() {
   loading.value = true
   try {
@@ -130,6 +157,7 @@ async function generate() {
     connectUrl.value = res.connect_url
     expiresAt.value  = res.expires_at
     qrDataUrl.value = ''
+    subscribeToBound(res.session_id)
   } catch {
     emitToast({ text: 'Не удалось сгенерировать ссылку', kind: 'error' })
   } finally {
@@ -161,7 +189,10 @@ onMounted(() => {
   generate()
   timer = setInterval(() => { tick.value++ }, 1000)
 })
-onUnmounted(() => clearInterval(timer))
+onUnmounted(() => {
+  clearInterval(timer)
+  unsubscribeBound?.()
+})
 </script>
 
 <style scoped>

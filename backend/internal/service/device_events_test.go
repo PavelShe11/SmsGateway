@@ -2,8 +2,13 @@ package service
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"testing"
+	"time"
 
+	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
+	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 )
@@ -13,6 +18,11 @@ type spyDeviceEventPublisher struct {
 		kind   string
 		userID uuid.UUID
 	}
+	publishedWithData []struct {
+		kind   string
+		userID uuid.UUID
+		data   string
+	}
 }
 
 func (s *spyDeviceEventPublisher) Publish(_ context.Context, kind string, userID uuid.UUID) error {
@@ -20,6 +30,15 @@ func (s *spyDeviceEventPublisher) Publish(_ context.Context, kind string, userID
 		kind   string
 		userID uuid.UUID
 	}{kind, userID})
+	return nil
+}
+
+func (s *spyDeviceEventPublisher) PublishWithData(_ context.Context, kind string, userID uuid.UUID, data string) error {
+	s.publishedWithData = append(s.publishedWithData, struct {
+		kind   string
+		userID uuid.UUID
+		data   string
+	}{kind, userID, data})
 	return nil
 }
 
@@ -118,5 +137,82 @@ func TestUpdateHeartbeat_SkipsEventWhenDeviceNotRegisteredLocally(t *testing.T) 
 	}
 	if len(events.published) != 0 {
 		t.Fatal("must not publish when device is not registered on this instance")
+	}
+}
+
+func TestBindDeviceByID_PublishesBoundEventOnRebind(t *testing.T) {
+	userID := uuid.New()
+	existingDeviceID := uuid.New()
+	androidID := "abc123"
+	bindingSession := &entity.DeviceBindingSession{ID: uuid.New(), UserID: userID, ExpiresAt: time.Now().Add(time.Minute)}
+
+	bindingRepo := &fakeBindingRepo{session: bindingSession}
+	deviceRepo := &fakeDeviceRepoForBind{byAndroidID: &entity.Device{ID: existingDeviceID, AndroidID: &androidID}}
+	events := &spyDeviceEventPublisher{}
+	svc := NewDeviceService(DeviceDeps{
+		DeviceRepo: deviceRepo, BindingRepo: bindingRepo, SessionRepo: &fakeSessionRepoForBind{}, Events: events, Log: zap.NewNop(),
+	})
+
+	if _, _, err := svc.BindDeviceByID(context.Background(), bindingSession.ID, "My phone", androidID); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	assertBoundEvent(t, events, bindingSession.ID, existingDeviceID)
+}
+
+func TestBindDeviceByID_PublishesBoundEventOnCreate(t *testing.T) {
+	userID := uuid.New()
+	bindingSession := &entity.DeviceBindingSession{ID: uuid.New(), UserID: userID, ExpiresAt: time.Now().Add(time.Minute)}
+
+	bindingRepo := &fakeBindingRepo{session: bindingSession}
+	deviceRepo := &fakeDeviceRepoForBind{}
+	events := &spyDeviceEventPublisher{}
+	svc := NewDeviceService(DeviceDeps{
+		DeviceRepo: deviceRepo, BindingRepo: bindingRepo, SessionRepo: &fakeSessionRepoForBind{}, Events: events, Log: zap.NewNop(),
+	})
+
+	device, _, err := svc.BindDeviceByID(context.Background(), bindingSession.ID, "My phone", "")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	assertBoundEvent(t, events, bindingSession.ID, device.ID)
+}
+
+func TestBindDeviceByID_DoesNotPublishBoundEventWhenSessionExpired(t *testing.T) {
+	bindingSession := &entity.DeviceBindingSession{ID: uuid.New(), UserID: uuid.New(), ExpiresAt: time.Now().Add(-time.Minute)}
+	bindingRepo := &fakeBindingRepo{session: bindingSession}
+	events := &spyDeviceEventPublisher{}
+	svc := NewDeviceService(DeviceDeps{
+		DeviceRepo: &fakeDeviceRepoForBind{}, BindingRepo: bindingRepo, SessionRepo: &fakeSessionRepoForBind{}, Events: events, Log: zap.NewNop(),
+	})
+
+	if _, _, err := svc.BindDeviceByID(context.Background(), bindingSession.ID, "My phone", ""); !errors.Is(err, apperr.ErrNotFound) {
+		t.Fatalf("expected ErrNotFound, got %v", err)
+	}
+	if len(events.publishedWithData) != 0 {
+		t.Fatalf("expired session must not publish a bound event, got %+v", events.publishedWithData)
+	}
+}
+
+// assertBoundEvent — общая проверка для обеих веток успеха: ровно одно событие,
+// правильный kind (несёт sessionID) и правильный deviceId в JSON-данных.
+func assertBoundEvent(t *testing.T, events *spyDeviceEventPublisher, sessionID, deviceID uuid.UUID) {
+	t.Helper()
+	if len(events.publishedWithData) != 1 {
+		t.Fatalf("expected exactly one bound event, got %+v", events.publishedWithData)
+	}
+	ev := events.publishedWithData[0]
+	if wantKind := "bound:" + sessionID.String(); ev.kind != wantKind {
+		t.Fatalf("got kind %q, want %q", ev.kind, wantKind)
+	}
+	var payload struct {
+		DeviceID string `json:"deviceId"`
+	}
+	if err := json.Unmarshal([]byte(ev.data), &payload); err != nil {
+		t.Fatalf("invalid json data %q: %v", ev.data, err)
+	}
+	if payload.DeviceID != deviceID.String() {
+		t.Fatalf("got deviceId %q, want %q", payload.DeviceID, deviceID.String())
 	}
 }

@@ -24,6 +24,14 @@ func (s *spyEventPublisher) Publish(_ context.Context, kind string, userID uuid.
 	return nil
 }
 
+func (s *spyEventPublisher) PublishWithData(_ context.Context, kind string, userID uuid.UUID, _ string) error {
+	s.published = append(s.published, struct {
+		kind   string
+		userID uuid.UUID
+	}{kind, userID})
+	return nil
+}
+
 type fakeSmsRepoForDelete struct {
 	SmsRepository
 	err error

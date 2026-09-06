@@ -2,10 +2,12 @@ package handler
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
 	"github.com/gin-gonic/gin"
@@ -14,7 +16,8 @@ import (
 )
 
 type fakeDeviceServiceInterface struct {
-	device *entity.Device
+	device         *entity.Device
+	bindingSession *entity.DeviceBindingSession
 }
 
 func (f fakeDeviceServiceInterface) ListDevices(ctx context.Context, userID uuid.UUID) ([]*entity.Device, error) {
@@ -30,7 +33,7 @@ func (f fakeDeviceServiceInterface) UnbindDevice(ctx context.Context, id, userID
 	return nil
 }
 func (f fakeDeviceServiceInterface) CreateBindingSession(ctx context.Context, userID uuid.UUID) (*entity.DeviceBindingSession, error) {
-	return nil, nil
+	return f.bindingSession, nil
 }
 func (f fakeDeviceServiceInterface) BindDeviceByID(ctx context.Context, bindingID uuid.UUID, name, androidID string) (*entity.Device, string, error) {
 	return nil, "", nil
@@ -89,5 +92,30 @@ func TestDeviceToResponse_IncludesOnlineInstanceID(t *testing.T) {
 
 	if resp.OnlineInstanceID == nil || *resp.OnlineInstanceID != instanceID {
 		t.Fatalf("expected online_instance_id=%s, got %v", instanceID, resp.OnlineInstanceID)
+	}
+}
+
+func TestDevicesHandler_CreateConnectLink_ReturnsSessionID(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	sessionID := uuid.New()
+	svc := fakeDeviceServiceInterface{
+		bindingSession: &entity.DeviceBindingSession{ID: sessionID, ExpiresAt: time.Now().Add(time.Minute)},
+	}
+	h := NewDevicesHandler(svc, &spyPublisher{}, &fakeSmsDispatcher{}, "", zap.NewNop())
+
+	g := gin.New()
+	g.POST("/devices/connect-link", func(c *gin.Context) {
+		c.Set("user_id", uuid.New())
+		h.CreateConnectLink(c)
+	})
+	w := httptest.NewRecorder()
+	g.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/devices/connect-link", nil))
+
+	var resp connectLinkResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if resp.SessionID != sessionID.String() {
+		t.Fatalf("got session_id %q, want %q", resp.SessionID, sessionID.String())
 	}
 }

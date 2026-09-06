@@ -19,8 +19,8 @@ export const degraded = ref(false)
 const OPEN_TIMEOUT = 10000
 
 function attach(kind) {
-  source.addEventListener(kind, () => {
-    for (const fn of handlers.get(kind) || []) fn()
+  source.addEventListener(kind, (e) => {
+    for (const fn of handlers.get(kind) || []) fn(e.data)
   })
 }
 

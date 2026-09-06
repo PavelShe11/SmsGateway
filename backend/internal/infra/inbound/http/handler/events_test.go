@@ -56,10 +56,41 @@ func TestEventsHandler_Stream_DeliversEventAfterSubscribing(t *testing.T) {
 	reader := bufio.NewReader(resp.Body)
 	readFrame(t, reader) // ": connected" — сигнал, что подписка встала
 
-	bus.Publish(userID, "sms")
+	bus.Publish(userID, "sms", "")
 
 	if frame := readFrame(t, reader); frame != "event: sms\ndata: {}" {
 		t.Fatalf("got %q", frame)
+	}
+}
+
+func TestEventsHandler_Stream_DeliversEventWithData(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	bus := controller.NewEventBus()
+	h := NewEventsHandler(bus, zap.NewNop())
+	userID := uuid.New()
+
+	g := gin.New()
+	g.GET("/events", func(c *gin.Context) {
+		c.Set("user_id", userID)
+		h.Stream(c)
+	})
+	srv := httptest.NewServer(g)
+	defer srv.Close()
+
+	resp, err := http.Get(srv.URL + "/events")
+	if err != nil {
+		t.Fatalf("request failed: %v", err)
+	}
+	defer resp.Body.Close()
+
+	reader := bufio.NewReader(resp.Body)
+	readFrame(t, reader) // ": connected"
+
+	bus.Publish(userID, "bound:abc", `{"deviceId":"xyz"}`)
+
+	want := "event: bound:abc\ndata: {\"deviceId\":\"xyz\"}"
+	if frame := readFrame(t, reader); frame != want {
+		t.Fatalf("got %q, want %q", frame, want)
 	}
 }
 

@@ -16,8 +16,8 @@ class FakeEventSource {
   addEventListener(kind, fn) {
     (this.listeners[kind] ||= []).push(fn)
   }
-  emit(kind) {
-    for (const fn of this.listeners[kind] || []) fn()
+  emit(kind, data = '{}') {
+    for (const fn of this.listeners[kind] || []) fn({ data })
   }
   close() { this.readyState = FakeEventSource.CLOSED }
 }
@@ -71,5 +71,15 @@ describe('useServerEvents', () => {
 
     expect(degraded.value).toBe(true)
     vi.useRealTimers()
+  })
+
+  it('передаёт data кадра в обработчик', () => {
+    const { on } = useServerEvents()
+    const handler = vi.fn()
+    on('bound:abc', handler)
+
+    FakeEventSource.instances[0].emit('bound:abc', '{"deviceId":"xyz"}')
+
+    expect(handler).toHaveBeenCalledWith('{"deviceId":"xyz"}')
   })
 })

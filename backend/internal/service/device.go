@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -151,6 +152,28 @@ func (s *DeviceService) notifyUser(ctx context.Context, userID uuid.UUID) {
 	if err := s.events.Publish(ctx, EventDevice, userID); err != nil {
 		s.log.Warn("publish device event failed",
 			zap.String("user_id", userID.String()), zap.Error(err))
+	}
+}
+
+// notifyBound уведомляет ровно тот диалог привязки, что открыл эту сессию: kind несёт
+// sessionID, а не общий EventDevice, поэтому доставляется точечно, а не всем открытым
+// диалогам привязки пользователя разом. Раскрытия чужих sessionID нет: EventBus всё
+// равно доставляет только подписчикам этого userID, а подписаться под чужим userID
+// нельзя — Stream берёт userID из cookie сессии, а не из URL/kind (см. events.go).
+// Вызывается ТОЛЬКО из веток успеха BindDeviceByID — ветка истечения сессии этот
+// хелпер не зовёт, поэтому диалог не закрывается по истечении, только по факту
+// реальной привязки.
+func (s *DeviceService) notifyBound(ctx context.Context, sessionID, userID, deviceID uuid.UUID) {
+	payload, err := json.Marshal(struct {
+		DeviceID string `json:"deviceId"`
+	}{DeviceID: deviceID.String()})
+	if err != nil {
+		s.log.Warn("marshal bound event payload failed", zap.Error(err))
+		return
+	}
+	if err := s.events.PublishWithData(ctx, "bound:"+sessionID.String(), userID, string(payload)); err != nil {
+		s.log.Warn("publish bound event failed",
+			zap.String("session_id", sessionID.String()), zap.Error(err))
 	}
 }
 
@@ -374,6 +397,7 @@ func (s *DeviceService) BindDeviceByID(ctx context.Context, bindingID uuid.UUID,
 			}
 			_ = s.bindingRepo.Delete(ctx, session.ID)
 			s.notifyUser(ctx, session.UserID)
+			s.notifyBound(ctx, session.ID, session.UserID, device.ID)
 			return device, plainToken, nil
 		}
 		if !errors.Is(err, apperr.ErrNotFound) {
@@ -397,6 +421,7 @@ func (s *DeviceService) BindDeviceByID(ctx context.Context, bindingID uuid.UUID,
 
 	_ = s.bindingRepo.Delete(ctx, session.ID)
 	s.notifyUser(ctx, session.UserID)
+	s.notifyBound(ctx, session.ID, session.UserID, device.ID)
 
 	return device, plainToken, nil
 }

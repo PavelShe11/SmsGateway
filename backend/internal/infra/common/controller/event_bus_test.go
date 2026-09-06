@@ -15,13 +15,13 @@ func TestEventBus_DeliversToAllSubscribersOfSameUser(t *testing.T) {
 	defer cancel1()
 	defer cancel2()
 
-	bus.Publish(userID, "sms")
+	bus.Publish(userID, "sms", "")
 
-	for _, ch := range []<-chan string{ch1, ch2} {
+	for _, ch := range []<-chan Event{ch1, ch2} {
 		select {
-		case kind := <-ch:
-			if kind != "sms" {
-				t.Fatalf("got %q, want sms", kind)
+		case ev := <-ch:
+			if ev.Kind != "sms" {
+				t.Fatalf("got %q, want sms", ev.Kind)
 			}
 		case <-time.After(time.Second):
 			t.Fatal("subscriber did not receive event")
@@ -37,7 +37,7 @@ func TestEventBus_OtherUsersNotAffected(t *testing.T) {
 	defer cancelA()
 	defer cancelB()
 
-	bus.Publish(userA, "sms")
+	bus.Publish(userA, "sms", "")
 
 	select {
 	case <-chA:
@@ -62,7 +62,7 @@ func TestEventBus_PublishDoesNotBlockOnFullSubscriber(t *testing.T) {
 		// Подписчик канал не читает — буфер переполнится, и без select/default
 		// это заблокировало бы Publish (а с ним — обработчик NOTIFY) навсегда.
 		for i := 0; i < eventBuffer+5; i++ {
-			bus.Publish(userID, "sms")
+			bus.Publish(userID, "sms", "")
 		}
 		close(done)
 	}()
@@ -84,5 +84,23 @@ func TestEventBus_CancelIsIdempotentAndCleansUpEmptyUser(t *testing.T) {
 
 	if _, ok := bus.subs[userID]; ok {
 		t.Fatal("empty user entry must be removed after last unsubscribe")
+	}
+}
+
+func TestEventBus_DeliversDataAlongsideKind(t *testing.T) {
+	bus := NewEventBus()
+	userID := uuid.New()
+	ch, cancel := bus.Subscribe(userID)
+	defer cancel()
+
+	bus.Publish(userID, "bound:abc", `{"deviceId":"xyz"}`)
+
+	select {
+	case ev := <-ch:
+		if ev.Kind != "bound:abc" || ev.Data != `{"deviceId":"xyz"}` {
+			t.Fatalf("got %+v", ev)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("subscriber did not receive event")
 	}
 }

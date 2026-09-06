@@ -76,6 +76,7 @@ type editDeviceRequest struct {
 type connectLinkResponse struct {
 	ConnectURL string `json:"connect_url"`
 	ExpiresAt  int64  `json:"expires_at"`
+	SessionID  string `json:"session_id"`
 }
 
 type simResponse struct {
@@ -183,6 +184,7 @@ func (h *DevicesHandler) CreateConnectLink(c *gin.Context) {
 	c.JSON(http.StatusOK, connectLinkResponse{
 		ConnectURL: connectURL,
 		ExpiresAt:  bc.ExpiresAt.Unix(),
+		SessionID:  bc.ID.String(),
 	})
 }
 

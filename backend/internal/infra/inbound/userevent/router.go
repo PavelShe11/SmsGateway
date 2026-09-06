@@ -12,7 +12,7 @@ import (
 // Publisher — часть controller.EventBus, нужная роутеру. Локальный узкий
 // интерфейс, как Disconnector/Reconnector в signal.RouterDeps.
 type Publisher interface {
-	Publish(userID uuid.UUID, kind string)
+	Publish(userID uuid.UUID, kind, data string)
 }
 
 // Router разбирает payload канала user_event и раскладывает событие по
@@ -33,5 +33,5 @@ func (r *Router) Handle(_ context.Context, payload []byte) {
 		r.log.Warn("invalid user event payload", zap.String("payload", string(payload)), zap.Error(err))
 		return
 	}
-	r.bus.Publish(p.UserID, p.Kind)
+	r.bus.Publish(p.UserID, p.Kind, p.Data)
 }
