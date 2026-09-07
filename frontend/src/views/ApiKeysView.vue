@@ -67,7 +67,7 @@
             <td :style="tdStyle">
               <div style="display:flex;gap:4px">
                 <BaseButton variant="ghost" size="sm" :icon="k.is_active ? 'ban' : 'check'" @click="toggleKey(k)">
-                  {{ k.is_active ? 'Отозвать' : 'Активировать' }}
+                  {{ k.is_active ? 'Выключить' : 'Включить' }}
                 </BaseButton>
                 <BaseButton variant="ghost" size="sm" icon="trash" @click="pendingDelete = k"/>
               </div>
