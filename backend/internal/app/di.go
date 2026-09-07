@@ -38,6 +38,9 @@ type diContainer struct {
 	bindingSessionRepo *repo.BindingSessionRepo
 	deviceSessionRepo  *repo.DeviceSessionRepo
 	dispatchRepo       *repo.DispatchRepo
+	instanceRepo       *repo.InstanceRepo
+
+	instanceHeartbeat *postgres.InstanceHeartbeat
 
 	signalPublisher *postgres.SignalPublisher
 	signalListener  *signal.Listener
@@ -203,6 +206,22 @@ func (d *diContainer) DispatchRepo() *repo.DispatchRepo {
 		d.dispatchRepo = repo.NewDispatchRepo(d.DB())
 	}
 	return d.dispatchRepo
+}
+
+func (d *diContainer) InstanceRepo() *repo.InstanceRepo {
+	if d.instanceRepo == nil {
+		d.instanceRepo = repo.NewInstanceRepo(d.DB())
+	}
+	return d.instanceRepo
+}
+
+func (d *diContainer) InstanceHeartbeat() *postgres.InstanceHeartbeat {
+	if d.instanceHeartbeat == nil {
+		d.instanceHeartbeat = postgres.NewInstanceHeartbeat(
+			d.InstanceRepo(), d.Config().App.InstanceID, d.Logger())
+		closer.Add("instance-heartbeat", d.instanceHeartbeat.Close)
+	}
+	return d.instanceHeartbeat
 }
 
 func (d *diContainer) SignalPublisher() *postgres.SignalPublisher {
@@ -450,6 +469,7 @@ func (d *diContainer) WsHandler() *handler.WsHandler {
 		d.WsRouter()          // побочный эффект: регистрирует обработчики событий в WsController.On(...)
 		d.SignalListener()    // побочный эффект: запускает LISTEN на device_signal и его переподключение
 		d.UserEventListener() // побочный эффект: запускает LISTEN на user_event и его переподключение
+		d.InstanceHeartbeat() // побочный эффект: запускает периодическую отметку живости
 		d.wsHandler = handler.NewWsHandler(
 			d.DeviceService(),
 			d.SmsService(),

@@ -70,11 +70,39 @@ func RunMigrations(db *sqlx.DB, log *zap.Logger) error {
 }
 
 func InitPgCron(ctx context.Context, db *sqlx.DB) error {
-	_, err := db.ExecContext(ctx, `
+	if _, err := db.ExecContext(ctx, `
 		SELECT cron.schedule(
 			'cleanup-expired-sessions',
 			'0 0 * * *',
 			$$DELETE FROM sessions WHERE expires_at < NOW()$$
+		)
+	`); err != nil {
+		return err
+	}
+	// Гасит is_online у устройств, чей online_instance_id не значится живым в instances
+	// (TTL 45с = 3×heartbeatInterval, см. instance_heartbeat.go). NOT IN с подзапросом
+	// безопасен: id в instances — TEXT PRIMARY KEY, NULL там появиться не может.
+	if _, err := db.ExecContext(ctx, `
+		SELECT cron.schedule(
+			'reap-dead-instance-devices',
+			'* * * * *',
+			$$UPDATE devices SET is_online = false, online_conn_id = NULL, online_instance_id = NULL
+			  WHERE online_instance_id IS NOT NULL
+			    AND online_instance_id NOT IN (
+			      SELECT id FROM instances WHERE last_seen_at > NOW() - INTERVAL '45 seconds'
+			    )$$
+		)
+	`); err != nil {
+		return err
+	}
+	// Порядок с job'ом выше не важен: обе задачи фильтруют instances по свежести
+	// last_seen_at, а не по факту существования строки — итог одинаков независимо от
+	// того, какая из двух cron-задач в эту минуту сработала первой.
+	_, err := db.ExecContext(ctx, `
+		SELECT cron.schedule(
+			'reap-dead-instances',
+			'* * * * *',
+			$$DELETE FROM instances WHERE last_seen_at < NOW() - INTERVAL '45 seconds'$$
 		)
 	`)
 	return err

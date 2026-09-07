@@ -120,6 +120,11 @@ type DeviceSession struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+type Instance struct {
+	ID         string    `json:"id"`
+	LastSeenAt time.Time `json:"last_seen_at"`
+}
+
 type OtpCode struct {
 	ID        uuid.UUID `json:"id"`
 	UserID    uuid.UUID `json:"user_id"`

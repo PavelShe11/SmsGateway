@@ -25,6 +25,8 @@ definitions:
         type: string
       expires_at:
         type: integer
+      session_id:
+        type: string
     type: object
   internal_infra_inbound_http_handler.connectRequest:
     properties:
@@ -796,8 +798,8 @@ paths:
   /events:
     get:
       description: 'Держит соединение открытым и присылает уведомления об изменениях:
-        `sms` и `device`. Данные в кадрах не передаются — по событию клиент перечитывает
-        соответствующий REST-эндпоинт.'
+        `sms` и `device` приходят без данных (клиент перечитывает REST-эндпоинт),
+        остальные виды событий могут нести небольшую JSON-полезную нагрузку в data.'
       produces:
       - text/event-stream
       responses:

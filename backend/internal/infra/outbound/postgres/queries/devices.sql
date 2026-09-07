@@ -134,4 +134,8 @@ SELECT d.*,
      AND s.status IN ('pending', 'processing'))::int AS queue
 FROM devices d
 WHERE d.user_id = $1 AND d.is_online = true AND d.is_active = true
+  AND (d.online_instance_id IS NULL OR EXISTS (
+    SELECT 1 FROM instances i
+    WHERE i.id = d.online_instance_id AND i.last_seen_at > NOW() - INTERVAL '45 seconds'
+  ))
 ORDER BY d.id ASC;
