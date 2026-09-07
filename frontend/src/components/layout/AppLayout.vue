@@ -43,7 +43,7 @@
                 <AppIcon name="chevronLeft" :size="16" color="currentColor"/>
               </button>
               <span style="font-size:16px;color:#3A3A3A;font-weight:300;flex-shrink:0">/</span>
-              <span style="font-size:18px;font-weight:900;color:#FFFFFF;letter-spacing:-0.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1 1 60px">{{ topbar.title }}</span>
+              <div id="az-topbar-title" style="flex:1 1 60px;min-width:0;overflow:hidden"/>
               <span style="font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:600;color:#666666;flex-shrink:0;white-space:nowrap">{{ topbar.shortId }}</span>
               <span v-if="topbar.isOnline !== null" style="display:inline-flex;align-items:center;gap:5px;flex-shrink:0">
                 <span :style="{ width:'7px', height:'7px', borderRadius:'50%', flexShrink:0, background: topbar.isOnline ? '#3ECF6A' : '#666666' }"/>

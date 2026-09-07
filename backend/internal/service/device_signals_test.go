@@ -60,7 +60,7 @@ type spyNotifier struct {
 	states  int
 }
 
-func (n *spyNotifier) SendConfig(uuid.UUID, uuid.UUID, string, string, int32) { n.configs++ }
+func (n *spyNotifier) SendConfig(uuid.UUID, uuid.UUID, string, string, string, int32) { n.configs++ }
 func (n *spyNotifier) SendDeviceState(uuid.UUID, bool)                        { n.states++ }
 
 // countingDeviceRepo — минимальный DeviceRepository для EditDevice/PushConfig: считает
@@ -148,20 +148,6 @@ func TestEditDevice_PublishesConfigInsteadOfDirectSend(t *testing.T) {
 	}
 	if notifier.configs != 0 || notifier.states != 0 {
 		t.Fatal("EditDevice must not write to the socket directly anymore")
-	}
-}
-
-// Переименование сокета не касается — конфиг телефону не менялся.
-func TestEditDevice_NameOnlyPublishesNothing(t *testing.T) {
-	signals := &spyPublisher{}
-	svc := newDeviceServiceForTest(t, deviceServiceStubs{signals: signals})
-	name := "новое имя"
-
-	if _, err := svc.EditDevice(context.Background(), deviceID, userID, nil, nil, &name, nil, nil); err != nil {
-		t.Fatalf("edit: %v", err)
-	}
-	if len(signals.published) != 0 {
-		t.Fatalf("got %+v, want nothing published", signals.published)
 	}
 }
 

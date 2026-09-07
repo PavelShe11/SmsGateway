@@ -34,7 +34,7 @@ type fakeConnectionNotifier struct {
 	deviceStateValue     bool
 }
 
-func (f *fakeConnectionNotifier) SendConfig(deviceID, userID uuid.UUID, panelURL, version string, queueCapacity int32) {
+func (f *fakeConnectionNotifier) SendConfig(deviceID, userID uuid.UUID, panelURL, version, name string, queueCapacity int32) {
 	f.configCalledFor = deviceID
 	f.configPanelURL = panelURL
 	f.configCapacity = queueCapacity
@@ -179,22 +179,27 @@ func TestEditDevice_PushesStateAndConfigOnChange(t *testing.T) {
 	}
 }
 
-// Смена других настроек (например, name) не должна тревожить устройство лишними пушами.
-func TestEditDevice_OtherFieldsDoNotPushAnything(t *testing.T) {
+// Имя тоже уходит на телефон через server:config (там его показывает "Привязано как"),
+// поэтому переименование обязано опубликовать сигнал config так же, как is_active/
+// queue_capacity — но доставка по-прежнему идёт через сигнал, а не прямым вызовом
+// notifier'а (PATCH мог прийти на инстанс, не владеющий сокетом устройства).
+func TestEditDevice_NamePushesConfigSignalNotDirectly(t *testing.T) {
 	repo := &fakeDeviceRepoUpdateSettings{}
 	notifier := &fakeConnectionNotifier{}
-	svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Notifier: notifier, PanelURL: "http://panel.local", Version: "1.0.0", Events: noopEventPublisher{}, Log: zap.NewNop()})
+	signals := &spyPublisher{}
+	svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Notifier: notifier, Signals: signals, PanelURL: "http://panel.local", Version: "1.0.0", Events: noopEventPublisher{}, Log: zap.NewNop()})
 
 	name := "phone"
 	if _, err := svc.EditDevice(context.Background(), uuid.New(), uuid.New(), nil, nil, &name, nil, nil); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	if notifier.deviceStateCalledFor != uuid.Nil {
-		t.Fatalf("did not expect SendDeviceState, got call for %s", notifier.deviceStateCalledFor)
+	if notifier.deviceStateCalledFor != uuid.Nil || notifier.configCalledFor != uuid.Nil {
+		t.Fatalf("EditDevice must not write to the socket directly, got state=%s config=%s",
+			notifier.deviceStateCalledFor, notifier.configCalledFor)
 	}
-	if notifier.configCalledFor != uuid.Nil {
-		t.Fatalf("did not expect SendConfig, got call for %s", notifier.configCalledFor)
+	if len(signals.published) != 1 || signals.published[0].kind != SignalConfig {
+		t.Fatalf("expected one config signal, got %+v", signals.published)
 	}
 }
 
@@ -890,7 +895,7 @@ func TestEditDevice_ActivationWithGrowthIsOneReason(t *testing.T) {
 func TestEditDevice_UnrelatedFieldsNeedNoDispatch(t *testing.T) {
 	name := "новое имя"
 	repo := &fakeDeviceRepoUpdateSettings{before: &entity.Device{IsActive: true, QueueCapacity: 30}}
-	svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Notifier: &fakeConnectionNotifier{}, Events: noopEventPublisher{}, Log: zap.NewNop()})
+	svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Notifier: &fakeConnectionNotifier{}, Signals: &spyPublisher{}, Events: noopEventPublisher{}, Log: zap.NewNop()})
 
 	dispatchNeeded, err := svc.EditDevice(context.Background(), uuid.New(), uuid.New(), nil, nil, &name, nil, nil)
 	if err != nil {

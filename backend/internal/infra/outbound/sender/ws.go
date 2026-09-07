@@ -68,11 +68,12 @@ func (s *Ws) SendSmsTask(deviceID uuid.UUID, sms *entity.Sms) error {
 	return s.controller.Write(deviceID, payload)
 }
 
-func (s *Ws) SendConfig(deviceID, userID uuid.UUID, panelURL, version string, queueCapacity int32) {
+func (s *Ws) SendConfig(deviceID, userID uuid.UUID, panelURL, version, name string, queueCapacity int32) {
 	payload, err := marshalEvent("server:config", map[string]any{
 		"panel_url":      panelURL,
 		"version":        version,
 		"user_id":        userID.String(),
+		"name":           name,
 		"queue_capacity": queueCapacity,
 	})
 	if err != nil {

@@ -1,6 +1,18 @@
 <template>
   <div style="flex:1;display:flex;flex-direction:column;background:#191919;color:#FFFFFF;min-height:0">
 
+    <Teleport to="#az-topbar-title">
+      <input v-if="nameEditing" ref="nameInputEl" v-model="nameDraft" maxlength="255"
+        style="width:100%;height:28px;box-sizing:border-box;background:#202020;border:1px solid #FF6400;border-radius:6px;padding:0 8px;font-size:16px;font-weight:900;color:#FFFFFF;letter-spacing:-0.02em;outline:none;font-family:inherit"
+        @blur="commitName" @keyup.enter="$event.target.blur()" @keyup.esc="cancelNameEdit"
+      />
+      <span v-else @click="startEditName" title="Нажмите, чтобы переименовать"
+        style="display:block;font-size:18px;font-weight:900;color:#FFFFFF;letter-spacing:-0.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;border-radius:6px;padding:2px 4px;margin:-2px -4px;transition:background 80ms"
+        @mouseenter="e=>e.currentTarget.style.background='#242424'"
+        @mouseleave="e=>e.currentTarget.style.background='transparent'"
+      >{{ displayName }}</span>
+    </Teleport>
+
     <Teleport to="#az-topbar-extra">
       <template v-if="!actionsCompact">
         <AutoRefreshControl v-if="degraded" storageKey="device-detail" @refresh="load()"/>
@@ -231,7 +243,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount, watch, inject } from 'vue'
+import { ref, computed, nextTick, onMounted, onBeforeUnmount, watch, inject } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useDevicesStore } from '../stores/devices'
 import { useSmsStore } from '../stores/sms'
@@ -323,9 +335,43 @@ async function commitWeight() {
   }
 }
 
-defineExpose({ queueCapacity, onQueueCapInput, commitQueueCap, deviceWeight, onWeightInput, commitWeight, balancerStrategy, isWeighted })
-
 const deviceId = computed(() => route.params.id)
+
+const displayName = computed(() => d.value?.name ?? store.devices.find(dev => dev.device_id === deviceId.value)?.name ?? '')
+const nameEditing = ref(false)
+const nameDraft = ref('')
+const nameInputEl = ref(null)
+
+function startEditName() {
+  if (!d.value) return
+  nameDraft.value = d.value.name || ''
+  nameEditing.value = true
+  nextTick(() => nameInputEl.value?.focus())
+}
+
+function cancelNameEdit() {
+  nameEditing.value = false
+}
+
+async function commitName() {
+  if (!nameEditing.value) return
+  nameEditing.value = false
+  const val = nameDraft.value.trim()
+  if (val === (d.value?.name || '')) return
+  if (!val) {
+    emitToast({ text: 'Имя не может быть пустым', kind: 'error' })
+    return
+  }
+  try {
+    await store.updateDevice(deviceId.value, { name: val })
+    d.value.name = val
+    emitToast({ text: 'Имя устройства обновлено' })
+  } catch {
+    emitToast({ text: 'Не удалось обновить имя', kind: 'error' })
+  }
+}
+
+defineExpose({ queueCapacity, onQueueCapInput, commitQueueCap, deviceWeight, onWeightInput, commitWeight, balancerStrategy, isWeighted, nameEditing, nameDraft, startEditName, cancelNameEdit, commitName })
 
 const topbarW = inject('topbarW', ref(1000))
 const actionsCompact = computed(() => topbarW.value < 500)

@@ -73,7 +73,7 @@ type UnbindSmsRepository interface {
 // DeviceConnectionNotifier — часть sender.Ws, нужная сервису чтобы отправить
 // актуальный конфиг и состояние устройству сразу после подключения.
 type DeviceConnectionNotifier interface {
-	SendConfig(deviceID, userID uuid.UUID, panelURL, version string, queueCapacity int32)
+	SendConfig(deviceID, userID uuid.UUID, panelURL, version, name string, queueCapacity int32)
 	SendDeviceState(deviceID uuid.UUID, isActive bool)
 }
 
@@ -252,7 +252,7 @@ func (s *DeviceService) EditDevice(ctx context.Context, id, userID uuid.UUID, is
 	// подключённый к соседнему инстансу, ничего бы не получил. Отдельного сигнала на
 	// каждое поле нет: телефон принимает оба события независимо, и лишнее — это одно
 	// сообщение в сокет, а не ветка в протоколе.
-	if isActive != nil || queueCapacity != nil {
+	if isActive != nil || queueCapacity != nil || name != nil {
 		if err := s.signals.Publish(ctx, SignalConfig, id); err != nil {
 			s.log.Warn("publish config signal failed",
 				zap.String("device_id", id.String()), zap.Error(err))
@@ -275,7 +275,7 @@ func (s *DeviceService) PushConfig(ctx context.Context, deviceID uuid.UUID) {
 	if err != nil || device.UserID == nil {
 		return // отвязано или исчезло, пока сигнал летел
 	}
-	s.notifier.SendConfig(device.ID, *device.UserID, s.panelURL, s.version, device.QueueCapacity)
+	s.notifier.SendConfig(device.ID, *device.UserID, s.panelURL, s.version, device.Name, device.QueueCapacity)
 	s.notifier.SendDeviceState(device.ID, device.IsActive)
 }
 
@@ -625,7 +625,7 @@ func (s *DeviceService) Connect(ctx context.Context, device *entity.Device, user
 	if err := s.deviceRepo.SetOnline(ctx, device.ID, connID, s.instanceID); err != nil {
 		return err
 	}
-	s.notifier.SendConfig(device.ID, userID, s.panelURL, s.version, device.QueueCapacity)
+	s.notifier.SendConfig(device.ID, userID, s.panelURL, s.version, device.Name, device.QueueCapacity)
 	s.notifier.SendDeviceState(device.ID, device.IsActive)
 	s.notifyUser(ctx, userID)
 	return nil

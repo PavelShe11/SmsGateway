@@ -43,6 +43,7 @@ class WsRouter {
 data class ServerConfig(
     @SerialName("panel_url") val panelUrl: String = "",
     val version: String = "",
+    val name: String = "",
     @SerialName("queue_capacity") val queueCapacity: Int = 0,
 )
 

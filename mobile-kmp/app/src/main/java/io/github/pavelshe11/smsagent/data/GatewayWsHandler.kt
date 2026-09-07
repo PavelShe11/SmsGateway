@@ -32,6 +32,7 @@ class GatewayWsHandler(
         accountRepository.updateActive {
             it.copy(
                 panelUrl = config.panelUrl,
+                deviceName = config.name.ifBlank { it.deviceName },
                 queueCapacity = if (config.queueCapacity > 0) config.queueCapacity else it.queueCapacity,
             )
         }
