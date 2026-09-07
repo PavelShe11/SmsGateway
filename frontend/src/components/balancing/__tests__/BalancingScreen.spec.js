@@ -122,4 +122,32 @@ describe('BalancingScreen — балансировка (API вместо localSt
     await wrapper.vm.commitWeight(devicesFixture[0])
     expect(updateDevice).toHaveBeenCalledWith('dev-1', { balancer_weight: 1 })
   })
+
+  // Сводку модалка собирает через 140 мс после закрытия — эмит, ждущий ответа PATCH,
+  // в неё не попадает, и тост при «поправил вес и закрыл» пропадает совсем.
+  it('weights-changed эмитится до ответа сервера, а не после', async () => {
+    let release
+    updateDevice.mockImplementation(() => new Promise(r => { release = r }))
+
+    const wrapper = mountScreen()
+    await flush()
+    wrapper.vm.onWeightInput('dev-1', '7')
+    const pending = wrapper.vm.commitWeight(devicesFixture[0])
+
+    expect(wrapper.emitted('weights-changed')).toHaveLength(1)
+    release()
+    await pending
+    expect(wrapper.emitted('weights-changed')).toHaveLength(1)
+  })
+
+  it('неудачный PATCH откатывает отметку', async () => {
+    updateDevice.mockRejectedValue(new Error('boom'))
+
+    const wrapper = mountScreen()
+    await flush()
+    wrapper.vm.onWeightInput('dev-2', '9')
+    await wrapper.vm.commitWeight(devicesFixture[1])
+
+    expect(wrapper.emitted('weights-changed')).toEqual([[], [false]])
+  })
 })

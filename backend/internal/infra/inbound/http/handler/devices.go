@@ -100,6 +100,7 @@ type deviceResponse struct {
 	// Backlog — адресовано этому телефону, но гейт ещё не выдал место (ждёт, пока Queue освободится).
 	Backlog          int32         `json:"backlog"`
 	QueueCapacity    int32         `json:"queue_capacity"`
+	BalancerWeight   int32         `json:"balancer_weight"`
 	LastOnlineDate   *int64        `json:"last_online_date"`
 	DefaultSimID     *string       `json:"default_sim_id"`
 	SimList          []simResponse `json:"sim_list"`
@@ -138,6 +139,7 @@ func deviceToResponse(d *entity.Device) deviceResponse {
 		Queue:            d.Queue,
 		Backlog:          d.Backlog,
 		QueueCapacity:    d.QueueCapacity,
+		BalancerWeight:   d.BalancerWeight,
 		DefaultSimID:     defaultSimID,
 		SimList:          sims,
 		AgentVersion:     d.AgentVersion,

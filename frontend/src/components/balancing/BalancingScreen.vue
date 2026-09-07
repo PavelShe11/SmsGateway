@@ -96,7 +96,10 @@ import PeriodSwitch from '../ui/PeriodSwitch.vue'
 import AppIcon from '../ui/AppIcon.vue'
 import { emitToast } from '../../composables/useToast'
 
-const emit = defineEmits(['changed'])
+// weights-changed отделён от changed: стратегия и веса — два независимых изменения,
+// и одно поле в сводке модалки затирало бы второе. Payload false означает откат —
+// сохранение не удалось, и строке в сводке взяться не с чего.
+const emit = defineEmits(['changed', 'weights-changed'])
 
 const devicesStore = useDevicesStore()
 
@@ -198,10 +201,15 @@ async function commitWeight(d) {
   if (draft == null) return
   const n = Math.min(WEIGHT_MAX, Math.max(WEIGHT_MIN, draft))
   if (n === (d.balancer_weight ?? 1)) return
+  // Эмит идёт ДО сетевого вызова: blur прилетает от того же клика, что закрывает
+  // модалку, и её сводка собирается через 140 мс (после анимации) — раньше, чем
+  // успевает вернуться PATCH. Дождись мы ответа, тост при «поправил вес и закрыл»
+  // не показывался бы вовсе.
+  emit('weights-changed')
   try {
     await devicesStore.updateDevice(d.device_id, { balancer_weight: n })
-    emitToast({ text: 'Вес обновлён' })
   } catch {
+    emit('weights-changed', false)
     emitToast({ text: 'Не удалось обновить вес', kind: 'error' })
   }
 }

@@ -1407,6 +1407,9 @@ const docTemplate = `{
                     "description": "Backlog — адресовано этому телефону, но гейт ещё не выдал место (ждёт, пока Queue освободится).",
                     "type": "integer"
                 },
+                "balancer_weight": {
+                    "type": "integer"
+                },
                 "battery": {
                     "type": "integer"
                 },

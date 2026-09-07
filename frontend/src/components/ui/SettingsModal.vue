@@ -15,7 +15,11 @@
             </button>
           </div>
           <TabStrip v-model="activeTab" :tabs="tabs" style="padding-left:16px"/>
-          <BalancingScreen v-if="activeTab === 'balancing'" @changed="v => changes.balancing = v"/>
+          <BalancingScreen
+            v-if="activeTab === 'balancing'"
+            @changed="v => changes.balancing = v"
+            @weights-changed="ok => changes.weights = ok === false ? null : 'Веса устройств: обновлены'"
+          />
           <UnbindStrategyScreen v-else @changed="v => changes.unbind = v"/>
         </div>
       </div>
@@ -47,14 +51,15 @@ const activeTabTitle = computed(() => tabs.find(t => t.id === activeTab.value)?.
 // Дочерние экраны сообщают о выборе через @changed вместо своего тоста — единственный
 // сводный тост показывается после полного закрытия модалки (onAfterLeave), а не по
 // каждому клику, иначе при переборе карточек всплывает стопка одинаковых уведомлений.
-const changes = reactive({ balancing: null, unbind: null })
+const changes = reactive({ balancing: null, weights: null, unbind: null })
 
 function onAfterLeave() {
-  const parts = [changes.balancing, changes.unbind].filter(Boolean)
+  const parts = [changes.balancing, changes.weights, changes.unbind].filter(Boolean)
   if (parts.length) {
     emitToast({ text: ['Настройки сохранены', ...parts.map(p => `· ${p}`)].join('\n') })
   }
   changes.balancing = null
+  changes.weights = null
   changes.unbind = null
 }
 
