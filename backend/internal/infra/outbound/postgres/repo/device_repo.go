@@ -20,7 +20,30 @@ func NewDeviceRepo(db *sqlx.DB) *DeviceRepo {
 	return &DeviceRepo{q: sqlcdb.New(db)}
 }
 
+// mapDevice маппит голую строку devices (без настроек) — единственный её источник
+// теперь CreateDevice. Поля настроек у результата нулевые; вызывающий дочитывает
+// устройство целиком после провижининга.
 func mapDevice(row sqlcdb.Device) *entity.Device {
+	d := &entity.Device{
+		ID:               row.ID,
+		UserID:           nullUUIDToPtr(row.UserID),
+		ShortID:          row.ShortID,
+		Battery:          row.Battery,
+		IsCharging:       row.IsCharging,
+		IsOnline:         row.IsOnline,
+		CreatedAt:        row.CreatedAt,
+		AgentVersion:     nullStringToPtr(row.AgentVersion),
+		AndroidVersion:   nullStringToPtr(row.AndroidVersion),
+		AndroidID:        nullStringToPtr(row.AndroidID),
+		OnlineInstanceID: nullStringToPtr(row.OnlineInstanceID),
+	}
+	if row.LastOnlineAt.Valid {
+		d.LastOnlineAt = &row.LastOnlineAt.Time
+	}
+	return d
+}
+
+func mapDeviceByIDRawRow(row sqlcdb.FindDeviceByIDRawRow) *entity.Device {
 	d := &entity.Device{
 		ID:               row.ID,
 		UserID:           nullUUIDToPtr(row.UserID),
@@ -222,7 +245,7 @@ func (r *DeviceRepo) FindByIDRaw(ctx context.Context, id uuid.UUID) (*entity.Dev
 		}
 		return nil, err
 	}
-	return mapDevice(row), nil
+	return mapDeviceByIDRawRow(row), nil
 }
 
 // UpdateSettings — clearDefaultSim=true сбрасывает default_sim_id в NULL ("авто"),
@@ -230,8 +253,8 @@ func (r *DeviceRepo) FindByIDRaw(ctx context.Context, id uuid.UUID) (*entity.Dev
 // (см. EditDevice, разбирающий строку запроса в эту пару).
 func (r *DeviceRepo) UpdateSettings(ctx context.Context, id, userID uuid.UUID, isActive *bool, clearDefaultSim bool, defaultSimID *uuid.UUID, name *string, queueCapacity *int32, balancerWeight *int32) error {
 	params := sqlcdb.UpdateDeviceSettingsParams{
-		ID:              id,
-		UserID:          uuid.NullUUID{UUID: userID, Valid: true},
+		DeviceID:        id,
+		UserID:          userID,
 		ClearDefaultSim: clearDefaultSim,
 	}
 	if isActive != nil {
@@ -259,10 +282,9 @@ func (r *DeviceRepo) Delete(ctx context.Context, id, userID uuid.UUID) error {
 	})
 }
 
-func (r *DeviceRepo) Create(ctx context.Context, userID uuid.UUID, name, shortID, androidID string) (*entity.Device, error) {
+func (r *DeviceRepo) Create(ctx context.Context, userID uuid.UUID, shortID, androidID string) (*entity.Device, error) {
 	row, err := r.q.CreateDevice(ctx, sqlcdb.CreateDeviceParams{
 		UserID:    uuid.NullUUID{UUID: userID, Valid: true},
-		Name:      name,
 		ShortID:   shortID,
 		AndroidID: sql.NullString{String: androidID, Valid: androidID != ""},
 	})
@@ -270,6 +292,17 @@ func (r *DeviceRepo) Create(ctx context.Context, userID uuid.UUID, name, shortID
 		return nil, err
 	}
 	return mapDevice(row), nil
+}
+
+// ProvisionSettings заводит настройки пары (устройство, пользователь), если их ещё нет.
+// Существующую строку не трогает — на этом и держится восстановление настроек при
+// повторной привязке к тому же аккаунту.
+func (r *DeviceRepo) ProvisionSettings(ctx context.Context, deviceID, userID uuid.UUID, name string) error {
+	return r.q.ProvisionDeviceSettings(ctx, sqlcdb.ProvisionDeviceSettingsParams{
+		DeviceID: deviceID,
+		UserID:   userID,
+		Name:     name,
+	})
 }
 
 func (r *DeviceRepo) UpdateHeartbeat(ctx context.Context, id uuid.UUID, battery int32, isCharging bool, agentVersion, androidVersion *string) error {

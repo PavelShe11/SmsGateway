@@ -23,7 +23,10 @@ type DeviceRepository interface {
 	FindByIDRaw(ctx context.Context, id uuid.UUID) (*entity.Device, error)
 	UpdateSettings(ctx context.Context, id, userID uuid.UUID, isActive *bool, clearDefaultSim bool, defaultSimID *uuid.UUID, name *string, queueCapacity *int32, balancerWeight *int32) error
 	Delete(ctx context.Context, id, userID uuid.UUID) error
-	Create(ctx context.Context, userID uuid.UUID, name, shortID, androidID string) (*entity.Device, error)
+	Create(ctx context.Context, userID uuid.UUID, shortID, androidID string) (*entity.Device, error)
+	// ProvisionSettings заводит настройки пары (устройство, пользователь), если их ещё
+	// нет; существующие оставляет нетронутыми — на этом держится восстановление.
+	ProvisionSettings(ctx context.Context, deviceID, userID uuid.UUID, name string) error
 	FindByAndroidID(ctx context.Context, androidID string) (*entity.Device, error)
 	FindUserIDByDeviceID(ctx context.Context, deviceID uuid.UUID) (*uuid.UUID, error)
 	SetOwner(ctx context.Context, deviceID uuid.UUID, userID *uuid.UUID) error
@@ -391,7 +394,7 @@ func (s *DeviceService) BindDeviceByID(ctx context.Context, bindingID uuid.UUID,
 			if existing.UserID != nil && *existing.UserID != session.UserID {
 				return nil, "", apperr.ErrDeviceBoundToAnotherAccount
 			}
-			device, plainToken, err := s.attachSession(ctx, existing, session.UserID)
+			device, plainToken, err := s.attachSession(ctx, existing, session.UserID, name)
 			if err != nil {
 				return nil, "", err
 			}
@@ -409,15 +412,14 @@ func (s *DeviceService) BindDeviceByID(ctx context.Context, bindingID uuid.UUID,
 	if err != nil {
 		return nil, "", err
 	}
-	device, err := s.deviceRepo.Create(ctx, session.UserID, name, shortID, androidID)
+	created, err := s.deviceRepo.Create(ctx, session.UserID, shortID, androidID)
 	if err != nil {
 		return nil, "", err
 	}
-	plainToken, err := s.createSession(ctx, device.ID, session.UserID)
+	device, plainToken, err := s.attachSession(ctx, created, session.UserID, name)
 	if err != nil {
 		return nil, "", err
 	}
-	device.UserID = &session.UserID
 
 	_ = s.bindingRepo.Delete(ctx, session.ID)
 	s.notifyUser(ctx, session.UserID)
@@ -428,8 +430,8 @@ func (s *DeviceService) BindDeviceByID(ctx context.Context, bindingID uuid.UUID,
 
 // attachSession делает уже существующую физическую строку devices активной для userID:
 // сессия для (device, userID) апсертится (новый токен выдаётся всегда), devices.user_id
-// переставляется на текущего владельца.
-func (s *DeviceService) attachSession(ctx context.Context, device *entity.Device, userID uuid.UUID) (*entity.Device, string, error) {
+// переставляется на текущего владельца, настройки пары заводятся или восстанавливаются.
+func (s *DeviceService) attachSession(ctx context.Context, device *entity.Device, userID uuid.UUID, name string) (*entity.Device, string, error) {
 	plainToken, err := s.createSession(ctx, device.ID, userID)
 	if err != nil {
 		return nil, "", err
@@ -437,8 +439,19 @@ func (s *DeviceService) attachSession(ctx context.Context, device *entity.Device
 	if err := s.deviceRepo.SetOwner(ctx, device.ID, &userID); err != nil {
 		return nil, "", err
 	}
-	device.UserID = &userID
-	return device, plainToken, nil
+	// Если аккаунт уже владел этим телефоном, его прежняя строка настроек цела и
+	// ON CONFLICT DO NOTHING её сохранит — это и есть восстановление. Для нового
+	// владельца строки нет, и она заводится из его слепка.
+	if err := s.deviceRepo.ProvisionSettings(ctx, device.ID, userID, name); err != nil {
+		return nil, "", err
+	}
+	// Перечитываем: у пришедшей сюда сущности настройки либо чужие (её читал
+	// FindByAndroidID до смены владельца), либо нулевые (её создал CreateDevice).
+	fresh, err := s.deviceRepo.FindByID(ctx, device.ID, userID)
+	if err != nil {
+		return nil, "", err
+	}
+	return fresh, plainToken, nil
 }
 
 func (s *DeviceService) createSession(ctx context.Context, deviceID, userID uuid.UUID) (string, error) {

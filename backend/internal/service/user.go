@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
+	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
 	"github.com/PavelShe11/SmsGateway/backend/internal/service/balancer"
 	"github.com/google/uuid"
 	"go.uber.org/zap"
@@ -33,6 +34,8 @@ type UnbindStrategyRepository interface {
 	UpdateUnbindStrategy(ctx context.Context, userID uuid.UUID, strategy string) error
 	GetBalancerStrategy(ctx context.Context, userID uuid.UUID) (string, error)
 	UpdateBalancerStrategy(ctx context.Context, userID uuid.UUID, strategy string) error
+	GetDeviceDefaults(ctx context.Context, userID uuid.UUID) (entity.DeviceDefaults, error)
+	UpdateDeviceDefaults(ctx context.Context, userID uuid.UUID, d entity.DeviceDefaults) error
 }
 
 type UserService struct {
@@ -67,4 +70,21 @@ func (s *UserService) UpdateBalancerStrategy(ctx context.Context, userID uuid.UU
 	// продолжит круг с того места, где он был брошен. Обнулять было бы хуже —
 	// случайное переключение туда-обратно сбрасывало бы ротацию.
 	return s.repo.UpdateBalancerStrategy(ctx, userID, strategy)
+}
+
+func (s *UserService) GetDeviceDefaults(ctx context.Context, userID uuid.UUID) (entity.DeviceDefaults, error) {
+	return s.repo.GetDeviceDefaults(ctx, userID)
+}
+
+// UpdateDeviceDefaults валидирует теми же границами, что и EditDevice: слепок — это
+// заготовка настроек устройства, и принимать в него значение, которое та же настройка
+// на устройстве отвергнет, значило бы отложить ошибку до привязки телефона.
+func (s *UserService) UpdateDeviceDefaults(ctx context.Context, userID uuid.UUID, d entity.DeviceDefaults) error {
+	if d.QueueCapacity < minQueueCapacity || d.QueueCapacity > maxQueueCapacity {
+		return apperr.ErrInvalidQueueCapacity
+	}
+	if d.BalancerWeight < minBalancerWeight || d.BalancerWeight > maxBalancerWeight {
+		return apperr.ErrInvalidBalancerWeight
+	}
+	return s.repo.UpdateDeviceDefaults(ctx, userID, d)
 }

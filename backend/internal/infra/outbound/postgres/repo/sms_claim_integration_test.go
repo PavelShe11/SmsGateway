@@ -52,19 +52,29 @@ func insertDevice(t *testing.T, tx *sql.Tx, userID *uuid.UUID) uuid.UUID {
 	t.Helper()
 	var id uuid.UUID
 	if err := tx.QueryRow(
-		`INSERT INTO devices (user_id, name, short_id)
-		 VALUES ($1, 'test-device', UPPER(SUBSTR(REPLACE(gen_random_uuid()::text, '-', ''), 1, 8)))
+		`INSERT INTO devices (user_id, short_id)
+		 VALUES ($1, UPPER(SUBSTR(REPLACE(gen_random_uuid()::text, '-', ''), 1, 8)))
 		 RETURNING id`,
 		userID,
 	).Scan(&id); err != nil {
 		t.Fatalf("insert device: %v", err)
+	}
+	// Настройки теперь обязательны для устройства с владельцем: owner-scoped запросы
+	// джойнят их внутренним джойном, и устройство без строки настроек в выборку не попадёт.
+	if userID != nil {
+		if _, err := tx.Exec(
+			`INSERT INTO device_settings (device_id, user_id, name) VALUES ($1, $2, 'test-device')`,
+			id, *userID,
+		); err != nil {
+			t.Fatalf("insert device settings: %v", err)
+		}
 	}
 	return id
 }
 
 func setCapacity(t *testing.T, tx *sql.Tx, deviceID uuid.UUID, capacity int) {
 	t.Helper()
-	if _, err := tx.Exec(`UPDATE devices SET queue_capacity = $2 WHERE id = $1`, deviceID, capacity); err != nil {
+	if _, err := tx.Exec(`UPDATE device_settings SET queue_capacity = $2 WHERE device_id = $1`, deviceID, capacity); err != nil {
 		t.Fatalf("set capacity: %v", err)
 	}
 }
@@ -78,7 +88,7 @@ func setOnline(t *testing.T, tx *sql.Tx, deviceID uuid.UUID, online bool) {
 
 func setActive(t *testing.T, tx *sql.Tx, deviceID uuid.UUID, active bool) {
 	t.Helper()
-	if _, err := tx.Exec(`UPDATE devices SET is_active = $2 WHERE id = $1`, deviceID, active); err != nil {
+	if _, err := tx.Exec(`UPDATE device_settings SET is_active = $2 WHERE device_id = $1`, deviceID, active); err != nil {
 		t.Fatalf("set active: %v", err)
 	}
 }
@@ -433,7 +443,7 @@ func TestFindPending_FullCapacity_ReturnsNothing(t *testing.T) {
 	insertPendingSms(t, tx, userID, nil, nil, nil)
 
 	_, err := q.FindPendingSmsForDevice(context.Background(), sqlcdb.FindPendingSmsForDeviceParams{
-		UserID: userID, ID: deviceID,
+		UserID: userID, DeviceID: deviceID,
 	})
 	if !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("expected no candidate when capacity is full, got err=%v", err)
@@ -449,7 +459,7 @@ func TestFindPending_ReDispatchAtFullCapacity(t *testing.T) {
 	smsID := assignSms(t, tx, userID, deviceID, "pending")
 
 	row, err := q.FindPendingSmsForDevice(context.Background(), sqlcdb.FindPendingSmsForDeviceParams{
-		UserID: userID, ID: deviceID,
+		UserID: userID, DeviceID: deviceID,
 	})
 	if err != nil {
 		t.Fatalf("expected the already-assigned sms to be selectable, got %v", err)
@@ -469,7 +479,7 @@ func TestFindPending_AssignedToAnotherDevice_Skipped(t *testing.T) {
 	assignSms(t, tx, userID, holder, "pending")
 
 	_, err := q.FindPendingSmsForDevice(context.Background(), sqlcdb.FindPendingSmsForDeviceParams{
-		UserID: userID, ID: other,
+		UserID: userID, DeviceID: other,
 	})
 	if !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("sms held by another device must not be selectable, got err=%v", err)

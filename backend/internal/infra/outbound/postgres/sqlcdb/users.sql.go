@@ -67,6 +67,32 @@ func (q *Queries) GetUnbindStrategy(ctx context.Context, id uuid.UUID) (string, 
 	return unbind_pending_sms_strategy, err
 }
 
+const getUserDeviceDefaults = `-- name: GetUserDeviceDefaults :one
+SELECT
+    COALESCE(udd.is_active, true)::boolean AS is_active,
+    COALESCE(udd.queue_capacity, 30)::int  AS queue_capacity,
+    COALESCE(udd.balancer_weight, 1)::int  AS balancer_weight
+FROM users u
+LEFT JOIN user_device_defaults udd ON udd.user_id = u.id
+WHERE u.id = $1
+`
+
+type GetUserDeviceDefaultsRow struct {
+	IsActive       bool  `json:"is_active"`
+	QueueCapacity  int32 `json:"queue_capacity"`
+	BalancerWeight int32 `json:"balancer_weight"`
+}
+
+// LEFT JOIN от users: слепок необязателен, и пользователь без него должен получить
+// дефолты, а не пустой результат. Значения обязаны совпадать с DEFAULT'ами
+// user_device_defaults и с COALESCE в ProvisionDeviceSettings.
+func (q *Queries) GetUserDeviceDefaults(ctx context.Context, id uuid.UUID) (GetUserDeviceDefaultsRow, error) {
+	row := q.db.QueryRowContext(ctx, getUserDeviceDefaults, id)
+	var i GetUserDeviceDefaultsRow
+	err := row.Scan(&i.IsActive, &i.QueueCapacity, &i.BalancerWeight)
+	return i, err
+}
+
 const updateBalancerStrategy = `-- name: UpdateBalancerStrategy :exec
 UPDATE users SET balancer_strategy = $2 WHERE id = $1
 `
@@ -92,5 +118,33 @@ type UpdateUnbindStrategyParams struct {
 
 func (q *Queries) UpdateUnbindStrategy(ctx context.Context, arg UpdateUnbindStrategyParams) error {
 	_, err := q.db.ExecContext(ctx, updateUnbindStrategy, arg.ID, arg.UnbindPendingSmsStrategy)
+	return err
+}
+
+const upsertUserDeviceDefaults = `-- name: UpsertUserDeviceDefaults :exec
+INSERT INTO user_device_defaults (user_id, is_active, queue_capacity, balancer_weight)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (user_id) DO UPDATE
+SET is_active = EXCLUDED.is_active,
+    queue_capacity = EXCLUDED.queue_capacity,
+    balancer_weight = EXCLUDED.balancer_weight
+`
+
+type UpsertUserDeviceDefaultsParams struct {
+	UserID         uuid.UUID `json:"user_id"`
+	IsActive       bool      `json:"is_active"`
+	QueueCapacity  int32     `json:"queue_capacity"`
+	BalancerWeight int32     `json:"balancer_weight"`
+}
+
+// Upsert, а не UPDATE: строка заводится при первом сохранении, отдельного «создать
+// слепок» в UI нет.
+func (q *Queries) UpsertUserDeviceDefaults(ctx context.Context, arg UpsertUserDeviceDefaultsParams) error {
+	_, err := q.db.ExecContext(ctx, upsertUserDeviceDefaults,
+		arg.UserID,
+		arg.IsActive,
+		arg.QueueCapacity,
+		arg.BalancerWeight,
+	)
 	return err
 }

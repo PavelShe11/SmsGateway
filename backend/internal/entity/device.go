@@ -56,3 +56,12 @@ type DeviceBindingSession struct {
 	ExpiresAt time.Time
 	CreatedAt time.Time
 }
+
+// DeviceDefaults — слепок настроек, с которыми заводится каждое новое устройство
+// аккаунта. name и default_sim_id в него не входят: первое приезжает из bind-запроса
+// телефона, второе ссылается на конкретную SIM.
+type DeviceDefaults struct {
+	IsActive       bool
+	QueueCapacity  int32
+	BalancerWeight int32
+}

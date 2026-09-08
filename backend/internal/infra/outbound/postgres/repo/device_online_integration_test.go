@@ -12,7 +12,7 @@ import (
 
 // findDeviceRow читает строку устройства уже существующим FindDeviceByIDRaw —
 // отдельного SELECT под тест заводить незачем.
-func findDeviceRow(t *testing.T, q *sqlcdb.Queries, deviceID uuid.UUID) sqlcdb.Device {
+func findDeviceRow(t *testing.T, q *sqlcdb.Queries, deviceID uuid.UUID) sqlcdb.FindDeviceByIDRawRow {
 	t.Helper()
 	row, err := q.FindDeviceByIDRaw(context.Background(), deviceID)
 	if err != nil {

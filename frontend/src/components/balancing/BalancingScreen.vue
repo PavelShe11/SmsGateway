@@ -56,6 +56,24 @@
             </template>
           </SectionHead>
           <div style="font-size:13px;color:#666666;margin-bottom:12px">Вес = сколько SMS подряд уходит через устройство до перехода к следующему. Меняйте также в карточке устройства.</div>
+
+          <div style="display:flex;align-items:center;gap:12px;padding-bottom:14px;margin-bottom:12px;border-bottom:1px solid #242424">
+            <div style="flex:1">
+              <div style="font-size:13px;font-weight:600">Вес по умолчанию для новых устройств</div>
+              <div style="font-size:12px;color:#666666;margin-top:2px">Применяется при первой привязке телефона к этому аккаунту.</div>
+            </div>
+            <BaseInput
+              type="number"
+              mono
+              :min="1"
+              :max="100"
+              :model-value="String(defaultWeightDraft ?? deviceDefaults.balancer_weight)"
+              @update:modelValue="onDefaultWeightInput"
+              @blur="commitDefaultWeight"
+              :style="{ width: '68px' }"
+            />
+          </div>
+
           <div v-for="(d, i) in activeDevs" :key="d.device_id" :style="{ display:'flex', alignItems:'center', gap:'12px', padding:'10px 0', borderTop: i === 0 ? 'none' : '1px solid #242424' }">
             <div style="width:220px;flex-shrink:0;display:flex;align-items:center;gap:8px">
               <span :style="{ width:'7px', height:'7px', borderRadius:'50%', background: d.is_online ? '#3ECF6A' : '#3A3A3A', flexShrink:0 }"/>
@@ -87,9 +105,9 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { useDevicesStore } from '../../stores/devices'
-import { getUserSettings, updateBalancerStrategy } from '../../api/user'
+import { getUserSettings, updateBalancerStrategy, updateDeviceDefaults } from '../../api/user'
 import SectionHead from '../ui/SectionHead.vue'
 import BaseInput from '../ui/BaseInput.vue'
 import PeriodSwitch from '../ui/PeriodSwitch.vue'
@@ -99,7 +117,7 @@ import { emitToast } from '../../composables/useToast'
 // weights-changed отделён от changed: стратегия и веса — два независимых изменения,
 // и одно поле в сводке модалки затирало бы второе. Payload false означает откат —
 // сохранение не удалось, и строке в сводке взяться не с чего.
-const emit = defineEmits(['changed', 'weights-changed'])
+const emit = defineEmits(['changed', 'weights-changed', 'defaults-changed'])
 
 const devicesStore = useDevicesStore()
 
@@ -124,6 +142,12 @@ const saving = ref(false)
 const strategy = ref('least_loaded')       // дефолт совпадает с сервером (см. UserHandler)
 const weightedMode = ref('weighted_round_robin')
 
+// Вес, с которым заводится следующее привязанное устройство, — общий слепок аккаунта
+// (user_device_defaults), редактируется здесь же, рядом с весами уже привязанных
+// устройств. is_active/queue_capacity в нём тоже есть, но этот экран их не показывает —
+// везёт нетронутыми, потому что PATCH принимает слепок только целиком.
+const deviceDefaults = reactive({ is_active: true, queue_capacity: 30, balancer_weight: 1 })
+
 // Карточка «Weighted RR» подсвечена при любом из двух взвешенных значений стратегии.
 const activeCard  = computed(() => WEIGHTED_MODES.some(m => m.id === strategy.value) ? 'weighted' : strategy.value)
 const showModes   = computed(() => activeCard.value === 'weighted')
@@ -140,6 +164,7 @@ onMounted(async () => {
     const { data } = await getUserSettings()
     strategy.value = data.balancer_strategy
     if (WEIGHTED_MODES.some(m => m.id === strategy.value)) weightedMode.value = strategy.value
+    if (data.device_defaults) Object.assign(deviceDefaults, data.device_defaults)
   } catch {
     emitToast({ text: 'Не удалось загрузить настройки', kind: 'error' })
   } finally {
@@ -214,6 +239,32 @@ async function commitWeight(d) {
   }
 }
 
+// Тот же черновик-до-blur, что у весов конкретных устройств, но пишет в другой
+// эндпоинт (updateDeviceDefaults) и везёт is_active/queue_capacity неизменными —
+// этот экран правит только вес.
+const defaultWeightDraft = ref(null)
+function onDefaultWeightInput(val) {
+  const n = parseInt(val)
+  defaultWeightDraft.value = Number.isNaN(n) ? null : n
+}
+async function commitDefaultWeight() {
+  const draft = defaultWeightDraft.value
+  defaultWeightDraft.value = null
+  if (draft == null) return
+  const n = Math.min(WEIGHT_MAX, Math.max(WEIGHT_MIN, draft))
+  const prev = deviceDefaults.balancer_weight
+  if (n === prev) return
+  deviceDefaults.balancer_weight = n
+  emit('defaults-changed')
+  try {
+    await updateDeviceDefaults({ ...deviceDefaults })
+  } catch {
+    deviceDefaults.balancer_weight = prev
+    emit('defaults-changed', false)
+    emitToast({ text: 'Не удалось сохранить вес по умолчанию', kind: 'error' })
+  }
+}
+
 function strategyCardStyle(active) {
   return {
     padding: '16px',
@@ -233,5 +284,6 @@ function strategyCardStyle(active) {
 defineExpose({
   strategy, weightedMode, activeCard, showModes, showWeights,
   handleSelect, handleMode, onWeightInput, commitWeight, weightOf, totalWeight, weightPct,
+  deviceDefaults, onDefaultWeightInput, commitDefaultWeight,
 })
 </script>

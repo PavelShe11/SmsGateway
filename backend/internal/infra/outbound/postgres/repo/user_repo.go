@@ -54,3 +54,27 @@ func (r *UserRepo) GetBalancerStrategy(ctx context.Context, userID uuid.UUID) (s
 func (r *UserRepo) UpdateBalancerStrategy(ctx context.Context, userID uuid.UUID, strategy string) error {
 	return r.q.UpdateBalancerStrategy(ctx, sqlcdb.UpdateBalancerStrategyParams{ID: userID, BalancerStrategy: strategy})
 }
+
+func (r *UserRepo) GetDeviceDefaults(ctx context.Context, userID uuid.UUID) (entity.DeviceDefaults, error) {
+	row, err := r.q.GetUserDeviceDefaults(ctx, userID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return entity.DeviceDefaults{}, apperr.ErrNotFound
+		}
+		return entity.DeviceDefaults{}, err
+	}
+	return entity.DeviceDefaults{
+		IsActive:       row.IsActive,
+		QueueCapacity:  row.QueueCapacity,
+		BalancerWeight: row.BalancerWeight,
+	}, nil
+}
+
+func (r *UserRepo) UpdateDeviceDefaults(ctx context.Context, userID uuid.UUID, d entity.DeviceDefaults) error {
+	return r.q.UpsertUserDeviceDefaults(ctx, sqlcdb.UpsertUserDeviceDefaultsParams{
+		UserID:         userID,
+		IsActive:       d.IsActive,
+		QueueCapacity:  d.QueueCapacity,
+		BalancerWeight: d.BalancerWeight,
+	})
+}

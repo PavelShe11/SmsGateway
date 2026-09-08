@@ -223,8 +223,8 @@ func (r *SmsRepo) CountByStatus(ctx context.Context, userID uuid.UUID) (map[stri
 
 func (r *SmsRepo) FindPendingForDevice(ctx context.Context, userID, deviceID uuid.UUID) (*entity.Sms, error) {
 	row, err := r.q.FindPendingSmsForDevice(ctx, sqlcdb.FindPendingSmsForDeviceParams{
-		UserID: userID,
-		ID:     deviceID,
+		UserID:   userID,
+		DeviceID: deviceID,
 	})
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {

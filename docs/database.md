@@ -55,25 +55,71 @@
 
 ---
 
-### devices — Устройства
+### devices — Устройства (железо)
 
-| Поле             | Тип               | Описание                                                                 |
-|------------------|-------------------|--------------------------------------------------------------------------|
-| `id`             | uuid (PK)         | Идентификатор                                                            |
-| `user_id`        | uuid (FK → users) | Владелец                                                                 |
-| `token_hash`     | varchar           | Хеш device_token (bcrypt)                                                |
-| `name`           | varchar           | Модель устройства                                                        |
-| `is_active`      | boolean           | Включена ли отправка SMS                                                 |
-| `default_sim_id` | uuid (FK → sims)  | SIM по умолчанию для отправки без явного выбора; `NULL` — авто (слот выбирает ОС) |
-| `battery`        | integer           | Уровень заряда (%)                                                       |
-| `is_charging`    | boolean           | Статус зарядки                                                           |
-| `is_online`      | boolean           | Статус подключения                                                       |
-| `last_online_at` | timestamp         | Последний отклик                                                         |
-| `created_at`     | timestamp         | Дата подключения                                                         |
+| Поле                 | Тип                    | Описание                                                       |
+|----------------------|------------------------|-----------------------------------------------------------------|
+| `id`                 | uuid (PK)              | Идентификатор                                                   |
+| `user_id`            | uuid (FK → users)      | Текущий владелец; `NULL` — устройство отвязано                  |
+| `short_id`           | varchar                | Короткий человекочитаемый идентификатор                         |
+| `android_id`         | varchar                | Identity железа; по нему устройство узнаётся при перепривязке   |
+| `battery`            | integer                | Уровень заряда (%)                                               |
+| `is_charging`        | boolean                | Статус зарядки                                                   |
+| `is_online`          | boolean                | Статус подключения                                               |
+| `online_conn_id`     | uuid                   | Идентичность текущего WS-соединения                              |
+| `online_instance_id` | text (FK → instances)  | Инстанс backend'а, держащий сокет                                |
+| `agent_version`      | varchar                | Версия мобильного агента                                         |
+| `android_version`    | varchar                | Версия Android                                                   |
+| `last_online_at`     | timestamp              | Последний отклик                                                 |
+| `created_at`         | timestamp              | Дата создания записи                                             |
 
-> Список SIM устройства не хранится на `devices` — он живёт в таблице `sims` (единственный источник истины) и отдаётся панели живым подзапросом при чтении устройства.
+> Настроек на этой таблице нет: строка одна на физическое железо, она переживает отвязку
+> и лишь меняет владельца — любая настройка-колонка здесь досталась бы следующему
+> владельцу. Настройки живут в `device_settings`, ключом по паре (устройство, владелец).
 >
-> `default_sim_id` ссылается на конкретную строку `sims` (identity — номер телефона), а не на физический slot: slot нестабилен — перестановка SIM-лотка меняет, какая карта сейчас в слоте N, и числовая настройка молча указывала бы на другую карту. `ON DELETE SET NULL` — если выбранная SIM удаляется из `sims`, настройка тихо откатывается в "авто".
+> Список SIM устройства не хранится отдельной колонкой — он живёт в таблице `sims`
+> (единственный источник истины) и отдаётся панели живым подзапросом при чтении устройства.
+
+---
+
+### device_settings — Настройки устройства для конкретного аккаунта
+
+| Поле              | Тип                     | Описание                                            |
+|-------------------|-------------------------|-------------------------------------------------------|
+| `device_id`       | uuid (PK, FK → devices) | Устройство                                             |
+| `user_id`         | uuid (PK, FK → users)   | Аккаунт, которому принадлежат эти настройки           |
+| `name`            | varchar                 | Имя устройства в панели                               |
+| `is_active`       | boolean                 | Включена ли отправка SMS                              |
+| `default_sim_id`  | uuid (FK → sims)        | SIM по умолчанию; `NULL` — авто (слот выбирает ОС)    |
+| `queue_capacity`  | integer                 | Ёмкость очереди, 1–200                                |
+| `balancer_weight` | integer                 | Вес в балансировке, 1–100                             |
+| `created_at`      | timestamp               | Когда пара была заведена                              |
+
+> Первичный ключ — сама пара `(device_id, user_id)`. Строка переживает отвязку устройства
+> и при возврате к тому же аккаунту восстанавливается как есть; привязка к новому аккаунту
+> заводит отдельную строку из его `user_device_defaults`. Физическое удаление устройства
+> или аккаунта уносит настройки каскадом.
+>
+> `default_sim_id` ссылается на конкретную строку `sims` (identity — номер телефона), а не
+> на физический slot: перестановка SIM-лотка меняет, какая карта сейчас в слоте N, и
+> числовая настройка молча указывала бы на другую карту. `ON DELETE SET NULL` — если
+> выбранная SIM удаляется, настройка тихо откатывается в «авто».
+
+---
+
+### user_device_defaults — Слепок настроек для новых устройств
+
+| Поле              | Тип                   | Описание                              |
+|-------------------|-----------------------|----------------------------------------|
+| `user_id`         | uuid (PK, FK → users) | Владелец слепка                       |
+| `is_active`       | boolean               | Значение по умолчанию                 |
+| `queue_capacity`  | integer               | Значение по умолчанию, 1–200          |
+| `balancer_weight` | integer               | Значение по умолчанию, 1–100          |
+
+> Строка необязательна: её отсутствие означает дефолты СУБД (`is_active = true`,
+> `queue_capacity = 30`, `balancer_weight = 1`), и провижининг настроек это учитывает.
+> `name` и `default_sim_id` в слепок не входят — первое приезжает из bind-запроса
+> телефона, второе ссылается на конкретную SIM.
 
 ---
 
@@ -200,15 +246,35 @@ erDiagram
     devices {
         uuid id PK
         uuid user_id FK
-        varchar token_hash
-        varchar name
-        boolean is_active
-        uuid default_sim_id FK
+        varchar short_id
+        varchar android_id
         integer battery
         boolean is_charging
         boolean is_online
+        uuid online_conn_id
+        text online_instance_id FK
+        varchar agent_version
+        varchar android_version
         timestamp last_online_at
         timestamp created_at
+    }
+
+    device_settings {
+        uuid device_id PK, FK
+        uuid user_id PK, FK
+        varchar name
+        boolean is_active
+        uuid default_sim_id FK
+        integer queue_capacity
+        integer balancer_weight
+        timestamp created_at
+    }
+
+    user_device_defaults {
+        uuid user_id PK, FK
+        boolean is_active
+        integer queue_capacity
+        integer balancer_weight
     }
 
     sims {
@@ -246,10 +312,13 @@ erDiagram
     users ||--o{ sessions : ""
     users ||--o{ device_binding_codes : ""
     users ||--o{ devices : ""
+    users ||--o{ device_settings : ""
+    users ||--o| user_device_defaults : ""
     users ||--o{ sms : ""
     users ||--o{ api_keys : ""
     devices ||--o{ sims : ""
-    sims ||--o| devices : "default_sim_id"
+    devices ||--o{ device_settings : ""
+    sims ||--o| device_settings : "default_sim_id"
     devices ||--o{ sms : "device_id"
     devices ||--o{ sms : "device_took_id"
     sims ||--o{ sms : "sim_id"

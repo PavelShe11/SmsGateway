@@ -1,5 +1,6 @@
 -- name: FindAllDevicesByUserID :many
 SELECT d.*,
+  ds.name, ds.is_active, ds.default_sim_id, ds.queue_capacity, ds.balancer_weight,
   (SELECT COUNT(*) FROM sms s
    WHERE s.assigned_device_id = d.id AND s.status IN ('pending', 'processing'))::int AS queue,
   -- Адресовано этому телефону (requested_device_id = d.id), но гейт ещё не назначил место
@@ -11,27 +12,44 @@ SELECT d.*,
   (SELECT COUNT(*) FROM sms s
    WHERE s.requested_device_id = d.id AND s.assigned_device_id IS NULL AND s.status = 'pending')::int AS backlog
 FROM devices d
+JOIN device_settings ds ON ds.device_id = d.id AND ds.user_id = d.user_id
 WHERE d.user_id = $1
 ORDER BY d.created_at DESC;
 
 -- name: FindDeviceByID :one
 SELECT d.*,
+  ds.name, ds.is_active, ds.default_sim_id, ds.queue_capacity, ds.balancer_weight,
   (SELECT COUNT(*) FROM sms s
    WHERE s.assigned_device_id = d.id AND s.status IN ('pending', 'processing'))::int AS queue,
   (SELECT COUNT(*) FROM sms s
    WHERE s.requested_device_id = d.id AND s.assigned_device_id IS NULL AND s.status = 'pending')::int AS backlog
 FROM devices d
+JOIN device_settings ds ON ds.device_id = d.id AND ds.user_id = d.user_id
 WHERE d.id = $1 AND d.user_id = $2
 LIMIT 1;
 
 -- name: FindDeviceByIDRaw :one
-SELECT * FROM devices WHERE id = $1 LIMIT 1;
+-- Без фильтра по владельцу (auth-пути, PushConfig), поэтому устройство может быть
+-- отвязанным — LEFT JOIN, иначе строка устройства пропала бы вместе с настройками.
+-- Значения-заглушки повторяют DEFAULT'ы device_settings: у отвязанного устройства
+-- настроек нет, и единственный их потребитель (PushConfig) на user_id = NULL выходит
+-- раньше, чем смотрит на эти поля.
+SELECT d.*,
+  COALESCE(ds.name, '')::varchar        AS name,
+  COALESCE(ds.is_active, true)::boolean AS is_active,
+  ds.default_sim_id,
+  COALESCE(ds.queue_capacity, 30)::int  AS queue_capacity,
+  COALESCE(ds.balancer_weight, 1)::int  AS balancer_weight
+FROM devices d
+LEFT JOIN device_settings ds ON ds.device_id = d.id AND ds.user_id = d.user_id
+WHERE d.id = $1
+LIMIT 1;
 
 -- name: UpdateDeviceSettings :exec
 -- clear_default_sim — отдельный явный флаг, а не просто NULL в default_sim_id: COALESCE не
 -- может отличить "поле не прислали, не трогать" от "прислали null, очистить" (оба на входе
 -- SQL NULL). Флаг снимает эту неоднозначность.
-UPDATE devices
+UPDATE device_settings
 SET is_active = COALESCE(sqlc.narg('is_active'), is_active),
     default_sim_id = CASE
         WHEN sqlc.arg('clear_default_sim')::bool THEN NULL
@@ -40,15 +58,40 @@ SET is_active = COALESCE(sqlc.narg('is_active'), is_active),
     name = COALESCE(sqlc.narg('name'), name),
     queue_capacity = COALESCE(sqlc.narg('queue_capacity'), queue_capacity),
     balancer_weight = COALESCE(sqlc.narg('balancer_weight'), balancer_weight)
-WHERE id = $1 AND user_id = $2;
+WHERE device_id = $1 AND user_id = $2;
 
 -- name: DeleteDevice :exec
 DELETE FROM devices WHERE id = $1 AND user_id = $2;
 
 -- name: CreateDevice :one
-INSERT INTO devices (user_id, name, short_id, android_id)
-VALUES ($1, $2, $3, $4)
+-- name больше не колонка devices — он уезжает в device_settings отдельным вызовом
+-- ProvisionDeviceSettings сразу после создания строки железа.
+INSERT INTO devices (user_id, short_id, android_id)
+VALUES ($1, $2, $3)
 RETURNING *;
+
+-- name: ProvisionDeviceSettings :exec
+-- Заводит настройки для пары, если их ещё нет. ON CONFLICT DO NOTHING несёт всю
+-- семантику восстановления: строка от прежнего владения этим же аккаунтом уцелела —
+-- она и остаётся, ничего не перезатирается; строки нет — берётся слепок аккаунта.
+--
+-- Одним запросом, а не парой "проверить-и-вставить": две параллельные привязки одного
+-- телефона иначе гонятся за право вставить строку, и проигравшая падает на PK.
+--
+-- LEFT JOIN от users, а не FROM user_device_defaults: слепок необязателен, и без
+-- внешнего джойна у пользователя без слепка запрос не вставил бы вообще ничего,
+-- оставив устройство без настроек. Значения в COALESCE обязаны совпадать с DEFAULT'ами
+-- user_device_defaults — это то же «по умолчанию», просто выраженное для случая, когда
+-- строки слепка нет.
+INSERT INTO device_settings (device_id, user_id, name, is_active, queue_capacity, balancer_weight)
+SELECT $1, $2, $3,
+       COALESCE(udd.is_active, true),
+       COALESCE(udd.queue_capacity, 30),
+       COALESCE(udd.balancer_weight, 1)
+FROM users u
+LEFT JOIN user_device_defaults udd ON udd.user_id = u.id
+WHERE u.id = $2
+ON CONFLICT (device_id, user_id) DO NOTHING;
 
 -- name: UpdateDeviceHeartbeat :exec
 UPDATE devices
@@ -88,18 +131,27 @@ FROM devices d
 WHERE d.user_id = $1;
 
 -- name: GetMinBatteryDevice :one
-SELECT id, name, battery::int FROM devices
-WHERE user_id = $1
-ORDER BY battery ASC
+SELECT d.id, ds.name, d.battery::int AS battery FROM devices d
+JOIN device_settings ds ON ds.device_id = d.id AND ds.user_id = d.user_id
+WHERE d.user_id = $1
+ORDER BY d.battery ASC
 LIMIT 1;
 
 -- name: FindDeviceByAndroidID :one
+-- Ищется в bind до того, как известен владелец: устройство может быть отвязано или
+-- принадлежать другому аккаунту — LEFT JOIN по той же причине, что в FindDeviceByIDRaw.
 SELECT d.*,
+  COALESCE(ds.name, '')::varchar        AS name,
+  COALESCE(ds.is_active, true)::boolean AS is_active,
+  ds.default_sim_id,
+  COALESCE(ds.queue_capacity, 30)::int  AS queue_capacity,
+  COALESCE(ds.balancer_weight, 1)::int  AS balancer_weight,
   (SELECT COUNT(*) FROM sms s
    WHERE s.assigned_device_id = d.id AND s.status IN ('pending', 'processing'))::int AS queue,
   (SELECT COUNT(*) FROM sms s
    WHERE s.requested_device_id = d.id AND s.assigned_device_id IS NULL AND s.status = 'pending')::int AS backlog
 FROM devices d
+LEFT JOIN device_settings ds ON ds.device_id = d.id AND ds.user_id = d.user_id
 WHERE d.android_id = $1
 LIMIT 1;
 
@@ -119,6 +171,8 @@ SELECT user_id FROM devices WHERE id = $1;
 -- d.* целиком, а не выбранные колонки: строка маппится в обычный entity.Device, который
 -- и уходит в стратегию (см. balancer.Balancer). Набор оснований для решения у каждой
 -- стратегии свой, и урезать его заранее значило бы расширять запрос под каждую новую.
+-- Настройки (is_active, вес, ёмкость) приезжают той же строкой из device_settings —
+-- джойн по текущему владельцу, тому же, по которому уже фильтрует WHERE.
 --
 -- queue — та же метрика, что у гейта §2 (выдано и не отчитано sent/send_error), и тот же
 -- подзапрос, что в FindAllDevicesByUserID. backlog здесь не нужен: он про адресованные,
@@ -129,11 +183,13 @@ SELECT user_id FROM devices WHERE id = $1;
 -- индекса на (user_id, name) нет) и редактируется, а одинаковые имена вешали круг —
 -- закладка «первый строго после якоря» не находила второго тёзку никогда.
 SELECT d.*,
+  ds.name, ds.is_active, ds.default_sim_id, ds.queue_capacity, ds.balancer_weight,
   (SELECT COUNT(*) FROM sms s
    WHERE s.assigned_device_id = d.id
      AND s.status IN ('pending', 'processing'))::int AS queue
 FROM devices d
-WHERE d.user_id = $1 AND d.is_online = true AND d.is_active = true
+JOIN device_settings ds ON ds.device_id = d.id AND ds.user_id = d.user_id
+WHERE d.user_id = $1 AND d.is_online = true AND ds.is_active = true
   AND (d.online_instance_id IS NULL OR EXISTS (
     SELECT 1 FROM instances i
     WHERE i.id = d.online_instance_id AND i.last_seen_at > NOW() - INTERVAL '45 seconds'

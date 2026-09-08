@@ -19,8 +19,10 @@
             v-if="activeTab === 'balancing'"
             @changed="v => changes.balancing = v"
             @weights-changed="ok => changes.weights = ok === false ? null : 'Веса устройств: обновлены'"
+            @defaults-changed="ok => changes.defaults = ok === false ? null : 'Настройки новых устройств: обновлены'"
           />
-          <UnbindStrategyScreen v-else @changed="v => changes.unbind = v"/>
+          <UnbindStrategyScreen v-else-if="activeTab === 'unbind'" @changed="v => changes.unbind = v"/>
+          <DeviceDefaultsScreen v-else @changed="v => changes.defaults = v"/>
         </div>
       </div>
     </Transition>
@@ -33,6 +35,7 @@ import AppIcon from './AppIcon.vue'
 import TabStrip from './TabStrip.vue'
 import BalancingScreen from '../balancing/BalancingScreen.vue'
 import UnbindStrategyScreen from '../settings/UnbindStrategyScreen.vue'
+import DeviceDefaultsScreen from '../settings/DeviceDefaultsScreen.vue'
 import { emitToast } from '../../composables/useToast'
 
 defineProps({
@@ -44,6 +47,7 @@ defineEmits(['close'])
 const tabs = [
   { id: 'balancing', label: 'Балансировка', title: 'Балансировка устройств' },
   { id: 'unbind',    label: 'Отвязка',      title: 'Отвязка устройств' },
+  { id: 'defaults',  label: 'Новые устройства', title: 'Настройки новых устройств' },
 ]
 const activeTab = ref('balancing')
 const activeTabTitle = computed(() => tabs.find(t => t.id === activeTab.value)?.title)
@@ -51,16 +55,17 @@ const activeTabTitle = computed(() => tabs.find(t => t.id === activeTab.value)?.
 // Дочерние экраны сообщают о выборе через @changed вместо своего тоста — единственный
 // сводный тост показывается после полного закрытия модалки (onAfterLeave), а не по
 // каждому клику, иначе при переборе карточек всплывает стопка одинаковых уведомлений.
-const changes = reactive({ balancing: null, weights: null, unbind: null })
+const changes = reactive({ balancing: null, weights: null, unbind: null, defaults: null })
 
 function onAfterLeave() {
-  const parts = [changes.balancing, changes.weights, changes.unbind].filter(Boolean)
+  const parts = [changes.balancing, changes.weights, changes.unbind, changes.defaults].filter(Boolean)
   if (parts.length) {
     emitToast({ text: ['Настройки сохранены', ...parts.map(p => `· ${p}`)].join('\n') })
   }
   changes.balancing = null
   changes.weights = null
   changes.unbind = null
+  changes.defaults = null
 }
 
 const overlayStyle = {

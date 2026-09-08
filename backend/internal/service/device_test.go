@@ -292,6 +292,13 @@ type fakeDeviceRepoForBind struct {
 	byAndroidID  *entity.Device
 	createCalled bool
 	ownerSetTo   *uuid.UUID
+	provisioned  []provisionCall
+}
+
+type provisionCall struct {
+	deviceID uuid.UUID
+	userID   uuid.UUID
+	name     string
 }
 
 func (f *fakeDeviceRepoForBind) FindByAndroidID(ctx context.Context, androidID string) (*entity.Device, error) {
@@ -300,9 +307,20 @@ func (f *fakeDeviceRepoForBind) FindByAndroidID(ctx context.Context, androidID s
 	}
 	return f.byAndroidID, nil
 }
-func (f *fakeDeviceRepoForBind) Create(ctx context.Context, userID uuid.UUID, name, shortID, androidID string) (*entity.Device, error) {
+func (f *fakeDeviceRepoForBind) Create(ctx context.Context, userID uuid.UUID, shortID, androidID string) (*entity.Device, error) {
 	f.createCalled = true
 	return &entity.Device{ID: uuid.New(), AndroidID: &androidID}, nil
+}
+
+func (f *fakeDeviceRepoForBind) ProvisionSettings(ctx context.Context, deviceID, userID uuid.UUID, name string) error {
+	f.provisioned = append(f.provisioned, provisionCall{deviceID, userID, name})
+	return nil
+}
+
+// FindByID — дочитывание устройства после провижининга; фейку достаточно вернуть
+// строку с тем же id, содержимое настроек здесь не проверяется.
+func (f *fakeDeviceRepoForBind) FindByID(ctx context.Context, id, userID uuid.UUID) (*entity.Device, error) {
+	return &entity.Device{ID: id, UserID: &userID}, nil
 }
 func (f *fakeDeviceRepoForBind) SetOwner(ctx context.Context, deviceID uuid.UUID, userID *uuid.UUID) error {
 	f.ownerSetTo = userID
@@ -344,6 +362,57 @@ func TestBindDeviceByID_SameAccountRebind_ReusesDeviceRow(t *testing.T) {
 	}
 	if deviceRepo.ownerSetTo == nil || *deviceRepo.ownerSetTo != userID {
 		t.Fatalf("expected devices.user_id to be set back to %s", userID)
+	}
+}
+
+// Обе ветки BindDeviceByID — переиспользование существующей строки железа и создание
+// новой — обязаны завести настройки для привязывающего аккаунта. Ветка, забывшая это
+// сделать, оставит устройство без строки настроек, и owner-scoped чтения его не увидят.
+func TestBindDeviceByID_ProvisionsSettingsForBindingUser(t *testing.T) {
+	androidID := "abc123"
+	existing := &entity.Device{ID: uuid.New(), AndroidID: &androidID}
+
+	cases := []struct {
+		name        string
+		byAndroidID *entity.Device
+	}{
+		{"rebind existing hardware", existing},
+		{"brand new device", nil},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			userID := uuid.New()
+			bindingSession := &entity.DeviceBindingSession{
+				ID: uuid.New(), UserID: userID, ExpiresAt: time.Now().Add(time.Minute),
+			}
+			deviceRepo := &fakeDeviceRepoForBind{byAndroidID: c.byAndroidID}
+			svc := NewDeviceService(DeviceDeps{
+				DeviceRepo:  deviceRepo,
+				BindingRepo: &fakeBindingRepo{session: bindingSession},
+				SessionRepo: &fakeSessionRepoForBind{},
+				Events:      noopEventPublisher{},
+				Log:         zap.NewNop(),
+			})
+
+			device, _, err := svc.BindDeviceByID(context.Background(), bindingSession.ID, "My phone", androidID)
+			if err != nil {
+				t.Fatalf("bind: %v", err)
+			}
+			if len(deviceRepo.provisioned) != 1 {
+				t.Fatalf("expected exactly one provisioning call, got %d", len(deviceRepo.provisioned))
+			}
+			got := deviceRepo.provisioned[0]
+			if got.userID != userID {
+				t.Fatalf("settings must be provisioned for the binding account %s, got %s", userID, got.userID)
+			}
+			if got.deviceID != device.ID {
+				t.Fatalf("settings must be provisioned for device %s, got %s", device.ID, got.deviceID)
+			}
+			if got.name != "My phone" {
+				t.Fatalf("name must come from the bind request, got %q", got.name)
+			}
+		})
 	}
 }
 

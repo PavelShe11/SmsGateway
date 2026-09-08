@@ -1169,6 +1169,59 @@ const docTemplate = `{
                 }
             }
         },
+        "/users/me/device-defaults": {
+            "patch": {
+                "security": [
+                    {
+                        "sessionAuth": []
+                    },
+                    {
+                        "apiKeyAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "users"
+                ],
+                "summary": "Изменить настройки по умолчанию для новых устройств",
+                "parameters": [
+                    {
+                        "description": "Слепок настроек нового устройства",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_infra_inbound_http_handler.deviceDefaultsPayload"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/users/me/settings": {
             "get": {
                 "security": [
@@ -1388,6 +1441,20 @@ const docTemplate = `{
                 },
                 "name": {
                     "type": "string"
+                }
+            }
+        },
+        "internal_infra_inbound_http_handler.deviceDefaultsPayload": {
+            "type": "object",
+            "properties": {
+                "balancer_weight": {
+                    "type": "integer"
+                },
+                "is_active": {
+                    "type": "boolean"
+                },
+                "queue_capacity": {
+                    "type": "integer"
                 }
             }
         },
@@ -1826,6 +1893,9 @@ const docTemplate = `{
             "properties": {
                 "balancer_strategy": {
                     "type": "string"
+                },
+                "device_defaults": {
+                    "$ref": "#/definitions/internal_infra_inbound_http_handler.deviceDefaultsPayload"
                 },
                 "unbind_pending_sms_strategy": {
                     "type": "string"

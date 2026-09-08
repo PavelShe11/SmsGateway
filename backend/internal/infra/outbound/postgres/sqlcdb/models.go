@@ -87,8 +87,6 @@ type BalancerSmoothWeight struct {
 type Device struct {
 	ID               uuid.UUID      `json:"id"`
 	UserID           uuid.NullUUID  `json:"user_id"`
-	Name             string         `json:"name"`
-	IsActive         bool           `json:"is_active"`
 	Battery          int32          `json:"battery"`
 	IsCharging       bool           `json:"is_charging"`
 	IsOnline         bool           `json:"is_online"`
@@ -98,9 +96,6 @@ type Device struct {
 	AgentVersion     sql.NullString `json:"agent_version"`
 	AndroidVersion   sql.NullString `json:"android_version"`
 	AndroidID        sql.NullString `json:"android_id"`
-	DefaultSimID     uuid.NullUUID  `json:"default_sim_id"`
-	QueueCapacity    int32          `json:"queue_capacity"`
-	BalancerWeight   int32          `json:"balancer_weight"`
 	OnlineConnID     uuid.NullUUID  `json:"online_conn_id"`
 	OnlineInstanceID sql.NullString `json:"online_instance_id"`
 }
@@ -118,6 +113,17 @@ type DeviceSession struct {
 	UserID    uuid.UUID `json:"user_id"`
 	TokenHash string    `json:"token_hash"`
 	CreatedAt time.Time `json:"created_at"`
+}
+
+type DeviceSetting struct {
+	DeviceID       uuid.UUID     `json:"device_id"`
+	UserID         uuid.UUID     `json:"user_id"`
+	Name           string        `json:"name"`
+	IsActive       bool          `json:"is_active"`
+	DefaultSimID   uuid.NullUUID `json:"default_sim_id"`
+	QueueCapacity  int32         `json:"queue_capacity"`
+	BalancerWeight int32         `json:"balancer_weight"`
+	CreatedAt      time.Time     `json:"created_at"`
 }
 
 type Instance struct {
@@ -179,4 +185,11 @@ type User struct {
 	CreatedAt                time.Time `json:"created_at"`
 	UnbindPendingSmsStrategy string    `json:"unbind_pending_sms_strategy"`
 	BalancerStrategy         string    `json:"balancer_strategy"`
+}
+
+type UserDeviceDefault struct {
+	UserID         uuid.UUID `json:"user_id"`
+	IsActive       bool      `json:"is_active"`
+	QueueCapacity  int32     `json:"queue_capacity"`
+	BalancerWeight int32     `json:"balancer_weight"`
 }

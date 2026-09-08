@@ -15,3 +15,7 @@ export const updateUnbindStrategy = (strategy) =>
 /** PATCH /users/me/balancer-strategy — стратегия распределения SMS по устройствам */
 export const updateBalancerStrategy = (strategy) =>
   client.patch('/users/me/balancer-strategy', { strategy })
+
+/** PATCH /users/me/device-defaults — слепок настроек для новых устройств */
+export const updateDeviceDefaults = (defaults) =>
+  client.patch('/users/me/device-defaults', defaults)

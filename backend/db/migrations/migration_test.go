@@ -22,26 +22,46 @@ func openTestDB(t *testing.T) *sql.DB {
 	return db
 }
 
-func TestQueueCapacity_CheckRejectsOutOfRange(t *testing.T) {
+func TestDeviceSettings_CheckRejectsOutOfRange(t *testing.T) {
 	db := openTestDB(t)
 
-	for _, capacity := range []int{0, -1, 201} {
-		tx, err := db.Begin()
-		if err != nil {
-			t.Fatalf("begin: %v", err)
+	cases := []struct {
+		column string
+		values []int
+	}{
+		{"queue_capacity", []int{0, -1, 201}},
+		{"balancer_weight", []int{0, -1, 101}},
+	}
+	for _, c := range cases {
+		for _, v := range c.values {
+			tx, err := db.Begin()
+			if err != nil {
+				t.Fatalf("begin: %v", err)
+			}
+			var userID, deviceID string
+			if err := tx.QueryRow(`INSERT INTO users (email) VALUES (gen_random_uuid()::text || '@t.local') RETURNING id`).Scan(&userID); err != nil {
+				t.Fatalf("insert user: %v", err)
+			}
+			if err := tx.QueryRow(
+				`INSERT INTO devices (user_id, short_id) VALUES ($1, 'TEST01') RETURNING id`, userID,
+			).Scan(&deviceID); err != nil {
+				t.Fatalf("insert device: %v", err)
+			}
+			_, err = tx.Exec(
+				`INSERT INTO device_settings (device_id, user_id, name, `+c.column+`) VALUES ($1, $2, 't', $3)`,
+				deviceID, userID, v,
+			)
+			if err == nil {
+				t.Fatalf("%s=%d must be rejected by CHECK", c.column, v)
+			}
+			_ = tx.Rollback()
 		}
-		_, err = tx.Exec(
-			`INSERT INTO devices (name, short_id, queue_capacity) VALUES ('t', 'TEST01', $1)`,
-			capacity,
-		)
-		if err == nil {
-			t.Fatalf("queue_capacity=%d must be rejected by CHECK", capacity)
-		}
-		_ = tx.Rollback()
 	}
 }
 
-func TestQueueCapacity_DefaultIs30(t *testing.T) {
+// Пара (устройство, пользователь) — первичный ключ: второй строки настроек на то же
+// сочетание быть не может, иначе «какая из них настоящая» стало бы неразрешимым.
+func TestDeviceSettings_PairIsUnique(t *testing.T) {
 	db := openTestDB(t)
 	tx, err := db.Begin()
 	if err != nil {
@@ -49,14 +69,52 @@ func TestQueueCapacity_DefaultIs30(t *testing.T) {
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	var capacity int
+	var userID, deviceID string
+	if err := tx.QueryRow(`INSERT INTO users (email) VALUES (gen_random_uuid()::text || '@t.local') RETURNING id`).Scan(&userID); err != nil {
+		t.Fatalf("insert user: %v", err)
+	}
 	if err := tx.QueryRow(
-		`INSERT INTO devices (name, short_id) VALUES ('t', 'TEST02') RETURNING queue_capacity`,
-	).Scan(&capacity); err != nil {
-		t.Fatalf("insert: %v", err)
+		`INSERT INTO devices (user_id, short_id) VALUES ($1, 'TEST02') RETURNING id`, userID,
+	).Scan(&deviceID); err != nil {
+		t.Fatalf("insert device: %v", err)
+	}
+	if _, err := tx.Exec(
+		`INSERT INTO device_settings (device_id, user_id, name) VALUES ($1, $2, 'first')`, deviceID, userID,
+	); err != nil {
+		t.Fatalf("first insert must succeed: %v", err)
+	}
+	if _, err := tx.Exec(
+		`INSERT INTO device_settings (device_id, user_id, name) VALUES ($1, $2, 'second')`, deviceID, userID,
+	); err == nil {
+		t.Fatalf("duplicate (device_id, user_id) must be rejected by PK")
+	}
+}
+
+// Дефолты живут теперь на device_settings, а не на devices: и ёмкость очереди, и вес
+// балансировщика — настройки пары, поэтому проверяются одной вставкой.
+func TestDeviceSettings_Defaults(t *testing.T) {
+	db := openTestDB(t)
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatalf("begin: %v", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	userID := insertUserTx(t, tx)
+	deviceID := insertDeviceTx(t, tx, userID)
+
+	var capacity, weight int
+	if err := tx.QueryRow(
+		`SELECT queue_capacity, balancer_weight FROM device_settings WHERE device_id = $1 AND user_id = $2`,
+		deviceID, userID,
+	).Scan(&capacity, &weight); err != nil {
+		t.Fatalf("select settings: %v", err)
 	}
 	if capacity != 30 {
 		t.Fatalf("default queue_capacity must be 30, got %d", capacity)
+	}
+	if weight != 1 {
+		t.Fatalf("дефолтный вес должен быть 1, got %d", weight)
 	}
 }
 
@@ -75,11 +133,19 @@ func insertDeviceTx(t *testing.T, tx *sql.Tx, userID string) string {
 	t.Helper()
 	var id string
 	if err := tx.QueryRow(
-		`INSERT INTO devices (user_id, name, short_id)
-		 VALUES ($1, 'test-device', substr(replace(gen_random_uuid()::text, '-', ''), 1, 8))
+		`INSERT INTO devices (user_id, short_id)
+		 VALUES ($1, substr(replace(gen_random_uuid()::text, '-', ''), 1, 8))
 		 RETURNING id::text`, userID,
 	).Scan(&id); err != nil {
 		t.Fatalf("insert device: %v", err)
+	}
+	// Настройки обязательны для устройства с владельцем: owner-scoped запросы джойнят их
+	// внутренним джойном, и устройство без строки настроек в выборку не попадёт.
+	if _, err := tx.Exec(
+		`INSERT INTO device_settings (device_id, user_id, name) VALUES ($1, $2, 'test-device')`,
+		id, userID,
+	); err != nil {
+		t.Fatalf("insert device settings: %v", err)
 	}
 	return id
 }
@@ -169,41 +235,6 @@ func TestBalancerStrategy_CheckRejectsUnknown(t *testing.T) {
 		`INSERT INTO users (email, balancer_strategy) VALUES ('bad@test', 'weighted_rr')`,
 	); err == nil {
 		t.Fatal("постороннее значение стратегии должно отвергаться CHECK")
-	}
-}
-
-// Ноль запрещён по тому же доводу, что и нулевая ёмкость (§2): исключение устройства
-// делает is_active, а два переключателя с одинаковым эффектом только путают.
-func TestBalancerWeight_Range(t *testing.T) {
-	db := openTestDB(t)
-
-	for _, weight := range []int{0, -1, 101} {
-		tx, err := db.Begin()
-		if err != nil {
-			t.Fatalf("begin: %v", err)
-		}
-		if _, err := tx.Exec(
-			`INSERT INTO devices (name, short_id, balancer_weight) VALUES ('t', 'BW0001', $1)`, weight,
-		); err == nil {
-			t.Fatalf("balancer_weight=%d должен отвергаться CHECK", weight)
-		}
-		_ = tx.Rollback()
-	}
-
-	tx, err := db.Begin()
-	if err != nil {
-		t.Fatalf("begin: %v", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	var weight int
-	if err := tx.QueryRow(
-		`INSERT INTO devices (name, short_id) VALUES ('t', 'BW0002') RETURNING balancer_weight`,
-	).Scan(&weight); err != nil {
-		t.Fatalf("insert: %v", err)
-	}
-	if weight != 1 {
-		t.Fatalf("дефолтный вес должен быть 1, got %d", weight)
 	}
 }
 

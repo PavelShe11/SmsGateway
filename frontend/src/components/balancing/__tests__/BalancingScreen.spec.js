@@ -29,12 +29,13 @@ vi.mock('../../../stores/devices', () => ({
 vi.mock('../../../api/user', () => ({
   getUserSettings:        vi.fn(),
   updateBalancerStrategy: vi.fn(),
+  updateDeviceDefaults:   vi.fn(),
 }))
 vi.mock('../../../composables/useToast', () => ({
   emitToast: vi.fn(),
 }))
 
-import { getUserSettings, updateBalancerStrategy } from '../../../api/user'
+import { getUserSettings, updateBalancerStrategy, updateDeviceDefaults } from '../../../api/user'
 import BalancingScreen from '../BalancingScreen.vue'
 
 const flush = () => new Promise(r => setTimeout(r))
@@ -48,9 +49,13 @@ describe('BalancingScreen — балансировка (API вместо localSt
     updateDevice.mockReset()
     updateDevice.mockResolvedValue(undefined)
     getUserSettings.mockReset()
-    getUserSettings.mockResolvedValue({ data: { balancer_strategy: 'least_loaded' } })
+    getUserSettings.mockResolvedValue({
+      data: { balancer_strategy: 'least_loaded', device_defaults: { is_active: true, queue_capacity: 30, balancer_weight: 1 } },
+    })
     updateBalancerStrategy.mockReset()
     updateBalancerStrategy.mockResolvedValue(undefined)
+    updateDeviceDefaults.mockReset()
+    updateDeviceDefaults.mockResolvedValue(undefined)
     localStorage.clear()
   })
 
@@ -149,5 +154,57 @@ describe('BalancingScreen — балансировка (API вместо localSt
     await wrapper.vm.commitWeight(devicesFixture[1])
 
     expect(wrapper.emitted('weights-changed')).toEqual([[], [false]])
+  })
+
+  // Вес по умолчанию для новых устройств переехал сюда со вкладки «Новые устройства» —
+  // но это тот же слепок (user_device_defaults), и читается он из того же ответа.
+  it('читает вес по умолчанию для новых устройств из общих настроек', async () => {
+    getUserSettings.mockResolvedValueOnce({
+      data: { balancer_strategy: 'least_loaded', device_defaults: { is_active: false, queue_capacity: 50, balancer_weight: 7 } },
+    })
+    const wrapper = mountScreen()
+    await flush()
+
+    expect(wrapper.vm.deviceDefaults.balancer_weight).toBe(7)
+  })
+
+  // is_active/queue_capacity этот экран не редактирует, но обязан провезти их
+  // нетронутыми — PATCH принимает слепок только целиком.
+  it('сохраняет вес по умолчанию по blur, не трогая остальной слепок', async () => {
+    getUserSettings.mockResolvedValueOnce({
+      data: { balancer_strategy: 'least_loaded', device_defaults: { is_active: false, queue_capacity: 50, balancer_weight: 1 } },
+    })
+    const wrapper = mountScreen()
+    await flush()
+
+    wrapper.vm.onDefaultWeightInput('9')
+    await wrapper.vm.commitDefaultWeight()
+
+    expect(updateDeviceDefaults).toHaveBeenCalledWith({ is_active: false, queue_capacity: 50, balancer_weight: 9 })
+  })
+
+  it('обрезает вес по умолчанию до диапазона 1..100', async () => {
+    const wrapper = mountScreen()
+    await flush()
+
+    wrapper.vm.onDefaultWeightInput('500')
+    await wrapper.vm.commitDefaultWeight()
+    expect(updateDeviceDefaults).toHaveBeenCalledWith(expect.objectContaining({ balancer_weight: 100 }))
+
+    wrapper.vm.onDefaultWeightInput('-5')
+    await wrapper.vm.commitDefaultWeight()
+    expect(updateDeviceDefaults).toHaveBeenCalledWith(expect.objectContaining({ balancer_weight: 1 }))
+  })
+
+  it('откатывает вес по умолчанию, если PATCH упал', async () => {
+    updateDeviceDefaults.mockRejectedValue(new Error('boom'))
+
+    const wrapper = mountScreen()
+    await flush()
+    wrapper.vm.onDefaultWeightInput('42')
+    await wrapper.vm.commitDefaultWeight()
+
+    expect(wrapper.vm.deviceDefaults.balancer_weight).toBe(1)
+    expect(wrapper.emitted('defaults-changed')).toEqual([[], [false]])
   })
 })

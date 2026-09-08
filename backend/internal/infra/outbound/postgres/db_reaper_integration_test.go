@@ -40,8 +40,8 @@ func TestReapDeadInstanceDevices_ClearsOnlyDeadInstanceOwner(t *testing.T) {
 	insertOnlineDevice := func(instanceID string) string {
 		var id string
 		if err := tx.QueryRow(
-			`INSERT INTO devices (user_id, name, short_id, is_online, online_conn_id, online_instance_id)
-			 VALUES ($1, 'test', UPPER(SUBSTR(REPLACE(gen_random_uuid()::text, '-', ''), 1, 8)), true, gen_random_uuid(), $2)
+			`INSERT INTO devices (user_id, short_id, is_online, online_conn_id, online_instance_id)
+			 VALUES ($1, UPPER(SUBSTR(REPLACE(gen_random_uuid()::text, '-', ''), 1, 8)), true, gen_random_uuid(), $2)
 			 RETURNING id`,
 			userID, instanceID,
 		).Scan(&id); err != nil {

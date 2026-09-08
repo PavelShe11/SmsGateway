@@ -12,10 +12,15 @@ RETURNING id, user_id, message, correspondent_phone_number, direction, status, e
 SELECT
     s.id, s.user_id, s.message, s.correspondent_phone_number, s.direction, s.status, s.error_message,
     s.requested_device_id, s.assigned_device_id, s.device_took_id, s.requested_sim_id, s.sim_took_id, s.created_at, s.updated_at,
-    d_took.name AS device_took_name,
+    ds_took.name AS device_took_name,
     s_took.slot AS sim_took_slot
 FROM sms s
-LEFT JOIN devices d_took ON d_took.id = s.device_took_id
+-- Джойн по s.user_id, а не по текущему владельцу устройства: имя показывается владельцу
+-- SMS, значит берётся его строка настроек. Устройство, уехавшее к другому аккаунту, для
+-- этой SMS всё равно называется так, как его звал её владелец.
+-- LEFT JOIN: настроек может не быть (device_took_id NULL или устройство уже не этого
+-- аккаунта) — имя тогда пустое, а строка SMS остаётся.
+LEFT JOIN device_settings ds_took ON ds_took.device_id = s.device_took_id AND ds_took.user_id = s.user_id
 LEFT JOIN sims s_took ON s_took.id = s.sim_took_id
 WHERE s.id = $1 AND s.user_id = $2
 LIMIT 1;
@@ -85,10 +90,12 @@ WHERE requested_sim_id = $1 AND user_id = $2 AND status = 'pending';
 SELECT
     s.id, s.user_id, s.message, s.correspondent_phone_number, s.direction, s.status, s.error_message,
     s.requested_device_id, s.assigned_device_id, s.device_took_id, s.requested_sim_id, s.sim_took_id, s.created_at, s.updated_at,
-    d_took.name AS device_took_name,
+    ds_took.name AS device_took_name,
     s_took.slot AS sim_took_slot
 FROM sms s
-LEFT JOIN devices d_took ON d_took.id = s.device_took_id
+-- По s.user_id — см. FindSmsByID: имя устройства показывается владельцу SMS, из его
+-- строки настроек, и LEFT JOIN сохраняет SMS без настроек (тип остаётся nullable).
+LEFT JOIN device_settings ds_took ON ds_took.device_id = s.device_took_id AND ds_took.user_id = s.user_id
 LEFT JOIN sims s_took ON s_took.id = s.sim_took_id
 WHERE s.user_id = @user_id
   AND (@search::text = '' OR s.message ILIKE '%' || @search || '%' OR s.correspondent_phone_number ILIKE '%' || @search || '%')
@@ -136,7 +143,8 @@ LEFT JOIN sims sim ON sim.id = s.requested_sim_id
 WHERE s.user_id = $1
   AND s.direction = 'outgoing'
   AND s.status = 'pending'
-  AND EXISTS (SELECT 1 FROM devices d WHERE d.id = $2 AND d.is_active = true)
+  AND EXISTS (SELECT 1 FROM device_settings ds
+              WHERE ds.device_id = $2 AND ds.user_id = s.user_id AND ds.is_active = true)
   -- Адресация: чего хотел пользователь (requested_device_id/requested_sim_id из §0).
   AND (
     (s.requested_device_id IS NULL AND s.requested_sim_id IS NULL)
@@ -163,7 +171,8 @@ WHERE s.user_id = $1
         OR NOT EXISTS (SELECT 1 FROM devices ad
                        WHERE ad.id = s.assigned_device_id AND ad.user_id = s.user_id)
       )
-      AND (SELECT d.queue_capacity FROM devices d WHERE d.id = $2) >
+      AND (SELECT ds.queue_capacity FROM device_settings ds
+           WHERE ds.device_id = $2 AND ds.user_id = s.user_id) >
           (SELECT COUNT(*) FROM sms o
            WHERE o.assigned_device_id = $2 AND o.status IN ('pending', 'processing'))
     )
@@ -246,6 +255,7 @@ LIMIT $2;
 UPDATE sms s
 SET assigned_device_id = $1, assigned_at = NOW(), updated_at = NOW()
 FROM devices d
+JOIN device_settings ds ON ds.device_id = d.id AND ds.user_id = d.user_id
 WHERE s.id = $2
   AND s.status = 'pending'
   AND d.id = $1
@@ -264,7 +274,7 @@ WHERE s.id = $2
     OR NOT EXISTS (SELECT 1 FROM devices ad
                    WHERE ad.id = s.assigned_device_id AND ad.user_id = s.user_id)
   )
-  AND d.queue_capacity > (SELECT COUNT(*) FROM sms o
+  AND ds.queue_capacity > (SELECT COUNT(*) FROM sms o
                           WHERE o.assigned_device_id = $1 AND o.id <> s.id
                             AND o.status IN ('pending', 'processing'));
 
