@@ -93,6 +93,13 @@ func setActive(t *testing.T, tx *sql.Tx, deviceID uuid.UUID, active bool) {
 	}
 }
 
+func setHoldDegrade(t *testing.T, tx *sql.Tx, userID uuid.UUID, enabled bool) {
+	t.Helper()
+	if _, err := tx.Exec(`UPDATE users SET hold_degrade_to_reassign = $2 WHERE id = $1`, userID, enabled); err != nil {
+		t.Fatalf("set hold degrade: %v", err)
+	}
+}
+
 // setHanded — телефон, возможно, уже получил задачу в сокет: бронь больше не
 // пересматриваема (§6, §8).
 func setHanded(t *testing.T, tx *sql.Tx, smsID uuid.UUID) {
@@ -522,5 +529,95 @@ func TestDeviceHasAnySms_SeesAssigned(t *testing.T) {
 	}
 	if !has {
 		t.Fatal("device with an assigned sms must be reported as having sms")
+	}
+}
+
+// SIM физически вынута (device_id обнулён, как ReleaseSim) — ещё ничья, не "ушла".
+// Другое СВОЁ устройство не должно суметь перехватить эту SMS: якорь в подвесе, а не lost.
+func TestClaim_SimInLimbo_NotClaimableByOtherOwnDevice(t *testing.T) {
+	q, tx := newTestTx(t)
+	userID := insertUser(t, tx)
+	origDevice := insertDevice(t, tx, &userID)
+	other := insertDevice(t, tx, &userID)
+	simID := insertSim(t, tx, origDevice, 0)
+	if _, err := tx.Exec(`UPDATE sims SET device_id = NULL WHERE id = $1`, simID); err != nil {
+		t.Fatalf("release sim: %v", err)
+	}
+	smsID := insertPendingSms(t, tx, userID, nil, nil, &simID)
+
+	if n := claim(t, q, other, smsID); n != 0 {
+		t.Fatalf("sim in limbo must not release the sms to another own device, got %d affected rows", n)
+	}
+}
+
+// SIM реально закрепилась за устройством ДРУГОГО аккаунта — тоггл включён (дефолт),
+// hold деградирует до reassign, ровно текущее поведение.
+func TestClaim_SimClaimedByAnotherAccount_DegradesWhenToggleOn(t *testing.T) {
+	q, tx := newTestTx(t)
+	userID := insertUser(t, tx)
+	otherUserID := insertUser(t, tx)
+	foreignDevice := insertDevice(t, tx, &otherUserID)
+	simID := insertSim(t, tx, foreignDevice, 0)
+	mine := insertDevice(t, tx, &userID)
+	smsID := insertPendingSms(t, tx, userID, nil, nil, &simID)
+
+	if n := claim(t, q, mine, smsID); n != 1 {
+		t.Fatalf("toggle on (default) must degrade to reassign, got %d affected rows", n)
+	}
+}
+
+// То же самое, но тоггл выключен — SMS обязана продолжать ждать эту SIM бессрочно.
+func TestClaim_SimClaimedByAnotherAccount_WaitsWhenToggleOff(t *testing.T) {
+	q, tx := newTestTx(t)
+	userID := insertUser(t, tx)
+	otherUserID := insertUser(t, tx)
+	foreignDevice := insertDevice(t, tx, &otherUserID)
+	simID := insertSim(t, tx, foreignDevice, 0)
+	mine := insertDevice(t, tx, &userID)
+	setHoldDegrade(t, tx, userID, false)
+	smsID := insertPendingSms(t, tx, userID, nil, nil, &simID)
+
+	if n := claim(t, q, mine, smsID); n != 0 {
+		t.Fatalf("toggle off must keep waiting for the sim, got %d affected rows", n)
+	}
+}
+
+// Симметрично для голого устройства: отвязано, ещё не заявлено никем — не lost, hold ждёт.
+func TestClaim_DeviceInLimbo_NotClaimableByOtherOwnDevice(t *testing.T) {
+	q, tx := newTestTx(t)
+	userID := insertUser(t, tx)
+	unbound := insertDevice(t, tx, nil)
+	other := insertDevice(t, tx, &userID)
+	smsID := insertPendingSms(t, tx, userID, &unbound, nil, nil)
+
+	if n := claim(t, q, other, smsID); n != 0 {
+		t.Fatalf("device in limbo must not release the sms to another own device, got %d affected rows", n)
+	}
+}
+
+func TestClaim_DeviceClaimedByAnotherAccount_DegradesWhenToggleOn(t *testing.T) {
+	q, tx := newTestTx(t)
+	userID := insertUser(t, tx)
+	otherUserID := insertUser(t, tx)
+	foreignDevice := insertDevice(t, tx, &otherUserID)
+	mine := insertDevice(t, tx, &userID)
+	smsID := insertPendingSms(t, tx, userID, &foreignDevice, nil, nil)
+
+	if n := claim(t, q, mine, smsID); n != 1 {
+		t.Fatalf("toggle on (default) must degrade to reassign, got %d affected rows", n)
+	}
+}
+
+func TestClaim_DeviceClaimedByAnotherAccount_WaitsWhenToggleOff(t *testing.T) {
+	q, tx := newTestTx(t)
+	userID := insertUser(t, tx)
+	otherUserID := insertUser(t, tx)
+	foreignDevice := insertDevice(t, tx, &otherUserID)
+	mine := insertDevice(t, tx, &userID)
+	setHoldDegrade(t, tx, userID, false)
+	smsID := insertPendingSms(t, tx, userID, &foreignDevice, nil, nil)
+
+	if n := claim(t, q, mine, smsID); n != 0 {
+		t.Fatalf("toggle off must keep waiting for the device, got %d affected rows", n)
 	}
 }

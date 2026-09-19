@@ -8,8 +8,8 @@
         },
         "version": "1.0.0"
     },
-    "host": "localhost/api",
-    "basePath": "/",
+    "host": "localhost",
+    "basePath": "/api",
     "paths": {
         "/api-keys": {
             "get": {

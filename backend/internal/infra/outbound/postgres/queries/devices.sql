@@ -126,7 +126,25 @@ SELECT
                   AND s.status IN ('pending', 'processing'))), 0)::int AS total_queue,
   COALESCE(SUM((SELECT COUNT(*) FROM sms s
                 WHERE s.requested_device_id = d.id AND s.assigned_device_id IS NULL
-                  AND s.status = 'pending')), 0)::int AS total_backlog
+                  AND s.status = 'pending')), 0)::int AS total_backlog,
+  -- Не через JOIN на devices d, как счётчики выше: якорь зависшей SMS (устройство или
+  -- SIM) либо не принадлежит ни одному устройству из d (в подвесе), либо принадлежит
+  -- устройству другого аккаунта ("ушла", см. docs/plans/2026-09-09-hold-strategy-anchors.md)
+  -- — в обоих случаях мимо total_queue и total_backlog выше, без этого поля SMS
+  -- осталась бы невидимой в сводке аккаунта. Считает оба якоря — requested_device_id
+  -- и requested_sim_id, симметрично Task 2.
+  (SELECT COUNT(*) FROM sms s
+   WHERE s.user_id = $1 AND s.direction = 'outgoing' AND s.status = 'pending'
+     AND (
+       (s.requested_device_id IS NOT NULL AND NOT EXISTS (
+           SELECT 1 FROM devices rd WHERE rd.id = s.requested_device_id AND rd.user_id = $1
+       ))
+       OR
+       (s.requested_sim_id IS NOT NULL AND NOT EXISTS (
+           SELECT 1 FROM sims rs JOIN devices rsd ON rsd.id = rs.device_id
+           WHERE rs.id = s.requested_sim_id AND rsd.user_id = $1
+       ))
+     ))::int AS held_backlog
 FROM devices d
 WHERE d.user_id = $1;
 

@@ -208,6 +208,15 @@ SELECT pg_advisory_xact_lock(('x' || substr(replace($1::text, '-', ''), 1, 16)):
 -- Третья: выдано устройству, которое больше не принадлежит владельцу SMS, — работает и
 -- после handed_at, на ней держится деградация hold (§8, §19).
 --
+-- requested_device_lost и requested_sim_lost различают ТРИ состояния якоря, а не два
+-- (см. docs/plans/2026-09-09-hold-strategy-anchors.md): "на месте" (устройство/sim.device_id
+-- ведёт к нам, не lost), "в подвесе" (user_id/device_id IS NULL — отвязано/вынута, ещё
+-- ничья — тоже не lost, hold ждёт бессрочно) и "ушла другому аккаунту" (ведёт к чужому
+-- user_id — lost, но только если u.hold_degrade_to_reassign включён; выключен — тоже
+-- ждёт бессрочно). Явная проверка "IS NOT NULL AND != s.user_id" (устройство) и INNER
+-- JOIN внутри EXISTS (SIM) одинаково исключают "в подвесе": ни та, ни другая форма не
+-- совпадёт, если владельца нет вовсе, EXISTS ложно, lost остаётся false.
+--
 -- requested_device_lost / requested_sim_lost вычисляются здесь, а не в коде: предикат
 -- подбора обязан совпадать с условием фиксации (§8), иначе проход отберёт SMS в SELECT,
 -- а UPDATE откажет, и SMS будет молча пропускаться каждым проходом.
@@ -216,15 +225,24 @@ SELECT s.id, s.user_id, s.message, s.correspondent_phone_number, s.status,
        s.created_at, s.updated_at,
        sim.device_id AS requested_sim_device_id,
        sim.slot      AS requested_sim_slot,
-       (s.requested_device_id IS NOT NULL AND NOT EXISTS (
-           SELECT 1 FROM devices rd
-           WHERE rd.id = s.requested_device_id AND rd.user_id = s.user_id
-       )) AS requested_device_lost,
-       (s.requested_sim_id IS NOT NULL AND NOT EXISTS (
-           SELECT 1 FROM sims rs JOIN devices rsd ON rsd.id = rs.device_id
-           WHERE rs.id = s.requested_sim_id AND rsd.user_id = s.user_id
-       )) AS requested_sim_lost
+       (
+           s.requested_device_id IS NOT NULL
+           AND EXISTS (
+               SELECT 1 FROM devices rd
+               WHERE rd.id = s.requested_device_id AND rd.user_id IS NOT NULL AND rd.user_id != s.user_id
+           )
+           AND u.hold_degrade_to_reassign
+       ) AS requested_device_lost,
+       (
+           s.requested_sim_id IS NOT NULL
+           AND EXISTS (
+               SELECT 1 FROM sims rs JOIN devices rsd ON rsd.id = rs.device_id
+               WHERE rs.id = s.requested_sim_id AND rsd.user_id != s.user_id
+           )
+           AND u.hold_degrade_to_reassign
+       ) AS requested_sim_lost
 FROM sms s
+JOIN users u ON u.id = s.user_id
 LEFT JOIN sims sim ON sim.id = s.requested_sim_id
 WHERE s.user_id = $1
   AND s.direction = 'outgoing'
@@ -244,6 +262,11 @@ LIMIT $2;
 -- (FindPendingSmsForUser) — расхождение означало бы, что проход отберёт SMS в SELECT,
 -- а UPDATE откажет, и SMS будет молча пропускаться каждым проходом.
 --
+-- Обе ветки (device и SIM) зеркалят requested_device_lost/requested_sim_lost тем же
+-- трёхсторонним разбором (см. docs/plans/2026-09-09-hold-strategy-anchors.md): "в
+-- подвесе" места не освобождает, "ушла другому аккаунту" освобождает только если
+-- u.hold_degrade_to_reassign.
+--
 -- Роль механизма изменилась: пока проходы по аккаунту сериализованы локом (§7), гонки
 -- внутри аккаунта нет, и ноль строк означать нечего. Условие остаётся страховкой — на
 -- случай пути к выдаче, который лок не взял. Проигранная попытка тихо уступает
@@ -255,19 +278,25 @@ LIMIT $2;
 UPDATE sms s
 SET assigned_device_id = $1, assigned_at = NOW(), updated_at = NOW()
 FROM devices d
-JOIN device_settings ds ON ds.device_id = d.id AND ds.user_id = d.user_id
+JOIN device_settings ds ON ds.device_id = d.id AND ds.user_id = d.user_id,
+     users u
 WHERE s.id = $2
   AND s.status = 'pending'
   AND d.id = $1
   AND d.user_id = s.user_id
+  -- u.id = s.user_id живёт в WHERE, а не в JOIN ON: Postgres не видит цель UPDATE (s)
+  -- внутри explicit JOIN условия соседнего FROM-элемента.
+  AND u.id = s.user_id
   AND (s.requested_device_id IS NULL
        OR s.requested_device_id = $1
-       OR NOT EXISTS (SELECT 1 FROM devices rd
-                      WHERE rd.id = s.requested_device_id AND rd.user_id = s.user_id))
+       OR (EXISTS (SELECT 1 FROM devices rd
+                   WHERE rd.id = s.requested_device_id AND rd.user_id IS NOT NULL AND rd.user_id != s.user_id)
+           AND u.hold_degrade_to_reassign))
   AND (s.requested_sim_id IS NULL
        OR EXISTS (SELECT 1 FROM sims sim WHERE sim.id = s.requested_sim_id AND sim.device_id = $1)
-       OR NOT EXISTS (SELECT 1 FROM sims rs JOIN devices rsd ON rsd.id = rs.device_id
-                      WHERE rs.id = s.requested_sim_id AND rsd.user_id = s.user_id))
+       OR (EXISTS (SELECT 1 FROM sims rs JOIN devices rsd ON rsd.id = rs.device_id
+                   WHERE rs.id = s.requested_sim_id AND rsd.user_id != s.user_id)
+           AND u.hold_degrade_to_reassign))
   AND (
     s.assigned_device_id IS NULL
     OR s.handed_at IS NULL

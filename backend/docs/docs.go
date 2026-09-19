@@ -1944,8 +1944,8 @@ const docTemplate = `{
 // SwaggerInfo holds exported Swagger Info so clients can modify it
 var SwaggerInfo = &swag.Spec{
 	Version:          "1.0.0",
-	Host:             "localhost/api",
-	BasePath:         "/",
+	Host:             "localhost",
+	BasePath:         "/api",
 	Schemes:          []string{},
 	Title:            "SMS Gateway API",
 	Description:      "Платформа для отправки и получения SMS через Android-смартфоны.",

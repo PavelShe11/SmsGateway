@@ -21,8 +21,8 @@ func NewOtpRepo(db *sqlx.DB) *OtpRepo {
 	return &OtpRepo{q: sqlcdb.New(db)}
 }
 
-func (r *OtpRepo) Create(ctx context.Context, userID uuid.UUID, codeHash string, expiresAt time.Time) (*entity.OtpCode, error) {
-	row, err := r.q.CreateOtpCode(ctx, sqlcdb.CreateOtpCodeParams{
+func (r *OtpRepo) Create(ctx context.Context, userID uuid.UUID, codeHash string, expiresAt time.Time) (*entity.OtpSession, error) {
+	row, err := r.q.CreateOtpSession(ctx, sqlcdb.CreateOtpSessionParams{
 		UserID:    userID,
 		CodeHash:  codeHash,
 		ExpiresAt: expiresAt,
@@ -30,20 +30,20 @@ func (r *OtpRepo) Create(ctx context.Context, userID uuid.UUID, codeHash string,
 	if err != nil {
 		return nil, err
 	}
-	return &entity.OtpCode{ID: row.ID, UserID: row.UserID, CodeHash: row.CodeHash, ExpiresAt: row.ExpiresAt}, nil
+	return &entity.OtpSession{ID: row.ID, UserID: row.UserID, CodeHash: row.CodeHash, ExpiresAt: row.ExpiresAt}, nil
 }
 
-func (r *OtpRepo) FindLatestByUserID(ctx context.Context, userID uuid.UUID) (*entity.OtpCode, error) {
-	row, err := r.q.FindLatestOtpByUserID(ctx, userID)
+func (r *OtpRepo) FindLatestByUserID(ctx context.Context, userID uuid.UUID) (*entity.OtpSession, error) {
+	row, err := r.q.FindLatestOtpSessionByUserID(ctx, userID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, apperr.ErrNotFound
 		}
 		return nil, err
 	}
-	return &entity.OtpCode{ID: row.ID, UserID: row.UserID, CodeHash: row.CodeHash, ExpiresAt: row.ExpiresAt}, nil
+	return &entity.OtpSession{ID: row.ID, UserID: row.UserID, CodeHash: row.CodeHash, ExpiresAt: row.ExpiresAt}, nil
 }
 
 func (r *OtpRepo) DeleteByUserID(ctx context.Context, userID uuid.UUID) error {
-	return r.q.DeleteOtpCodesByUserID(ctx, userID)
+	return r.q.DeleteOtpSessionsByUserID(ctx, userID)
 }

@@ -126,6 +126,7 @@ func NewRouter(
 		usersGroup.PATCH("/me/unbind-strategy", userHandler.UpdateUnbindStrategy)
 		usersGroup.PATCH("/me/balancer-strategy", userHandler.UpdateBalancerStrategy)
 		usersGroup.PATCH("/me/device-defaults", userHandler.UpdateDeviceDefaults)
+		usersGroup.PATCH("/me/hold-degrade-to-reassign", userHandler.UpdateHoldDegradeToReassign)
 	}
 
 	g.GET("/stats", apiKeyAuthMiddleware, sessionAuthMiddleware, userRateLimitMiddleware, statsHandler.Get)

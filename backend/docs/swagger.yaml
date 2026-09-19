@@ -1,4 +1,4 @@
-basePath: /
+basePath: /api
 definitions:
   github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse:
     properties:
@@ -382,7 +382,7 @@ definitions:
     - code
     - email
     type: object
-host: localhost/api
+host: localhost
 info:
   contact:
     name: SMS Gateway Support

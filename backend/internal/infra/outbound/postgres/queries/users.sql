@@ -37,3 +37,9 @@ ON CONFLICT (user_id) DO UPDATE
 SET is_active = EXCLUDED.is_active,
     queue_capacity = EXCLUDED.queue_capacity,
     balancer_weight = EXCLUDED.balancer_weight;
+
+-- name: GetHoldDegradeToReassign :one
+SELECT hold_degrade_to_reassign FROM users WHERE id = $1;
+
+-- name: UpdateHoldDegradeToReassign :exec
+UPDATE users SET hold_degrade_to_reassign = $2 WHERE id = $1;

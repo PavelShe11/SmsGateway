@@ -42,6 +42,7 @@ type DeviceStatsSummary struct {
 	Online       int32
 	TotalQueue   int32
 	TotalBacklog int32
+	HeldBacklog  int32
 }
 
 type MinBatteryDevice struct {

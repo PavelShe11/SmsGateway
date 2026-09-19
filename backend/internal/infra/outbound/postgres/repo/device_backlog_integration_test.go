@@ -60,3 +60,37 @@ func TestFindDeviceByID_BacklogIgnoresUnaddressedSms(t *testing.T) {
 		t.Fatalf("unaddressed sms must not count toward this device's backlog, got %d", row.Backlog)
 	}
 }
+
+// held_backlog обязан видеть SMS, чей якорь либо в подвесе, либо ушёл другому аккаунту —
+// ровно то, что total_backlog (через JOIN на devices d WHERE d.user_id = $1) видеть не может.
+func TestGetDeviceStatsSummary_HeldBacklogCountsAnchorInLimboOrGone(t *testing.T) {
+	q, tx := newTestTx(t)
+	userID := insertUser(t, tx)
+	otherUserID := insertUser(t, tx)
+	mine := insertDevice(t, tx, &userID)
+
+	// В подвесе: SIM физически вынута.
+	limboSim := insertSim(t, tx, mine, 0)
+	if _, err := tx.Exec(`UPDATE sims SET device_id = NULL WHERE id = $1`, limboSim); err != nil {
+		t.Fatalf("release sim: %v", err)
+	}
+	insertPendingSms(t, tx, userID, nil, nil, &limboSim)
+
+	// Ушла другому аккаунту.
+	foreignDevice := insertDevice(t, tx, &otherUserID)
+	insertPendingSms(t, tx, userID, &foreignDevice, nil, nil)
+
+	// Обычная адресованная SMS — не должна попасть в held_backlog, только в total_backlog.
+	insertPendingSms(t, tx, userID, &mine, nil, nil)
+
+	row, err := q.GetDeviceStatsSummary(context.Background(), userID)
+	if err != nil {
+		t.Fatalf("get stats summary: %v", err)
+	}
+	if row.HeldBacklog != 2 {
+		t.Fatalf("held_backlog must count both the in-limbo sim and the device gone to another account, got %d", row.HeldBacklog)
+	}
+	if row.TotalBacklog != 1 {
+		t.Fatalf("the ordinary addressed sms must still count toward total_backlog, got %d", row.TotalBacklog)
+	}
+}

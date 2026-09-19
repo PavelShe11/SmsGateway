@@ -12,7 +12,7 @@ import (
 )
 
 const createUser = `-- name: CreateUser :one
-INSERT INTO users (email) VALUES ($1) RETURNING id, email, created_at, unbind_pending_sms_strategy, balancer_strategy
+INSERT INTO users (email) VALUES ($1) RETURNING id, email, created_at, unbind_pending_sms_strategy, balancer_strategy, hold_degrade_to_reassign
 `
 
 func (q *Queries) CreateUser(ctx context.Context, email string) (User, error) {
@@ -24,12 +24,13 @@ func (q *Queries) CreateUser(ctx context.Context, email string) (User, error) {
 		&i.CreatedAt,
 		&i.UnbindPendingSmsStrategy,
 		&i.BalancerStrategy,
+		&i.HoldDegradeToReassign,
 	)
 	return i, err
 }
 
 const findUserByEmail = `-- name: FindUserByEmail :one
-SELECT id, email, created_at, unbind_pending_sms_strategy, balancer_strategy FROM users WHERE email = $1 LIMIT 1
+SELECT id, email, created_at, unbind_pending_sms_strategy, balancer_strategy, hold_degrade_to_reassign FROM users WHERE email = $1 LIMIT 1
 `
 
 func (q *Queries) FindUserByEmail(ctx context.Context, email string) (User, error) {
@@ -41,6 +42,7 @@ func (q *Queries) FindUserByEmail(ctx context.Context, email string) (User, erro
 		&i.CreatedAt,
 		&i.UnbindPendingSmsStrategy,
 		&i.BalancerStrategy,
+		&i.HoldDegradeToReassign,
 	)
 	return i, err
 }
@@ -54,6 +56,17 @@ func (q *Queries) GetBalancerStrategy(ctx context.Context, id uuid.UUID) (string
 	var balancer_strategy string
 	err := row.Scan(&balancer_strategy)
 	return balancer_strategy, err
+}
+
+const getHoldDegradeToReassign = `-- name: GetHoldDegradeToReassign :one
+SELECT hold_degrade_to_reassign FROM users WHERE id = $1
+`
+
+func (q *Queries) GetHoldDegradeToReassign(ctx context.Context, id uuid.UUID) (bool, error) {
+	row := q.db.QueryRowContext(ctx, getHoldDegradeToReassign, id)
+	var hold_degrade_to_reassign bool
+	err := row.Scan(&hold_degrade_to_reassign)
+	return hold_degrade_to_reassign, err
 }
 
 const getUnbindStrategy = `-- name: GetUnbindStrategy :one
@@ -104,6 +117,20 @@ type UpdateBalancerStrategyParams struct {
 
 func (q *Queries) UpdateBalancerStrategy(ctx context.Context, arg UpdateBalancerStrategyParams) error {
 	_, err := q.db.ExecContext(ctx, updateBalancerStrategy, arg.ID, arg.BalancerStrategy)
+	return err
+}
+
+const updateHoldDegradeToReassign = `-- name: UpdateHoldDegradeToReassign :exec
+UPDATE users SET hold_degrade_to_reassign = $2 WHERE id = $1
+`
+
+type UpdateHoldDegradeToReassignParams struct {
+	ID                    uuid.UUID `json:"id"`
+	HoldDegradeToReassign bool      `json:"hold_degrade_to_reassign"`
+}
+
+func (q *Queries) UpdateHoldDegradeToReassign(ctx context.Context, arg UpdateHoldDegradeToReassignParams) error {
+	_, err := q.db.ExecContext(ctx, updateHoldDegradeToReassign, arg.ID, arg.HoldDegradeToReassign)
 	return err
 }
 

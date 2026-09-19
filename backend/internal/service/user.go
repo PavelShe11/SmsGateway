@@ -36,6 +36,8 @@ type UnbindStrategyRepository interface {
 	UpdateBalancerStrategy(ctx context.Context, userID uuid.UUID, strategy string) error
 	GetDeviceDefaults(ctx context.Context, userID uuid.UUID) (entity.DeviceDefaults, error)
 	UpdateDeviceDefaults(ctx context.Context, userID uuid.UUID, d entity.DeviceDefaults) error
+	GetHoldDegradeToReassign(ctx context.Context, userID uuid.UUID) (bool, error)
+	UpdateHoldDegradeToReassign(ctx context.Context, userID uuid.UUID, enabled bool) error
 }
 
 type UserService struct {
@@ -87,4 +89,12 @@ func (s *UserService) UpdateDeviceDefaults(ctx context.Context, userID uuid.UUID
 		return apperr.ErrInvalidBalancerWeight
 	}
 	return s.repo.UpdateDeviceDefaults(ctx, userID, d)
+}
+
+func (s *UserService) GetHoldDegradeToReassign(ctx context.Context, userID uuid.UUID) (bool, error) {
+	return s.repo.GetHoldDegradeToReassign(ctx, userID)
+}
+
+func (s *UserService) UpdateHoldDegradeToReassign(ctx context.Context, userID uuid.UUID, enabled bool) error {
+	return s.repo.UpdateHoldDegradeToReassign(ctx, userID, enabled)
 }

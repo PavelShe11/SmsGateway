@@ -20,6 +20,8 @@ type UserServiceInterface interface {
 	UpdateBalancerStrategy(ctx context.Context, userID uuid.UUID, strategy string) error
 	GetDeviceDefaults(ctx context.Context, userID uuid.UUID) (entity.DeviceDefaults, error)
 	UpdateDeviceDefaults(ctx context.Context, userID uuid.UUID, d entity.DeviceDefaults) error
+	GetHoldDegradeToReassign(ctx context.Context, userID uuid.UUID) (bool, error)
+	UpdateHoldDegradeToReassign(ctx context.Context, userID uuid.UUID, enabled bool) error
 }
 
 type UserHandler struct {
@@ -41,6 +43,7 @@ type userSettingsResponse struct {
 	UnbindPendingSmsStrategy string                `json:"unbind_pending_sms_strategy"`
 	BalancerStrategy         string                `json:"balancer_strategy"`
 	DeviceDefaults           deviceDefaultsPayload `json:"device_defaults"`
+	HoldDegradeToReassign    bool                  `json:"hold_degrade_to_reassign"`
 }
 
 type updateUnbindStrategyRequest struct {
@@ -49,6 +52,10 @@ type updateUnbindStrategyRequest struct {
 
 type updateBalancerStrategyRequest struct {
 	Strategy string `json:"strategy" binding:"required"`
+}
+
+type updateHoldDegradeToReassignRequest struct {
+	Enabled bool `json:"enabled"`
 }
 
 // GetSettings godoc
@@ -82,6 +89,12 @@ func (h *UserHandler) GetSettings(c *gin.Context) {
 		common.RespondInternalError(c)
 		return
 	}
+	holdDegrade, err := h.svc.GetHoldDegradeToReassign(c.Request.Context(), userID)
+	if err != nil {
+		h.log.Error("get user settings failed", zap.Error(err))
+		common.RespondInternalError(c)
+		return
+	}
 	c.JSON(http.StatusOK, userSettingsResponse{
 		UnbindPendingSmsStrategy: strategy,
 		BalancerStrategy:         balancerStrategy,
@@ -90,6 +103,7 @@ func (h *UserHandler) GetSettings(c *gin.Context) {
 			QueueCapacity:  defaults.QueueCapacity,
 			BalancerWeight: defaults.BalancerWeight,
 		},
+		HoldDegradeToReassign: holdDegrade,
 	})
 }
 
@@ -188,6 +202,34 @@ func (h *UserHandler) UpdateDeviceDefaults(c *gin.Context) {
 			return
 		}
 		h.log.Error("update device defaults failed", zap.Error(err))
+		common.RespondInternalError(c)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+// UpdateHoldDegradeToReassign godoc
+//
+//	@Summary	Тоггл: деградировать ли hold до reassign, если SIM ушла другому аккаунту
+//	@Tags		users
+//	@Accept		json
+//	@Param		request	body	updateHoldDegradeToReassignRequest	true	"enabled"
+//	@Success	204
+//	@Failure	400	{object}	common.ErrorResponse
+//	@Failure	401	{object}	common.ErrorResponse
+//	@Failure	500	{object}	common.ErrorResponse
+//	@Security	sessionAuth
+//	@Security	apiKeyAuth
+//	@Router		/users/me/hold-degrade-to-reassign [patch]
+func (h *UserHandler) UpdateHoldDegradeToReassign(c *gin.Context) {
+	userID := c.MustGet("user_id").(uuid.UUID)
+	var req updateHoldDegradeToReassignRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		common.RespondInvalidRequest(c, err.Error())
+		return
+	}
+	if err := h.svc.UpdateHoldDegradeToReassign(c.Request.Context(), userID, req.Enabled); err != nil {
+		h.log.Error("update hold degrade toggle failed", zap.Error(err))
 		common.RespondInternalError(c)
 		return
 	}

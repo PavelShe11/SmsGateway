@@ -26,6 +26,14 @@
             </div>
           </button>
         </div>
+
+        <div v-if="strategy === 'hold'" style="display:flex;align-items:flex-start;gap:12px;padding:14px 0;border-top:1px solid #242424;margin-top:14px;flex-wrap:wrap">
+          <div style="flex:1 1 160px">
+            <div style="font-size:13px;font-weight:600;color:#FFFFFF">Деградировать до Reassign</div>
+            <div style="font-size:12px;color:#666666;margin-top:2px">Если устройство/SIM закрепится за другим аккаунтом — уйти через любое доступное вместо бессрочного ожидания.</div>
+          </div>
+          <BaseToggle :modelValue="holdDegrade" :disabled="savingHoldDegrade" @update:modelValue="handleHoldDegradeToggle"/>
+        </div>
       </div>
 
     </div>
@@ -36,7 +44,8 @@
 import { ref, onMounted } from 'vue'
 import SectionHead from '../ui/SectionHead.vue'
 import AppIcon from '../ui/AppIcon.vue'
-import { getUserSettings, updateUnbindStrategy } from '../../api/user'
+import BaseToggle from '../ui/BaseToggle.vue'
+import { getUserSettings, updateUnbindStrategy, updateHoldDegradeToReassign } from '../../api/user'
 import { emitToast } from '../../composables/useToast'
 
 const emit = defineEmits(['changed'])
@@ -44,23 +53,40 @@ const emit = defineEmits(['changed'])
 const STRATS = [
   { id: 'reassign', label: 'Reassign', icon: 'shuffle', desc: 'SMS сразу отвязывается от устройства и SIM — уйдёт через любое другое доступное.' },
   { id: 'cancel',   label: 'Cancel',   icon: 'ban',     desc: 'SMS сразу помечается отменённой (canceled), отправка не состоится.' },
-  { id: 'hold',     label: 'Hold',     icon: 'pause',   desc: 'Ссылка на устройство/SIM сохраняется для истории, но SMS всё равно уйдёт через любое доступное.' },
+  { id: 'hold',     label: 'Hold',     icon: 'pause',   desc: 'SMS удерживается за устройством/SIM и ждёт их возврата; уйдёт через другое доступное только если якорь окончательно перешёл к другому аккаунту.' },
 ]
 
 const loading = ref(true)
 const saving = ref(false)
 const strategy = ref('reassign')
+const holdDegrade = ref(true)
+const savingHoldDegrade = ref(false)
 
 onMounted(async () => {
   try {
     const res = await getUserSettings()
     strategy.value = res.data.unbind_pending_sms_strategy
+    holdDegrade.value = res.data.hold_degrade_to_reassign
   } catch {
     emitToast({ text: 'Не удалось загрузить настройки' })
   } finally {
     loading.value = false
   }
 })
+
+async function handleHoldDegradeToggle(enabled) {
+  const prev = holdDegrade.value
+  holdDegrade.value = enabled
+  savingHoldDegrade.value = true
+  try {
+    await updateHoldDegradeToReassign(enabled)
+  } catch {
+    holdDegrade.value = prev
+    emitToast({ text: 'Не удалось сохранить настройку' })
+  } finally {
+    savingHoldDegrade.value = false
+  }
+}
 
 async function handleSelect(id) {
   if (id === strategy.value || saving.value) return

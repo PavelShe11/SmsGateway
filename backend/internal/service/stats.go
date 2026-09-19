@@ -33,6 +33,7 @@ type DeviceStats struct {
 	Online       int32
 	TotalQueue   int32
 	TotalBacklog int32
+	HeldBacklog  int32
 	MinBattery   *entity.MinBatteryDevice
 }
 
@@ -103,6 +104,7 @@ func (s *StatsService) Get(ctx context.Context, userID uuid.UUID, period string)
 			Online:       summary.Online,
 			TotalQueue:   summary.TotalQueue,
 			TotalBacklog: summary.TotalBacklog,
+			HeldBacklog:  summary.HeldBacklog,
 			MinBattery:   minBattery,
 		},
 	}, nil

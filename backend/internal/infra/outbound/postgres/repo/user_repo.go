@@ -78,3 +78,11 @@ func (r *UserRepo) UpdateDeviceDefaults(ctx context.Context, userID uuid.UUID, d
 		BalancerWeight: d.BalancerWeight,
 	})
 }
+
+func (r *UserRepo) GetHoldDegradeToReassign(ctx context.Context, userID uuid.UUID) (bool, error) {
+	return r.q.GetHoldDegradeToReassign(ctx, userID)
+}
+
+func (r *UserRepo) UpdateHoldDegradeToReassign(ctx context.Context, userID uuid.UUID, enabled bool) error {
+	return r.q.UpdateHoldDegradeToReassign(ctx, sqlcdb.UpdateHoldDegradeToReassignParams{ID: userID, HoldDegradeToReassign: enabled})
+}

@@ -25,8 +25,8 @@ type UserRepository interface {
 }
 
 type OtpRepository interface {
-	Create(ctx context.Context, userID uuid.UUID, codeHash string, expiresAt time.Time) (*entity.OtpCode, error)
-	FindLatestByUserID(ctx context.Context, userID uuid.UUID) (*entity.OtpCode, error)
+	Create(ctx context.Context, userID uuid.UUID, codeHash string, expiresAt time.Time) (*entity.OtpSession, error)
+	FindLatestByUserID(ctx context.Context, userID uuid.UUID) (*entity.OtpSession, error)
 	DeleteByUserID(ctx context.Context, userID uuid.UUID) error
 }
 

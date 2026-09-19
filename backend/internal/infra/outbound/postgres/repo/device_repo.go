@@ -379,7 +379,7 @@ func (r *DeviceRepo) FindUserIDByDeviceID(ctx context.Context, deviceID uuid.UUI
 }
 
 func (r *DeviceRepo) GetStatsSummary(ctx context.Context, userID uuid.UUID) (entity.DeviceStatsSummary, error) {
-	row, err := r.q.GetDeviceStatsSummary(ctx, uuid.NullUUID{UUID: userID, Valid: true})
+	row, err := r.q.GetDeviceStatsSummary(ctx, userID)
 	if err != nil {
 		return entity.DeviceStatsSummary{}, err
 	}
@@ -388,6 +388,7 @@ func (r *DeviceRepo) GetStatsSummary(ctx context.Context, userID uuid.UUID) (ent
 		Online:       row.Online,
 		TotalQueue:   row.TotalQueue,
 		TotalBacklog: row.TotalBacklog,
+		HeldBacklog:  row.HeldBacklog,
 	}, nil
 }
 

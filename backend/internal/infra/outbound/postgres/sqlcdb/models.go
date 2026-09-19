@@ -131,7 +131,7 @@ type Instance struct {
 	LastSeenAt time.Time `json:"last_seen_at"`
 }
 
-type OtpCode struct {
+type OtpSession struct {
 	ID        uuid.UUID `json:"id"`
 	UserID    uuid.UUID `json:"user_id"`
 	CodeHash  string    `json:"code_hash"`
@@ -185,6 +185,7 @@ type User struct {
 	CreatedAt                time.Time `json:"created_at"`
 	UnbindPendingSmsStrategy string    `json:"unbind_pending_sms_strategy"`
 	BalancerStrategy         string    `json:"balancer_strategy"`
+	HoldDegradeToReassign    bool      `json:"hold_degrade_to_reassign"`
 }
 
 type UserDeviceDefault struct {

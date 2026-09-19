@@ -39,7 +39,7 @@
       </div>
       <div>
         <SectionHead>Devices</SectionHead>
-        <div class="az-grid-3">
+        <div class="az-grid-4">
           <KpiTile
             label="Online"
             :value="`${devicesOnline} / ${devicesTotal}`"
@@ -53,6 +53,13 @@
             gutter="#F59E0B"
             icon="zap"
             :sub="`across ${devicesWithQueue} devices`"
+          />
+          <KpiTile
+            label="Held"
+            :value="heldBacklog"
+            gutter="#38BDF8"
+            icon="clock"
+            sub="ждут возврата якоря"
           />
           <KpiTile
             label="Min battery"
@@ -160,6 +167,7 @@ const incomingCount = computed(() => stats.data?.incoming?.count ?? 0)
 const devicesOnline = computed(() => stats.data?.devices?.online ?? devicesStore.devices.filter(d => d.is_online).length)
 const devicesTotal = computed(() => stats.data?.devices?.total ?? devicesStore.devices.length)
 const totalQueue = computed(() => stats.data?.devices?.total_queue ?? devicesStore.devices.reduce((s, d) => s + (d.queue ?? 0), 0))
+const heldBacklog = computed(() => stats.data?.devices?.held_backlog ?? 0)
 const devicesWithQueue = computed(() => devicesStore.devices.filter(d => d.queue > 0).length)
 
 const minBattery = computed(() => stats.data?.devices?.min_battery)

@@ -12,7 +12,7 @@ type User struct {
 	CreatedAt time.Time
 }
 
-type OtpCode struct {
+type OtpSession struct {
 	ID        uuid.UUID
 	UserID    uuid.UUID
 	CodeHash  string
