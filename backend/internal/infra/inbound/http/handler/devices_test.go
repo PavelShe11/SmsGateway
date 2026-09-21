@@ -35,8 +35,8 @@ func (f fakeDeviceServiceInterface) UnbindDevice(ctx context.Context, id, userID
 func (f fakeDeviceServiceInterface) CreateBindingSession(ctx context.Context, userID uuid.UUID) (*entity.DeviceBindingSession, error) {
 	return f.bindingSession, nil
 }
-func (f fakeDeviceServiceInterface) BindDeviceByID(ctx context.Context, bindingID uuid.UUID, name, androidID string) (*entity.Device, string, error) {
-	return nil, "", nil
+func (f fakeDeviceServiceInterface) BindDeviceByID(ctx context.Context, bindingID uuid.UUID, name, androidID string) (*entity.Device, string, []uuid.UUID, error) {
+	return nil, "", nil, nil
 }
 
 type fakeSmsDispatcher struct {

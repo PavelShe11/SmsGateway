@@ -71,6 +71,15 @@ type UnbindSmsRepository interface {
 	ApplyUnbindStrategy(ctx context.Context, deviceID, userID uuid.UUID, strategy string) error
 	SimHasAnySms(ctx context.Context, simID uuid.UUID) (bool, error)
 	ApplySimUnbindStrategy(ctx context.Context, simID, userID uuid.UUID, strategy string) error
+	// FindStaleAnchorOwners — бывшие владельцы, чей device-якорь (§19) указывает на
+	// deviceID, кроме excludeUserID (нового владельца). Единственный потребитель —
+	// триггер 6a: BindDeviceByID зовёт это ТОЛЬКО при переиспользовании существующей
+	// строки devices.
+	FindStaleAnchorOwners(ctx context.Context, deviceID, excludeUserID uuid.UUID) ([]uuid.UUID, error)
+	// FindStaleSimAnchorOwners — зеркально FindStaleAnchorOwners, но по requested_sim_id.
+	// Единственный потребитель — триггер 6b: syncSims зовёт это только для SIM, которых
+	// не было на устройстве в предыдущем heartbeat-цикле.
+	FindStaleSimAnchorOwners(ctx context.Context, simID, excludeUserID uuid.UUID) ([]uuid.UUID, error)
 }
 
 // DeviceConnectionNotifier — часть sender.Ws, нужная сервису чтобы отправить
@@ -375,14 +384,14 @@ const legacyBuggyAndroidID = "9774d56d682e549c"
 // есть физическая строка devices — переиспользует её (одна запись на физическое железо,
 // см. docs/plans/2026-07-23-device-unbind-sessions.md), выпуская новую device_sessions запись
 // для текущего аккаунта, иначе создаёт новую строку devices.
-func (s *DeviceService) BindDeviceByID(ctx context.Context, bindingID uuid.UUID, name, androidID string) (*entity.Device, string, error) {
+func (s *DeviceService) BindDeviceByID(ctx context.Context, bindingID uuid.UUID, name, androidID string) (*entity.Device, string, []uuid.UUID, error) {
 	session, err := s.bindingRepo.FindByID(ctx, bindingID)
 	if err != nil {
-		return nil, "", apperr.ErrNotFound
+		return nil, "", nil, apperr.ErrNotFound
 	}
 	if time.Now().After(session.ExpiresAt) {
 		_ = s.bindingRepo.Delete(ctx, session.ID)
-		return nil, "", apperr.ErrNotFound
+		return nil, "", nil, apperr.ErrNotFound
 	}
 
 	if androidID != "" && androidID != legacyBuggyAndroidID {
@@ -392,40 +401,49 @@ func (s *DeviceService) BindDeviceByID(ctx context.Context, bindingID uuid.UUID,
 			// Разрешено, только если оно ничьё (user_id IS NULL, уже отвязано) либо это тот же
 			// аккаунт (re-pair/переустановка). Чужой ненулевой владелец → ошибка.
 			if existing.UserID != nil && *existing.UserID != session.UserID {
-				return nil, "", apperr.ErrDeviceBoundToAnotherAccount
+				return nil, "", nil, apperr.ErrDeviceBoundToAnotherAccount
+			}
+			// Триггер 6a (docs/sms-dispatch-design.md §5, §19) — ЭКСКЛЮЗИВНО для этой ветки:
+			// только переиспользуемая строка devices может нести чужой device-якорь, у
+			// свежесозданной (ветка ниже) истории нет. УСЛОВНО: пустой список — не ошибка, а
+			// нормальный исход, когда таких SMS не нашлось.
+			staleOwners, err := s.smsRepo.FindStaleAnchorOwners(ctx, existing.ID, session.UserID)
+			if err != nil {
+				s.log.Warn("find stale anchor owners failed, skipping trigger 6a",
+					zap.String("device_id", existing.ID.String()), zap.Error(err))
 			}
 			device, plainToken, err := s.attachSession(ctx, existing, session.UserID, name)
 			if err != nil {
-				return nil, "", err
+				return nil, "", nil, err
 			}
 			_ = s.bindingRepo.Delete(ctx, session.ID)
 			s.notifyUser(ctx, session.UserID)
 			s.notifyBound(ctx, session.ID, session.UserID, device.ID)
-			return device, plainToken, nil
+			return device, plainToken, staleOwners, nil
 		}
 		if !errors.Is(err, apperr.ErrNotFound) {
-			return nil, "", err
+			return nil, "", nil, err
 		}
 	}
 
 	shortID, err := generateShortID()
 	if err != nil {
-		return nil, "", err
+		return nil, "", nil, err
 	}
 	created, err := s.deviceRepo.Create(ctx, session.UserID, shortID, androidID)
 	if err != nil {
-		return nil, "", err
+		return nil, "", nil, err
 	}
 	device, plainToken, err := s.attachSession(ctx, created, session.UserID, name)
 	if err != nil {
-		return nil, "", err
+		return nil, "", nil, err
 	}
 
 	_ = s.bindingRepo.Delete(ctx, session.ID)
 	s.notifyUser(ctx, session.UserID)
 	s.notifyBound(ctx, session.ID, session.UserID, device.ID)
 
-	return device, plainToken, nil
+	return device, plainToken, nil, nil
 }
 
 // attachSession делает уже существующую физическую строку devices активной для userID:
@@ -491,26 +509,28 @@ func (s *DeviceService) FindByToken(ctx context.Context, token string) (*entity.
 // чтобы обнаружить физически вынутые SIM и освободить их (releaseSim, Task 2). Панель читает
 // актуальный список SIM напрямую из таблицы sims (живой подзапрос в FindDeviceByID и т.п.),
 // поэтому здесь ничего кэшировать в devices не нужно — источник истины один.
-func (s *DeviceService) UpdateHeartbeat(ctx context.Context, deviceID uuid.UUID, battery int32, isCharging bool, simList []entity.SimInfo, agentVersion, androidVersion *string) error {
+func (s *DeviceService) UpdateHeartbeat(ctx context.Context, deviceID uuid.UUID, battery int32, isCharging bool, simList []entity.SimInfo, agentVersion, androidVersion *string) ([]uuid.UUID, error) {
 	userID, err := s.deviceRepo.FindUserIDByDeviceID(ctx, deviceID)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	var staleOwners []uuid.UUID
 	if userID != nil {
 		// Устройство отвязано (userID == nil) — SIM синк пропускаем: их уже освободила отвязка.
-		if err := s.syncSims(ctx, deviceID, *userID, simList); err != nil {
+		staleOwners, err = s.syncSims(ctx, deviceID, *userID, simList)
+		if err != nil {
 			s.log.Error("sim sync failed", zap.Error(err))
 		}
 	}
 	if err := s.deviceRepo.UpdateHeartbeat(ctx, deviceID, battery, isCharging, agentVersion, androidVersion); err != nil {
-		return err
+		return nil, err
 	}
 	// userID — из реестра сокетов, а не из userID выше: heartbeat пришёл по сокету этого
 	// инстанса, значит устройство в реестре уже есть, и лишний запрос в БД не нужен.
 	if id, ok := s.locator.Get(deviceID); ok {
 		s.notifyUser(ctx, id)
 	}
-	return nil
+	return staleOwners, nil
 }
 
 // syncSims разбирает присланный heartbeat-список SIM устройства deviceID (владелец —
@@ -522,28 +542,13 @@ func (s *DeviceService) UpdateHeartbeat(ctx context.Context, deviceID uuid.UUID,
 // 30-секундным циклом heartbeat (следующий цикл сам себя исправляет), не постоянной
 // потерей владения. Апгрейд — SELECT ... FOR UPDATE по phone_number перед решением, если
 // станет критично на практике.
-func (s *DeviceService) syncSims(ctx context.Context, deviceID, userID uuid.UUID, simList []entity.SimInfo) error {
+func (s *DeviceService) syncSims(ctx context.Context, deviceID, userID uuid.UUID, simList []entity.SimInfo) ([]uuid.UUID, error) {
 	before, err := s.simRepo.GetByDeviceID(ctx, deviceID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
-	// confirmed — SIM реально подтверждены ЭТИМ heartbeat'ом (успешный Upsert). Диф против
-	// before строится по этому множеству, а не повторным чтением БД: SIM, которая просто
-	// отсутствует в simList, никаким Upsert'ом не трогается и осталась бы с тем же device_id
-	// при повторном GetByDeviceID — диф не заметил бы её пропажу.
-	confirmed := make(map[uuid.UUID]bool, len(simList))
-	for _, sim := range simList {
-		upserted, err := s.claimOrUpsertSim(ctx, deviceID, userID, sim)
-		if err != nil {
-			s.log.Warn("upsert sim failed", zap.Int("slot", sim.Slot), zap.Error(err))
-			continue
-		}
-		if upserted == nil {
-			continue // чужая SIM, заявка отклонена — запись не трогаем
-		}
-		confirmed[upserted.ID] = true
-	}
+	confirmed, staleOwners := s.confirmSims(ctx, deviceID, userID, simList, before)
 
 	var strategy string
 	for _, old := range before {
@@ -562,7 +567,49 @@ func (s *DeviceService) syncSims(ctx context.Context, deviceID, userID uuid.UUID
 		}
 	}
 
-	return nil
+	return staleOwners, nil
+}
+
+// confirmSims claim-ит/апсертит каждую присланную heartbeat'ом SIM (см. claimOrUpsertSim)
+// и возвращает, какие из них подтверждены (для диффа на release в syncSims) и кого
+// будить — триггер 6b (docs/sms-dispatch-design.md §5): только для SIM, которой не было
+// на этом устройстве в прошлом цикле (сравнение с before) — уже стоявшая здесь SIM
+// ничего не меняет и не должна будить чужой аккаунт повторно на каждый heartbeat.
+//
+// confirmed — SIM реально подтверждены ЭТИМ heartbeat'ом (успешный Upsert). Диф против
+// before в syncSims строится по этому множеству, а не повторным чтением БД: SIM, которая
+// просто отсутствует в simList, никаким Upsert'ом не трогается и осталась бы с тем же
+// device_id при повторном GetByDeviceID — диф не заметил бы её пропажу.
+func (s *DeviceService) confirmSims(ctx context.Context, deviceID, userID uuid.UUID, simList []entity.SimInfo, before []entity.Sim) (map[uuid.UUID]bool, []uuid.UUID) {
+	beforeIDs := make(map[uuid.UUID]bool, len(before))
+	for _, sim := range before {
+		beforeIDs[sim.ID] = true
+	}
+
+	confirmed := make(map[uuid.UUID]bool, len(simList))
+	var staleOwners []uuid.UUID
+	for _, sim := range simList {
+		upserted, err := s.claimOrUpsertSim(ctx, deviceID, userID, sim)
+		if err != nil {
+			s.log.Warn("upsert sim failed", zap.Int("slot", sim.Slot), zap.Error(err))
+			continue
+		}
+		if upserted == nil {
+			continue // чужая SIM, заявка отклонена — запись не трогаем
+		}
+		confirmed[upserted.ID] = true
+		if beforeIDs[upserted.ID] {
+			continue // уже стояла здесь прошлый цикл — не триггер 6b
+		}
+		owners, err := s.smsRepo.FindStaleSimAnchorOwners(ctx, upserted.ID, userID)
+		if err != nil {
+			s.log.Warn("find stale sim anchor owners failed, skipping trigger 6b",
+				zap.String("sim_id", upserted.ID.String()), zap.Error(err))
+			continue
+		}
+		staleOwners = append(staleOwners, owners...)
+	}
+	return confirmed, staleOwners
 }
 
 // claimOrUpsertSim решает claim/reject для одной присланной карты и, если она не чужая,

@@ -465,6 +465,88 @@ func (q *Queries) DeviceHasAnySms(ctx context.Context, deviceTookID uuid.NullUUI
 	return has_any, err
 }
 
+const findPendingOwnersAnchoredToDevice = `-- name: FindPendingOwnersAnchoredToDevice :many
+SELECT DISTINCT user_id
+FROM sms
+WHERE direction = 'outgoing'
+  AND status = 'pending'
+  AND user_id != $2
+  AND requested_device_id = $1
+`
+
+type FindPendingOwnersAnchoredToDeviceParams struct {
+	RequestedDeviceID uuid.NullUUID `json:"requested_device_id"`
+	UserID            uuid.UUID     `json:"user_id"`
+}
+
+// Триггер 6a (docs/sms-dispatch-design.md §5, §19). Вызывается ИСКЛЮЧИТЕЛЬНО из ветки
+// переиспользования существующей строки devices в BindDeviceByID — у свежесозданного
+// устройства историй чужих SMS быть не может, звать этот запрос там незачем.
+// DISTINCT — заякоренных на устройство SMS у одного бывшего владельца может быть
+// много, будить его проход диспетчера нужно один раз.
+func (q *Queries) FindPendingOwnersAnchoredToDevice(ctx context.Context, arg FindPendingOwnersAnchoredToDeviceParams) ([]uuid.UUID, error) {
+	rows, err := q.db.QueryContext(ctx, findPendingOwnersAnchoredToDevice, arg.RequestedDeviceID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var user_id uuid.UUID
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const findPendingOwnersAnchoredToSim = `-- name: FindPendingOwnersAnchoredToSim :many
+SELECT DISTINCT user_id
+FROM sms
+WHERE direction = 'outgoing'
+  AND status = 'pending'
+  AND user_id != $2
+  AND requested_sim_id = $1
+`
+
+type FindPendingOwnersAnchoredToSimParams struct {
+	RequestedSimID uuid.NullUUID `json:"requested_sim_id"`
+	UserID         uuid.UUID     `json:"user_id"`
+}
+
+// Триггер 6b (docs/sms-dispatch-design.md §5, §19). Вызывается из syncSims только для
+// SIM, которой не было на устройстве в предыдущем heartbeat-цикле (см. Task 4) — иначе
+// один и тот же зависший якорь будил бы чужой аккаунт на каждом цикле (~30с).
+func (q *Queries) FindPendingOwnersAnchoredToSim(ctx context.Context, arg FindPendingOwnersAnchoredToSimParams) ([]uuid.UUID, error) {
+	rows, err := q.db.QueryContext(ctx, findPendingOwnersAnchoredToSim, arg.RequestedSimID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var user_id uuid.UUID
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const findPendingSmsForDevice = `-- name: FindPendingSmsForDevice :one
 SELECT
     s.id, s.user_id, s.message, s.correspondent_phone_number, s.direction, s.status, s.error_message,

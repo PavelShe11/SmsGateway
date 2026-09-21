@@ -460,3 +460,17 @@ func (r *SmsRepo) ApplySimUnbindStrategy(ctx context.Context, simID, userID uuid
 		})
 	}
 }
+
+func (r *SmsRepo) FindStaleAnchorOwners(ctx context.Context, deviceID, excludeUserID uuid.UUID) ([]uuid.UUID, error) {
+	return r.q.FindPendingOwnersAnchoredToDevice(ctx, sqlcdb.FindPendingOwnersAnchoredToDeviceParams{
+		RequestedDeviceID: uuid.NullUUID{UUID: deviceID, Valid: true},
+		UserID:            excludeUserID,
+	})
+}
+
+func (r *SmsRepo) FindStaleSimAnchorOwners(ctx context.Context, simID, excludeUserID uuid.UUID) ([]uuid.UUID, error) {
+	return r.q.FindPendingOwnersAnchoredToSim(ctx, sqlcdb.FindPendingOwnersAnchoredToSimParams{
+		RequestedSimID: uuid.NullUUID{UUID: simID, Valid: true},
+		UserID:         excludeUserID,
+	})
+}

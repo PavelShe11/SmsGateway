@@ -14,11 +14,20 @@ import (
 )
 
 type ConnectDeviceService interface {
-	BindDeviceByID(ctx context.Context, bindingID uuid.UUID, name, androidID string) (*entity.Device, string, error)
+	BindDeviceByID(ctx context.Context, bindingID uuid.UUID, name, androidID string) (*entity.Device, string, []uuid.UUID, error)
+}
+
+// ConnectSmsDispatcher — тот же интерфейс по роли, что DeviceSmsDispatcher в
+// handler/devices.go (триггеры 4-5): координация сервисов одного слоя остаётся на этаже
+// хендлера. Отдельный тип, а не переиспользование DeviceSmsDispatcher, — чтобы
+// ConnectHandler не тянул зависимость на пакет, где тот объявлен, ради одного метода.
+type ConnectSmsDispatcher interface {
+	DispatchForUser(ctx context.Context, userID uuid.UUID)
 }
 
 type ConnectHandler struct {
 	svc    ConnectDeviceService
+	smsSvc ConnectSmsDispatcher
 	apiURL string
 	log    *zap.Logger
 }
@@ -36,8 +45,8 @@ type connectResponse struct {
 	UserID        string `json:"user_id"`
 }
 
-func NewConnectHandler(svc ConnectDeviceService, apiURL string, log *zap.Logger) *ConnectHandler {
-	return &ConnectHandler{svc: svc, apiURL: apiURL, log: log.Named("connect-handler")}
+func NewConnectHandler(svc ConnectDeviceService, smsSvc ConnectSmsDispatcher, apiURL string, log *zap.Logger) *ConnectHandler {
+	return &ConnectHandler{svc: svc, smsSvc: smsSvc, apiURL: apiURL, log: log.Named("connect-handler")}
 }
 
 // Handle godoc
@@ -69,7 +78,7 @@ func (h *ConnectHandler) Handle(c *gin.Context) {
 		return
 	}
 
-	device, plainToken, err := h.svc.BindDeviceByID(c.Request.Context(), bindingID, req.Name, req.AndroidID)
+	device, plainToken, staleOwners, err := h.svc.BindDeviceByID(c.Request.Context(), bindingID, req.Name, req.AndroidID)
 	if err != nil {
 		if errors.Is(err, apperr.ErrNotFound) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "connect link not found or expired"})
@@ -82,6 +91,13 @@ func (h *ConnectHandler) Handle(c *gin.Context) {
 		h.log.Error("bind device by id failed", zap.Error(err))
 		common.RespondInternalError(c)
 		return
+	}
+
+	// Триггер 6a (docs/sms-dispatch-design.md §5, §19) — условно: staleOwners пуст в
+	// подавляющем большинстве биндов (новое устройство или переустановка тем же
+	// аккаунтом), проход по чужому аккаунту не идёт вовсе, и это ожидаемо.
+	for _, ownerID := range staleOwners {
+		h.smsSvc.DispatchForUser(c.Request.Context(), ownerID)
 	}
 
 	userID := ""

@@ -343,10 +343,11 @@ func TestBindDeviceByID_SameAccountRebind_ReusesDeviceRow(t *testing.T) {
 	deviceRepo := &fakeDeviceRepoForBind{byAndroidID: &entity.Device{ID: existingDeviceID, AndroidID: &androidID}}
 	sessionRepo := &fakeSessionRepoForBind{}
 	svc := NewDeviceService(DeviceDeps{
-		DeviceRepo: deviceRepo, BindingRepo: bindingRepo, SessionRepo: sessionRepo, Events: noopEventPublisher{}, Log: zap.NewNop(),
+		DeviceRepo: deviceRepo, BindingRepo: bindingRepo, SessionRepo: sessionRepo,
+		SmsRepo: &fakeUnbindSmsRepo{}, Events: noopEventPublisher{}, Log: zap.NewNop(),
 	})
 
-	device, token, err := svc.BindDeviceByID(context.Background(), bindingSession.ID, "My phone", "abc123")
+	device, token, _, err := svc.BindDeviceByID(context.Background(), bindingSession.ID, "My phone", "abc123")
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -362,6 +363,29 @@ func TestBindDeviceByID_SameAccountRebind_ReusesDeviceRow(t *testing.T) {
 	}
 	if deviceRepo.ownerSetTo == nil || *deviceRepo.ownerSetTo != userID {
 		t.Fatalf("expected devices.user_id to be set back to %s", userID)
+	}
+}
+
+func TestBindDeviceByID_ReturnsStaleAnchorOwnersOnRebind(t *testing.T) {
+	userID := uuid.New()
+	existingDeviceID := uuid.New()
+	bindingSession := &entity.DeviceBindingSession{ID: uuid.New(), UserID: userID, ExpiresAt: time.Now().Add(time.Minute)}
+	androidID := "abc123"
+	staleOwner := uuid.New()
+
+	deviceRepo := &fakeDeviceRepoForBind{byAndroidID: &entity.Device{ID: existingDeviceID, AndroidID: &androidID}}
+	svc := NewDeviceService(DeviceDeps{
+		DeviceRepo: deviceRepo, BindingRepo: &fakeBindingRepo{session: bindingSession},
+		SessionRepo: &fakeSessionRepoForBind{}, SmsRepo: &fakeUnbindSmsRepo{staleAnchorOwners: []uuid.UUID{staleOwner}},
+		Events: noopEventPublisher{}, Log: zap.NewNop(),
+	})
+
+	_, _, staleOwners, err := svc.BindDeviceByID(context.Background(), bindingSession.ID, "My phone", androidID)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(staleOwners) != 1 || staleOwners[0] != staleOwner {
+		t.Fatalf("expected [%s], got %v", staleOwner, staleOwners)
 	}
 }
 
@@ -391,11 +415,12 @@ func TestBindDeviceByID_ProvisionsSettingsForBindingUser(t *testing.T) {
 				DeviceRepo:  deviceRepo,
 				BindingRepo: &fakeBindingRepo{session: bindingSession},
 				SessionRepo: &fakeSessionRepoForBind{},
+				SmsRepo:     &fakeUnbindSmsRepo{},
 				Events:      noopEventPublisher{},
 				Log:         zap.NewNop(),
 			})
 
-			device, _, err := svc.BindDeviceByID(context.Background(), bindingSession.ID, "My phone", androidID)
+			device, _, _, err := svc.BindDeviceByID(context.Background(), bindingSession.ID, "My phone", androidID)
 			if err != nil {
 				t.Fatalf("bind: %v", err)
 			}
@@ -428,7 +453,7 @@ func TestBindDeviceByID_ForeignOwner_Rejected(t *testing.T) {
 		DeviceRepo: deviceRepo, BindingRepo: bindingRepo, SessionRepo: &fakeSessionRepoForBind{}, Log: zap.NewNop(),
 	})
 
-	_, _, err := svc.BindDeviceByID(context.Background(), bindingSession.ID, "My phone", androidID)
+	_, _, _, err := svc.BindDeviceByID(context.Background(), bindingSession.ID, "My phone", androidID)
 
 	if !errors.Is(err, apperr.ErrDeviceBoundToAnotherAccount) {
 		t.Fatalf("expected ErrDeviceBoundToAnotherAccount, got %v", err)
@@ -454,6 +479,9 @@ type fakeUnbindSmsRepo struct {
 
 	simHasAny             bool
 	simStrategyCalledWith string
+
+	staleAnchorOwners    []uuid.UUID // Task 5: настраивается тестом, по умолчанию nil
+	staleSimAnchorOwners []uuid.UUID // Task 5: настраивается тестом, по умолчанию nil
 }
 
 func (f *fakeUnbindSmsRepo) DeviceHasAnySms(ctx context.Context, deviceID uuid.UUID) (bool, error) {
@@ -474,6 +502,12 @@ func (f *fakeUnbindSmsRepo) SimHasAnySms(ctx context.Context, simID uuid.UUID) (
 func (f *fakeUnbindSmsRepo) ApplySimUnbindStrategy(ctx context.Context, simID, userID uuid.UUID, strategy string) error {
 	f.simStrategyCalledWith = strategy
 	return nil
+}
+func (f *fakeUnbindSmsRepo) FindStaleAnchorOwners(ctx context.Context, deviceID, excludeUserID uuid.UUID) ([]uuid.UUID, error) {
+	return f.staleAnchorOwners, nil
+}
+func (f *fakeUnbindSmsRepo) FindStaleSimAnchorOwners(ctx context.Context, simID, excludeUserID uuid.UUID) ([]uuid.UUID, error) {
+	return f.staleSimAnchorOwners, nil
 }
 
 type fakeDeviceRepoForDelete struct {
@@ -800,13 +834,71 @@ func TestSyncSims_ClaimsOrphanedSimByPhoneNumber(t *testing.T) {
 		UserRepo: userRepo, Log: zap.NewNop(),
 	})
 
-	err := svc.syncSims(context.Background(), deviceID, userID, []entity.SimInfo{{Slot: 0, PhoneNumber: &phone}})
+	_, err := svc.syncSims(context.Background(), deviceID, userID, []entity.SimInfo{{Slot: 0, PhoneNumber: &phone}})
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if store.sims[orphanID].DeviceID == nil || *store.sims[orphanID].DeviceID != deviceID {
 		t.Fatalf("expected orphaned sim to be claimed by device %s", deviceID)
+	}
+}
+
+// Триггер 6b (docs/sms-dispatch-design.md §5): SIM, которой не было на устройстве в
+// прошлом heartbeat-цикле (before пуст), успешно claim-ится → syncSims обязан спросить
+// FindStaleSimAnchorOwners и вернуть её результат наружу.
+func TestSyncSims_NewlyArrivedSimTriggersStaleOwnerLookup(t *testing.T) {
+	deviceID, userID := uuid.New(), uuid.New()
+	phone := "+79990000000"
+	simID := uuid.New()
+
+	store := newFakeSimStoreForSync()
+	store.sims[simID] = entity.Sim{ID: simID, PhoneNumber: &phone} // DeviceID == nil — была в подвесе
+	store.byPhone[phone] = simID
+
+	deviceRepo := &fakeDeviceRepoForSync{owners: map[uuid.UUID]*uuid.UUID{}}
+	userRepo := &fakeUnbindStrategyRepo{strategy: "reassign"}
+	staleOwner := uuid.New()
+	svc := NewDeviceService(DeviceDeps{
+		DeviceRepo: deviceRepo, SimRepo: store, UserRepo: userRepo, Log: zap.NewNop(),
+		SmsRepo: &fakeUnbindSmsRepo{staleSimAnchorOwners: []uuid.UUID{staleOwner}},
+	})
+
+	staleOwners, err := svc.syncSims(context.Background(), deviceID, userID, []entity.SimInfo{{Slot: 0, PhoneNumber: &phone}})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(staleOwners) != 1 || staleOwners[0] != staleOwner {
+		t.Fatalf("expected [%s], got %v", staleOwner, staleOwners)
+	}
+}
+
+// Симметрично: SIM, которая уже стояла на этом устройстве прошлый цикл (входит в before),
+// не должна повторно будить чужой аккаунт на каждом heartbeat — иначе один и тот же
+// зависший якорь бесконечно дёргал бы диспетчер вместо однократного срабатывания.
+func TestSyncSims_AlreadyPresentSimSkipsStaleOwnerLookup(t *testing.T) {
+	deviceID, userID := uuid.New(), uuid.New()
+	phone := "+79990000000"
+	simID := uuid.New()
+
+	store := newFakeSimStoreForSync()
+	store.sims[simID] = entity.Sim{ID: simID, DeviceID: &deviceID, PhoneNumber: &phone} // уже стояла здесь
+	store.byPhone[phone] = simID
+
+	deviceRepo := &fakeDeviceRepoForSync{owners: map[uuid.UUID]*uuid.UUID{}}
+	userRepo := &fakeUnbindStrategyRepo{strategy: "reassign"}
+	svc := NewDeviceService(DeviceDeps{
+		DeviceRepo: deviceRepo, SimRepo: store, UserRepo: userRepo, Log: zap.NewNop(),
+		// сработай запрос — тест бы это увидел, поэтому непустой staleSimAnchorOwners тут ловушка
+		SmsRepo: &fakeUnbindSmsRepo{staleSimAnchorOwners: []uuid.UUID{uuid.New()}},
+	})
+
+	staleOwners, err := svc.syncSims(context.Background(), deviceID, userID, []entity.SimInfo{{Slot: 0, PhoneNumber: &phone}})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(staleOwners) != 0 {
+		t.Fatalf("sim already on this device must not re-trigger 6b, got %v", staleOwners)
 	}
 }
 
@@ -827,7 +919,7 @@ func TestSyncSims_RejectsForeignAccountSim(t *testing.T) {
 		UserRepo: userRepo, Log: zap.NewNop(),
 	})
 
-	err := svc.syncSims(context.Background(), deviceID, userID, []entity.SimInfo{{Slot: 0, PhoneNumber: &phone}})
+	_, err := svc.syncSims(context.Background(), deviceID, userID, []entity.SimInfo{{Slot: 0, PhoneNumber: &phone}})
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -854,7 +946,7 @@ func TestSyncSims_MovesSimWithinSameAccount(t *testing.T) {
 		UserRepo: userRepo, Log: zap.NewNop(),
 	})
 
-	err := svc.syncSims(context.Background(), deviceID, userID, []entity.SimInfo{{Slot: 0, PhoneNumber: &phone}})
+	_, err := svc.syncSims(context.Background(), deviceID, userID, []entity.SimInfo{{Slot: 0, PhoneNumber: &phone}})
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -881,7 +973,7 @@ func TestSyncSims_ReleasesSimNoLongerReported(t *testing.T) {
 	})
 
 	// heartbeat приходит пустым — раньше на устройстве была SIM в слоте 1, теперь её нет
-	err := svc.syncSims(context.Background(), deviceID, userID, []entity.SimInfo{})
+	_, err := svc.syncSims(context.Background(), deviceID, userID, []entity.SimInfo{})
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)

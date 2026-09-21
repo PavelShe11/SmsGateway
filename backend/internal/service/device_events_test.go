@@ -115,7 +115,7 @@ func TestUpdateHeartbeat_PublishesDeviceEventWhenDeviceIsLocal(t *testing.T) {
 		Log:        zap.NewNop(),
 	})
 
-	if err := svc.UpdateHeartbeat(context.Background(), uuid.New(), 80, false, nil, nil, nil); err != nil {
+	if _, err := svc.UpdateHeartbeat(context.Background(), uuid.New(), 80, false, nil, nil, nil); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if len(events.published) != 1 || events.published[0].userID != userID {
@@ -132,7 +132,7 @@ func TestUpdateHeartbeat_SkipsEventWhenDeviceNotRegisteredLocally(t *testing.T) 
 		Log:        zap.NewNop(),
 	})
 
-	if err := svc.UpdateHeartbeat(context.Background(), uuid.New(), 80, false, nil, nil, nil); err != nil {
+	if _, err := svc.UpdateHeartbeat(context.Background(), uuid.New(), 80, false, nil, nil, nil); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if len(events.published) != 0 {
@@ -150,10 +150,11 @@ func TestBindDeviceByID_PublishesBoundEventOnRebind(t *testing.T) {
 	deviceRepo := &fakeDeviceRepoForBind{byAndroidID: &entity.Device{ID: existingDeviceID, AndroidID: &androidID}}
 	events := &spyDeviceEventPublisher{}
 	svc := NewDeviceService(DeviceDeps{
-		DeviceRepo: deviceRepo, BindingRepo: bindingRepo, SessionRepo: &fakeSessionRepoForBind{}, Events: events, Log: zap.NewNop(),
+		DeviceRepo: deviceRepo, BindingRepo: bindingRepo, SessionRepo: &fakeSessionRepoForBind{},
+		SmsRepo: &fakeUnbindSmsRepo{}, Events: events, Log: zap.NewNop(),
 	})
 
-	if _, _, err := svc.BindDeviceByID(context.Background(), bindingSession.ID, "My phone", androidID); err != nil {
+	if _, _, _, err := svc.BindDeviceByID(context.Background(), bindingSession.ID, "My phone", androidID); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
@@ -171,7 +172,7 @@ func TestBindDeviceByID_PublishesBoundEventOnCreate(t *testing.T) {
 		DeviceRepo: deviceRepo, BindingRepo: bindingRepo, SessionRepo: &fakeSessionRepoForBind{}, Events: events, Log: zap.NewNop(),
 	})
 
-	device, _, err := svc.BindDeviceByID(context.Background(), bindingSession.ID, "My phone", "")
+	device, _, _, err := svc.BindDeviceByID(context.Background(), bindingSession.ID, "My phone", "")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -187,7 +188,7 @@ func TestBindDeviceByID_DoesNotPublishBoundEventWhenSessionExpired(t *testing.T)
 		DeviceRepo: &fakeDeviceRepoForBind{}, BindingRepo: bindingRepo, SessionRepo: &fakeSessionRepoForBind{}, Events: events, Log: zap.NewNop(),
 	})
 
-	if _, _, err := svc.BindDeviceByID(context.Background(), bindingSession.ID, "My phone", ""); !errors.Is(err, apperr.ErrNotFound) {
+	if _, _, _, err := svc.BindDeviceByID(context.Background(), bindingSession.ID, "My phone", ""); !errors.Is(err, apperr.ErrNotFound) {
 		t.Fatalf("expected ErrNotFound, got %v", err)
 	}
 	if len(events.publishedWithData) != 0 {

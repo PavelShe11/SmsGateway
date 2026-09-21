@@ -23,7 +23,7 @@ type DeviceServiceInterface interface {
 	EditDevice(ctx context.Context, id, userID uuid.UUID, isActive *bool, defaultSimID *string, name *string, queueCapacity *int32, balancerWeight *int32) (bool, error)
 	UnbindDevice(ctx context.Context, id, userID uuid.UUID) error
 	CreateBindingSession(ctx context.Context, userID uuid.UUID) (*entity.DeviceBindingSession, error)
-	BindDeviceByID(ctx context.Context, bindingID uuid.UUID, name, androidID string) (*entity.Device, string, error)
+	BindDeviceByID(ctx context.Context, bindingID uuid.UUID, name, androidID string) (*entity.Device, string, []uuid.UUID, error)
 }
 
 // DeviceSmsDispatcher — интерфейс, нужный хендлеру, чтобы запустить полный проход по

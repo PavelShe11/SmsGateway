@@ -11,7 +11,14 @@ import (
 )
 
 type DeviceService interface {
-	UpdateHeartbeat(ctx context.Context, deviceID uuid.UUID, battery int32, isCharging bool, simList []entity.SimInfo, agentVersion, androidVersion *string) error
+	UpdateHeartbeat(ctx context.Context, deviceID uuid.UUID, battery int32, isCharging bool, simList []entity.SimInfo, agentVersion, androidVersion *string) ([]uuid.UUID, error)
+}
+
+// SmsDispatcher — триггер 6b (docs/sms-dispatch-design.md §5): координация сервисов
+// одного слоя (DeviceService/SmsService) остаётся на этаже входящего адаптера — здесь
+// WS, симметрично DeviceSmsDispatcher в handler/devices.go для HTTP (триггеры 4-5).
+type SmsDispatcher interface {
+	DispatchForUser(ctx context.Context, userID uuid.UUID)
 }
 
 // Router регистрирует обработчики входящих WS-событий в WsController.On.
@@ -19,11 +26,12 @@ type DeviceService interface {
 // обработчики, зависящие от бизнес-логики.
 type Router struct {
 	deviceSvc DeviceService
+	smsSvc    SmsDispatcher
 	log       *zap.Logger
 }
 
-func NewRouter(controller *controller.Ws, deviceSvc DeviceService, log *zap.Logger) *Router {
-	r := &Router{deviceSvc: deviceSvc, log: log.Named("ws-router")}
+func NewRouter(controller *controller.Ws, deviceSvc DeviceService, smsSvc SmsDispatcher, log *zap.Logger) *Router {
+	r := &Router{deviceSvc: deviceSvc, smsSvc: smsSvc, log: log.Named("ws-router")}
 	controller.On("device:heartbeat", r.handleHeartbeat)
 	return r
 }
@@ -40,7 +48,14 @@ func (r *Router) handleHeartbeat(ctx context.Context, deviceID uuid.UUID, data j
 		r.log.Warn("invalid heartbeat payload", zap.Error(err))
 		return
 	}
-	if err := r.deviceSvc.UpdateHeartbeat(ctx, deviceID, req.Battery, req.IsCharging, req.SimList, req.AgentVersion, req.AndroidVersion); err != nil {
+	staleOwners, err := r.deviceSvc.UpdateHeartbeat(ctx, deviceID, req.Battery, req.IsCharging, req.SimList, req.AgentVersion, req.AndroidVersion)
+	if err != nil {
 		r.log.Error("update heartbeat failed", zap.Error(err))
+		return
+	}
+	// Триггер 6b — условно: staleOwners пуст на подавляющем большинстве heartbeat-циклов
+	// (SIM уже числится за этим устройством с прошлого раза), и это ожидаемо.
+	for _, ownerID := range staleOwners {
+		r.smsSvc.DispatchForUser(ctx, ownerID)
 	}
 }

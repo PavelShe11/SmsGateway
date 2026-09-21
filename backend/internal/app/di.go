@@ -332,7 +332,7 @@ func (d *diContainer) WsSender() *sender.Ws {
 
 func (d *diContainer) WsRouter() *ws.Router {
 	if d.wsRouter == nil {
-		d.wsRouter = ws.NewRouter(d.WsController(), d.DeviceService(), d.Logger())
+		d.wsRouter = ws.NewRouter(d.WsController(), d.DeviceService(), d.SmsService(), d.Logger())
 	}
 	return d.wsRouter
 }
@@ -457,6 +457,7 @@ func (d *diContainer) ConnectHandler() *handler.ConnectHandler {
 	if d.connectHandler == nil {
 		d.connectHandler = handler.NewConnectHandler(
 			d.DeviceService(),
+			d.SmsService(),
 			d.Config().HTTP.ApiURL,
 			d.Logger(),
 		)

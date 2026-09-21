@@ -86,6 +86,30 @@ WHERE requested_sim_id = $1 AND user_id = $2 AND status = 'pending';
 UPDATE sms SET status = 'canceled', updated_at = NOW()
 WHERE requested_sim_id = $1 AND user_id = $2 AND status = 'pending';
 
+-- name: FindPendingOwnersAnchoredToDevice :many
+-- Триггер 6a (docs/sms-dispatch-design.md §5, §19). Вызывается ИСКЛЮЧИТЕЛЬНО из ветки
+-- переиспользования существующей строки devices в BindDeviceByID — у свежесозданного
+-- устройства историй чужих SMS быть не может, звать этот запрос там незачем.
+-- DISTINCT — заякоренных на устройство SMS у одного бывшего владельца может быть
+-- много, будить его проход диспетчера нужно один раз.
+SELECT DISTINCT user_id
+FROM sms
+WHERE direction = 'outgoing'
+  AND status = 'pending'
+  AND user_id != $2
+  AND requested_device_id = $1;
+
+-- name: FindPendingOwnersAnchoredToSim :many
+-- Триггер 6b (docs/sms-dispatch-design.md §5, §19). Вызывается из syncSims только для
+-- SIM, которой не было на устройстве в предыдущем heartbeat-цикле (см. Task 4) — иначе
+-- один и тот же зависший якорь будил бы чужой аккаунт на каждом цикле (~30с).
+SELECT DISTINCT user_id
+FROM sms
+WHERE direction = 'outgoing'
+  AND status = 'pending'
+  AND user_id != $2
+  AND requested_sim_id = $1;
+
 -- name: ListSms :many
 SELECT
     s.id, s.user_id, s.message, s.correspondent_phone_number, s.direction, s.status, s.error_message,

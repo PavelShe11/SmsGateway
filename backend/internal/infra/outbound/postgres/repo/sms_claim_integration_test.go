@@ -621,3 +621,45 @@ func TestClaim_DeviceClaimedByAnotherAccount_WaitsWhenToggleOff(t *testing.T) {
 		t.Fatalf("toggle off must keep waiting for the device, got %d affected rows", n)
 	}
 }
+
+func TestFindPendingOwnersAnchoredToDevice_ExcludesNewOwnerAndUnrelated(t *testing.T) {
+	q, tx := newTestTx(t)
+	oldOwner := insertUser(t, tx)
+	newOwner := insertUser(t, tx)
+	device := insertDevice(t, tx, nil) // "ничей" — как после отвязки, перед ребайндом
+
+	insertPendingSms(t, tx, oldOwner, &device, nil, nil) // потерянный якорь: должен найтись
+	insertPendingSms(t, tx, newOwner, &device, nil, nil) // уже у нового владельца — не «потерянный»
+
+	owners, err := q.FindPendingOwnersAnchoredToDevice(context.Background(), sqlcdb.FindPendingOwnersAnchoredToDeviceParams{
+		RequestedDeviceID: uuid.NullUUID{UUID: device, Valid: true},
+		UserID:            newOwner,
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(owners) != 1 || owners[0] != oldOwner {
+		t.Fatalf("expected [%s], got %v", oldOwner, owners)
+	}
+}
+
+func TestFindPendingOwnersAnchoredToSim_ExcludesNewOwner(t *testing.T) {
+	q, tx := newTestTx(t)
+	oldOwner := insertUser(t, tx)
+	newOwner := insertUser(t, tx)
+	device := insertDevice(t, tx, &newOwner)
+	sim := insertSim(t, tx, device, 0)
+
+	insertPendingSms(t, tx, oldOwner, nil, nil, &sim) // потерянный SIM-якорь: должен найтись
+
+	owners, err := q.FindPendingOwnersAnchoredToSim(context.Background(), sqlcdb.FindPendingOwnersAnchoredToSimParams{
+		RequestedSimID: uuid.NullUUID{UUID: sim, Valid: true},
+		UserID:         newOwner,
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(owners) != 1 || owners[0] != oldOwner {
+		t.Fatalf("expected [%s], got %v", oldOwner, owners)
+	}
+}
