@@ -21,5 +21,11 @@ export const useStatsStore = defineStore('stats', () => {
     await fetch()
   }
 
-  return { data, loading, period, fetch, setPeriod }
+  function reset() {
+    data.value = null
+    loading.value = false
+    period.value = '24h'
+  }
+
+  return { data, loading, period, fetch, setPeriod, reset }
 })

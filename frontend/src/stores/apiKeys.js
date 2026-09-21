@@ -38,5 +38,12 @@ export const useApiKeysStore = defineStore('apiKeys', () => {
     keys.value = keys.value.filter(k => k.id !== id)
   }
 
-  return { keys, loading, error, newKeyValue, fetchKeys, create, toggle, remove }
+  function reset() {
+    keys.value = []
+    loading.value = false
+    error.value = null
+    newKeyValue.value = null
+  }
+
+  return { keys, loading, error, newKeyValue, fetchKeys, create, toggle, remove, reset }
 })

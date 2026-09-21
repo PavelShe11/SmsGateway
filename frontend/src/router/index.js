@@ -2,6 +2,10 @@ import { createRouter, createWebHistory } from 'vue-router'
 import AuthView from '../views/AuthView.vue'
 import AppLayout from '../components/layout/AppLayout.vue'
 import { useAuthStore } from '../stores/auth'
+import { useDevicesStore } from '../stores/devices'
+import { useSmsStore } from '../stores/sms'
+import { useStatsStore } from '../stores/stats'
+import { useApiKeysStore } from '../stores/apiKeys'
 
 const routes = [
   {
@@ -57,10 +61,25 @@ const router = createRouter({
   routes,
 })
 
+// Данные каждого домена (устройства, sms, статистика, api-ключи) живут в
+// Pinia-сторах, которые сервер не привязывает к конкретному аккаунту — при
+// логине под другим пользователем без reset() в них остаются данные
+// предыдущего, а часть экранов (Dashboard, SmsView) не перезапрашивает их,
+// если стор уже не пуст.
+let wasAuthenticated = false
+
 router.beforeEach(async (to) => {
   const auth = useAuthStore()
 
   await auth.initSession()
+
+  if (auth.isAuthenticated && !wasAuthenticated) {
+    useDevicesStore().reset()
+    useSmsStore().reset()
+    useStatsStore().reset()
+    useApiKeysStore().reset()
+  }
+  wasAuthenticated = auth.isAuthenticated
 
   if (to.meta.requiresAuth && !auth.isAuthenticated) {
     return { name: 'auth' }

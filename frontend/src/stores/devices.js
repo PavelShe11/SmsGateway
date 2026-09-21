@@ -39,5 +39,11 @@ export const useDevicesStore = defineStore('devices', () => {
     if (idx !== -1) devices.value[idx] = { ...devices.value[idx], ...fresh }
   }
 
-  return { devices, loading, error, fetchDevices, updateDevice, removeDevice, syncDevice }
+  function reset() {
+    devices.value = []
+    loading.value = false
+    error.value = null
+  }
+
+  return { devices, loading, error, fetchDevices, updateDevice, removeDevice, syncDevice, reset }
 })

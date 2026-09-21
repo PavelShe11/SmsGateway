@@ -70,5 +70,21 @@ export const useSmsStore = defineStore('sms', () => {
     if (s) s.status = 'canceled'
   }
 
-  return { smsList, loading, error, pagination, counters, filters, recentList, fetchSms, fetchRecent, send, remove, cancel }
+  function reset() {
+    smsList.value = []
+    recentList.value = []
+    loading.value = false
+    error.value = null
+    Object.assign(pagination, { total: 0, page: 1, page_size: 20 })
+    Object.assign(counters, {
+      total: 0, pending: 0, processing: 0, sent: 0, delivered: 0,
+      send_error: 0, delivery_error: 0, canceled: 0,
+    })
+    Object.assign(filters, {
+      search: '', status: [], date_from: null, date_to: null,
+      direction: null, device: null, sort_desc: true,
+    })
+  }
+
+  return { smsList, loading, error, pagination, counters, filters, recentList, fetchSms, fetchRecent, send, remove, cancel, reset }
 })
