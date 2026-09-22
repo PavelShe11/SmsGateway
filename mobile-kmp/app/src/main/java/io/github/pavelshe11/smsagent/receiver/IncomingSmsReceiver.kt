@@ -42,15 +42,33 @@ class IncomingSmsReceiver : BroadcastReceiver() {
 
         val sender = messages.first().displayOriginatingAddress ?: return
         val body = messages.joinToString("") { it.messageBody }
-        val simInfo = resolveSimInfo(ctx, intent)
 
         val appGraph = ctx.appGraph
-        appGraph.systemInboxWriter.writeIfDefault(sender, body, simInfo?.slot)
 
+        // goAsync: без него onReceive возвращает управление сразу, Android считает приём
+        // законченным, и процесс уходит в cached — корутину ниже замораживают/убивают, не
+        // дождавшись записи в очередь. С SMS_DELIVER (приложение по умолчанию) это маскируется
+        // временным послаблением для дефолтного SMS-приложения, с SMS_RECEIVED — нет.
+        // resolveSimInfo/writeIfDefault тоже здесь, а не в onReceive: это IPC
+        // (SubscriptionManager, ContentResolver.insert) на главном потоке ловил ANR
+        // под нагрузкой на system_server.
+        val pending = goAsync()
         scope.launch {
-            val userId = appGraph.storage.activeUserId.first() ?: return@launch
-            appGraph.smsRepository.saveIncomingSms(userId, correspondentPhoneNumber = sender, message = body, simInfo = simInfo)
-            Log.d(TAG, "Incoming SMS from $sender processed (slot=${simInfo?.slot})")
+            val userId = try {
+                val simInfo = resolveSimInfo(ctx, intent)
+                appGraph.systemInboxWriter.writeIfDefault(sender, body, simInfo?.slot)
+                appGraph.storage.activeUserId.first()?.also { userId ->
+                    appGraph.smsRepository.saveIncomingSms(userId, correspondentPhoneNumber = sender, message = body, simInfo = simInfo)
+                    Log.d(TAG, "Incoming SMS from $sender saved (slot=${simInfo?.slot})")
+                }
+            } finally {
+                // Отпускаем broadcast сразу, как SMS легла на диск: у него FLAG_RECEIVER_FOREGROUND,
+                // то есть всего 10 с, а сеть ниже при недоступном сервере тратит их одним connect.
+                pending.finish()
+            }
+            // Досылка уже вне broadcast — её таймауты никому не мешают. Не дошло (процесс
+            // заморозили/убили) — уедет на ConnectionEstablished из очереди на диске.
+            if (userId != null) runCatching { appGraph.smsRepository.syncAll(userId) }
         }
     }
 }

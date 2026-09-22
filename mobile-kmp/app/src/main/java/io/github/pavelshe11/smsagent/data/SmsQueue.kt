@@ -165,6 +165,15 @@ class SmsQueue private constructor(
         store.updateData { q -> q.copy(incoming = q.incoming + item) }
     }
 
+    /**
+     * Убирает первые [count] входящих — ровно тот префикс, что успешно ушёл на сервер.
+     * Не replaceIncoming(emptyList()): пока запрос висел в сети, приёмник мог дописать
+     * в хвост новую SMS, и очистка «всего» унесла бы её неотправленной.
+     */
+    suspend fun dropIncoming(count: Int) {
+        store.updateData { q -> q.copy(incoming = q.incoming.drop(count)) }
+    }
+
     suspend fun replaceIncoming(items: List<PendingIncomingSms>) {
         store.updateData { q -> q.copy(incoming = items) }
     }

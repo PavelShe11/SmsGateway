@@ -16,3 +16,4 @@ val Success       = Color(0xFF3ECF6A)
 val Error         = Color(0xFFE84040)
 val Warning       = Color(0xFFF59E0B)
 val Offline       = Color(0xFF3A3A3A)
+val Incoming      = Color(0xFF5AA2FF)   // tint направления «входящие», Accent — «исходящие»

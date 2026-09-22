@@ -59,8 +59,7 @@ class MainComponent(
         childFactory = ::createChild,
     )
 
-    @Serializable
-    private data object QueueConfig
+    private data class QueueConfig(val tab: QueueComponent.QueueTab)
 
     private val queueSheetNav = SlotNavigation<QueueConfig>()
 
@@ -68,8 +67,8 @@ class MainComponent(
         source = queueSheetNav,
         serializer = null,
         handleBackButton = true,
-    ) { _, ctx ->
-        queueFactory.create(ctx, onClose = queueSheetNav::dismiss)
+    ) { config, ctx ->
+        queueFactory.create(ctx, onClose = queueSheetNav::dismiss, initialTab = config.tab)
     }
 
     fun handleIntent(intent: Intent?) {
@@ -79,7 +78,8 @@ class MainComponent(
         }
     }
 
-    fun showQueue() = queueSheetNav.activate(QueueConfig)
+    fun showQueue(tab: QueueComponent.QueueTab = QueueComponent.QueueTab.OUTGOING) =
+        queueSheetNav.activate(QueueConfig(tab))
     fun showHome() = nav.bringToFront(Config.Home)
     fun showSettings() = nav.bringToFront(Config.Settings)
 
@@ -91,9 +91,13 @@ class MainComponent(
     }
 
     private fun createChild(config: Config, ctx: ComponentContext): Child = when (config) {
+        // Плитки «Исходящие»/«Входящие» открывают очередь сразу на нужной вкладке.
+        // Какая это вкладка — знает MainComponent, а не HomeComponent: компоненты
+        // одного слоя друг о друге не знают, связывает их слой выше.
         Config.Home -> Child.Home(homeFactory.create(
             ctx,
-            onShowQueue = ::showQueue,
+            onShowOutgoingQueue = { showQueue(QueueComponent.QueueTab.OUTGOING) },
+            onShowIncomingQueue = { showQueue(QueueComponent.QueueTab.INCOMING) },
             onShowPermissions = { onShowPermissions(PermissionsComponent.Config.Risk) }
         ))
         Config.Settings -> Child.Settings(settingsFactory.create(

@@ -19,7 +19,8 @@ import kotlinx.coroutines.flow.stateIn
 @AssistedInject
 class HomeComponent(
     @Assisted componentContext: ComponentContext,
-    @Assisted("queue") val onShowQueue: () -> Unit,
+    @Assisted("queueOut") val onShowOutgoingQueue: () -> Unit,
+    @Assisted("queueIn") val onShowIncomingQueue: () -> Unit,
     @Assisted("permissions") val onShowPermissions: () -> Unit,
     private val gatewayStore: GatewayStore,
     private val storage: AppStorage,
@@ -29,7 +30,8 @@ class HomeComponent(
     fun interface Factory {
         fun create(
             componentContext: ComponentContext,
-            @Assisted("queue") onShowQueue: () -> Unit,
+            @Assisted("queueOut") onShowOutgoingQueue: () -> Unit,
+            @Assisted("queueIn") onShowIncomingQueue: () -> Unit,
             @Assisted("permissions") onShowPermissions: () -> Unit,
         ): HomeComponent
     }

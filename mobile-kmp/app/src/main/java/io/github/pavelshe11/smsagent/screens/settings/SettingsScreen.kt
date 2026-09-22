@@ -31,6 +31,8 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.ui.res.painterResource
+import io.github.pavelshe11.smsagent.R
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import com.arkivanov.decompose.extensions.compose.subscribeAsState
@@ -232,34 +234,75 @@ private fun DeviceSection(deviceName: String, agentId: String, appVersion: Strin
 @Composable
 private fun DefaultSmsSection(onSetAsDefault: () -> Unit) {
     Column {
-        SectionLabel("SMS приложение по умолчанию")
+        SectionLabel("Апгрейд")
         SettingsCard {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 14.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = "Не установлено",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.W600,
-                    color = TextSecondary,
-                )
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(SurfaceHi),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_star),
+                        contentDescription = null,
+                        tint = Accent,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "Не приложение по умолчанию",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.W800,
+                        color = TextPrimary,
+                        letterSpacing = (-0.15).sp,
+                    )
+                    Text(
+                        "Стабильнее фоновая работа и доставка",
+                        fontSize = 12.sp,
+                        color = TextSecondary,
+                        fontWeight = FontWeight.W500,
+                        lineHeight = 16.8.sp,
+                        modifier = Modifier.padding(top = 3.dp),
+                    )
+                }
+            }
+            HorizontalDivider(color = Border, thickness = 1.dp)
+            Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                 OutlinedButton(
                     onClick = onSetAsDefault,
-                    modifier = Modifier.height(42.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 42.dp),
                     shape = RoundedCornerShape(10.dp),
                     border = BorderStroke(1.dp, Accent),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Accent),
                 ) {
-                    Text("Установить", fontSize = 13.sp, fontWeight = FontWeight.W700)
+                    Icon(
+                        painter = painterResource(R.drawable.ic_star),
+                        contentDescription = null,
+                        tint = Accent,
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "Сделать приложением по умолчанию",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.W700,
+                        textAlign = TextAlign.Center,
+                        lineHeight = 17.sp,
+                    )
                 }
             }
         }
         Text(
-            "Позволяет отправлять SMS без системных ограничений по частоте.",
+            "Опциональный апгрейд. Можно включить в любой момент.",
             fontSize = 12.sp,
             color = TextSecondary,
             lineHeight = 18.sp,

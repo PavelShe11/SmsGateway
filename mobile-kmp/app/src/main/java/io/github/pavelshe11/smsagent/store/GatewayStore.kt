@@ -12,6 +12,7 @@ import io.github.pavelshe11.smsagent.data.DeviceInfo
 import io.github.pavelshe11.smsagent.data.GatewayWsClient
 import io.github.pavelshe11.smsagent.data.SmsPermissionChecker
 import io.github.pavelshe11.smsagent.data.GatewayWsClient.Status
+import io.github.pavelshe11.smsagent.data.PendingIncomingSms
 import io.github.pavelshe11.smsagent.data.PendingSmsStatus
 import io.github.pavelshe11.smsagent.data.UnauthorizedException
 import io.github.pavelshe11.smsagent.repository.SmsRepository
@@ -47,13 +48,24 @@ data class GatewayState(
     val queueCapacity: Int = 0,
     val serverUrl: String? = null,
     val outgoingQueue: List<PendingSmsStatus> = emptyList(),
+    val incomingQueue: List<PendingIncomingSms> = emptyList(),
     val deviceName: String = "",
     val agentId: String = "",
     val appVersion: String = "",
     val urlDraft: String = "",
     val urlError: String? = null,
     val drainingSessionsCount: Int = 0,
-)
+) {
+    // LoggingStoreFactory (debug) логирует State через toString() на главном потоке при каждом
+    // dispatch — очереди намеренно без лимита (SmsQueue.kt) и без сети могут разрастись до тысяч
+    // записей, так что дефолтный toString с полным содержимым списков стабильно ловил ANR.
+    override fun toString(): String =
+        "GatewayState(isConnected=$isConnected, connectionRequested=$connectionRequested, panelUrl=$panelUrl, " +
+            "isSendingEnabled=$isSendingEnabled, queueCount=$queueCount, queueCapacity=$queueCapacity, serverUrl=$serverUrl, " +
+            "outgoingQueue.size=${outgoingQueue.size}, incomingQueue.size=${incomingQueue.size}, deviceName=$deviceName, " +
+            "agentId=$agentId, appVersion=$appVersion, urlDraft=$urlDraft, urlError=$urlError, " +
+            "drainingSessionsCount=$drainingSessionsCount)"
+}
 
 /** Лейблов у стора нет: навигация подписана на activeUserId, а не на разовые события. */
 sealed interface GatewayLabel
@@ -65,7 +77,12 @@ private sealed interface GatewayMsg {
     data class SendingEnabledUpdated(val isActive: Boolean) : GatewayMsg
     data class QueueCountUpdated(val count: Int) : GatewayMsg
     data class QueueCapacityUpdated(val capacity: Int) : GatewayMsg
-    data class OutgoingQueueUpdated(val items: List<PendingSmsStatus>) : GatewayMsg
+    data class OutgoingQueueUpdated(val items: List<PendingSmsStatus>) : GatewayMsg {
+        override fun toString(): String = "OutgoingQueueUpdated(items.size=${items.size})"
+    }
+    data class IncomingQueueUpdated(val items: List<PendingIncomingSms>) : GatewayMsg {
+        override fun toString(): String = "IncomingQueueUpdated(items.size=${items.size})"
+    }
     data class DeviceInfoLoaded(
         val serverUrl: String?,
         val deviceName: String,
@@ -85,7 +102,12 @@ private sealed interface GatewayAction {
         val appVersion: String,
     ) : GatewayAction
     data class QueueCountChanged(val count: Int) : GatewayAction
-    data class OutgoingQueueChanged(val items: List<PendingSmsStatus>) : GatewayAction
+    data class OutgoingQueueChanged(val items: List<PendingSmsStatus>) : GatewayAction {
+        override fun toString(): String = "OutgoingQueueChanged(items.size=${items.size})"
+    }
+    data class IncomingQueueChanged(val items: List<PendingIncomingSms>) : GatewayAction {
+        override fun toString(): String = "IncomingQueueChanged(items.size=${items.size})"
+    }
     data class PanelUrlChanged(val url: String) : GatewayAction
     data class SendingEnabledChanged(val isEnabled: Boolean) : GatewayAction
     data object ConnectionEstablished : GatewayAction
@@ -118,6 +140,11 @@ private class GatewayBootstrapper(
             smsRepository.activeOutgoing.collect { items ->
                 dispatch(GatewayAction.QueueCountChanged(items.count { it.status.isPending }))
                 dispatch(GatewayAction.OutgoingQueueChanged(items))
+            }
+        }
+        scope.launch {
+            smsRepository.activeIncoming.collect { items ->
+                dispatch(GatewayAction.IncomingQueueChanged(items))
             }
         }
         scope.launch {
@@ -179,6 +206,7 @@ private class GatewayExecutor(
             )
             is GatewayAction.QueueCountChanged -> dispatch(GatewayMsg.QueueCountUpdated(action.count))
             is GatewayAction.OutgoingQueueChanged -> dispatch(GatewayMsg.OutgoingQueueUpdated(action.items))
+            is GatewayAction.IncomingQueueChanged -> dispatch(GatewayMsg.IncomingQueueUpdated(action.items))
             is GatewayAction.PanelUrlChanged -> dispatch(GatewayMsg.PanelUrlUpdated(action.url))
             is GatewayAction.SendingEnabledChanged -> dispatch(GatewayMsg.SendingEnabledUpdated(action.isEnabled))
             is GatewayAction.ConnectionEstablished -> scope.launch {
@@ -335,6 +363,7 @@ private object GatewayReducer : Reducer<GatewayState, GatewayMsg> {
         is GatewayMsg.QueueCountUpdated -> copy(queueCount = msg.count)
         is GatewayMsg.QueueCapacityUpdated -> copy(queueCapacity = msg.capacity)
         is GatewayMsg.OutgoingQueueUpdated -> copy(outgoingQueue = msg.items)
+        is GatewayMsg.IncomingQueueUpdated -> copy(incomingQueue = msg.items)
         is GatewayMsg.DeviceInfoLoaded -> copy(
             serverUrl = msg.serverUrl,
             deviceName = msg.deviceName,

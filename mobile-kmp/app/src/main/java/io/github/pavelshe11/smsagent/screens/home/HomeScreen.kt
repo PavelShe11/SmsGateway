@@ -3,6 +3,9 @@ package io.github.pavelshe11.smsagent.screens.home
 import android.annotation.SuppressLint
 import android.content.Intent
 import io.github.pavelshe11.smsagent.appGraph
+import io.github.pavelshe11.smsagent.data.PendingIncomingSms
+import io.github.pavelshe11.smsagent.screens.queue.IncomingIcon
+import io.github.pavelshe11.smsagent.screens.queue.OutgoingIcon
 import io.github.pavelshe11.smsagent.ui.compose.rememberOnResumeState
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
@@ -75,7 +78,8 @@ fun HomeScreen(component: HomeComponent) {
             if (url.isNotEmpty()) context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
         },
         onToggleConnection = component::onToggleConnection,
-        onOpenQueue = component.onShowQueue,
+        onOpenOutgoingQueue = component.onShowOutgoingQueue,
+        onOpenIncomingQueue = component.onShowIncomingQueue,
     )
 }
 
@@ -87,7 +91,8 @@ internal fun HomeScreenContent(
     onShowPermissions: () -> Unit = {},
     onOpenControlPanel: () -> Unit = {},
     onToggleConnection: () -> Unit = {},
-    onOpenQueue: () -> Unit = {},
+    onOpenOutgoingQueue: () -> Unit = {},
+    onOpenIncomingQueue: () -> Unit = {},
 ) {
     Column(
         modifier = Modifier
@@ -112,8 +117,10 @@ internal fun HomeScreenContent(
             )
             SendingCard(isSendingEnabled = state.isSendingEnabled)
             QueueCard(
-                queueCount = state.queueCount,
-                onClick = onOpenQueue,
+                outgoingCount = state.queueCount,
+                incomingCount = state.incomingQueue.size,
+                onOpenOutgoing = onOpenOutgoingQueue,
+                onOpenIncoming = onOpenIncomingQueue,
             )
             Spacer(Modifier.height(1.dp))
             val panelBtnSource = remember { MutableInteractionSource() }
@@ -169,12 +176,17 @@ private fun ConnectionCard(
     val isConnecting = connectionRequested && !isConnected
     val cornerDp = 12.dp
 
-    val angle by rememberInfiniteTransition(label = "gradient").animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing)),
-        label = "angle",
-    )
+    // rememberInfiniteTransition тикает на каждый vsync-фрейм, пока жив — гейтим condition'ом,
+    // чтобы не крутить анимацию (и не гонять рекомпозицию) когда она не видна (§ANR CPU).
+    val angle = if (isConnecting) {
+        val a by rememberInfiniteTransition(label = "gradient").animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing)),
+            label = "angle",
+        )
+        a
+    } else 0f
 
     val statusText = when {
         isConnected -> "Online"
@@ -248,17 +260,20 @@ private fun ConnectionCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(11.dp),
                     ) {
-                        val dotAlpha by rememberInfiniteTransition(label = "dot").animateFloat(
-                            initialValue = 1f,
-                            targetValue = 0.2f,
-                            animationSpec = infiniteRepeatable(tween(1000, easing = LinearEasing), RepeatMode.Reverse),
-                            label = "dot_alpha",
-                        )
+                        val dotAlpha = if (isConnecting) {
+                            val a by rememberInfiniteTransition(label = "dot").animateFloat(
+                                initialValue = 1f,
+                                targetValue = 0.2f,
+                                animationSpec = infiniteRepeatable(tween(1000, easing = LinearEasing), RepeatMode.Reverse),
+                                label = "dot_alpha",
+                            )
+                            a
+                        } else 1f
                         Box(
                             modifier = Modifier
                                 .size(10.dp)
                                 .clip(CircleShape)
-                                .background(dotColor.copy(alpha = if (isConnecting) dotAlpha else 1f))
+                                .background(dotColor.copy(alpha = dotAlpha))
                         )
                         Text(
                             statusText,
@@ -446,72 +461,52 @@ private fun SendingCard(isSendingEnabled: Boolean) {
 }
 
 @Composable
-private fun QueueCard(queueCount: Int, onClick: () -> Unit) {
-    val infiniteTransition = rememberInfiniteTransition(label = "pulse")
-    val dotAlpha by infiniteTransition.animateFloat(
-        initialValue = 1f, targetValue = 0.3f,
-        animationSpec = infiniteRepeatable(tween(750, easing = LinearEasing), RepeatMode.Reverse),
-        label = "dot_alpha",
-    )
-    StatusCard(modifier = Modifier.clickable(onClick = onClick)) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    "В ОЧЕРЕДИ",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.W700,
-                    letterSpacing = 0.7.sp,
-                    color = TextSecondary,
-                )
-                ChevronRightIcon(size = 14.dp, color = TextMuted)
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        queueCount.toString(),
-                        fontSize = 56.sp,
-                        fontWeight = FontWeight.W900,
-                        letterSpacing = (-2).sp,
-                        lineHeight = 50.sp,
-                        color = if (queueCount > 0) Accent else TextSecondary,
-                    )
-                    Text(
-                        "SMS",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.W700,
-                        color = TextSecondary,
-                        letterSpacing = (-0.3).sp,
-                        modifier = Modifier.padding(bottom = 4.dp),
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(SurfaceHi),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    BoltIcon(size = 20.dp, color = if (queueCount > 0) Accent else TextMuted)
-                }
-            }
+private fun QueueCard(
+    outgoingCount: Int,
+    incomingCount: Int,
+    onOpenOutgoing: () -> Unit,
+    onOpenIncoming: () -> Unit,
+) {
+    val showProcessing = outgoingCount > 0 || incomingCount > 0
+    // Гейтим infinite transition условием: пустая очередь не должна крутить анимацию впустую.
+    val dotAlpha = if (showProcessing) {
+        val a by rememberInfiniteTransition(label = "pulse").animateFloat(
+            initialValue = 1f, targetValue = 0.3f,
+            animationSpec = infiniteRepeatable(tween(750, easing = LinearEasing), RepeatMode.Reverse),
+            label = "dot_alpha",
+        )
+        a
+    } else 1f
+    StatusCard {
+        Text(
+            "В ОЧЕРЕДИ",
+            fontSize = 11.sp,
+            fontWeight = FontWeight.W700,
+            letterSpacing = 0.7.sp,
+            color = TextSecondary,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 13.dp, bottom = 12.dp),
+        )
+        // Два направления рядом, разделённые вертикальной линией (grid 1fr 1px 1fr в макете).
+        Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+            QueueTile(
+                label = "Исходящие",
+                count = outgoingCount,
+                tint = Accent,
+                icon = { size, color -> OutgoingIcon(size, color) },
+                onClick = onOpenOutgoing,
+                modifier = Modifier.weight(1f),
+            )
+            Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(Border))
+            QueueTile(
+                label = "Входящие",
+                count = incomingCount,
+                tint = Incoming,
+                icon = { size, color -> IncomingIcon(size, color) },
+                onClick = onOpenIncoming,
+                modifier = Modifier.weight(1f),
+            )
         }
-        if (queueCount > 0) {
+        if (showProcessing) {
             HorizontalDivider(color = Border, thickness = 1.dp)
             Row(
                 modifier = Modifier
@@ -527,12 +522,74 @@ private fun QueueCard(queueCount: Int, onClick: () -> Unit) {
                         .background(Accent.copy(alpha = dotAlpha))
                 )
                 Text(
-                    "Обработка...",
+                    when {
+                        outgoingCount > 0 && incomingCount > 0 -> "Отправка и передача на сервер..."
+                        outgoingCount > 0                      -> "Отправка сообщений..."
+                        else                                   -> "Передача на сервер..."
+                    },
                     fontSize = 12.sp,
                     fontWeight = FontWeight.W600,
                     color = TextSecondary,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun QueueTile(
+    label: String,
+    count: Int,
+    tint: Color,
+    icon: @Composable (Dp, Color) -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .clickable(onClick = onClick)
+            .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                icon(13.dp, if (count > 0) tint else TextMuted)
+                Text(
+                    label,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.W700,
+                    letterSpacing = (-0.115).sp,
+                    color = TextSecondary,
+                )
+            }
+            ChevronRightIcon(size = 13.dp, color = TextMuted)
+        }
+        Row(
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                count.toString(),
+                fontSize = 44.sp,
+                fontWeight = FontWeight.W900,
+                letterSpacing = (-1.98).sp,
+                lineHeight = 40.5.sp,
+                color = if (count > 0) tint else TextSecondary,
+            )
+            Text(
+                "SMS",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.W700,
+                color = TextSecondary,
+                modifier = Modifier.padding(bottom = 3.dp),
+            )
         }
     }
 }
@@ -617,22 +674,6 @@ internal fun PulseIcon(size: Dp, color: Color) {
 }
 
 @Composable
-internal fun BoltIcon(size: Dp, color: Color) {
-    Canvas(modifier = Modifier.size(size)) {
-        val s = size.toPx() / 24f
-        val p = Path().apply {
-            moveTo(13f * s, 2f * s); lineTo(4f * s, 14f * s); lineTo(11f * s, 14f * s)
-            lineTo(10f * s, 22f * s); lineTo(20f * s, 9f * s); lineTo(13f * s, 9f * s); close()
-        }
-        drawPath(
-            p,
-            color = color,
-            style = Stroke(width = 2f * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        )
-    }
-}
-
-@Composable
 internal fun ExternalLinkIcon(size: Dp, color: Color) {
     Canvas(modifier = Modifier.size(size)) {
         val s = size.toPx() / 24f
@@ -692,6 +733,10 @@ private fun PreviewHomeOnline() {
                 isConnected = true,
                 isSendingEnabled = true,
                 queueCount = 3,
+                incomingQueue = listOf(
+                    PendingIncomingSms("+7 962 004-11-90", "СТОП. Отписаться от рассылки"),
+                    PendingIncomingSms("900", "Перевод 2 500 ₽ от ИВАН И."),
+                ),
                 panelUrl = "https://myserver.com",
                 serverUrl = "wss://myserver.com",
             )

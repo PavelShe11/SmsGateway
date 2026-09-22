@@ -42,6 +42,12 @@ class SmsRepository(
         if (id == null) emptyFlow() else queueStorage.forAccount(id).outgoing
     }
 
+    // WHY: симметрично activeOutgoing — incoming в SmsQueue уже существует и наполняется через
+    // saveIncomingSms/syncAll, но до сих пор ни разу не был выведен наружу поверх активного аккаунта.
+    val activeIncoming: Flow<List<PendingIncomingSms>> = appStorage.activeUserId.flatMapLatest { id ->
+        if (id == null) emptyFlow() else queueStorage.forAccount(id).incoming
+    }
+
     suspend fun isQueueEmpty(userId: String): Boolean = queueStorage.forAccount(userId).isEmpty()
 
     suspend fun clearIncoming(userId: String) {
@@ -90,10 +96,13 @@ class SmsRepository(
         message: String,
         simInfo: DeviceInfo.SimInfo?
     ) {
-        val account = settingsStorage.forAccount(userId).data.first()
         val item = PendingIncomingSms(correspondentPhoneNumber, message, simInfo?.toWire())
-        apiClient.sendSmsAll(listOf(item), token = account.deviceToken, baseUrl = account.serverUrl)
-            .onFailure { queueStorage.forAccount(userId).addIncoming(item) }
+        // Только на диск — в сеть НЕ ходим. Вызывает это ресивер, держащий broadcast через
+        // goAsync(), а у SMS_DELIVER/SMS_RECEIVED стоит FLAG_RECEIVER_FOREGROUND, то есть
+        // лимит 10 с; недоступный сервер съедает их одним connect-таймаутом и ловит ANR.
+        // Досылку зовут отдельно, уже отпустив broadcast (см. IncomingSmsReceiver), и она же
+        // сама случится на ConnectionEstablished — очередь на диске ничего не теряет.
+        queueStorage.forAccount(userId).addIncoming(item)
     }
 
     private fun DeviceInfo.SimInfo.toWire() =
@@ -138,6 +147,6 @@ class SmsRepository(
             incoming,
             token = accountSettings.deviceToken,
             baseUrl = accountSettings.serverUrl
-        ).onSuccess { queue.replaceIncoming(emptyList()) }
+        ).onSuccess { queue.dropIncoming(incoming.size) }
     }
 }
