@@ -10,11 +10,14 @@ import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import io.github.pavelshe11.smsagent.data.AppStorage
+import io.github.pavelshe11.smsagent.store.GatewayStore
+import io.github.pavelshe11.smsagent.store.UnbindPhase
 import io.github.pavelshe11.smsagent.store.BindStore
 import io.github.pavelshe11.smsagent.store.BindStoreFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -25,6 +28,7 @@ class BindComponent(
     @Assisted("permissions") val onShowPermissions: () -> Unit,
     private val bindStoreFactory: BindStoreFactory,
     private val storage: AppStorage,
+    private val gatewayStore: GatewayStore,
 ) : ComponentContext by componentContext {
 
     @AssistedFactory
@@ -45,6 +49,11 @@ class BindComponent(
 
     val isRiskAccepted: StateFlow<Boolean> = storage.riskAccepted
         .stateIn(scope, SharingStarted.Eagerly, false)
+
+    /** Отвязка из панели: сюда пользователя как раз и приносит, здесь ему об этом и говорим. */
+    val unbindPhase: StateFlow<UnbindPhase> = gatewayStore.stateFlow(scope)
+        .map { it.unbindPhase }
+        .stateIn(scope, SharingStarted.Eagerly, UnbindPhase.NONE)
 
     init {
         scope.launch {

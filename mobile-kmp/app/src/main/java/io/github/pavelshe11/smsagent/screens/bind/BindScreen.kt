@@ -54,6 +54,8 @@ import androidx.core.content.ContextCompat
 import io.github.pavelshe11.smsagent.appGraph
 import io.github.pavelshe11.smsagent.store.BindStore
 import io.github.pavelshe11.smsagent.ui.compose.rememberOnResumeState
+import io.github.pavelshe11.smsagent.store.UnbindPhase
+import io.github.pavelshe11.smsagent.ui.compose.UnbindSnackbarHost
 import io.github.pavelshe11.smsagent.ui.theme.*
 
 @Composable
@@ -61,6 +63,7 @@ fun BindScreen(component: BindComponent) {
     val state by component.state.collectAsState()
     val riskAccepted by component.isRiskAccepted.collectAsState()
     val smsGranted = component.rememberOnResumeState { ctx -> ctx.appGraph.smsPermissionChecker.isSmsGranted() }
+    val unbindPhase by component.unbindPhase.collectAsState()
     val mandatoryGranted = riskAccepted && smsGranted
     var pendingBind by remember { mutableStateOf(false) }
 
@@ -71,18 +74,26 @@ fun BindScreen(component: BindComponent) {
         }
     }
 
-    BindScreenContent(
-        state = state,
-        onIntent = component::onIntent,
-        onConnectClick = { link ->
-            if (mandatoryGranted) {
-                component.onIntent(BindStore.Intent.Bind(link))
-            } else {
-                pendingBind = true
-                component.onShowPermissions()
-            }
-        },
-    )
+    Box(modifier = Modifier.fillMaxSize()) {
+        BindScreenContent(
+            state = state,
+            onIntent = component::onIntent,
+            onConnectClick = { link ->
+                if (mandatoryGranted) {
+                    component.onIntent(BindStore.Intent.Bind(link))
+                } else {
+                    pendingBind = true
+                    component.onShowPermissions()
+                }
+            },
+        )
+        // Нав-бара здесь нет, так что снекбар садится прямо над системными кнопками.
+        UnbindSnackbarHost(
+            phase = unbindPhase,
+            visible = unbindPhase == UnbindPhase.DETACHED,
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
+        )
+    }
 }
 
 @Composable

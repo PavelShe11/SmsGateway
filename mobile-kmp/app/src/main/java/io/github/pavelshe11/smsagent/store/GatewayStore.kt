@@ -38,6 +38,13 @@ import kotlin.time.TimeSource
 
 interface GatewayStore : Store<GatewayIntent, GatewayState, GatewayLabel>
 
+/**
+ * Фаза отвязки, ведёт снекбар. [IN_PROGRESS] и [DONE] — своя кнопка в настройках, показываются
+ * на MainScreen; [DETACHED] — отвязка из веб-панели, её показывает уже экран привязки, потому
+ * что MainScreen к этому моменту уносит навигация.
+ */
+enum class UnbindPhase { NONE, IN_PROGRESS, DONE, DETACHED }
+
 sealed interface GatewayIntent {
     data object StartConnection : GatewayIntent
     data object StopConnection : GatewayIntent
@@ -62,6 +69,7 @@ data class GatewayState(
     val urlDraft: String = "",
     val urlError: String? = null,
     val drainingSessionsCount: Int = 0,
+    val unbindPhase: UnbindPhase = UnbindPhase.NONE,
 ) {
     // LoggingStoreFactory (debug) логирует State через toString() на главном потоке при каждом
     // dispatch — очереди намеренно без лимита (SmsQueue.kt) и без сети могут разрастись до тысяч
@@ -71,7 +79,7 @@ data class GatewayState(
             "isSendingEnabled=$isSendingEnabled, queueCount=$queueCount, queueCapacity=$queueCapacity, serverUrl=$serverUrl, " +
             "outgoingQueue.size=${outgoingQueue.size}, incomingQueue.size=${incomingQueue.size}, deviceName=$deviceName, " +
             "agentId=$agentId, appVersion=$appVersion, urlDraft=$urlDraft, urlError=$urlError, " +
-            "drainingSessionsCount=$drainingSessionsCount)"
+            "drainingSessionsCount=$drainingSessionsCount, unbindPhase=$unbindPhase)"
 }
 
 /** Лейблов у стора нет: навигация подписана на activeUserId, а не на разовые события. */
@@ -99,6 +107,7 @@ private sealed interface GatewayMsg {
     data class UrlDraftUpdated(val url: String) : GatewayMsg
     data class UrlErrorUpdated(val error: String?) : GatewayMsg
     data class DrainingSessionsCountUpdated(val count: Int) : GatewayMsg
+    data class UnbindPhaseChanged(val phase: UnbindPhase) : GatewayMsg
 }
 
 private sealed interface GatewayAction {
@@ -121,7 +130,7 @@ private sealed interface GatewayAction {
     data class ConnectionRequestedRestored(val value: Boolean) : GatewayAction
     data class QueueCapacityChanged(val capacity: Int) : GatewayAction
     data class ResumeDraining(val userId: String) : GatewayAction
-    data object AccountDetached : GatewayAction
+    data class AccountDetached(val wasBound: Boolean) : GatewayAction
 }
 
 private class GatewayBootstrapper(
@@ -174,8 +183,13 @@ private class GatewayBootstrapper(
         // WHY: подписка, а не разовый снимок. Тогда и ручная отвязка, и 401 приводят к одному
         // и тому же: activeUserId изменился → соединение гасим, осиротевшие очереди дренируем.
         scope.launch {
+            // wasBound отличает отвязку от холодного старта: непривязанное приложение тоже
+            // отдаёт null первой же эмиссией, и без этого оно каждый запуск сообщало бы
+            // пользователю, что устройство только что отвязали.
+            var wasBound = false
             storage.activeUserId.collect { activeUserId ->
-                if (activeUserId == null) dispatch(GatewayAction.AccountDetached)
+                if (activeUserId == null) dispatch(GatewayAction.AccountDetached(wasBound))
+                wasBound = activeUserId != null
                 // accountIds читает filesDir — не на главном потоке, на котором живёт scope.
                 val orphaned = withContext(Dispatchers.IO) {
                     accountRepository.accountIds.filter { it != activeUserId }
@@ -196,6 +210,13 @@ private class GatewayExecutor(
 
     private val mutex = Mutex()
 
+    /**
+     * Признак «следующий детач — мой». Снимается не в unbind(), а в обработчике детача:
+     * AccountDetached приходит асинхронно и легко обгоняет finally, так что сброс по месту
+     * погасил бы признак не тому детачу, и своя же отвязка показалась бы ещё раз на привязке.
+     */
+    private var unbindInitiatedLocally = false
+
     override fun executeAction(action: GatewayAction) {
         when (action) {
             is GatewayAction.DeviceInfoLoaded -> dispatch(
@@ -213,7 +234,22 @@ private class GatewayExecutor(
             is GatewayAction.ConnectionRequestedRestored -> if (action.value) startConnection()
             is GatewayAction.QueueCapacityChanged -> dispatch(GatewayMsg.QueueCapacityUpdated(action.capacity))
             is GatewayAction.ResumeDraining -> launchDrainWorker(action.userId)
-            is GatewayAction.AccountDetached -> scope.launch { stopConnection() }
+            is GatewayAction.AccountDetached -> scope.launch {
+                stopConnection()
+                if (unbindInitiatedLocally) {
+                    unbindInitiatedLocally = false
+                    return@launch
+                }
+                if (!action.wasBound) return@launch
+                // Отвязали из панели: ждать нечего, всё уже случилось — снекбар открывается
+                // сразу разрывом цепи, без крутилки.
+                // ponytail: фиксированный показ по таймеру. Пользователя в этот момент может
+                // не быть в приложении — агент живёт сервисом, и 401 прилетает когда угодно;
+                // upgrade — держать фазу, пока экран привязки её реально не покажет.
+                dispatch(GatewayMsg.UnbindPhaseChanged(UnbindPhase.DETACHED))
+                delay(DETACHED_NOTICE_DWELL)
+                dispatch(GatewayMsg.UnbindPhaseChanged(UnbindPhase.NONE))
+            }
         }
     }
 
@@ -319,14 +355,28 @@ private class GatewayExecutor(
 
     private suspend fun unbind() {
         val userId = storage.activeUserId.first() ?: return
-        stopConnection()
-        // Единственное действие, которое сеть не гейтит: пользователь нажал кнопку и должен
-        // получить результат. Уведомление сервера — best-effort; не дошло — устройство
-        // останется в веб-панели, и об этом предупреждает лист подтверждения.
-        // Таймаут свой: у HttpClient его нет, и на погашенном сервере пользователь смотрел бы
-        // в зависший лист все дефолтные 10 с connect + 10 с read.
-        withTimeoutOrNull(UNBIND_NOTIFY_TIMEOUT) { accountRepository.unbind(userId) }
-        storage.saveActiveUserId(null)
+        // Отвязка занимает до UNBIND_NOTIFY_TIMEOUT и всё это время экран стоит мёртвый —
+        // флаг поднимает снекбар с крутилкой, пока навигация не сменит экран на привязку.
+        unbindInitiatedLocally = true
+        dispatch(GatewayMsg.UnbindPhaseChanged(UnbindPhase.IN_PROGRESS))
+        try {
+            stopConnection()
+            // Единственное действие, которое сеть не гейтит: пользователь нажал кнопку и должен
+            // получить результат. Уведомление сервера — best-effort; не дошло — устройство
+            // останется в веб-панели, и об этом предупреждает лист подтверждения.
+            // Таймаут свой: у HttpClient его нет, и на погашенном сервере пользователь смотрел бы
+            // в зависший лист все дефолтные 10 с connect + 10 с read.
+            withTimeoutOrNull(UNBIND_NOTIFY_TIMEOUT) { accountRepository.unbind(userId) }
+            dispatch(GatewayMsg.UnbindPhaseChanged(UnbindPhase.DONE))
+            // Галочка отыгрывает, пока экран ещё жив: saveActiveUserId уносит MainScreen
+            // вместе со снекбаром, и после него показывать успех уже негде.
+            delay(UNBIND_SUCCESS_DWELL)
+            storage.saveActiveUserId(null)
+        } finally {
+            // Гасим всегда: и чтобы сорвавшаяся отвязка не оставила крутилку висеть навсегда,
+            // и чтобы после повторной привязки снекбар не вернулся с галочкой от прошлой.
+            dispatch(GatewayMsg.UnbindPhaseChanged(UnbindPhase.NONE))
+        }
     }
 
     private val drainMutex = Mutex()
@@ -371,6 +421,15 @@ private class GatewayExecutor(
 
         /** Сколько ждём уведомления сервера об отвязке, прежде чем отвязаться локально. */
         val UNBIND_NOTIFY_TIMEOUT = 3.seconds
+
+        /**
+         * Сколько снекбар живёт после отвязки: 1370 мс на саму анимацию разрыва плюс время
+         * прочитать подпись. Меньше — навигация срежет цепь на середине.
+         */
+        val UNBIND_SUCCESS_DWELL = 1_900.milliseconds
+
+        /** Отвязка из панели приходит неожиданно — на чтение нужно больше, чем на свою. */
+        val DETACHED_NOTICE_DWELL = 3.seconds
     }
 }
 
@@ -404,6 +463,7 @@ private object GatewayReducer : Reducer<GatewayState, GatewayMsg> {
         is GatewayMsg.UrlDraftUpdated -> copy(urlDraft = msg.url)
         is GatewayMsg.UrlErrorUpdated -> copy(urlError = msg.error)
         is GatewayMsg.DrainingSessionsCountUpdated -> copy(drainingSessionsCount = msg.count)
+        is GatewayMsg.UnbindPhaseChanged -> copy(unbindPhase = msg.phase)
     }
 }
 

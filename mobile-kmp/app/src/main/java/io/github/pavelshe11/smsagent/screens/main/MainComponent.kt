@@ -19,6 +19,16 @@ import io.github.pavelshe11.smsagent.screens.home.HomeComponent
 import io.github.pavelshe11.smsagent.screens.permissions.PermissionsComponent
 import io.github.pavelshe11.smsagent.screens.queue.QueueComponent
 import io.github.pavelshe11.smsagent.screens.settings.SettingsComponent
+import io.github.pavelshe11.smsagent.store.GatewayStore
+import io.github.pavelshe11.smsagent.store.UnbindPhase
+import com.arkivanov.essenty.lifecycle.coroutines.coroutineScope
+import com.arkivanov.mvikotlin.extensions.coroutines.stateFlow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.serialization.Serializable
 
 @AssistedInject
@@ -28,7 +38,16 @@ class MainComponent(
     private val homeFactory: HomeComponent.Factory,
     private val settingsFactory: SettingsComponent.Factory,
     private val queueFactory: QueueComponent.Factory,
+    private val gatewayStore: GatewayStore,
 ) : ComponentContext by componentContext {
+
+    private val scope = coroutineScope(Dispatchers.Main + SupervisorJob())
+
+    /** Ведёт снекбар над нав-баром: крутилка, галочка, уход; см. GatewayExecutor.unbind. */
+    val unbindPhase: StateFlow<UnbindPhase> =
+        gatewayStore.stateFlow(scope)
+            .map { it.unbindPhase }
+            .stateIn(scope, SharingStarted.Eagerly, UnbindPhase.NONE)
 
     @AssistedFactory
     fun interface Factory {

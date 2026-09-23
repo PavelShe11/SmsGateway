@@ -24,12 +24,15 @@ import com.arkivanov.decompose.extensions.compose.subscribeAsState
 import io.github.pavelshe11.smsagent.screens.home.HomeScreen
 import io.github.pavelshe11.smsagent.screens.queue.QueueSheet
 import io.github.pavelshe11.smsagent.screens.settings.SettingsScreen
+import io.github.pavelshe11.smsagent.store.UnbindPhase
+import io.github.pavelshe11.smsagent.ui.compose.UnbindSnackbarHost
 import io.github.pavelshe11.smsagent.ui.theme.*
 
 @Composable
 fun MainScreen(component: MainComponent) {
     val stack by component.stack.subscribeAsState()
     val queueSlot by component.queueSheet.subscribeAsState()
+    val unbindPhase by component.unbindPhase.collectAsState()
     val active = stack.active.instance
     Box(modifier = Modifier.fillMaxSize().background(Background)) {
         Children(stack) { child ->
@@ -38,12 +41,20 @@ fun MainScreen(component: MainComponent) {
                 is MainComponent.Child.Settings -> SettingsScreen(instance.component)
             }
         }
-        BottomNavBar(
-            isHomeActive = active is MainComponent.Child.Home,
-            onHomeClick = component::showHome,
-            onSettingsClick = component::showSettings,
-            modifier = Modifier.align(Alignment.BottomStart),
-        )
+        // Снекбар и нав-бар одной колонкой: так он садится ровно над баром без магических
+        // отступов — высота бара сама по себе не фиксирована (NavTab + navigationBarsPadding).
+        Column(modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()) {
+            // Только свои фазы: отвязку из панели показывает экран привязки.
+            UnbindSnackbarHost(
+                phase = unbindPhase,
+                visible = unbindPhase == UnbindPhase.IN_PROGRESS || unbindPhase == UnbindPhase.DONE,
+            )
+            BottomNavBar(
+                isHomeActive = active is MainComponent.Child.Home,
+                onHomeClick = component::showHome,
+                onSettingsClick = component::showSettings,
+            )
+        }
         queueSlot.child?.instance?.also { QueueSheet(it) }
     }
 }
