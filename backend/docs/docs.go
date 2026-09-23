@@ -1222,6 +1222,59 @@ const docTemplate = `{
                 }
             }
         },
+        "/users/me/hold-degrade-to-reassign": {
+            "patch": {
+                "security": [
+                    {
+                        "sessionAuth": []
+                    },
+                    {
+                        "apiKeyAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "users"
+                ],
+                "summary": "Тоггл: деградировать ли hold до reassign, если SIM ушла другому аккаунту",
+                "parameters": [
+                    {
+                        "description": "enabled",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_infra_inbound_http_handler.updateHoldDegradeToReassignRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/users/me/settings": {
             "get": {
                 "security": [
@@ -1525,6 +1578,9 @@ const docTemplate = `{
         "internal_infra_inbound_http_handler.deviceStatsResponse": {
             "type": "object",
             "properties": {
+                "held_backlog": {
+                    "type": "integer"
+                },
                 "min_battery": {
                     "$ref": "#/definitions/internal_infra_inbound_http_handler.minBatteryResponse"
                 },
@@ -1857,6 +1913,14 @@ const docTemplate = `{
                 }
             }
         },
+        "internal_infra_inbound_http_handler.updateHoldDegradeToReassignRequest": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
+                }
+            }
+        },
         "internal_infra_inbound_http_handler.updateSmsStatusRequest": {
             "type": "object",
             "required": [
@@ -1896,6 +1960,9 @@ const docTemplate = `{
                 },
                 "device_defaults": {
                     "$ref": "#/definitions/internal_infra_inbound_http_handler.deviceDefaultsPayload"
+                },
+                "hold_degrade_to_reassign": {
+                    "type": "boolean"
                 },
                 "unbind_pending_sms_strategy": {
                     "type": "string"

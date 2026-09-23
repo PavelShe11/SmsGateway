@@ -1,6 +1,5 @@
 package io.github.pavelshe11.smsagent.store
 
-import android.util.Log
 import com.arkivanov.mvikotlin.core.store.Reducer
 import com.arkivanov.mvikotlin.core.store.Store
 import com.arkivanov.mvikotlin.core.store.StoreFactory
@@ -10,20 +9,28 @@ import io.github.pavelshe11.smsagent.repository.AccountRepository
 import io.github.pavelshe11.smsagent.data.AppStorage
 import io.github.pavelshe11.smsagent.data.DeviceInfo
 import io.github.pavelshe11.smsagent.data.GatewayWsClient
-import io.github.pavelshe11.smsagent.data.SmsPermissionChecker
 import io.github.pavelshe11.smsagent.data.GatewayWsClient.Status
 import io.github.pavelshe11.smsagent.data.PendingIncomingSms
 import io.github.pavelshe11.smsagent.data.PendingSmsStatus
+import io.github.pavelshe11.smsagent.data.SmsPermissionChecker
 import io.github.pavelshe11.smsagent.data.UnauthorizedException
 import io.github.pavelshe11.smsagent.repository.SmsRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeMark
@@ -110,7 +117,7 @@ private sealed interface GatewayAction {
     }
     data class PanelUrlChanged(val url: String) : GatewayAction
     data class SendingEnabledChanged(val isEnabled: Boolean) : GatewayAction
-    data object ConnectionEstablished : GatewayAction
+    data class ConnectionStatusChanged(val isConnected: Boolean) : GatewayAction
     data class ConnectionRequestedRestored(val value: Boolean) : GatewayAction
     data class QueueCapacityChanged(val capacity: Int) : GatewayAction
     data class ResumeDraining(val userId: String) : GatewayAction
@@ -156,7 +163,7 @@ private class GatewayBootstrapper(
         }
         scope.launch {
             wsClient.status.collect { status ->
-                if (status == Status.CONNECTED) dispatch(GatewayAction.ConnectionEstablished)
+                dispatch(GatewayAction.ConnectionStatusChanged(status == Status.CONNECTED))
             }
         }
         scope.launch {
@@ -187,16 +194,6 @@ private class GatewayExecutor(
     private val smsPermissionChecker: SmsPermissionChecker,
 ) : CoroutineExecutor<GatewayIntent, GatewayAction, GatewayState, GatewayMsg, GatewayLabel>() {
 
-    companion object {
-        const val TAG = "GatewayExecutor"
-
-        /** Пауза перед попыткой N: две быстрые, дальше экспоненциальный рост до потолка. */
-        private val RECONNECT_DELAYS = listOf(300L, 300L, 1_000L, 2_000L, 4_000L, 6_000L)
-
-        /** Соединение, прожившее меньше этого, считаем неудачным — счётчик не сбрасываем. */
-        private val STABLE_CONNECTION = 5.seconds
-    }
-
     private val mutex = Mutex()
 
     override fun executeAction(action: GatewayAction) {
@@ -209,9 +206,9 @@ private class GatewayExecutor(
             is GatewayAction.IncomingQueueChanged -> dispatch(GatewayMsg.IncomingQueueUpdated(action.items))
             is GatewayAction.PanelUrlChanged -> dispatch(GatewayMsg.PanelUrlUpdated(action.url))
             is GatewayAction.SendingEnabledChanged -> dispatch(GatewayMsg.SendingEnabledUpdated(action.isEnabled))
-            is GatewayAction.ConnectionEstablished -> scope.launch {
-                val userId = storage.activeUserId.first() ?: return@launch
-                smsRepository.syncAll(userId)
+            is GatewayAction.ConnectionStatusChanged -> {
+                dispatch(GatewayMsg.ConnectionChanged(action.isConnected))
+                restartSyncWorker(action.isConnected)
             }
             is GatewayAction.ConnectionRequestedRestored -> if (action.value) startConnection()
             is GatewayAction.QueueCapacityChanged -> dispatch(GatewayMsg.QueueCapacityUpdated(action.capacity))
@@ -235,12 +232,14 @@ private class GatewayExecutor(
 
     private fun startConnection() {
         if (state().connectionRequested) return
-        scope.launch { storage.saveConnectionRequested(true) }
         dispatch(GatewayMsg.ConnectionRequestedChanged(true))
+        scope.launch { storage.saveConnectionRequested(true) }
         scope.launch(Dispatchers.Default) {
             mutex.withLock {
                 if (wsClient.status.value == Status.CONNECTED) return@withLock
                 var attempt = 0
+                // Цикл живёт ровно столько, сколько взведён флаг, а гасит его и «Отключиться»,
+                // и onDestroy сервиса — то есть сессия не переживает смерть сервиса.
                 while (state().connectionRequested) {
                     val account = accountRepository.activeSettingsOrNull()
                     val riskAccepted = storage.riskAccepted.first()
@@ -251,11 +250,10 @@ private class GatewayExecutor(
                     }
                     var connectedAt: TimeMark? = null
                     try {
+                        // Настройки перечитываются каждым витком — этого и хватает, чтобы смена
+                        // адреса в настройках подхватилась после разрыва текущей сессии.
                         wsClient.connect(account.serverUrl, account.deviceToken)
                         connectedAt = TimeSource.Monotonic.markNow()
-                        withContext(Dispatchers.Main) {
-                            dispatch(GatewayMsg.ConnectionChanged(true))
-                        }
                         wsClient.status.first { it == Status.DISABLE }
                     } catch (e: CancellationException) {
                         throw e
@@ -265,15 +263,32 @@ private class GatewayExecutor(
                         // сервер разорвал живое соединение (например, переподключение из панели) —
                         // начинаем отсчёт задержек заново, чтобы вернуться почти мгновенно
                         if ((connectedAt?.elapsedNow() ?: 0.seconds) >= STABLE_CONNECTION) attempt = 0
-                        withContext(Dispatchers.Main) {
-                            dispatch(GatewayMsg.ConnectionChanged(false))
-                        }
                     }
                     delay(RECONNECT_DELAYS[attempt.coerceAtMost(RECONNECT_DELAYS.lastIndex)].milliseconds)
                     attempt++
                 }
             }
-            Log.d(TAG, "startConnection: end")
+        }
+    }
+
+    /**
+     * Досылка очереди активного аккаунта — единственный выход в сеть по SMS-данным.
+     * Воркер живёт ровно одну сессию: поднимается на CONNECTED, отменяется на разрыве,
+     * недосланное остаётся на диске до следующего подключения.
+     */
+    private var syncJob: Job? = null
+
+    private fun restartSyncWorker(isConnected: Boolean) {
+        syncJob?.cancel()
+        if (!isConnected) return
+        syncJob = scope.launch(Dispatchers.IO) {
+            syncTriggers(smsRepository.activeOutgoing, smsRepository.activeIncoming, retry = SYNC_RETRY)
+                .collect {
+                    // userId на каждом проходе, а не один раз на старте: аккаунт мог
+                    // смениться, пока сессия жива.
+                    val userId = storage.activeUserId.first() ?: return@collect
+                    smsRepository.syncAll(userId)
+                }
         }
     }
 
@@ -281,9 +296,6 @@ private class GatewayExecutor(
         storage.saveConnectionRequested(false)
         dispatch(GatewayMsg.ConnectionRequestedChanged(false))
         wsClient.disconnect()
-        withContext(Dispatchers.Main) {
-            dispatch(GatewayMsg.ConnectionChanged(false))
-        }
     }
 
     private suspend fun saveServerUrl(url: String) {
@@ -300,16 +312,20 @@ private class GatewayExecutor(
             dispatch(GatewayMsg.UrlErrorUpdated(null))
             dispatch(GatewayMsg.UrlDraftUpdated(trimmed))
         }
-        stopConnection()
-        startConnection()
+        // Рвём текущую сессию: цикл на следующем витке перечитает настройки и подключится
+        // уже по новому адресу — поэтому stopConnection/startConnection здесь не нужны.
+        wsClient.disconnect()
     }
 
     private suspend fun unbind() {
         val userId = storage.activeUserId.first() ?: return
         stopConnection()
-        // Ошибка сети — отменяем отвязку. 401 сюда как повод остановиться не дойдёт:
-        // валидатор из Task 1 уже затёр activeUserId, дальше всё отработает по подписке.
-        if (accountRepository.unbind(userId).isFailure) return
+        // Единственное действие, которое сеть не гейтит: пользователь нажал кнопку и должен
+        // получить результат. Уведомление сервера — best-effort; не дошло — устройство
+        // останется в веб-панели, и об этом предупреждает лист подтверждения.
+        // Таймаут свой: у HttpClient его нет, и на погашенном сервере пользователь смотрел бы
+        // в зависший лист все дефолтные 10 с connect + 10 с read.
+        withTimeoutOrNull(UNBIND_NOTIFY_TIMEOUT) { accountRepository.unbind(userId) }
         storage.saveActiveUserId(null)
     }
 
@@ -341,6 +357,20 @@ private class GatewayExecutor(
     private suspend fun forgetAccount(userId: String) {
         if (storage.activeUserId.first() == userId) return
         accountRepository.forget(userId)
+    }
+
+    private companion object {
+        /** Пауза перед попыткой N: две быстрые, дальше экспоненциальный рост до потолка. */
+        val RECONNECT_DELAYS = listOf(300L, 300L, 1_000L, 2_000L, 4_000L, 6_000L)
+
+        /** Соединение, прожившее меньше этого, считаем неудачным — счётчик не сбрасываем. */
+        val STABLE_CONNECTION = 5.seconds
+
+        /** Повтор досылки внутри живой сессии: упавший запрос очередь не меняет и сам себя не повторит. */
+        val SYNC_RETRY = 15.seconds
+
+        /** Сколько ждём уведомления сервера об отвязке, прежде чем отвязаться локально. */
+        val UNBIND_NOTIFY_TIMEOUT = 3.seconds
     }
 }
 
@@ -394,3 +424,21 @@ fun StoreFactory.createGatewayStore(
         },
         reducer = GatewayReducer,
     ) {}
+
+/**
+ * Когда воркеру просыпаться: на каждое изменение любой из очередей и раз в [retry] на случай
+ * запроса, упавшего по сети, — он очередь не меняет и сам себя не разбудит. [debounceWindow]
+ * гасит стартовый залп (обе очереди отдают текущее значение сразу при подписке) и правки,
+ * которые syncAll вносит сам.
+ */
+internal fun syncTriggers(
+    outgoing: Flow<*>,
+    incoming: Flow<*>,
+    retry: Duration,
+    debounceWindow: Duration = 300.milliseconds,
+): Flow<Unit> = merge(
+    outgoing.map { },
+    incoming.map { },
+    // ponytail: фиксированный интервал без backoff — внутри живой сессии хватает.
+    flow { while (true) { emit(Unit); delay(retry) } },
+).debounce(debounceWindow)

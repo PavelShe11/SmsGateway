@@ -54,7 +54,7 @@ class IncomingSmsReceiver : BroadcastReceiver() {
         // под нагрузкой на system_server.
         val pending = goAsync()
         scope.launch {
-            val userId = try {
+            try {
                 val simInfo = resolveSimInfo(ctx, intent)
                 appGraph.systemInboxWriter.writeIfDefault(sender, body, simInfo?.slot)
                 appGraph.storage.activeUserId.first()?.also { userId ->
@@ -62,13 +62,10 @@ class IncomingSmsReceiver : BroadcastReceiver() {
                     Log.d(TAG, "Incoming SMS from $sender saved (slot=${simInfo?.slot})")
                 }
             } finally {
-                // Отпускаем broadcast сразу, как SMS легла на диск: у него FLAG_RECEIVER_FOREGROUND,
-                // то есть всего 10 с, а сеть ниже при недоступном сервере тратит их одним connect.
+                // В сеть отсюда не ходим вовсе: дело ресивера — актуализировать локальное
+                // состояние и завершиться. Досылкой занимается сервис, пока жива сессия.
                 pending.finish()
             }
-            // Досылка уже вне broadcast — её таймауты никому не мешают. Не дошло (процесс
-            // заморозили/убили) — уедет на ConnectionEstablished из очереди на диске.
-            if (userId != null) runCatching { appGraph.smsRepository.syncAll(userId) }
         }
     }
 }

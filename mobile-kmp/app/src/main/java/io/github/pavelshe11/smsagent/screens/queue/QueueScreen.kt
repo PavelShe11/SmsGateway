@@ -49,6 +49,7 @@ import java.util.Locale
 fun QueueSheet(component: QueueComponent) {
     val outgoingQueue by component.outgoingQueue.collectAsState()
     val incomingQueue by component.incomingQueue.collectAsState()
+    val isConnected by component.isConnected.collectAsState()
     val detailSlot by component.detailSheet.subscribeAsState()
     var incomingSelected by remember { mutableStateOf<PendingIncomingSms?>(null) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -154,6 +155,21 @@ fun QueueSheet(component: QueueComponent) {
                 )
             }
             HorizontalDivider(color = Border, thickness = 1.dp)
+
+            // Без соединения очередь перестаёт таять — называем причину, иначе экран выглядит зависшим.
+            if (!isConnected && activeCount > 0) {
+                Text(
+                    "Нет подключения — записи уйдут на сервер только после подключения",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.W600,
+                    color = Warning,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Warning.copy(alpha = 0.12f))
+                        .padding(horizontal = 22.dp, vertical = 9.dp),
+                )
+                HorizontalDivider(color = Border, thickness = 1.dp)
+            }
 
             HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
                 when (tabs[page]) {

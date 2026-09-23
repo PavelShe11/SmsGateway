@@ -55,6 +55,11 @@ class QueueComponent(
             .map { it.incomingQueue }
             .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
+    val isConnected: StateFlow<Boolean> =
+        gatewayStore.stateFlow(scope)
+            .map { it.isConnected }
+            .stateIn(scope, SharingStarted.Eagerly, false)
+
     // Текущей вкладки здесь нет намеренно: её ведёт rememberPagerState в QueueSheet.
     // Дублировать её во втором держателе значит ловить рассинхрон на каждом свайпе.
 

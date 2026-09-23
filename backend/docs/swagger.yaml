@@ -122,6 +122,8 @@ definitions:
     type: object
   internal_infra_inbound_http_handler.deviceStatsResponse:
     properties:
+      held_backlog:
+        type: integer
       min_battery:
         $ref: '#/definitions/internal_infra_inbound_http_handler.minBatteryResponse'
       online:
@@ -341,6 +343,11 @@ definitions:
     required:
     - strategy
     type: object
+  internal_infra_inbound_http_handler.updateHoldDegradeToReassignRequest:
+    properties:
+      enabled:
+        type: boolean
+    type: object
   internal_infra_inbound_http_handler.updateSmsStatusRequest:
     properties:
       error:
@@ -367,6 +374,8 @@ definitions:
         type: string
       device_defaults:
         $ref: '#/definitions/internal_infra_inbound_http_handler.deviceDefaultsPayload'
+      hold_degrade_to_reassign:
+        type: boolean
       unbind_pending_sms_strategy:
         type: string
     type: object
@@ -1148,6 +1157,38 @@ paths:
       - sessionAuth: []
       - apiKeyAuth: []
       summary: Изменить настройки по умолчанию для новых устройств
+      tags:
+      - users
+  /users/me/hold-degrade-to-reassign:
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: enabled
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.updateHoldDegradeToReassignRequest'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      - apiKeyAuth: []
+      summary: 'Тоггл: деградировать ли hold до reassign, если SIM ушла другому аккаунту'
       tags:
       - users
   /users/me/settings:

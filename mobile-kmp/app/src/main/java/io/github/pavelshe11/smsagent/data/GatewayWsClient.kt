@@ -3,6 +3,7 @@ package io.github.pavelshe11.smsagent.data
 import android.util.Log
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import io.github.pavelshe11.smsagent.di.AppGraph
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.websocket.DefaultClientWebSocketSession
 import io.ktor.client.plugins.websocket.sendSerialized
@@ -36,7 +37,10 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlin.time.Duration.Companion.milliseconds
 
+// WHY singleton: клиента просят из двух мест — цикл в сервисе и стор. Без @SingleIn каждый
+// получил бы свой экземпляр: сервис подключал бы один, а стор смотрел бы на status другого.
 @Inject
+@SingleIn(AppGraph::class)
 class GatewayWsClient(
     private val http: HttpClient,
     private val handler: GatewayWsHandler,

@@ -28,6 +28,12 @@ class SmsRepository(
     private val apiClient: GatewayApiClient,
     private val appStorage: AppStorage,
 ) {
+    // Запись в очередь и выход в сеть разделены намеренно: enqueue/updateStatus/saveIncomingSms
+    // трогают только диск — их зовут broadcast-ресиверы, а ресивер ничего не отправляет. В сеть
+    // ходят только flush/syncAll, и зовёт их sync-воркер в GatewayForegroundService, живущий
+    // ровно одну WS-сессию. Исключение — дренаж осиротевших очередей: он зовёт flush из стора
+    // без всякой сессии, и это осознанно (см. план 2026-09-23).
+
     // Лок на аккаунт: SmsSentReceiver, SmsDeliveredReceiver и SmsSender срабатывают независимо
     // и зовут flush одновременно. Общий лок на все аккаунты не годится — дренаж осиротевшего
     // аккаунта уходит в сетевые таймауты и держал бы активный.
@@ -55,11 +61,8 @@ class SmsRepository(
     }
 
     /** @return true — задача новая и её нужно физически отправить; false — дубль, статус просто досылается заново. */
-    suspend fun enqueue(userId: String, smsId: String, phone: String, text: String): Boolean {
-        val isNew = queueStorage.forAccount(userId).add(smsId, phone, text)
-        flush(userId)
-        return isNew
-    }
+    suspend fun enqueue(userId: String, smsId: String, phone: String, text: String): Boolean =
+        queueStorage.forAccount(userId).add(smsId, phone, text)
 
     suspend fun updateStatus(
         userId: String,
@@ -80,14 +83,12 @@ class SmsRepository(
             // чужой или стухший intent, и создавать под него запись нечего.
             if (status == SmsStatus.DELIVERED || status == SmsStatus.DELIVERY_ERROR) {
                 queue.addReport(smsId, status, error, simSlot)
-                flush(userId)
             }
             return
         }
         if (status.rank <= current.status.rank) return
 
         queue.updateStatus(smsId, status, error, simSlot)
-        flush(userId)
     }
 
     suspend fun saveIncomingSms(
@@ -100,8 +101,8 @@ class SmsRepository(
         // Только на диск — в сеть НЕ ходим. Вызывает это ресивер, держащий broadcast через
         // goAsync(), а у SMS_DELIVER/SMS_RECEIVED стоит FLAG_RECEIVER_FOREGROUND, то есть
         // лимит 10 с; недоступный сервер съедает их одним connect-таймаутом и ловит ANR.
-        // Досылку зовут отдельно, уже отпустив broadcast (см. IncomingSmsReceiver), и она же
-        // сама случится на ConnectionEstablished — очередь на диске ничего не теряет.
+        // Досылкой занимается sync-воркер сервиса, пока жива сессия, — очередь на диске
+        // ничего не теряет.
         queueStorage.forAccount(userId).addIncoming(item)
     }
 
@@ -110,16 +111,34 @@ class SmsRepository(
 
     /**
      * Досылает все неподтверждённые статусы аккаунта и убирает отработавшие записи.
-     * Единственная функция, которая ходит в сеть за статусами исходящих и трогает очередь.
      *
      * @return failure с [UnauthorizedException], если сервер отверг устройство — досылать больше некуда.
      */
-    suspend fun flush(userId: String): Result<Unit> = lockFor(userId).withLock {
+    suspend fun flush(userId: String): Result<Unit> = lockFor(userId).withLock { flushLocked(userId) }
+
+    // WHY: входящие обязаны идти под тем же локом, что и статусы — sync-воркер просыпается и по
+    // изменению очереди, и по таймеру, а два одновременных прохода отправили бы один и тот же
+    // префикс incoming дважды, то есть развели бы на сервере дубли SMS.
+    /** Статусы исходящих + накопленные входящие одним проходом. Единственный вызывающий — sync-воркер сервиса. */
+    suspend fun syncAll(userId: String): Result<Unit> = lockFor(userId).withLock {
+        val flushed = flushLocked(userId)
+        if (flushed.isFailure) return@withLock flushed
+        val queue = queueStorage.forAccount(userId)
+        val incoming = queue.incoming.first()
+        if (incoming.isEmpty()) return@withLock Result.success(Unit)
+        val account = settingsStorage.forAccount(userId).data.first()
+        apiClient.sendSmsAll(incoming, token = account.deviceToken, baseUrl = account.serverUrl)
+            .onSuccess { queue.dropIncoming(incoming.size) }
+    }
+
+    // WHY: Mutex нереентрантный, поэтому тело вынесено сюда — иначе syncAll встал бы на
+    // собственном локе насмерть.
+    private suspend fun flushLocked(userId: String): Result<Unit> {
         val account = settingsStorage.forAccount(userId).data.first()
         // Токена нет — устройство для этого аккаунта не авторизовано, слать нечем. Дренаж
         // читает тот же признак: иначе осиротевшая очередь (файл настроек уже удалён) держала
         // бы drainUntilEmpty в вечном цикле — ни пустой очереди, ни 401, то есть без выхода.
-        if (account.deviceToken.isEmpty()) return@withLock Result.failure(UnauthorizedException())
+        if (account.deviceToken.isEmpty()) return Result.failure(UnauthorizedException())
         val queue = queueStorage.forAccount(userId)
         // Очередь читается уже под локом: тот, кто ждал на нём, увидит результат чужого прогона
         // и второй раз ту же запись не пошлёт.
@@ -132,21 +151,8 @@ class SmsRepository(
                 token = account.deviceToken,
                 baseUrl = account.serverUrl,
             ).onSuccess { queue.confirmSynced(item.smsId, item.status) }
-            if (result.exceptionOrNull() is UnauthorizedException) return@withLock result
+            if (result.exceptionOrNull() is UnauthorizedException) return result
         }
-        Result.success(Unit)
-    }
-
-    suspend fun syncAll(userId: String) {
-        flush(userId)
-        val queue = queueStorage.forAccount(userId)
-        val incoming = queue.incoming.first()
-        if (incoming.isEmpty()) return
-        val accountSettings = settingsStorage.forAccount(userId).data.first()
-        apiClient.sendSmsAll(
-            incoming,
-            token = accountSettings.deviceToken,
-            baseUrl = accountSettings.serverUrl
-        ).onSuccess { queue.dropIncoming(incoming.size) }
+        return Result.success(Unit)
     }
 }

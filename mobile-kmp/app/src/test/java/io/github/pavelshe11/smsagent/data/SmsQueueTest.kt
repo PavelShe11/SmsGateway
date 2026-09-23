@@ -179,4 +179,18 @@ class SmsQueueTest {
         assertFalse(queue.item("sms-1")!!.synced)
         assertEquals(SmsStatus.PROCESSING, queue.item("sms-1")!!.status)
     }
+
+    @Test
+    fun `dropIncoming removes only the prefix that was sent`() = runTest {
+        val queue = SmsQueue.open(tempFolder.newFile("queue.json"))
+        queue.addIncoming(PendingIncomingSms("+7000", "first", sim = null))
+        queue.addIncoming(PendingIncomingSms("+7001", "second", sim = null))
+
+        // Пока батч из двух записей висел в сети, приёмник дописал третью в хвост.
+        val sent = queue.incoming.first()
+        queue.addIncoming(PendingIncomingSms("+7002", "arrived while sending", sim = null))
+        queue.dropIncoming(sent.size)
+
+        assertEquals(listOf("arrived while sending"), queue.incoming.first().map { it.message })
+    }
 }
