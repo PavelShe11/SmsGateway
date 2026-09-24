@@ -22,6 +22,7 @@ import java.util.concurrent.Executors
 fun QrScannerView(
     modifier: Modifier = Modifier,
     scanKey: Any = Unit,
+    active: Boolean = true,
     onQrDetected: (String) -> Unit,
 ) {
     val context = LocalContext.current
@@ -75,7 +76,14 @@ fun QrScannerView(
         analysis
     }
 
-    DisposableEffect(lifecycleOwner) {
+    DisposableEffect(Unit) {
+        onDispose { executor.shutdown() }
+    }
+
+    // Ждём, пока HorizontalPager полностью доедет до этой страницы — биндинг камеры
+    // тяжёлый и роняет кадры анимации слайда, если запускать его во время переключения.
+    DisposableEffect(lifecycleOwner, active) {
+        if (!active) return@DisposableEffect onDispose {}
         val future = ProcessCameraProvider.getInstance(context)
         future.addListener({
             val provider = future.get()
@@ -88,7 +96,6 @@ fun QrScannerView(
             )
         }, ContextCompat.getMainExecutor(context))
         onDispose {
-            executor.shutdown()
             runCatching { future.get().unbindAll() }
         }
     }

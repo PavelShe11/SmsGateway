@@ -164,6 +164,7 @@ private fun BindScreenContent(
                     cameraGranted = cameraGranted,
                     scanKey = state.isLoading || state.error != null,
                     onQrDetected = { url -> onIntent(BindStore.Intent.QrDetected(url)) },
+                    active = pagerState.settledPage == page,
                 )
             }
         }
@@ -309,6 +310,7 @@ private fun QrScannerCard(
     cameraGranted: Boolean,
     scanKey: Boolean,
     onQrDetected: (String) -> Unit,
+    active: Boolean,
 ) {
     Box(
         modifier = Modifier
@@ -330,6 +332,7 @@ private fun QrScannerCard(
                     QrScannerView(
                         modifier = Modifier.fillMaxSize(),
                         scanKey = scanKey,
+                        active = active,
                         onQrDetected = onQrDetected,
                     )
                 } else {
