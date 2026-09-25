@@ -416,7 +416,9 @@ func (r *SmsRepo) CountIncomingForPeriod(ctx context.Context, userID uuid.UUID, 
 	})
 }
 
-func (r *SmsRepo) CreateIncomingBatch(ctx context.Context, userID, deviceID uuid.UUID, items []service.IncomingItem) error {
+// CreateIncomingBatch возвращает созданные записи: вебхукам (Task 6) нужно по одному
+// событию sms:received на каждую, а не признак "что-то создалось".
+func (r *SmsRepo) CreateIncomingBatch(ctx context.Context, userID, deviceID uuid.UUID, items []service.IncomingItem) ([]*entity.Sms, error) {
 	messages := make([]string, len(items))
 	phones := make([]string, len(items))
 	simIDs := make([]string, len(items))
@@ -429,13 +431,36 @@ func (r *SmsRepo) CreateIncomingBatch(ctx context.Context, userID, deviceID uuid
 		}
 	}
 
-	return r.q.CreateIncomingSmsBatch(ctx, sqlcdb.CreateIncomingSmsBatchParams{
+	rows, err := r.q.CreateIncomingSmsBatch(ctx, sqlcdb.CreateIncomingSmsBatchParams{
 		UserID:       userID,
 		Messages:     messages,
 		PhoneNumbers: phones,
 		DeviceTookID: deviceID,
 		SimTookIds:   simIDs,
 	})
+	if err != nil {
+		return nil, err
+	}
+	created := make([]*entity.Sms, len(rows))
+	for i, row := range rows {
+		created[i] = &entity.Sms{
+			ID:                       row.ID,
+			UserID:                   row.UserID,
+			Message:                  row.Message,
+			CorrespondentPhoneNumber: row.CorrespondentPhoneNumber,
+			Direction:                entity.SmsDirection(row.Direction),
+			Status:                   entity.SmsStatus(row.Status),
+			Error:                    nullStringToPtr(row.ErrorMessage),
+			RequestedDeviceID:        nullUUIDToPtr(row.RequestedDeviceID),
+			AssignedDeviceID:         nullUUIDToPtr(row.AssignedDeviceID),
+			DeviceTookID:             nullUUIDToPtr(row.DeviceTookID),
+			RequestedSimID:           nullUUIDToPtr(row.RequestedSimID),
+			SimTookID:                nullUUIDToPtr(row.SimTookID),
+			CreatedAt:                row.CreatedAt,
+			UpdatedAt:                row.UpdatedAt,
+		}
+	}
+	return created, nil
 }
 
 func (r *SmsRepo) SimHasAnySms(ctx context.Context, simID uuid.UUID) (bool, error) {

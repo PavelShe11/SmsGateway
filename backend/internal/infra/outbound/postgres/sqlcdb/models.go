@@ -7,6 +7,7 @@ package sqlcdb
 import (
 	"database/sql"
 	"database/sql/driver"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -193,4 +194,28 @@ type UserDeviceDefault struct {
 	IsActive       bool      `json:"is_active"`
 	QueueCapacity  int32     `json:"queue_capacity"`
 	BalancerWeight int32     `json:"balancer_weight"`
+}
+
+type Webhook struct {
+	ID             uuid.UUID     `json:"id"`
+	UserID         uuid.UUID     `json:"user_id"`
+	Url            string        `json:"url"`
+	Events         []string      `json:"events"`
+	IsActive       bool          `json:"is_active"`
+	LastStatusCode sql.NullInt32 `json:"last_status_code"`
+	LastAttemptAt  sql.NullTime  `json:"last_attempt_at"`
+	CreatedAt      time.Time     `json:"created_at"`
+}
+
+type WebhookDelivery struct {
+	ID             uuid.UUID       `json:"id"`
+	WebhookID      uuid.UUID       `json:"webhook_id"`
+	Event          string          `json:"event"`
+	Payload        json.RawMessage `json:"payload"`
+	OccurredAt     time.Time       `json:"occurred_at"`
+	Attempts       int32           `json:"attempts"`
+	NextAttemptAt  time.Time       `json:"next_attempt_at"`
+	DeliveredAt    sql.NullTime    `json:"delivered_at"`
+	FailedAt       sql.NullTime    `json:"failed_at"`
+	LastStatusCode sql.NullInt32   `json:"last_status_code"`
 }

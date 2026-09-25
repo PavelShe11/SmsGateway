@@ -120,6 +120,7 @@ const navItems = computed(() => [
   { path: '/sms',       label: 'сообщения',  icon: 'sms',     badge: props.counts.queue },
   { path: '/devices',   label: 'устройства', icon: 'devices', badge: props.counts.online || null, badgeColor: '#3ECF6A' },
   { path: '/api-keys',  label: 'api ключи',  icon: 'key' },
+  { path: '/webhooks',  label: 'вебхуки',    icon: 'webhook' },
 ])
 
 const emit = defineEmits(['open-settings'])

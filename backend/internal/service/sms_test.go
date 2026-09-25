@@ -99,6 +99,7 @@ type smsServiceStubs struct {
 	deviceLookup DeviceLookup
 	dispatchTx   DispatchTx
 	events       UserEventPublisher
+	webhooks     WebhookEnqueuer
 }
 
 func newSmsServiceForTest(t *testing.T, stubs smsServiceStubs) *SmsService {
@@ -118,7 +119,7 @@ func newSmsServiceForTest(t *testing.T, stubs smsServiceStubs) *SmsService {
 	if stubs.events == nil {
 		stubs.events = noopEventPublisher{}
 	}
-	return NewSmsService(stubs.smsRepo, stubs.locator, stubs.sender, stubs.simFinder, stubs.deviceLookup, stubs.dispatchTx, stubs.signals, stubs.events, zap.NewNop())
+	return NewSmsService(stubs.smsRepo, stubs.locator, stubs.sender, stubs.simFinder, stubs.deviceLookup, stubs.dispatchTx, stubs.signals, stubs.events, stubs.webhooks, zap.NewNop())
 }
 
 // TestSend_RejectsForeignSendTarget — device_id/sim_id, не привязанные к аккаунту
@@ -142,7 +143,7 @@ func TestSend_RejectsForeignSendTarget(t *testing.T) {
 		ownSimID:     {ID: ownSimID, DeviceID: &ownDeviceID},
 		foreignSimID: {ID: foreignSimID, DeviceID: &foreignDeviceID},
 	}}
-	svc := NewSmsService(&fakeSmsRepoForDispatch{}, nil, nil, simFinder, deviceLookup, nil, nil, noopEventPublisher{}, zap.NewNop())
+	svc := NewSmsService(&fakeSmsRepoForDispatch{}, nil, nil, simFinder, deviceLookup, nil, nil, noopEventPublisher{}, nil, zap.NewNop())
 
 	tests := []struct {
 		name     string
@@ -179,7 +180,7 @@ func TestUpdateDeviceTook_DoesNotDispatchToUnboundDevice(t *testing.T) {
 	smsRepo := &fakeSmsRepoForUpdateTook{sms: &entity.Sms{ID: smsID, Status: entity.SmsStatusProcessing}}
 	deviceLookup := &fakeDeviceLookup{} // owners пуст — владельца устройства нет (ErrNotFound)
 	spy := &spyDispatchTx{}
-	svc := NewSmsService(smsRepo, nil, noopSender{}, nil, deviceLookup, spy, nil, noopEventPublisher{}, zap.NewNop())
+	svc := NewSmsService(smsRepo, nil, noopSender{}, nil, deviceLookup, spy, nil, noopEventPublisher{}, nil, zap.NewNop())
 
 	err := svc.UpdateDeviceTook(context.Background(), UpdateDeviceTookParams{
 		SmsID:    smsID,

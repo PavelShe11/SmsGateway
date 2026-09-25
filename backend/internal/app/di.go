@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	nethttp "net/http"
 	"syscall"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/config"
@@ -17,6 +18,7 @@ import (
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres/repo"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/sender"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/webhook"
 	"github.com/PavelShe11/SmsGateway/backend/internal/service"
 	"github.com/PavelShe11/SmsGateway/backend/utils/logger"
 	"github.com/jmoiron/sqlx"
@@ -28,19 +30,22 @@ type diContainer struct {
 	log *zap.Logger
 	db  *sqlx.DB
 
-	userRepo           *repo.UserRepo
-	otpRepo            *repo.OtpRepo
-	sessionRepo        *repo.SessionRepo
-	smsRepo            *repo.SmsRepo
-	simRepo            *repo.SimRepo
-	apiKeyRepo         *repo.ApiKeyRepo
-	deviceRepo         *repo.DeviceRepo
-	bindingSessionRepo *repo.BindingSessionRepo
-	deviceSessionRepo  *repo.DeviceSessionRepo
-	dispatchRepo       *repo.DispatchRepo
-	instanceRepo       *repo.InstanceRepo
+	userRepo            *repo.UserRepo
+	otpRepo             *repo.OtpRepo
+	sessionRepo         *repo.SessionRepo
+	smsRepo             *repo.SmsRepo
+	simRepo             *repo.SimRepo
+	apiKeyRepo          *repo.ApiKeyRepo
+	deviceRepo          *repo.DeviceRepo
+	bindingSessionRepo  *repo.BindingSessionRepo
+	deviceSessionRepo   *repo.DeviceSessionRepo
+	dispatchRepo        *repo.DispatchRepo
+	instanceRepo        *repo.InstanceRepo
+	webhookRepo         *repo.WebhookRepo
+	webhookDeliveryRepo *repo.WebhookDeliveryRepo
 
 	instanceHeartbeat *postgres.InstanceHeartbeat
+	webhookWorker     *webhook.Worker
 
 	signalPublisher *postgres.SignalPublisher
 	signalListener  *signal.Listener
@@ -49,12 +54,17 @@ type diContainer struct {
 	eventBus           *controller.EventBus
 	userEventListener  *signal.Listener
 
-	authService   *service.AuthService
-	smsService    *service.SmsService
-	apiKeyService *service.ApiKeyService
-	deviceService *service.DeviceService
-	statsService  *service.StatsService
-	userService   *service.UserService
+	webhookEnqueuer *postgres.WebhookEnqueuer
+
+	authService    *service.AuthService
+	smsService     *service.SmsService
+	apiKeyService  *service.ApiKeyService
+	deviceService  *service.DeviceService
+	statsService   *service.StatsService
+	userService    *service.UserService
+	webhookService *service.WebhookService
+
+	webhookClient *nethttp.Client
 
 	wsController *controller.Ws
 	wsSender     *sender.Ws
@@ -66,6 +76,7 @@ type diContainer struct {
 	authHandler    *handler.AuthHandler
 	smsHandler     *handler.SmsHandler
 	apiKeyHandler  *handler.ApiKeyHandler
+	webhookHandler *handler.WebhookHandler
 	deviceHandler  *handler.DevicesHandler
 	statsHandler   *handler.StatsHandler
 	connectHandler *handler.ConnectHandler
@@ -74,6 +85,8 @@ type diContainer struct {
 
 	emailSender *sender.Email
 }
+
+// ── Корни: конфиг, логгер, БД ────────────────────────────────────────────────
 
 func (d *diContainer) Config() *config.Config {
 	if d.cfg == nil {
@@ -121,6 +134,8 @@ func (d *diContainer) DB() *sqlx.DB {
 	return d.db
 }
 
+// ── Репозитории ──────────────────────────────────────────────────────────────
+
 func (d *diContainer) UserRepo() *repo.UserRepo {
 	if d.userRepo == nil {
 		d.userRepo = repo.NewUserRepo(d.DB())
@@ -140,44 +155,6 @@ func (d *diContainer) SessionRepo() *repo.SessionRepo {
 		d.sessionRepo = repo.NewSessionRepo(d.DB())
 	}
 	return d.sessionRepo
-}
-
-func (d *diContainer) EmailSender() *sender.Email {
-	if d.emailSender == nil {
-		d.emailSender = sender.NewEmail(
-			d.Config().SMTP,
-			d.Logger(),
-			d.Config().App.Debug,
-		)
-		closer.Add("email-sender", func(_ context.Context) error {
-			d.emailSender.Close()
-			return nil
-		})
-	}
-	return d.emailSender
-}
-
-func (d *diContainer) AuthService() *service.AuthService {
-	if d.authService == nil {
-		d.authService = service.NewAuthService(
-			d.UserRepo(),
-			d.OtpRepo(),
-			d.SessionRepo(),
-			d.EmailSender(),
-			d.Logger(),
-		)
-	}
-	return d.authService
-}
-
-func (d *diContainer) AuthHandler() *handler.AuthHandler {
-	if d.authHandler == nil {
-		d.authHandler = handler.NewAuthHandler(
-			d.AuthService(),
-			d.Logger(),
-		)
-	}
-	return d.authHandler
 }
 
 func (d *diContainer) SmsRepo() *repo.SmsRepo {
@@ -201,6 +178,27 @@ func (d *diContainer) ApiKeyRepo() *repo.ApiKeyRepo {
 	return d.apiKeyRepo
 }
 
+func (d *diContainer) DeviceRepo() *repo.DeviceRepo {
+	if d.deviceRepo == nil {
+		d.deviceRepo = repo.NewDeviceRepo(d.DB())
+	}
+	return d.deviceRepo
+}
+
+func (d *diContainer) BindingSessionRepo() *repo.BindingSessionRepo {
+	if d.bindingSessionRepo == nil {
+		d.bindingSessionRepo = repo.NewBindingSessionRepo(d.DB())
+	}
+	return d.bindingSessionRepo
+}
+
+func (d *diContainer) DeviceSessionRepo() *repo.DeviceSessionRepo {
+	if d.deviceSessionRepo == nil {
+		d.deviceSessionRepo = repo.NewDeviceSessionRepo(d.DB())
+	}
+	return d.deviceSessionRepo
+}
+
 func (d *diContainer) DispatchRepo() *repo.DispatchRepo {
 	if d.dispatchRepo == nil {
 		d.dispatchRepo = repo.NewDispatchRepo(d.DB())
@@ -215,6 +213,22 @@ func (d *diContainer) InstanceRepo() *repo.InstanceRepo {
 	return d.instanceRepo
 }
 
+func (d *diContainer) WebhookRepo() *repo.WebhookRepo {
+	if d.webhookRepo == nil {
+		d.webhookRepo = repo.NewWebhookRepo(d.DB())
+	}
+	return d.webhookRepo
+}
+
+func (d *diContainer) WebhookDeliveryRepo() *repo.WebhookDeliveryRepo {
+	if d.webhookDeliveryRepo == nil {
+		d.webhookDeliveryRepo = repo.NewWebhookDeliveryRepo(d.DB())
+	}
+	return d.webhookDeliveryRepo
+}
+
+// ── Фоновые циклы ────────────────────────────────────────────────────────────
+
 func (d *diContainer) InstanceHeartbeat() *postgres.InstanceHeartbeat {
 	if d.instanceHeartbeat == nil {
 		d.instanceHeartbeat = postgres.NewInstanceHeartbeat(
@@ -223,6 +237,17 @@ func (d *diContainer) InstanceHeartbeat() *postgres.InstanceHeartbeat {
 	}
 	return d.instanceHeartbeat
 }
+
+func (d *diContainer) WebhookWorker() *webhook.Worker {
+	if d.webhookWorker == nil {
+		d.webhookWorker = webhook.NewWorker(
+			d.WebhookDeliveryRepo(), d.WebhookClient(), d.Config().Webhook.SigningKey, d.Logger())
+		closer.Add("webhook-worker", d.webhookWorker.Close)
+	}
+	return d.webhookWorker
+}
+
+// ── Сигналы устройствам ──────────────────────────────────────────────────────
 
 func (d *diContainer) SignalPublisher() *postgres.SignalPublisher {
 	if d.signalPublisher == nil {
@@ -253,6 +278,8 @@ func (d *diContainer) SignalListener() *signal.Listener {
 	return d.signalListener
 }
 
+// ── События пользователя ─────────────────────────────────────────────────────
+
 func (d *diContainer) UserEventPublisher() *postgres.UserEventPublisher {
 	if d.userEventPublisher == nil {
 		d.userEventPublisher = postgres.NewUserEventPublisher(d.DB())
@@ -265,13 +292,6 @@ func (d *diContainer) EventBus() *controller.EventBus {
 		d.eventBus = controller.NewEventBus()
 	}
 	return d.eventBus
-}
-
-func (d *diContainer) EventsHandler() *handler.EventsHandler {
-	if d.eventsHandler == nil {
-		d.eventsHandler = handler.NewEventsHandler(d.EventBus(), d.Logger())
-	}
-	return d.eventsHandler
 }
 
 func (d *diContainer) UserEventListener() *signal.Listener {
@@ -290,6 +310,30 @@ func (d *diContainer) UserEventListener() *signal.Listener {
 	return d.userEventListener
 }
 
+// ── Постановка вебхуков в очередь ────────────────────────────────────────────
+
+func (d *diContainer) WebhookEnqueuer() *postgres.WebhookEnqueuer {
+	if d.webhookEnqueuer == nil {
+		d.webhookEnqueuer = postgres.NewWebhookEnqueuer(d.DB())
+	}
+	return d.webhookEnqueuer
+}
+
+// ── Сервисы ──────────────────────────────────────────────────────────────────
+
+func (d *diContainer) AuthService() *service.AuthService {
+	if d.authService == nil {
+		d.authService = service.NewAuthService(
+			d.UserRepo(),
+			d.OtpRepo(),
+			d.SessionRepo(),
+			d.EmailSender(),
+			d.Logger(),
+		)
+	}
+	return d.authService
+}
+
 func (d *diContainer) SmsService() *service.SmsService {
 	if d.smsService == nil {
 		d.smsService = service.NewSmsService(
@@ -301,6 +345,7 @@ func (d *diContainer) SmsService() *service.SmsService {
 			d.DispatchRepo(),
 			d.SignalPublisher(),
 			d.UserEventPublisher(),
+			d.WebhookEnqueuer(),
 			d.Logger())
 	}
 	return d.smsService
@@ -315,6 +360,74 @@ func (d *diContainer) ApiKeyService() *service.ApiKeyService {
 	}
 	return d.apiKeyService
 }
+
+func (d *diContainer) DeviceService() *service.DeviceService {
+	if d.deviceService == nil {
+		d.deviceService = service.NewDeviceService(service.DeviceDeps{
+			DeviceRepo:  d.DeviceRepo(),
+			BindingRepo: d.BindingSessionRepo(),
+			SimRepo:     d.SimRepo(),
+			SmsRepo:     d.SmsRepo(),
+			Signals:     d.SignalPublisher(),
+			Notifier:    d.WsSender(),
+			SessionRepo: d.DeviceSessionRepo(),
+			UserRepo:    d.UserRepo(),
+			Locator:     d.WsController(),
+			Events:      d.UserEventPublisher(),
+			Webhooks:    d.WebhookEnqueuer(),
+			InstanceID:  d.Config().App.InstanceID,
+			PanelURL:    d.Config().HTTP.PanelURL,
+			Version:     d.Config().App.Version,
+			Log:         d.Logger(),
+		})
+	}
+	return d.deviceService
+}
+
+func (d *diContainer) StatsService() *service.StatsService {
+	if d.statsService == nil {
+		d.statsService = service.NewStatsService(
+			d.SmsRepo(),
+			d.DeviceRepo(),
+		)
+	}
+	return d.statsService
+}
+
+func (d *diContainer) UserService() *service.UserService {
+	if d.userService == nil {
+		d.userService = service.NewUserService(
+			d.UserRepo(),
+			d.Logger(),
+		)
+	}
+	return d.userService
+}
+
+func (d *diContainer) WebhookService() *service.WebhookService {
+	if d.webhookService == nil {
+		d.webhookService = service.NewWebhookService(
+			d.WebhookRepo(),
+			d.WebhookClient(),
+			d.Config().Webhook.SigningKey,
+			d.Logger(),
+		)
+	}
+	return d.webhookService
+}
+
+// ── Исходящие клиенты ────────────────────────────────────────────────────────
+
+// WebhookClient один на верификацию и доставку: гард и таймауты у них общие,
+// а держать два клиента с одинаковой настройкой значит однажды поправить один.
+func (d *diContainer) WebhookClient() *nethttp.Client {
+	if d.webhookClient == nil {
+		d.webhookClient = webhook.NewClient(d.Config().Webhook.AllowPrivateNetworks)
+	}
+	return d.webhookClient
+}
+
+// ── WebSocket ────────────────────────────────────────────────────────────────
 
 func (d *diContainer) WsController() *controller.Ws {
 	if d.wsController == nil {
@@ -337,140 +450,13 @@ func (d *diContainer) WsRouter() *ws.Router {
 	return d.wsRouter
 }
 
-func (d *diContainer) SmsHandler() *handler.SmsHandler {
-	if d.smsHandler == nil {
-		d.smsHandler = handler.NewSmsHandler(
-			d.SmsService(),
-			d.DeviceService(),
-			d.Logger(),
-		)
-	}
-	return d.smsHandler
-}
-
-func (d *diContainer) ApiKeyHandler() *handler.ApiKeyHandler {
-	if d.apiKeyHandler == nil {
-		d.apiKeyHandler = handler.NewApiKeyHandler(
-			d.ApiKeyService(),
-			d.Logger())
-	}
-	return d.apiKeyHandler
-}
-
-func (d *diContainer) DeviceRepo() *repo.DeviceRepo {
-	if d.deviceRepo == nil {
-		d.deviceRepo = repo.NewDeviceRepo(d.DB())
-	}
-	return d.deviceRepo
-}
-
-func (d *diContainer) BindingSessionRepo() *repo.BindingSessionRepo {
-	if d.bindingSessionRepo == nil {
-		d.bindingSessionRepo = repo.NewBindingSessionRepo(d.DB())
-	}
-	return d.bindingSessionRepo
-}
-
-func (d *diContainer) DeviceSessionRepo() *repo.DeviceSessionRepo {
-	if d.deviceSessionRepo == nil {
-		d.deviceSessionRepo = repo.NewDeviceSessionRepo(d.DB())
-	}
-	return d.deviceSessionRepo
-}
-
-func (d *diContainer) DeviceService() *service.DeviceService {
-	if d.deviceService == nil {
-		d.deviceService = service.NewDeviceService(service.DeviceDeps{
-			DeviceRepo:  d.DeviceRepo(),
-			BindingRepo: d.BindingSessionRepo(),
-			SimRepo:     d.SimRepo(),
-			SmsRepo:     d.SmsRepo(),
-			Signals:     d.SignalPublisher(),
-			Notifier:    d.WsSender(),
-			SessionRepo: d.DeviceSessionRepo(),
-			UserRepo:    d.UserRepo(),
-			Locator:     d.WsController(),
-			Events:      d.UserEventPublisher(),
-			InstanceID:  d.Config().App.InstanceID,
-			PanelURL:    d.Config().HTTP.PanelURL,
-			Version:     d.Config().App.Version,
-			Log:         d.Logger(),
-		})
-	}
-	return d.deviceService
-}
-
-func (d *diContainer) UserService() *service.UserService {
-	if d.userService == nil {
-		d.userService = service.NewUserService(
-			d.UserRepo(),
-			d.Logger(),
-		)
-	}
-	return d.userService
-}
-
-func (d *diContainer) UserHandler() *handler.UserHandler {
-	if d.userHandler == nil {
-		d.userHandler = handler.NewUserHandler(
-			d.UserService(),
-			d.Logger(),
-		)
-	}
-	return d.userHandler
-}
-
-func (d *diContainer) DeviceHandler() *handler.DevicesHandler {
-	if d.deviceHandler == nil {
-		d.deviceHandler = handler.NewDevicesHandler(
-			d.DeviceService(),
-			d.SignalPublisher(),
-			d.SmsService(),
-			d.Config().HTTP.ApiURL,
-			d.Logger(),
-		)
-	}
-	return d.deviceHandler
-}
-
-func (d *diContainer) StatsService() *service.StatsService {
-	if d.statsService == nil {
-		d.statsService = service.NewStatsService(
-			d.SmsRepo(),
-			d.DeviceRepo(),
-		)
-	}
-	return d.statsService
-}
-
-func (d *diContainer) StatsHandler() *handler.StatsHandler {
-	if d.statsHandler == nil {
-		d.statsHandler = handler.NewStatsHandler(
-			d.StatsService(),
-			d.Logger(),
-		)
-	}
-	return d.statsHandler
-}
-
-func (d *diContainer) ConnectHandler() *handler.ConnectHandler {
-	if d.connectHandler == nil {
-		d.connectHandler = handler.NewConnectHandler(
-			d.DeviceService(),
-			d.SmsService(),
-			d.Config().HTTP.ApiURL,
-			d.Logger(),
-		)
-	}
-	return d.connectHandler
-}
-
 func (d *diContainer) WsHandler() *handler.WsHandler {
 	if d.wsHandler == nil {
 		d.WsRouter()          // побочный эффект: регистрирует обработчики событий в WsController.On(...)
 		d.SignalListener()    // побочный эффект: запускает LISTEN на device_signal и его переподключение
 		d.UserEventListener() // побочный эффект: запускает LISTEN на user_event и его переподключение
 		d.InstanceHeartbeat() // побочный эффект: запускает периодическую отметку живости
+		d.WebhookWorker()     // побочный эффект: запускает цикл доставки вебхуков
 		d.wsHandler = handler.NewWsHandler(
 			d.DeviceService(),
 			d.SmsService(),
@@ -481,6 +467,8 @@ func (d *diContainer) WsHandler() *handler.WsHandler {
 	}
 	return d.wsHandler
 }
+
+// ── HTTP-роутер ──────────────────────────────────────────────────────────────
 
 func (d *diContainer) Router() *http.Router {
 	if d.router == nil {
@@ -510,6 +498,7 @@ func (d *diContainer) Router() *http.Router {
 			d.AuthHandler(),
 			d.SmsHandler(),
 			d.ApiKeyHandler(),
+			d.WebhookHandler(),
 			d.DeviceHandler(),
 			d.StatsHandler(),
 			d.WsHandler(),
@@ -530,4 +519,112 @@ func (d *diContainer) Router() *http.Router {
 		d.router = r
 	}
 	return d.router
+}
+
+// ── HTTP-хендлеры ────────────────────────────────────────────────────────────
+
+func (d *diContainer) AuthHandler() *handler.AuthHandler {
+	if d.authHandler == nil {
+		d.authHandler = handler.NewAuthHandler(
+			d.AuthService(),
+			d.Logger(),
+		)
+	}
+	return d.authHandler
+}
+
+func (d *diContainer) SmsHandler() *handler.SmsHandler {
+	if d.smsHandler == nil {
+		d.smsHandler = handler.NewSmsHandler(
+			d.SmsService(),
+			d.DeviceService(),
+			d.Logger(),
+		)
+	}
+	return d.smsHandler
+}
+
+func (d *diContainer) ApiKeyHandler() *handler.ApiKeyHandler {
+	if d.apiKeyHandler == nil {
+		d.apiKeyHandler = handler.NewApiKeyHandler(
+			d.ApiKeyService(),
+			d.Logger())
+	}
+	return d.apiKeyHandler
+}
+
+func (d *diContainer) WebhookHandler() *handler.WebhookHandler {
+	if d.webhookHandler == nil {
+		d.webhookHandler = handler.NewWebhookHandler(d.WebhookService(), d.Logger())
+	}
+	return d.webhookHandler
+}
+
+func (d *diContainer) DeviceHandler() *handler.DevicesHandler {
+	if d.deviceHandler == nil {
+		d.deviceHandler = handler.NewDevicesHandler(
+			d.DeviceService(),
+			d.SignalPublisher(),
+			d.SmsService(),
+			d.Config().HTTP.ApiURL,
+			d.Logger(),
+		)
+	}
+	return d.deviceHandler
+}
+
+func (d *diContainer) StatsHandler() *handler.StatsHandler {
+	if d.statsHandler == nil {
+		d.statsHandler = handler.NewStatsHandler(
+			d.StatsService(),
+			d.Logger(),
+		)
+	}
+	return d.statsHandler
+}
+
+func (d *diContainer) ConnectHandler() *handler.ConnectHandler {
+	if d.connectHandler == nil {
+		d.connectHandler = handler.NewConnectHandler(
+			d.DeviceService(),
+			d.SmsService(),
+			d.Config().HTTP.ApiURL,
+			d.Logger(),
+		)
+	}
+	return d.connectHandler
+}
+
+func (d *diContainer) UserHandler() *handler.UserHandler {
+	if d.userHandler == nil {
+		d.userHandler = handler.NewUserHandler(
+			d.UserService(),
+			d.Logger(),
+		)
+	}
+	return d.userHandler
+}
+
+func (d *diContainer) EventsHandler() *handler.EventsHandler {
+	if d.eventsHandler == nil {
+		d.eventsHandler = handler.NewEventsHandler(d.EventBus(), d.Logger())
+	}
+	return d.eventsHandler
+}
+
+// ── Отправители ──────────────────────────────────────────────────────────────
+
+func (d *diContainer) EmailSender() *sender.Email {
+	if d.emailSender == nil {
+		d.emailSender = sender.NewEmail(
+			d.Config().SMTP,
+			d.Logger(),
+			d.Config().App.Debug,
+		)
+		closer.Add("email-sender", func(_ context.Context) error {
+			d.emailSender.Close()
+			return nil
+		})
+	}
+	return d.emailSender
 }

@@ -51,6 +51,8 @@ services:
       PANEL_URL: ${PANEL_URL}
       API_URL: ${API_URL}
       DEBUG: ${DEBUG:-false}
+      WEBHOOK_SIGNING_KEY: ${WEBHOOK_SIGNING_KEY}
+      WEBHOOK_ALLOW_PRIVATE_NETWORKS: ${WEBHOOK_ALLOW_PRIVATE_NETWORKS:-false}
     depends_on:
       sms-gateway-db:
         condition: service_healthy

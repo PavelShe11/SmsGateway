@@ -79,7 +79,9 @@ type SmsRepository interface {
 	CountByStatus(ctx context.Context, userID uuid.UUID) (map[string]int64, error)
 	UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, simTookID *uuid.UUID, status entity.SmsStatus, errMsg *string) error
 	CreateIncoming(ctx context.Context, userID, deviceID uuid.UUID, simID *uuid.UUID, phone, message string) (*entity.Sms, error)
-	CreateIncomingBatch(ctx context.Context, userID, deviceID uuid.UUID, items []IncomingItem) error
+	// CreateIncomingBatch возвращает созданные записи: вебхукам (Task 6) нужно по одному
+	// событию sms:received на каждую, а не признак «что-то создалось».
+	CreateIncomingBatch(ctx context.Context, userID, deviceID uuid.UUID, items []IncomingItem) ([]*entity.Sms, error)
 
 	// MarkHanded/UnmarkHanded/FindHandedForDevice — стадия 3 (§7), вне лока прохода
 	// (как и DispatchStore.Claim, стадия 1): проставляют/снимают handed_at и находят
@@ -140,11 +142,12 @@ type SmsService struct {
 	dispatchTx   DispatchTx
 	signals      SignalPublisher
 	events       UserEventPublisher
+	webhooks     WebhookEnqueuer
 	log          *zap.Logger
 }
 
-func NewSmsService(smsRepo SmsRepository, locator DeviceLocator, sender SmsSender, simFinder SimFinder, deviceLookup DeviceLookup, dispatchTx DispatchTx, signals SignalPublisher, events UserEventPublisher, log *zap.Logger) *SmsService {
-	return &SmsService{smsRepo: smsRepo, locator: locator, sender: sender, simFinder: simFinder, deviceLookup: deviceLookup, dispatchTx: dispatchTx, signals: signals, events: events, log: log.Named("sms-service")}
+func NewSmsService(smsRepo SmsRepository, locator DeviceLocator, sender SmsSender, simFinder SimFinder, deviceLookup DeviceLookup, dispatchTx DispatchTx, signals SignalPublisher, events UserEventPublisher, webhooks WebhookEnqueuer, log *zap.Logger) *SmsService {
+	return &SmsService{smsRepo: smsRepo, locator: locator, sender: sender, simFinder: simFinder, deviceLookup: deviceLookup, dispatchTx: dispatchTx, signals: signals, events: events, webhooks: webhooks, log: log.Named("sms-service")}
 }
 
 // notifyUser сообщает панели пользователя, что состав или статусы его SMS
@@ -155,6 +158,19 @@ func (s *SmsService) notifyUser(ctx context.Context, userID uuid.UUID) {
 	if err := s.events.Publish(ctx, EventSms, userID); err != nil {
 		s.log.Warn("publish sms event failed",
 			zap.String("user_id", userID.String()), zap.Error(err))
+	}
+}
+
+// emitWebhook ставит событие в очередь доставки. Ошибка логируется и не
+// прерывает операцию — по той же причине, что и в notifyUser. webhooks == nil в
+// тестах, которым доставка не важна — тогда ставить нечего.
+func (s *SmsService) emitWebhook(ctx context.Context, userID uuid.UUID, event string, sms *entity.Sms) {
+	if s.webhooks == nil {
+		return
+	}
+	if err := s.webhooks.EnqueueSms(ctx, userID, event, sms); err != nil {
+		s.log.Warn("enqueue webhook delivery failed",
+			zap.String("event", event), zap.String("user_id", userID.String()), zap.Error(err))
 	}
 }
 
@@ -207,6 +223,7 @@ func (s *SmsService) Send(
 	// Триггер 1 (§5): создана SMS — появилась работа, проход обязан пойти.
 	s.DispatchForUser(ctx, userID)
 
+	s.emitWebhook(ctx, userID, WebhookEventSmsCreated, created)
 	s.notifyUser(ctx, userID)
 
 	return created.ID, nil
@@ -299,6 +316,11 @@ func (s *SmsService) UpdateStatus(ctx context.Context, id, userID uuid.UUID, sta
 	if err := s.smsRepo.UpdateStatus(ctx, id, userID, status, errMsg); err != nil {
 		return err
 	}
+	if updated, err := s.smsRepo.FindByID(ctx, id, userID); err != nil {
+		s.log.Warn("reread sms for webhook failed", zap.String("sms_id", id.String()), zap.Error(err))
+	} else {
+		s.emitWebhook(ctx, userID, WebhookEventSmsStatus, updated)
+	}
 	s.notifyUser(ctx, userID)
 	return nil
 }
@@ -330,9 +352,16 @@ func (s *SmsService) canCancel(ctx context.Context, sms *entity.Sms) error {
 
 // Delete удаляет SMS.
 func (s *SmsService) Delete(ctx context.Context, id, userID uuid.UUID) error {
+	// Снимок берётся заранее: после DELETE отдавать в теле вебхука уже нечего,
+	// а именно этот случай дозапросом по REST у клиента не закрывается.
+	snapshot, err := s.smsRepo.FindByID(ctx, id, userID)
+	if err != nil {
+		return err
+	}
 	if err := s.smsRepo.Delete(ctx, id, userID); err != nil {
 		return err
 	}
+	s.emitWebhook(ctx, userID, WebhookEventSmsDeleted, snapshot)
 	s.notifyUser(ctx, userID)
 	return nil
 }
@@ -372,6 +401,11 @@ func (s *SmsService) UpdateDeviceTook(ctx context.Context, params UpdateDeviceTo
 	}
 	if err := s.smsRepo.UpdateDeviceTook(ctx, params.SmsID, params.DeviceID, simTookID, params.Status, params.Error); err != nil {
 		return err
+	}
+	if updated, err := s.smsRepo.FindByID(ctx, params.SmsID, params.UserID); err != nil {
+		s.log.Warn("reread sms for webhook failed", zap.String("sms_id", params.SmsID.String()), zap.Error(err))
+	} else {
+		s.emitWebhook(ctx, params.UserID, WebhookEventSmsStatus, updated)
 	}
 	s.notifyUser(ctx, params.UserID)
 
@@ -419,17 +453,24 @@ func (s *SmsService) CreateIncoming(ctx context.Context, userID, deviceID uuid.U
 	if err != nil {
 		return nil, err
 	}
+	s.emitWebhook(ctx, userID, WebhookEventSmsReceived, sms)
 	s.notifyUser(ctx, userID)
 	return sms, nil
 }
 
 // CreateIncomingBatch создаёт несколько входящих SMS за раз.
 //
-// Одно событие на весь батч, а не на элемент: уведомление идемпотентно, и приём
-// полусотни входящих не должен превращаться в полсотни перечитываний.
+// Панели уходит одно событие на весь батч (уведомление идемпотентно, и полусотня
+// входящих не должна превращаться в полсотню перечитываний), вебхукам — по одному
+// на SMS: схлопывание здесь означало бы потерю сообщений, потому что вебхук везёт
+// сущность, а не «перечитай всё».
 func (s *SmsService) CreateIncomingBatch(ctx context.Context, userID, deviceID uuid.UUID, items []IncomingItem) error {
-	if err := s.smsRepo.CreateIncomingBatch(ctx, userID, deviceID, items); err != nil {
+	created, err := s.smsRepo.CreateIncomingBatch(ctx, userID, deviceID, items)
+	if err != nil {
 		return err
+	}
+	for _, sms := range created {
+		s.emitWebhook(ctx, userID, WebhookEventSmsReceived, sms)
 	}
 	s.notifyUser(ctx, userID)
 	return nil

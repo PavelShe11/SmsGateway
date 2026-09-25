@@ -28,6 +28,7 @@ func NewRouter(
 	authHandler *handler.AuthHandler,
 	smsHandler *handler.SmsHandler,
 	apiKeyHandler *handler.ApiKeyHandler,
+	webhookHandler *handler.WebhookHandler,
 	devicesHandler *handler.DevicesHandler,
 	statsHandler *handler.StatsHandler,
 	wsHandler *handler.WsHandler,
@@ -100,6 +101,19 @@ func NewRouter(
 		apiKeysGroup.POST("", apiKeyHandler.Create)
 		apiKeysGroup.PATCH("/:id", apiKeyHandler.ToggleStatus)
 		apiKeysGroup.DELETE("/:id", apiKeyHandler.Delete)
+	}
+
+	// Только sessionAuth, как у /api-keys: управлять вебхуками по API-ключу
+	// нельзя, ровно как ключом нельзя создать ключ.
+	webhooksGroup := g.Group("/webhooks")
+	webhooksGroup.Use(sessionAuthMiddleware, userRateLimitMiddleware)
+	{
+		webhooksGroup.GET("", webhookHandler.List)
+		webhooksGroup.POST("", webhookHandler.Create)
+		webhooksGroup.POST("/credentials", webhookHandler.Credentials)
+		webhooksGroup.POST("/verify", webhookHandler.Verify)
+		webhooksGroup.PATCH("/:id", webhookHandler.ToggleStatus)
+		webhooksGroup.DELETE("/:id", webhookHandler.Delete)
 	}
 
 	deviceGroup := g.Group("/devices")

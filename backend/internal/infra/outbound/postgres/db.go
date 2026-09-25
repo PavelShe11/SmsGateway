@@ -98,12 +98,27 @@ func InitPgCron(ctx context.Context, db *sqlx.DB) error {
 	// Порядок с job'ом выше не важен: обе задачи фильтруют instances по свежести
 	// last_seen_at, а не по факту существования строки — итог одинаков независимо от
 	// того, какая из двух cron-задач в эту минуту сработала первой.
-	_, err := db.ExecContext(ctx, `
+	if _, err := db.ExecContext(ctx, `
 		SELECT cron.schedule(
 			'reap-dead-instances',
 			'* * * * *',
 			$$DELETE FROM instances WHERE last_seen_at < NOW() - INTERVAL '45 seconds'$$
 		)
-	`)
-	return err
+	`); err != nil {
+		return err
+	}
+	// Очередь доставок наружу не показывается — её история нужна только воркеру,
+	// и после того как строка доставлена или окончательно провалена, она мертва.
+	if _, err := db.ExecContext(ctx, `
+		SELECT cron.schedule(
+			'cleanup-webhook-deliveries',
+			'0 * * * *',
+			$$DELETE FROM webhook_deliveries
+			  WHERE (delivered_at IS NOT NULL OR failed_at IS NOT NULL)
+			    AND occurred_at < NOW() - INTERVAL '7 days'$$
+		)
+	`); err != nil {
+		return err
+	}
+	return nil
 }

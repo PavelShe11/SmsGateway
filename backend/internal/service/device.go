@@ -100,6 +100,7 @@ type DeviceService struct {
 	userRepo    UnbindStrategyReader
 	locator     DeviceLocator
 	events      UserEventPublisher
+	webhooks    WebhookEnqueuer
 	instanceID  string
 	panelURL    string
 	version     string
@@ -126,6 +127,8 @@ type DeviceDeps struct {
 	// Events — публикация device-события пользователю на изменения, заметные в панели:
 	// онлайн/офлайн, настройки, привязка/отвязка (см. service/event.go).
 	Events UserEventPublisher
+	// Webhooks — постановка device:register/device:delete в очередь доставки (Task 6).
+	Webhooks WebhookEnqueuer
 	// InstanceID — идентичность текущего инстанса backend'а, пишется вместе с
 	// online_conn_id в SetOnline, чтобы по устройству можно было узнать, какой инстанс
 	// держит его WS-сокет прямо сейчас.
@@ -150,6 +153,7 @@ func NewDeviceService(d DeviceDeps) *DeviceService {
 		userRepo:    d.UserRepo,
 		locator:     d.Locator,
 		events:      d.Events,
+		webhooks:    d.Webhooks,
 		instanceID:  d.InstanceID,
 		panelURL:    d.PanelURL,
 		version:     d.Version,
@@ -164,6 +168,19 @@ func (s *DeviceService) notifyUser(ctx context.Context, userID uuid.UUID) {
 	if err := s.events.Publish(ctx, EventDevice, userID); err != nil {
 		s.log.Warn("publish device event failed",
 			zap.String("user_id", userID.String()), zap.Error(err))
+	}
+}
+
+// emitWebhook ставит событие в очередь доставки. Ошибка логируется и не
+// прерывает операцию — по той же причине, что и в notifyUser. webhooks == nil в
+// тестах, которым доставка не важна — тогда ставить нечего.
+func (s *DeviceService) emitWebhook(ctx context.Context, userID uuid.UUID, event string, device *entity.Device) {
+	if s.webhooks == nil {
+		return
+	}
+	if err := s.webhooks.EnqueueDevice(ctx, userID, event, device); err != nil {
+		s.log.Warn("enqueue webhook delivery failed",
+			zap.String("event", event), zap.String("user_id", userID.String()), zap.Error(err))
 	}
 }
 
@@ -323,6 +340,14 @@ func (s *DeviceService) releaseSim(ctx context.Context, simID, fromDeviceID, use
 // никогда больше не прислать heartbeat, поэтому явная отвязка — единственный
 // детерминированный способ освободить их для другого аккаунта (см. Architecture плана).
 func (s *DeviceService) UnbindDevice(ctx context.Context, deviceID, userID uuid.UUID) error {
+	// Снимок берётся до отвязки: обеим веткам ниже (физическое удаление и просто
+	// снятие владельца) нужно тело для device:delete, а после мутации строка либо
+	// исчезла, либо принадлежит уже другому запросу.
+	snapshot, err := s.deviceRepo.FindByID(ctx, deviceID, userID)
+	if err != nil {
+		return err
+	}
+
 	strategy, err := s.userRepo.GetUnbindStrategy(ctx, userID)
 	if err != nil {
 		s.log.Error("get unbind strategy failed, defaulting to reassign", zap.Error(err))
@@ -357,6 +382,7 @@ func (s *DeviceService) UnbindDevice(ctx context.Context, deviceID, userID uuid.
 			s.log.Warn("publish kick signal failed",
 				zap.String("device_id", deviceID.String()), zap.Error(err))
 		}
+		s.emitWebhook(ctx, userID, WebhookEventDeviceDelete, snapshot)
 		s.notifyUser(ctx, userID)
 		return nil
 	}
@@ -368,6 +394,7 @@ func (s *DeviceService) UnbindDevice(ctx context.Context, deviceID, userID uuid.
 		s.log.Warn("publish kick signal failed",
 			zap.String("device_id", deviceID.String()), zap.Error(err))
 	}
+	s.emitWebhook(ctx, userID, WebhookEventDeviceDelete, snapshot)
 	s.notifyUser(ctx, userID)
 	return nil
 }
@@ -417,6 +444,7 @@ func (s *DeviceService) BindDeviceByID(ctx context.Context, bindingID uuid.UUID,
 				return nil, "", nil, err
 			}
 			_ = s.bindingRepo.Delete(ctx, session.ID)
+			s.emitWebhook(ctx, session.UserID, WebhookEventDeviceRegister, device)
 			s.notifyUser(ctx, session.UserID)
 			s.notifyBound(ctx, session.ID, session.UserID, device.ID)
 			return device, plainToken, staleOwners, nil
@@ -440,6 +468,7 @@ func (s *DeviceService) BindDeviceByID(ctx context.Context, bindingID uuid.UUID,
 	}
 
 	_ = s.bindingRepo.Delete(ctx, session.ID)
+	s.emitWebhook(ctx, session.UserID, WebhookEventDeviceRegister, device)
 	s.notifyUser(ctx, session.UserID)
 	s.notifyBound(ctx, session.ID, session.UserID, device.ID)
 

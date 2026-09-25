@@ -256,14 +256,14 @@ func (alwaysLocalLocator) Get(id uuid.UUID) (uuid.UUID, bool) { return id, true 
 // MarkHanded/UnmarkHanded. handRepo (dispatch_hand_test.go) с markResult=true по
 // умолчанию ведёт себя как раньше — просто пропускает вызов дальше к sender'у.
 func newTestSmsService(store *fakeStore) *SmsService {
-	return NewSmsService(newHandRepo(), alwaysLocalLocator{}, noopSender{}, nil, nil, store, nil, noopEventPublisher{}, zap.NewNop())
+	return NewSmsService(newHandRepo(), alwaysLocalLocator{}, noopSender{}, nil, nil, store, nil, noopEventPublisher{}, nil, zap.NewNop())
 }
 
 func newTestSmsServiceWithSender(store *fakeStore, sender SmsSender) *SmsService {
 	if rs, ok := sender.(*recordingSender); ok {
 		rs.store = store
 	}
-	return NewSmsService(newHandRepo(), alwaysLocalLocator{}, sender, nil, nil, store, nil, noopEventPublisher{}, zap.NewNop())
+	return NewSmsService(newHandRepo(), alwaysLocalLocator{}, sender, nil, nil, store, nil, noopEventPublisher{}, nil, zap.NewNop())
 }
 
 // --- tests ---

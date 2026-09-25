@@ -40,4 +40,12 @@ var (
 	// Sim
 	ErrSimNotOwned    = errors.New("sim not found or not bound to this account")
 	ErrSimNotOnDevice = errors.New("sim is not installed in the specified device")
+
+	// Webhook
+	ErrWebhookURLTaken     = errors.New("webhook with this url already exists")
+	ErrWebhookNotVerified  = errors.New("webhook url is not verified")
+	ErrWebhookLimitReached = errors.New("webhook limit reached")
+	ErrWebhookInvalidURL   = errors.New("webhook url must be a valid https url")
+	ErrWebhookUnknownEvent = errors.New("unknown webhook event")
+	ErrWebhookNoEvents     = errors.New("at least one event must be selected")
 )

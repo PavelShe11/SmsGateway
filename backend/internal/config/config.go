@@ -16,6 +16,7 @@ type Config struct {
 	SMTP      SMTPConfig
 	HTTP      HTTPConfig
 	RateLimit RateLimitConfig
+	Webhook   WebhookConfig
 }
 
 type AppConfig struct {
@@ -57,6 +58,15 @@ type RateLimitConfig struct {
 	UserBurst int
 }
 
+// WebhookConfig — параметры детерминированного вывода токенов/секретов вебхуков.
+type WebhookConfig struct {
+	// SigningKey — корень вывода токенов и секретов. Меняется только вместе с
+	// инвалидацией всех подписей: после смены ключа у каждого вебхука меняется
+	// и секрет, и приёмники начнут отбрасывать доставки как неподписанные.
+	SigningKey           []byte
+	AllowPrivateNetworks bool
+}
+
 func Load() *Config {
 	return &Config{
 		App: loadAppConfig(),
@@ -76,6 +86,7 @@ func Load() *Config {
 		},
 		HTTP:      loadHTTPConfig(),
 		RateLimit: loadRateLimitConfig(),
+		Webhook:   loadWebhookConfig(),
 	}
 }
 
@@ -192,6 +203,16 @@ func loadRateLimitConfig() RateLimitConfig {
 		IPBurst:   getEnvInt("RATE_LIMIT_IP_BURST", 40),
 		UserRPS:   getEnvFloat("RATE_LIMIT_USER_RPS", 5),
 		UserBurst: getEnvInt("RATE_LIMIT_USER_BURST", 10),
+	}
+}
+
+// WEBHOOK_SIGNING_KEY обязателен и дефолта не имеет намеренно: значение по
+// умолчанию у корня подписи означало бы, что подпись подделывает любой, кто
+// читал исходники.
+func loadWebhookConfig() WebhookConfig {
+	return WebhookConfig{
+		SigningKey:           []byte(requireEnv("WEBHOOK_SIGNING_KEY")),
+		AllowPrivateNetworks: os.Getenv("WEBHOOK_ALLOW_PRIVATE_NETWORKS") == "true",
 	}
 }
 

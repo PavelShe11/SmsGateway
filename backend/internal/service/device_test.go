@@ -517,6 +517,12 @@ type fakeDeviceRepoForDelete struct {
 	ownerSetTo       *uuid.UUID
 }
 
+// FindByID — UnbindDevice снимает снимок ДО удаления/отвязки (Task 6, device:delete);
+// содержимое неважно для этих тестов, важен только успешный лукап.
+func (f *fakeDeviceRepoForDelete) FindByID(ctx context.Context, id, userID uuid.UUID) (*entity.Device, error) {
+	return &entity.Device{ID: id, UserID: &userID}, nil
+}
+
 func (f *fakeDeviceRepoForDelete) Delete(ctx context.Context, id, userID uuid.UUID) error {
 	f.hardDeleteCalled = true
 	return nil

@@ -6,6 +6,7 @@ import { useDevicesStore } from '../stores/devices'
 import { useSmsStore } from '../stores/sms'
 import { useStatsStore } from '../stores/stats'
 import { useApiKeysStore } from '../stores/apiKeys'
+import { useWebhooksStore } from '../stores/webhooks'
 
 const routes = [
   {
@@ -48,6 +49,11 @@ const routes = [
         name: 'api-keys',
         component: () => import('../views/ApiKeysView.vue'),
       },
+      {
+        path: 'webhooks',
+        name: 'webhooks',
+        component: () => import('../views/WebhooksView.vue'),
+      },
     ],
   },
   {
@@ -78,6 +84,7 @@ router.beforeEach(async (to) => {
     useSmsStore().reset()
     useStatsStore().reset()
     useApiKeysStore().reset()
+    useWebhooksStore().reset()
   }
   wasAuthenticated = auth.isAuthenticated
 

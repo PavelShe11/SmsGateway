@@ -66,6 +66,18 @@ definitions:
       name:
         type: string
     type: object
+  internal_infra_inbound_http_handler.createWebhookRequest:
+    properties:
+      events:
+        items:
+          type: string
+        type: array
+      url:
+        type: string
+    required:
+    - events
+    - url
+    type: object
   internal_infra_inbound_http_handler.deviceDefaultsPayload:
     properties:
       balancer_weight:
@@ -336,6 +348,11 @@ definitions:
       is_active:
         type: boolean
     type: object
+  internal_infra_inbound_http_handler.toggleWebhookStatusRequest:
+    properties:
+      is_active:
+        type: boolean
+    type: object
   internal_infra_inbound_http_handler.updateBalancerStrategyRequest:
     properties:
       strategy:
@@ -390,6 +407,44 @@ definitions:
     required:
     - code
     - email
+    type: object
+  internal_infra_inbound_http_handler.webhookCredentialsResponse:
+    properties:
+      secret:
+        type: string
+      token:
+        type: string
+    type: object
+  internal_infra_inbound_http_handler.webhookResponse:
+    properties:
+      created_at:
+        type: integer
+      events:
+        items:
+          type: string
+        type: array
+      id:
+        type: string
+      is_active:
+        type: boolean
+      last_attempt_at:
+        type: integer
+      last_status_code:
+        type: integer
+      url:
+        type: string
+    type: object
+  internal_infra_inbound_http_handler.webhookURLRequest:
+    properties:
+      url:
+        type: string
+    required:
+    - url
+    type: object
+  internal_infra_inbound_http_handler.webhookVerifyResponse:
+    properties:
+      verified:
+        type: boolean
     type: object
 host: localhost
 info:
@@ -1246,6 +1301,201 @@ paths:
       summary: Изменить стратегию для pending SMS при отвязке устройства
       tags:
       - users
+  /webhooks:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/internal_infra_inbound_http_handler.webhookResponse'
+            type: array
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      summary: Список вебхуков
+      tags:
+      - webhooks
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: URL и события
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.createWebhookRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/internal_infra_inbound_http_handler.webhookResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "412":
+          description: Precondition Failed
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      summary: Создать вебхук
+      tags:
+      - webhooks
+  /webhooks/{id}:
+    delete:
+      parameters:
+      - description: UUID вебхука
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      summary: Удалить вебхук
+      tags:
+      - webhooks
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: UUID вебхука
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Новый статус
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.toggleWebhookStatusRequest'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      summary: Поставить вебхук на паузу или снять с неё
+      tags:
+      - webhooks
+  /webhooks/credentials:
+    post:
+      consumes:
+      - application/json
+      description: 'Ничего не создаёт: оба значения выводятся из пары (пользователь,
+        URL) и одинаковы при каждом запросе.'
+      parameters:
+      - description: URL вебхука
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.webhookURLRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_infra_inbound_http_handler.webhookCredentialsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      summary: Токен верификации и секрет подписи для URL
+      tags:
+      - webhooks
+  /webhooks/verify:
+    post:
+      consumes:
+      - application/json
+      description: 'Делает GET по указанному URL и ищет в ответе токен верификации.
+        Ответ бинарный: причина отказа не раскрывается.'
+      parameters:
+      - description: URL вебхука
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.webhookURLRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_infra_inbound_http_handler.webhookVerifyResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      summary: Проверить владение URL
+      tags:
+      - webhooks
   /ws:
     get:
       description: |-

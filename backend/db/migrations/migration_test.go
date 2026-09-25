@@ -1,10 +1,12 @@
 package migrations_test
 
 import (
+	"context"
 	"database/sql"
 	"os"
 	"testing"
 
+	"github.com/google/uuid"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
@@ -284,5 +286,30 @@ func TestBalancerState_DeviceDeleteBehaviour(t *testing.T) {
 	}
 	if smoothRows != 0 {
 		t.Fatal("накопленный вес удалённого устройства должен уйти вместе с ним")
+	}
+}
+
+func TestWebhooks_RejectsDuplicateURLPerUser(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	var userID string
+	if err := db.QueryRowContext(ctx,
+		`INSERT INTO users (email) VALUES ($1) RETURNING id`,
+		"wh-dup-"+uuid.NewString()+"@example.com").Scan(&userID); err != nil {
+		t.Fatalf("seed user: %v", err)
+	}
+	t.Cleanup(func() { _, _ = db.ExecContext(ctx, `DELETE FROM users WHERE id = $1`, userID) })
+
+	const url = "https://api.example.com/hooks/sms"
+	if _, err := db.ExecContext(ctx,
+		`INSERT INTO webhooks (user_id, url, events) VALUES ($1, $2, $3)`,
+		userID, url, []string{"sms:created"}); err != nil {
+		t.Fatalf("first insert: %v", err)
+	}
+	if _, err := db.ExecContext(ctx,
+		`INSERT INTO webhooks (user_id, url, events) VALUES ($1, $2, $3)`,
+		userID, url, []string{"sms:status"}); err == nil {
+		t.Fatal("second insert with the same (user_id, url) must be rejected by the unique index")
 	}
 }

@@ -381,7 +381,9 @@ WHERE user_id = $1
   AND direction = 'incoming'
   AND ($2::timestamptz = '0001-01-01'::timestamptz OR created_at >= $2);
 
--- name: CreateIncomingSmsBatch :exec
+-- name: CreateIncomingSmsBatch :many
+-- :many + RETURNING *, а не :exec: вебхукам (Task 6) нужно по одному sms:received
+-- на каждую созданную запись, а не только признак "что-то создалось".
 INSERT INTO sms (user_id, message, correspondent_phone_number, direction, status, device_took_id, sim_took_id)
 SELECT sqlc.arg(user_id)::uuid,
        unnest(sqlc.arg(messages)::text[]),
@@ -389,4 +391,5 @@ SELECT sqlc.arg(user_id)::uuid,
        'incoming',
        'pending',
        sqlc.arg(device_took_id)::uuid,
-       NULLIF(unnest(sqlc.arg(sim_took_ids)::text[]), '')::uuid;
+       NULLIF(unnest(sqlc.arg(sim_took_ids)::text[]), '')::uuid
+RETURNING id, user_id, message, correspondent_phone_number, direction, status, error_message, requested_device_id, assigned_device_id, device_took_id, requested_sim_id, sim_took_id, created_at, updated_at;

@@ -208,6 +208,49 @@ SIM-карты идентифицируются по UUID, что позволя
 
 ---
 
+### webhooks — Подписки на события
+
+| Поле               | Тип                              | Описание                                                                    |
+|--------------------|-----------------------------------|------------------------------------------------------------------------------|
+| `id`               | uuid (PK)                         | Идентификатор                                                                |
+| `user_id`          | uuid (FK → users, ON DELETE CASCADE) | Владелец подписки                                                         |
+| `url`              | text                              | HTTPS-адрес приёмника (нормализован: без фрагмента и userinfo)               |
+| `events`           | text[]                            | Подписанные виды событий (`sms:created`, `device:delete` и т.д.)             |
+| `is_active`        | boolean, default `true`           | Пауза: `false` — новые доставки для подписки не ставятся в очередь          |
+| `last_status_code` | integer (nullable)                | HTTP-код последней попытки доставки (успешной или нет)                      |
+| `last_attempt_at`  | timestamptz (nullable)            | Время последней попытки доставки                                            |
+| `created_at`       | timestamptz, default `NOW()`      | Дата создания подписки                                                      |
+
+> `last_status_code`/`last_attempt_at` живут на самой строке подписки, а не выбираются из
+> `webhook_deliveries`: панель показывает только последнюю попытку, отдельного лога доставок
+> наружу нет, а сама очередь доставок чистится независимо.
+>
+> `UNIQUE(user_id, url)` — не только гигиена: токен верификации и секрет подписи выводятся
+> детерминированно именно из пары (`user_id`, `url`); два вебхука на один URL получили бы
+> одинаковые значения и перестали бы быть различимыми сущностями.
+
+---
+
+### webhook_deliveries — Очередь доставки вебхуков
+
+| Поле               | Тип                                     | Описание                                                             |
+|--------------------|-------------------------------------------|------------------------------------------------------------------------|
+| `id`               | uuid (PK)                                 | Идентификатор попытки доставки — уезжает приёмнику как `X-Webhook-Delivery` |
+| `webhook_id`       | uuid (FK → webhooks, ON DELETE CASCADE)   | Подписка, которой принадлежит доставка                                 |
+| `event`            | text                                       | Вид события — уезжает приёмнику как `X-Webhook-Event`                  |
+| `payload`          | jsonb                                      | Тело запроса (совпадает с REST-ответом по сущности)                    |
+| `occurred_at`      | timestamptz, default `NOW()`              | Момент события — уезжает приёмнику как `X-Webhook-Timestamp`           |
+| `attempts`         | integer, default `0`                      | Счётчик попыток доставки                                                |
+| `next_attempt_at`  | timestamptz, default `NOW()`              | Момент, когда доставку можно забирать в работу снова                   |
+| `delivered_at`     | timestamptz (nullable)                    | Момент успешной доставки (`2xx`); `NULL` — ещё не доставлена            |
+| `failed_at`        | timestamptz (nullable)                    | Момент, когда доставка окончательно признана неудавшейся (ретраи исчерпаны) |
+| `last_status_code` | integer (nullable)                        | HTTP-код последней попытки по этой доставке                            |
+
+> Строка создаётся только для подписок, у которых `is_active = true` и событие входит в `events` —
+> пауза подписки не откладывает доставку "на потом", а просто не создаёт для неё строк вовсе.
+
+---
+
 ## ER-диаграмма
 
 ```mermaid
@@ -308,6 +351,30 @@ erDiagram
         timestamp created_at
     }
 
+    webhooks {
+        uuid id PK
+        uuid user_id FK
+        text url
+        text_array events
+        boolean is_active
+        integer last_status_code
+        timestamptz last_attempt_at
+        timestamptz created_at
+    }
+
+    webhook_deliveries {
+        uuid id PK
+        uuid webhook_id FK
+        text event
+        jsonb payload
+        timestamptz occurred_at
+        integer attempts
+        timestamptz next_attempt_at
+        timestamptz delivered_at
+        timestamptz failed_at
+        integer last_status_code
+    }
+
     users ||--o{ otp_codes : ""
     users ||--o{ sessions : ""
     users ||--o{ device_binding_codes : ""
@@ -316,6 +383,7 @@ erDiagram
     users ||--o| user_device_defaults : ""
     users ||--o{ sms : ""
     users ||--o{ api_keys : ""
+    users ||--o{ webhooks : ""
     devices ||--o{ sims : ""
     devices ||--o{ device_settings : ""
     sims ||--o| device_settings : "default_sim_id"
@@ -323,6 +391,7 @@ erDiagram
     devices ||--o{ sms : "device_took_id"
     sims ||--o{ sms : "sim_id"
     sims ||--o{ sms : "sim_took_id"
+    webhooks ||--o{ webhook_deliveries : ""
 ```
 
 ---
@@ -341,3 +410,6 @@ erDiagram
 | `sms`                  | `user_id`, `created_at` | Список SMS с сортировкой                          |
 | `sms`                  | `status`, `device_id`   | Выборка pending SMS для очереди                   |
 | `api_keys`             | `key_hash`              | Аутентификация по API-ключу                       |
+| `webhooks`             | `user_id`, `url` (UNIQUE) | Уникальность подписки и вывод токена/секрета из пары (аккаунт, URL) |
+| `webhooks`             | `user_id`               | Список подписок аккаунта                          |
+| `webhook_deliveries`   | `next_attempt_at` (частичный, `WHERE delivered_at IS NULL AND failed_at IS NULL`) | Выборка доставок, которые пора забрать в работу |

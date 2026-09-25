@@ -338,7 +338,7 @@ func (q *Queries) CreateIncomingSms(ctx context.Context, arg CreateIncomingSmsPa
 	return i, err
 }
 
-const createIncomingSmsBatch = `-- name: CreateIncomingSmsBatch :exec
+const createIncomingSmsBatch = `-- name: CreateIncomingSmsBatch :many
 INSERT INTO sms (user_id, message, correspondent_phone_number, direction, status, device_took_id, sim_took_id)
 SELECT $1::uuid,
        unnest($2::text[]),
@@ -347,6 +347,7 @@ SELECT $1::uuid,
        'pending',
        $4::uuid,
        NULLIF(unnest($5::text[]), '')::uuid
+RETURNING id, user_id, message, correspondent_phone_number, direction, status, error_message, requested_device_id, assigned_device_id, device_took_id, requested_sim_id, sim_took_id, created_at, updated_at
 `
 
 type CreateIncomingSmsBatchParams struct {
@@ -357,15 +358,67 @@ type CreateIncomingSmsBatchParams struct {
 	SimTookIds   []string  `json:"sim_took_ids"`
 }
 
-func (q *Queries) CreateIncomingSmsBatch(ctx context.Context, arg CreateIncomingSmsBatchParams) error {
-	_, err := q.db.ExecContext(ctx, createIncomingSmsBatch,
+type CreateIncomingSmsBatchRow struct {
+	ID                       uuid.UUID      `json:"id"`
+	UserID                   uuid.UUID      `json:"user_id"`
+	Message                  string         `json:"message"`
+	CorrespondentPhoneNumber string         `json:"correspondent_phone_number"`
+	Direction                SmsDirection   `json:"direction"`
+	Status                   string         `json:"status"`
+	ErrorMessage             sql.NullString `json:"error_message"`
+	RequestedDeviceID        uuid.NullUUID  `json:"requested_device_id"`
+	AssignedDeviceID         uuid.NullUUID  `json:"assigned_device_id"`
+	DeviceTookID             uuid.NullUUID  `json:"device_took_id"`
+	RequestedSimID           uuid.NullUUID  `json:"requested_sim_id"`
+	SimTookID                uuid.NullUUID  `json:"sim_took_id"`
+	CreatedAt                time.Time      `json:"created_at"`
+	UpdatedAt                time.Time      `json:"updated_at"`
+}
+
+// :many + RETURNING *, а не :exec: вебхукам (Task 6) нужно по одному sms:received
+// на каждую созданную запись, а не только признак "что-то создалось".
+func (q *Queries) CreateIncomingSmsBatch(ctx context.Context, arg CreateIncomingSmsBatchParams) ([]CreateIncomingSmsBatchRow, error) {
+	rows, err := q.db.QueryContext(ctx, createIncomingSmsBatch,
 		arg.UserID,
 		pq.Array(arg.Messages),
 		pq.Array(arg.PhoneNumbers),
 		arg.DeviceTookID,
 		pq.Array(arg.SimTookIds),
 	)
-	return err
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CreateIncomingSmsBatchRow
+	for rows.Next() {
+		var i CreateIncomingSmsBatchRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Message,
+			&i.CorrespondentPhoneNumber,
+			&i.Direction,
+			&i.Status,
+			&i.ErrorMessage,
+			&i.RequestedDeviceID,
+			&i.AssignedDeviceID,
+			&i.DeviceTookID,
+			&i.RequestedSimID,
+			&i.SimTookID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const createSms = `-- name: CreateSms :one

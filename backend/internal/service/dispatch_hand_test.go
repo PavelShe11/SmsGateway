@@ -85,7 +85,7 @@ func (r *handRepo) UpdateDeviceTook(context.Context, uuid.UUID, uuid.UUID, *uuid
 func (r *handRepo) CreateIncoming(context.Context, uuid.UUID, uuid.UUID, *uuid.UUID, string, string) (*entity.Sms, error) {
 	panic("not used")
 }
-func (r *handRepo) CreateIncomingBatch(context.Context, uuid.UUID, uuid.UUID, []IncomingItem) error {
+func (r *handRepo) CreateIncomingBatch(context.Context, uuid.UUID, uuid.UUID, []IncomingItem) ([]*entity.Sms, error) {
 	panic("not used")
 }
 
@@ -110,7 +110,7 @@ func (s *handSender) SendSmsTask(_ uuid.UUID, sms *entity.Sms) error {
 }
 
 func newHandTestService(repo SmsRepository, sender SmsSender) *SmsService {
-	return NewSmsService(repo, nil, sender, nil, nil, nil, nil, noopEventPublisher{}, zap.NewNop())
+	return NewSmsService(repo, nil, sender, nil, nil, nil, nil, noopEventPublisher{}, nil, zap.NewNop())
 }
 
 // --- hand: тесты ---
@@ -271,7 +271,7 @@ func TestDispatchForDevice_ResendsBeforeNewPass(t *testing.T) {
 	sender := &handSender{order: order}
 	store := &passStore{order: order}
 	userID := uuid.New()
-	svc := NewSmsService(repo, nil, sender, nil, nil, store, nil, noopEventPublisher{}, zap.NewNop())
+	svc := NewSmsService(repo, nil, sender, nil, nil, store, nil, noopEventPublisher{}, nil, zap.NewNop())
 
 	svc.DispatchForDevice(context.Background(), &entity.Device{ID: uuid.New(), UserID: &userID})
 
@@ -288,7 +288,7 @@ func TestDispatchForDevice_UnboundGetsNothing(t *testing.T) {
 	repo.handed = []*entity.Sms{{ID: uuid.New()}} // будь путь открыт — было бы что слать
 	sender := &handSender{}
 	store := &passStore{}
-	svc := NewSmsService(repo, nil, sender, nil, nil, store, nil, noopEventPublisher{}, zap.NewNop())
+	svc := NewSmsService(repo, nil, sender, nil, nil, store, nil, noopEventPublisher{}, nil, zap.NewNop())
 
 	svc.DispatchForDevice(context.Background(), &entity.Device{ID: uuid.New(), UserID: nil})
 

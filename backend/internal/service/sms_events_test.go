@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 )
@@ -37,13 +38,19 @@ type fakeSmsRepoForDelete struct {
 	err error
 }
 
+// FindByID — Delete снимает снимок ДО удаления (Task 6, sms:deleted); значимого
+// содержимого для этих двух тестов не нужно, важен только успешный лукап.
+func (f *fakeSmsRepoForDelete) FindByID(ctx context.Context, id, userID uuid.UUID) (*entity.Sms, error) {
+	return &entity.Sms{ID: id, UserID: userID}, nil
+}
+
 func (f *fakeSmsRepoForDelete) Delete(ctx context.Context, id, userID uuid.UUID) error {
 	return f.err
 }
 
 func TestDelete_PublishesSmsEventOnSuccess(t *testing.T) {
 	events := &spyEventPublisher{}
-	svc := NewSmsService(&fakeSmsRepoForDelete{}, nil, nil, nil, nil, nil, nil, events, zap.NewNop())
+	svc := NewSmsService(&fakeSmsRepoForDelete{}, nil, nil, nil, nil, nil, nil, events, nil, zap.NewNop())
 	userID := uuid.New()
 
 	if err := svc.Delete(context.Background(), uuid.New(), userID); err != nil {
@@ -56,7 +63,7 @@ func TestDelete_PublishesSmsEventOnSuccess(t *testing.T) {
 
 func TestDelete_DoesNotPublishOnRepoError(t *testing.T) {
 	events := &spyEventPublisher{}
-	svc := NewSmsService(&fakeSmsRepoForDelete{err: errors.New("db down")}, nil, nil, nil, nil, nil, nil, events, zap.NewNop())
+	svc := NewSmsService(&fakeSmsRepoForDelete{err: errors.New("db down")}, nil, nil, nil, nil, nil, nil, events, nil, zap.NewNop())
 
 	if err := svc.Delete(context.Background(), uuid.New(), uuid.New()); err == nil {
 		t.Fatal("expected error to propagate")
@@ -70,13 +77,13 @@ type fakeSmsRepoForBatch struct {
 	SmsRepository
 }
 
-func (f *fakeSmsRepoForBatch) CreateIncomingBatch(ctx context.Context, userID, deviceID uuid.UUID, items []IncomingItem) error {
-	return nil
+func (f *fakeSmsRepoForBatch) CreateIncomingBatch(ctx context.Context, userID, deviceID uuid.UUID, items []IncomingItem) ([]*entity.Sms, error) {
+	return nil, nil
 }
 
 func TestCreateIncomingBatch_PublishesOnceRegardlessOfItemCount(t *testing.T) {
 	events := &spyEventPublisher{}
-	svc := NewSmsService(&fakeSmsRepoForBatch{}, nil, nil, nil, nil, nil, nil, events, zap.NewNop())
+	svc := NewSmsService(&fakeSmsRepoForBatch{}, nil, nil, nil, nil, nil, nil, events, nil, zap.NewNop())
 	userID := uuid.New()
 	items := make([]IncomingItem, 50)
 
