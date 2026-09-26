@@ -7,6 +7,7 @@ import (
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres/sqlcdb"
+	"github.com/PavelShe11/SmsGateway/backend/internal/service"
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
 )
@@ -29,6 +30,16 @@ func (e *WebhookEnqueuer) EnqueueSms(ctx context.Context, userID uuid.UUID, even
 	payload, err := json.Marshal(smsPayload(sms))
 	if err != nil {
 		return err
+	}
+	// sms:status — единственное событие, приходящее по одной сущности повторно:
+	// следующий статус делает предыдущий неактуальным, и недоставленная строка с ним
+	// не должна уехать вслед за более свежей. Остальные события одноразовые.
+	if event == service.WebhookEventSmsStatus {
+		return sqlcdb.New(e.db).EnqueueSmsStatusDeliveries(ctx, sqlcdb.EnqueueSmsStatusDeliveriesParams{
+			UserID:  userID,
+			SmsID:   sms.ID.String(),
+			Payload: payload,
+		})
 	}
 	return e.enqueue(ctx, userID, event, payload)
 }

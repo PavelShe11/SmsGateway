@@ -17,7 +17,17 @@ import (
 
 const claimWebhookDeliveries = `-- name: ClaimWebhookDeliveries :many
 UPDATE webhook_deliveries d
-SET attempts = d.attempts + 1
+SET attempts        = d.attempts + 1,
+    -- Захват = аренда на время доставки. Без сдвига срока строка остаётся видимой
+    -- соседнему инстансу всё время, пока по ней идёт POST: он заберёт её повторно,
+    -- отправит дубликат и досрочно израсходует бюджет ретраев. Успех перезапишет
+    -- delivered_at, неудача — next_attempt_at своим бэкоффом, смерть инстанса не
+    -- перезапишет ничего, и аренда истечёт сама.
+    -- ponytail: минута покрывает одну доставку (requestTimeout 10s), но не полный
+    -- батч из batchSize=20 медленных получателей, который tick обходит последовательно
+    -- (~190s worst case) — хвост такого батча всё ещё может быть перехвачен.
+    -- Продлевать аренду или разбирать батч параллельно, если это станет заметно.
+    next_attempt_at = NOW() + INTERVAL '1 minute'
 FROM webhooks w
 WHERE w.id = d.webhook_id AND d.id IN (
     SELECT d2.id
@@ -127,6 +137,43 @@ type DeleteWebhookParams struct {
 
 func (q *Queries) DeleteWebhook(ctx context.Context, arg DeleteWebhookParams) error {
 	_, err := q.db.ExecContext(ctx, deleteWebhook, arg.ID, arg.UserID)
+	return err
+}
+
+const enqueueSmsStatusDeliveries = `-- name: EnqueueSmsStatusDeliveries :exec
+WITH stale AS (
+    DELETE FROM webhook_deliveries d
+    USING webhooks w
+    WHERE w.id = d.webhook_id
+      AND w.user_id = $2
+      AND d.event = 'sms:status'
+      AND d.payload->>'id' = $3::text
+      AND d.delivered_at IS NULL
+      AND d.failed_at IS NULL
+)
+INSERT INTO webhook_deliveries (webhook_id, event, payload)
+SELECT w.id, 'sms:status', $1::jsonb
+FROM webhooks w
+WHERE w.user_id = $2 AND w.is_active AND 'sms:status' = ANY(w.events)
+`
+
+type EnqueueSmsStatusDeliveriesParams struct {
+	Payload json.RawMessage `json:"payload"`
+	UserID  uuid.UUID       `json:"user_id"`
+	SmsID   string          `json:"sms_id"`
+}
+
+// Удаление и вставка — одним data-modifying CTE, а не двумя запросами: стейтмент
+// атомарен сам по себе, явная транзакция не нужна, и состояния «старое удалили,
+// новое не вставили» не существует. DELETE видит снимок до вставки, поэтому свежую
+// строку не заденет. Удаляем, а не помечаем failed_at: failed_at означает «ретраи
+// исчерпаны», вытесненная строка не провалена, и RescheduleWebhookDelivery сбросил бы
+// пометку обратно в NULL на очередной попытке, воскресив строку.
+// Ссылки на webhooks во вставке квалифицированы: анализатор sqlc затягивает колонки
+// CTE stale (webhook_deliveries + webhooks) в область видимости основного запроса, и
+// голый user_id для него неоднозначен.
+func (q *Queries) EnqueueSmsStatusDeliveries(ctx context.Context, arg EnqueueSmsStatusDeliveriesParams) error {
+	_, err := q.db.ExecContext(ctx, enqueueSmsStatusDeliveries, arg.Payload, arg.UserID, arg.SmsID)
 	return err
 }
 

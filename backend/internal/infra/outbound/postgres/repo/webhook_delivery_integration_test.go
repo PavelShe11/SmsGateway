@@ -135,3 +135,42 @@ func TestWebhookDeliveryQueries_ClaimReschedulesAndCompletes(t *testing.T) {
 		t.Fatalf("webhook last delivery not touched: %+v", w)
 	}
 }
+
+// Захват строки — аренда на время доставки: пока по ней идёт POST (до 10 секунд),
+// никакой другой инстанс не должен увидеть её свободной.
+func TestClaimWebhookDeliveries_LeasesClaimedRow(t *testing.T) {
+	q, _ := newTestTx(t)
+	ctx := context.Background()
+
+	userID := seedUser(t, q)
+	seedWebhook(t, q, userID, "https://lease.example.com/h", []string{"sms:status"}, true)
+	if err := q.EnqueueWebhookDeliveries(ctx, sqlcdb.EnqueueWebhookDeliveriesParams{
+		UserID: userID, Event: "sms:status", Payload: []byte(`{"id":"x"}`),
+	}); err != nil {
+		t.Fatalf("enqueue: %v", err)
+	}
+
+	// Считаем только свои строки: Claim берёт из очереди целиком, без фильтра по
+	// пользователю, и тест не должен зависеть от того, что ещё лежит в базе.
+	claimOurs := func() int {
+		t.Helper()
+		rows, err := q.ClaimWebhookDeliveries(ctx, 100)
+		if err != nil {
+			t.Fatalf("claim: %v", err)
+		}
+		n := 0
+		for _, r := range rows {
+			if r.UserID == userID {
+				n++
+			}
+		}
+		return n
+	}
+
+	if got := claimOurs(); got != 1 {
+		t.Fatalf("want our delivery claimed once, got %d", got)
+	}
+	if got := claimOurs(); got != 0 {
+		t.Fatalf("claimed row must stay leased until the attempt finishes, got %d", got)
+	}
+}

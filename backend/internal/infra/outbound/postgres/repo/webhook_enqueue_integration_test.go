@@ -89,3 +89,70 @@ func TestEnqueueWebhookDeliveries_SkipsPausedAndUnsubscribed(t *testing.T) {
 			paused, other, got)
 	}
 }
+
+// Вытеснение живёт целиком в SQL (DELETE внутри CTE), в Go-коде его нет —
+// подменять спаем нечего, проверка только на живой базе.
+func TestEnqueueSmsStatusDeliveries_SupersedesUndelivered(t *testing.T) {
+	q, tx := newTestTx(t)
+	ctx := context.Background()
+
+	userID := seedUser(t, q)
+	seedWebhook(t, q, userID, "https://s.example.com/h", []string{"sms:status", "sms:created"}, true)
+
+	smsID := uuid.New()
+	otherSmsID := uuid.New()
+	statusPayload := func(id uuid.UUID, status string) []byte {
+		return []byte(`{"id":"` + id.String() + `","status":"` + status + `"}`)
+	}
+
+	// Соседи, которых вытеснение трогать не должно.
+	if err := q.EnqueueWebhookDeliveries(ctx, sqlcdb.EnqueueWebhookDeliveriesParams{
+		UserID: userID, Event: "sms:created", Payload: statusPayload(smsID, "pending"),
+	}); err != nil {
+		t.Fatalf("enqueue sms:created: %v", err)
+	}
+	if err := q.EnqueueSmsStatusDeliveries(ctx, sqlcdb.EnqueueSmsStatusDeliveriesParams{
+		UserID: userID, SmsID: otherSmsID.String(), Payload: statusPayload(otherSmsID, "sent"),
+	}); err != nil {
+		t.Fatalf("enqueue other sms:status: %v", err)
+	}
+
+	// Та, что застряла бы в ретраях, и следом свежая по тому же SMS.
+	if err := q.EnqueueSmsStatusDeliveries(ctx, sqlcdb.EnqueueSmsStatusDeliveriesParams{
+		UserID: userID, SmsID: smsID.String(), Payload: statusPayload(smsID, "sent"),
+	}); err != nil {
+		t.Fatalf("enqueue stale sms:status: %v", err)
+	}
+	if err := q.EnqueueSmsStatusDeliveries(ctx, sqlcdb.EnqueueSmsStatusDeliveriesParams{
+		UserID: userID, SmsID: smsID.String(), Payload: statusPayload(smsID, "delivered"),
+	}); err != nil {
+		t.Fatalf("enqueue fresh sms:status: %v", err)
+	}
+
+	rows, err := tx.Query(
+		`SELECT d.payload->>'status' FROM webhook_deliveries d
+		 JOIN webhooks w ON w.id = d.webhook_id
+		 WHERE w.user_id = $1 AND d.event = 'sms:status' AND d.payload->>'id' = $2
+		   AND d.delivered_at IS NULL AND d.failed_at IS NULL`,
+		userID, smsID.String())
+	if err != nil {
+		t.Fatalf("read queued statuses: %v", err)
+	}
+	defer rows.Close()
+	var statuses []string
+	for rows.Next() {
+		var st string
+		if err := rows.Scan(&st); err != nil {
+			t.Fatalf("scan status: %v", err)
+		}
+		statuses = append(statuses, st)
+	}
+	if len(statuses) != 1 || statuses[0] != "delivered" {
+		t.Fatalf("only the freshest sms:status must stay queued, got %v", statuses)
+	}
+
+	// sms:created по тому же SMS и sms:status по другому SMS обязаны уцелеть.
+	if all := deliveryWebhookIDs(t, tx, userID); len(all) != 3 {
+		t.Fatalf("superseding must not touch other events or other sms, got %d rows", len(all))
+	}
+}
