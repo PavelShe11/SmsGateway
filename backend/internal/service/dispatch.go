@@ -37,20 +37,21 @@ func (s *SmsService) runPass(ctx context.Context, userID uuid.UUID) ([]assignmen
 			return err
 		}
 
-		var free int32
+		// Бюджет выборки — ВСЕ места парка, а не только свободные. В очередь по FIFO
+		// попадают и SMS, уже выданные кандидату с пустым handed_at (§6): своё место такая
+		// строка держит, нового ей не нужно — возврат и захват в проходе сходятся в ноль.
+		// Считать бюджет в свободных местах значит списывать с неё плату за место, которое
+		// она и так занимает, и тогда досылка идёт не пачкой, а порциями по «ёмкость минус
+		// занято» — со скоростью освобождения мест. Потолок остаётся честным: больше одной
+		// SMS на место парк не примет, а настоящий гейт ёмкости стоит дальше — eligibleFor
+		// и ClaimSmsForDevice (§2, §8). Ёмкость положительна всегда (CHECK, §2), поэтому
+		// при непустом списке кандидатов бюджет ненулевой и отдельного выхода не требует.
+		var budget int32
 		for _, d := range candidates {
-			// Отрицательное значит, что ёмкость понизили ниже текущей нагрузки (§2):
-			// уже выданное не отзывается, телефон просто не получает новых, пока
-			// нагрузка сама не опустится ниже нового порога.
-			if f := freeSlots(d); f > 0 {
-				free += f
-			}
-		}
-		if free == 0 {
-			return nil
+			budget += d.QueueCapacity
 		}
 
-		queue, err := st.PendingQueue(ctx, userID, free)
+		queue, err := st.PendingQueue(ctx, userID, budget)
 		if err != nil || len(queue) == 0 {
 			return err
 		}
@@ -115,6 +116,12 @@ func (s *SmsService) assign(
 			picked = b.Pick(eligible)
 		}
 		if picked == nil {
+			// ponytail: временная диагностика «прогрессии» — почему SMS не разместилась.
+			s.log.Debug("sms not placed",
+				zap.String("sms_id", sms.ID.String()),
+				zap.Bool("addressed", addressed(sms)),
+				zap.Int("eligible", len(eligible)),
+				zap.Int("candidates", len(candidates)))
 			continue // разместить некуда — SMS остаётся в очереди до следующего триггера
 		}
 
@@ -183,7 +190,18 @@ func eligibleFor(sms *PendingSms, candidates []*entity.Device) []*entity.Device 
 		// Гейт (§2) стоит здесь, а не в стратегии: на вход ей идут только те, у кого
 		// место есть. Отдай счёт мест стратегиям — и при random или round_robin ёмкость
 		// не сработала бы вообще (§4).
-		if freeSlots(d) <= 0 {
+		//
+		// Своё же место SMS у себя не отнимает: пересматриваемая по ветке handed_at IS NULL
+		// (§6) уже занимает слот своего прежнего получателя, и для НЕГО этот слот считать
+		// занятым нельзя — иначе телефон ровно на ёмкости не смог бы перезабрать
+		// собственную задачу и та ждала бы чужого sent. Ровно то же исключение, что
+		// o.id <> s.id в гейте ClaimSmsForDevice (§8) — предикат подбора обязан совпадать
+		// с условием фиксации.
+		free := freeSlots(d)
+		if sms.AssignedDeviceID != nil && *sms.AssignedDeviceID == d.ID {
+			free++
+		}
+		if free <= 0 {
 			continue
 		}
 		// Устройство и SIM — два независимых ограничения, а не ветки одного выбора: ровно

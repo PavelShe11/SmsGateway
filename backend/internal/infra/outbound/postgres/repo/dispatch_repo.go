@@ -84,9 +84,10 @@ func (s *dispatchStore) Candidates(ctx context.Context, userID uuid.UUID) ([]*en
 }
 
 // PendingQueue — этап 4 стадии 1 (§7): очередь аккаунта целиком, FIFO, LIMIT = сумма
-// свободных мест. requested_sim_device_id/requested_device_lost/requested_sim_lost
-// вычислены в самом запросе (FindPendingSmsForUser) — предикат подбора обязан совпадать
-// с условием фиксации (§8).
+// ёмкостей кандидатов (бюджет считает проход, см. runPass).
+// requested_sim_device_id/requested_device_lost/requested_sim_lost вычислены в самом
+// запросе (FindPendingSmsForUser) — предикат подбора обязан совпадать с условием
+// фиксации (§8).
 func (s *dispatchStore) PendingQueue(ctx context.Context, userID uuid.UUID, limit int32) ([]*service.PendingSms, error) {
 	rows, err := s.q.FindPendingSmsForUser(ctx, sqlcdb.FindPendingSmsForUserParams{UserID: userID, Limit: limit})
 	if err != nil {
