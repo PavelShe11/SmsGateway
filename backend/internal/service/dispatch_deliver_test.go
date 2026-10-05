@@ -6,6 +6,7 @@ import (
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
 	"github.com/google/uuid"
+	"go.uber.org/zap"
 )
 
 // deviceID/otherDeviceID — общие фикстуры для тестов Task 4 (стадия 2 доставки),
@@ -43,19 +44,21 @@ func (r *countingSmsRepo) MarkHanded(context.Context, uuid.UUID, uuid.UUID) (boo
 	return true, nil
 }
 
-// Устройство локально — SMS уходит в сокет прямо здесь, без похода в БД за сигналом.
-// Это сегодняшний одноинстансный путь, и он обязан остаться неизменным.
-func TestDeliver_LocalDeviceGoesStraightToSocket(t *testing.T) {
-	sender := &recordingSender{}
+// Устройство локально — проход оставляет заявку в очереди доставки. В сокет он не пишет
+// по построению: у DispatchService нет sender'а. NOTIFY тоже не нужен — сокет держит
+// этот же инстанс.
+func TestDeliver_LocalDeviceGoesToDeliveryQueue(t *testing.T) {
 	signals := &spyPublisher{}
-	svc := newSmsServiceForTest(t, smsServiceStubs{
-		sender: sender, signals: signals, locator: fakeLocator{local: map[uuid.UUID]bool{deviceID: true}},
+	deliveries := &spyDeliveries{}
+	svc := newDispatchServiceForTest(t, dispatchServiceStubs{
+		signals: signals, deliveries: deliveries,
+		locator: fakeLocator{local: map[uuid.UUID]bool{deviceID: true}},
 	})
 
 	svc.deliver(context.Background(), []assignment{{deviceID: deviceID, sms: &entity.Sms{ID: smsID}}})
 
-	if len(sender.sent) != 1 {
-		t.Fatalf("local device must be served here, got %d writes", len(sender.sent))
+	if len(deliveries.triggered) != 1 || deliveries.triggered[0] != deviceID {
+		t.Fatalf("local device must be scheduled for delivery, got %v", deliveries.triggered)
 	}
 	if len(signals.published) != 0 {
 		t.Fatalf("local device must not be published: %+v", signals.published)
@@ -64,16 +67,14 @@ func TestDeliver_LocalDeviceGoesStraightToSocket(t *testing.T) {
 
 // Сокет держит сосед — писать некуда, уезжает сигнал.
 func TestDeliver_RemoteDevicePublishesDispatch(t *testing.T) {
-	sender := &recordingSender{}
 	signals := &spyPublisher{}
-	svc := newSmsServiceForTest(t, smsServiceStubs{
-		sender: sender, signals: signals, locator: fakeLocator{},
-	})
+	deliveries := &spyDeliveries{}
+	svc := newDispatchServiceForTest(t, dispatchServiceStubs{signals: signals, deliveries: deliveries})
 
 	svc.deliver(context.Background(), []assignment{{deviceID: deviceID, sms: &entity.Sms{ID: smsID}}})
 
-	if len(sender.sent) != 0 {
-		t.Fatalf("remote device must not be written to: %v", sender.sent)
+	if len(deliveries.triggered) != 0 {
+		t.Fatalf("remote device must not be scheduled locally: %v", deliveries.triggered)
 	}
 	if len(signals.published) != 1 || signals.published[0].kind != SignalDispatch {
 		t.Fatalf("got %+v, want one dispatch", signals.published)
@@ -84,7 +85,7 @@ func TestDeliver_RemoteDevicePublishesDispatch(t *testing.T) {
 // выборкой — пять SMS одному телефону не превращаются в пять нотификаций.
 func TestDeliver_OneSignalPerDeviceNotPerSms(t *testing.T) {
 	signals := &spyPublisher{}
-	svc := newSmsServiceForTest(t, smsServiceStubs{signals: signals, locator: fakeLocator{}})
+	svc := newDispatchServiceForTest(t, dispatchServiceStubs{signals: signals})
 
 	svc.deliver(context.Background(), []assignment{
 		{deviceID: deviceID, sms: &entity.Sms{ID: uuid.New()}},
@@ -101,7 +102,7 @@ func TestDeliver_OneSignalPerDeviceNotPerSms(t *testing.T) {
 // кроме одного, и он не должен стоить даже запроса в базу.
 func TestDeliverToDevice_ForeignDeviceDoesNothing(t *testing.T) {
 	repo := &countingSmsRepo{}
-	svc := newSmsServiceForTest(t, smsServiceStubs{smsRepo: repo, locator: fakeLocator{}})
+	svc := NewDeliveryService(repo, fakeLocator{}, noopSender{}, zap.NewNop())
 
 	svc.DeliverToDevice(context.Background(), deviceID)
 
@@ -113,13 +114,24 @@ func TestDeliverToDevice_ForeignDeviceDoesNothing(t *testing.T) {
 func TestDeliverToDevice_LocalDeviceSendsClaimedSms(t *testing.T) {
 	sender := &recordingSender{}
 	repo := &countingSmsRepo{claimed: []*entity.Sms{{ID: smsID}}}
-	svc := newSmsServiceForTest(t, smsServiceStubs{
-		smsRepo: repo, sender: sender, locator: fakeLocator{local: map[uuid.UUID]bool{deviceID: true}},
-	})
+	svc := NewDeliveryService(repo, fakeLocator{local: map[uuid.UUID]bool{deviceID: true}}, sender, zap.NewNop())
 
 	svc.DeliverToDevice(context.Background(), deviceID)
 
 	if len(sender.sent) != 1 {
 		t.Fatalf("got %d writes, want 1", len(sender.sent))
+	}
+}
+
+// Сигнал dispatch от соседнего инстанса превращается в заявку в очередь доставки, а не
+// исполняется в горутине слушателя.
+func TestScheduleDelivery_TriggersDeliveryQueue(t *testing.T) {
+	deliveries := &spyDeliveries{}
+	svc := newDispatchServiceForTest(t, dispatchServiceStubs{deliveries: deliveries})
+
+	svc.ScheduleDelivery(deviceID)
+
+	if len(deliveries.triggered) != 1 || deliveries.triggered[0] != deviceID {
+		t.Fatalf("signal must become a delivery request, got %v", deliveries.triggered)
 	}
 }

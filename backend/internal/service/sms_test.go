@@ -93,13 +93,49 @@ func (noopEventPublisher) PublishWithData(context.Context, string, uuid.UUID, st
 type smsServiceStubs struct {
 	smsRepo      SmsRepository
 	sender       SmsSender
-	locator      DeviceLocator
-	signals      SignalPublisher
 	simFinder    SimFinder
 	deviceLookup DeviceLookup
-	dispatchTx   DispatchTx
 	events       UserEventPublisher
 	webhooks     WebhookEnqueuer
+	tasks        DispatchTaskEnqueuer
+}
+
+// dispatchServiceStubs — то же для DispatchService (проход и раздача заявок).
+type dispatchServiceStubs struct {
+	dispatchTx DispatchTx
+	locator    DeviceLocator
+	signals    SignalPublisher
+	deliveries DeliveryScheduler
+}
+
+func newDispatchServiceForTest(t *testing.T, stubs dispatchServiceStubs) *DispatchService {
+	t.Helper()
+	if stubs.locator == nil {
+		stubs.locator = fakeLocator{}
+	}
+	if stubs.signals == nil {
+		stubs.signals = &spyPublisher{}
+	}
+	if stubs.deliveries == nil {
+		stubs.deliveries = &spyDeliveries{}
+	}
+	return NewDispatchService(stubs.dispatchTx, stubs.locator, stubs.signals, stubs.deliveries, zap.NewNop())
+}
+
+// spyDeliveries — фейковый DeliveryScheduler: запоминает устройства, по которым проход
+// оставил заявку на доставку. store нужен одному тесту — убедиться, что заявка ставится
+// уже ПОСЛЕ того, как fakeStore закрыл свой «лок».
+type spyDeliveries struct {
+	store                *fakeStore
+	triggeredAfterCommit bool
+	triggered            []uuid.UUID
+}
+
+func (s *spyDeliveries) Trigger(deviceID uuid.UUID) {
+	if s.store != nil && !s.store.locked {
+		s.triggeredAfterCommit = true
+	}
+	s.triggered = append(s.triggered, deviceID)
 }
 
 func newSmsServiceForTest(t *testing.T, stubs smsServiceStubs) *SmsService {
@@ -110,16 +146,10 @@ func newSmsServiceForTest(t *testing.T, stubs smsServiceStubs) *SmsService {
 	if stubs.sender == nil {
 		stubs.sender = noopSender{}
 	}
-	if stubs.locator == nil {
-		stubs.locator = fakeLocator{}
-	}
-	if stubs.signals == nil {
-		stubs.signals = &spyPublisher{}
-	}
 	if stubs.events == nil {
 		stubs.events = noopEventPublisher{}
 	}
-	return NewSmsService(stubs.smsRepo, stubs.locator, stubs.sender, stubs.simFinder, stubs.deviceLookup, stubs.dispatchTx, stubs.signals, stubs.events, stubs.webhooks, zap.NewNop())
+	return NewSmsService(stubs.smsRepo, stubs.sender, stubs.simFinder, stubs.deviceLookup, stubs.events, stubs.webhooks, stubs.tasks, zap.NewNop())
 }
 
 // TestSend_RejectsForeignSendTarget — device_id/sim_id, не привязанные к аккаунту
@@ -143,7 +173,7 @@ func TestSend_RejectsForeignSendTarget(t *testing.T) {
 		ownSimID:     {ID: ownSimID, DeviceID: &ownDeviceID},
 		foreignSimID: {ID: foreignSimID, DeviceID: &foreignDeviceID},
 	}}
-	svc := NewSmsService(&fakeSmsRepoForDispatch{}, nil, nil, simFinder, deviceLookup, nil, nil, noopEventPublisher{}, nil, zap.NewNop())
+	svc := NewSmsService(&fakeSmsRepoForDispatch{}, nil, simFinder, deviceLookup, noopEventPublisher{}, nil, nil, zap.NewNop())
 
 	tests := []struct {
 		name     string
@@ -179,8 +209,8 @@ func TestUpdateDeviceTook_DoesNotDispatchToUnboundDevice(t *testing.T) {
 
 	smsRepo := &fakeSmsRepoForUpdateTook{sms: &entity.Sms{ID: smsID, Status: entity.SmsStatusProcessing}}
 	deviceLookup := &fakeDeviceLookup{} // owners пуст — владельца устройства нет (ErrNotFound)
-	spy := &spyDispatchTx{}
-	svc := NewSmsService(smsRepo, nil, noopSender{}, nil, deviceLookup, spy, nil, noopEventPublisher{}, nil, zap.NewNop())
+	spy := &spyTasks{}
+	svc := NewSmsService(smsRepo, noopSender{}, nil, deviceLookup, noopEventPublisher{}, nil, spy, zap.NewNop())
 
 	err := svc.UpdateDeviceTook(context.Background(), UpdateDeviceTookParams{
 		SmsID:    smsID,

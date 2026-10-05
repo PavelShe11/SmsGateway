@@ -21,7 +21,7 @@ type WsDeviceService interface {
 }
 
 // WsSmsDispatcher — интерфейс, нужный WsHandler, чтобы на подключении устройства сначала
-// переотправить задачи с проставленным handed_at, а потом провести полный проход по
+// переотправить задачи с проставленным handed_at, а потом поставить задачу на проход по
 // парку (триггер 3, docs/sms-dispatch-design.md §5).
 type WsSmsDispatcher interface {
 	DispatchForDevice(ctx context.Context, device *entity.Device)

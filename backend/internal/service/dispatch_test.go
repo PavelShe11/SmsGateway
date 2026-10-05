@@ -227,20 +227,13 @@ type noopSender struct{}
 
 func (noopSender) SendSmsTask(uuid.UUID, *entity.Sms) error { return nil }
 
-// recordingSender замечает, была ли отправка сделана уже ПОСЛЕ того, как fakeStore
-// закрыл свой "лок" (WithUserLock вернул управление) — то есть что deliver идёт вне
-// транзакции прохода (§7). sent — записанные вызовы, нужны тестам Task 4
-// (dispatch_deliver_test.go), которым важен сам факт и число записей в сокет.
+// recordingSender записывает вызовы — нужен тестам доставки (dispatch_deliver_test.go),
+// которым важен сам факт и число записей в сокет.
 type recordingSender struct {
-	store           *fakeStore
-	sentAfterCommit bool
-	sent            []*entity.Sms
+	sent []*entity.Sms
 }
 
 func (r *recordingSender) SendSmsTask(_ uuid.UUID, sms *entity.Sms) error {
-	if r.store != nil && !r.store.locked {
-		r.sentAfterCommit = true
-	}
 	r.sent = append(r.sent, sms)
 	return nil
 }
@@ -252,18 +245,24 @@ type alwaysLocalLocator struct{}
 
 func (alwaysLocalLocator) Get(id uuid.UUID) (uuid.UUID, bool) { return id, true }
 
-// smsRepo здесь — не nil: с Task 7 deliver() идёт через hand(), а тому нужен
-// MarkHanded/UnmarkHanded. handRepo (dispatch_hand_test.go) с markResult=true по
-// умолчанию ведёт себя как раньше — просто пропускает вызов дальше к sender'у.
-func newTestSmsService(store *fakeStore) *SmsService {
-	return NewSmsService(newHandRepo(), alwaysLocalLocator{}, noopSender{}, nil, nil, store, nil, noopEventPublisher{}, nil, zap.NewNop())
+// Проход в сокет не пишет — он оставляет заявку в очереди доставки, поэтому вместо
+// sender'а тестам стадии 1 нужен DeliveryScheduler: alwaysLocalLocator отправляет туда
+// каждое устройство, получившее выдачу.
+func newTestDispatchService(store *fakeStore) *DispatchService {
+	return newTestDispatchServiceWithDeliveries(store, &spyDeliveries{})
 }
 
-func newTestSmsServiceWithSender(store *fakeStore, sender SmsSender) *SmsService {
-	if rs, ok := sender.(*recordingSender); ok {
-		rs.store = store
+func newTestDispatchServiceWithDeliveries(store *fakeStore, deliveries *spyDeliveries) *DispatchService {
+	deliveries.store = store
+	return NewDispatchService(store, alwaysLocalLocator{}, nil, deliveries, zap.NewNop())
+}
+
+// mustRunPass — проход напрямую, как его зовёт воркер задач.
+func mustRunPass(t *testing.T, svc *DispatchService, userID uuid.UUID) {
+	t.Helper()
+	if err := svc.RunPass(context.Background(), userID); err != nil {
+		t.Fatalf("pass failed: %v", err)
 	}
-	return NewSmsService(newHandRepo(), alwaysLocalLocator{}, sender, nil, nil, store, nil, noopEventPublisher{}, nil, zap.NewNop())
 }
 
 // --- tests ---
@@ -276,9 +275,9 @@ func TestRunPass_SpreadsBatchAcrossDevices(t *testing.T) {
 		pendingQueue(5),        // пять ничьих SMS
 		balancer.RoundRobin,
 	)
-	svc := newTestSmsService(store)
+	svc := newTestDispatchService(store)
 
-	svc.DispatchForUser(context.Background(), store.userID)
+	mustRunPass(t, svc, store.userID)
 
 	if got := store.assignedNames(); got != "АБВАБ" {
 		t.Fatalf("пачка должна разойтись по кругу, got %s", got)
@@ -289,9 +288,9 @@ func TestRunPass_SpreadsBatchAcrossDevices(t *testing.T) {
 // а остальное остаётся ничьим — запас гибкости тратить авансом незачем (§3).
 func TestRunPass_TakesOnlyWhatFits(t *testing.T) {
 	store := newFakeStore(devicesWithCapacity(map[string]int32{"А": 2, "Б": 1}), pendingQueue(10), balancer.RoundRobin)
-	svc := newTestSmsService(store)
+	svc := newTestDispatchService(store)
 
-	svc.DispatchForUser(context.Background(), store.userID)
+	mustRunPass(t, svc, store.userID)
 
 	if got := store.limitAsked; got != 3 {
 		t.Fatalf("LIMIT должен равняться сумме свободных мест (3), got %d", got)
@@ -305,9 +304,9 @@ func TestRunPass_TakesOnlyWhatFits(t *testing.T) {
 // прохода — иначе залп из двадцати SMS весь уехал бы одному телефону.
 func TestRunPass_GateSeesOwnAssignments(t *testing.T) {
 	store := newFakeStore(devicesWithCapacity(map[string]int32{"А": 2}), pendingQueue(10), balancer.Random)
-	svc := newTestSmsService(store)
+	svc := newTestDispatchService(store)
 
-	svc.DispatchForUser(context.Background(), store.userID)
+	mustRunPass(t, svc, store.userID)
 
 	if n := len(store.assigned); n != 2 {
 		t.Fatalf("сверх ёмкости выдавать нельзя, got %d", n)
@@ -321,9 +320,9 @@ func TestRunPass_ReturnsSlotToPreviousHolder(t *testing.T) {
 	// Одна SMS уже выдана А, но handed_at пуст — бронь пересматриваема.
 	store.addRevisableSms("А")
 	store.addPending(1)
-	svc := newTestSmsService(store)
+	svc := newTestDispatchService(store)
 
-	svc.DispatchForUser(context.Background(), store.userID)
+	mustRunPass(t, svc, store.userID)
 
 	if n := len(store.assigned); n != 2 {
 		t.Fatalf("после возврата места у А обе SMS должны разместиться, got %d", n)
@@ -333,9 +332,9 @@ func TestRunPass_ReturnsSlotToPreviousHolder(t *testing.T) {
 // Ничего не разместилось — состояние стратегии не двигается: ходов не было (§4).
 func TestRunPass_NoAssignmentsLeavesStateUntouched(t *testing.T) {
 	store := newFakeStore(devicesWithCapacity(map[string]int32{"А": 0}), pendingQueue(5), balancer.RoundRobin)
-	svc := newTestSmsService(store)
+	svc := newTestDispatchService(store)
 
-	svc.DispatchForUser(context.Background(), store.userID)
+	mustRunPass(t, svc, store.userID)
 
 	if store.stateSaved {
 		t.Fatal("без единой выдачи сохранять состояние не за что")
@@ -345,9 +344,9 @@ func TestRunPass_NoAssignmentsLeavesStateUntouched(t *testing.T) {
 // Проход обязан идти под локом: без него round_robin не работает в принципе.
 func TestRunPass_TakesUserLock(t *testing.T) {
 	store := newFakeStore(devices("А"), pendingQueue(1), balancer.RoundRobin)
-	svc := newTestSmsService(store)
+	svc := newTestDispatchService(store)
 
-	svc.DispatchForUser(context.Background(), store.userID)
+	mustRunPass(t, svc, store.userID)
 
 	if !store.lockTaken {
 		t.Fatal("проход должен идти под advisory-локом аккаунта (§7)")
@@ -365,8 +364,8 @@ func TestRunPass_AddressedSmsDoesNotAdvanceRotation(t *testing.T) {
 	}
 	store.addPending(2) // две ничьих следом
 
-	svc := newTestSmsService(store)
-	svc.DispatchForUser(context.Background(), store.userID)
+	svc := newTestDispatchService(store)
+	mustRunPass(t, svc, store.userID)
 
 	// Адресованная уходит своему телефону (Б), ротация не сдвинута — обе ничьих идут
 	// по кругу с начала: А, потом Б. Без фикса первая ничья уехала бы В (круг после Б).
@@ -387,23 +386,25 @@ func TestRunPass_AddressedToOfflineDeviceWaitsWhileFreeSmsIsBalanced(t *testing.
 	}
 	store.addPending(2) // две ничьих следом
 
-	svc := newTestSmsService(store)
-	svc.DispatchForUser(context.Background(), store.userID)
+	svc := newTestDispatchService(store)
+	mustRunPass(t, svc, store.userID)
 
 	if got := store.assignedNames(); got != "АБ" {
 		t.Fatalf("адресованная на офлайн-устройство должна ждать, ничьи — разложиться по кругу, got %s", got)
 	}
 }
 
-// Доставка — ВНЕ лока: тормозящий сокет иначе остановил бы весь аккаунт.
-func TestRunPass_DeliversAfterCommit(t *testing.T) {
+// Заявка на доставку — ВНЕ лока: под ним разрешены только выборка, подсчёт мест и
+// фиксация (§7). Раньше времени поставленная заявка привела бы воркера доставки к
+// выдаче, которая ещё не закоммичена.
+func TestRunPass_SchedulesDeliveryAfterCommit(t *testing.T) {
 	store := newFakeStore(devices("А"), pendingQueue(1), balancer.RoundRobin)
-	sender := &recordingSender{}
-	svc := newTestSmsServiceWithSender(store, sender)
+	deliveries := &spyDeliveries{}
+	svc := newTestDispatchServiceWithDeliveries(store, deliveries)
 
-	svc.DispatchForUser(context.Background(), store.userID)
+	mustRunPass(t, svc, store.userID)
 
-	if !sender.sentAfterCommit {
-		t.Fatal("task:send_sms должен уходить после закрытия транзакции прохода")
+	if !deliveries.triggeredAfterCommit {
+		t.Fatal("заявка на доставку должна ставиться после закрытия транзакции прохода")
 	}
 }

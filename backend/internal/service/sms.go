@@ -133,21 +133,31 @@ type DispatchTx interface {
 	WithUserLock(ctx context.Context, userID uuid.UUID, fn func(DispatchStore) error) error
 }
 
+// DispatchTaskEnqueuer — постановка задачи на проход по аккаунту (§7). Триггер только
+// ставит задачу; исполняет её воркер, возможно на другом инстансе.
+type DispatchTaskEnqueuer interface {
+	Enqueue(ctx context.Context, userID uuid.UUID) error
+}
+
+// DeliveryScheduler — заявка «доставь зафиксированное этому устройству». Не блокируется
+// и не возвращает ошибку: запись в сокет идёт в своём пуле, а не в горутине прохода.
+type DeliveryScheduler interface {
+	Trigger(deviceID uuid.UUID)
+}
+
 type SmsService struct {
 	smsRepo      SmsRepository
-	locator      DeviceLocator
 	sender       SmsSender
 	simFinder    SimFinder
 	deviceLookup DeviceLookup
-	dispatchTx   DispatchTx
-	signals      SignalPublisher
 	events       UserEventPublisher
 	webhooks     WebhookEnqueuer
+	tasks        DispatchTaskEnqueuer
 	log          *zap.Logger
 }
 
-func NewSmsService(smsRepo SmsRepository, locator DeviceLocator, sender SmsSender, simFinder SimFinder, deviceLookup DeviceLookup, dispatchTx DispatchTx, signals SignalPublisher, events UserEventPublisher, webhooks WebhookEnqueuer, log *zap.Logger) *SmsService {
-	return &SmsService{smsRepo: smsRepo, locator: locator, sender: sender, simFinder: simFinder, deviceLookup: deviceLookup, dispatchTx: dispatchTx, signals: signals, events: events, webhooks: webhooks, log: log.Named("sms-service")}
+func NewSmsService(smsRepo SmsRepository, sender SmsSender, simFinder SimFinder, deviceLookup DeviceLookup, events UserEventPublisher, webhooks WebhookEnqueuer, tasks DispatchTaskEnqueuer, log *zap.Logger) *SmsService {
+	return &SmsService{smsRepo: smsRepo, sender: sender, simFinder: simFinder, deviceLookup: deviceLookup, events: events, webhooks: webhooks, tasks: tasks, log: log.Named("sms-service")}
 }
 
 // notifyUser сообщает панели пользователя, что состав или статусы его SMS
@@ -220,7 +230,7 @@ func (s *SmsService) Send(
 		return uuid.Nil, err
 	}
 
-	// Триггер 1 (§5): создана SMS — появилась работа, проход обязан пойти.
+	// Триггер 1 (§5): создана SMS — появилась работа, задача на проход обязана встать.
 	s.DispatchForUser(ctx, userID)
 
 	s.emitWebhook(ctx, userID, WebhookEventSmsCreated, created)

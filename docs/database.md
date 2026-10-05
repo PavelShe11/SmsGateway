@@ -251,6 +251,27 @@ SIM-карты идентифицируются по UUID, что позволя
 
 ---
 
+### dispatch_tasks — Задачи на проход распределения SMS
+
+| Поле              | Тип                                   | Описание                                                                 |
+|-------------------|---------------------------------------|--------------------------------------------------------------------------|
+| `id`              | uuid (PK)                             | Идентификатор задачи                                                     |
+| `user_id`         | uuid (FK → users, ON DELETE CASCADE)  | Аккаунт, по которому нужен проход                                        |
+| `status`          | text, default `queued`                | `queued` — ждёт; `running` — выполняется; `failed` — попытка не удалась  |
+| `attempts`        | integer, default `0`                  | Номер попытки; у строки `failed` — какая по счёту попытка упала          |
+| `next_attempt_at` | timestamptz, default `NOW()`          | Не раньше какого момента задачу `queued` можно взять                     |
+| `lease_until`     | timestamptz (nullable)                | До какого момента задача `running` считается занятой                     |
+| `last_error`      | text (nullable)                       | Текст ошибки неуспешного прохода                                         |
+| `created_at`      | timestamptz, default `NOW()`          | Когда задача поставлена                                                  |
+| `failed_at`       | timestamptz (nullable)                | Когда попытка упала; по нему работает автоочистка                        |
+
+> Задача означает «пройдись по аккаунту», а не «отправь эту SMS». Успешная задача удаляется,
+> поэтому в покое в таблице лежит только журнал `failed`, который `pg_cron` чистит через 7 дней.
+> На аккаунт — не больше одной строки `queued`; `queued` рядом с `running` допустима.
+> Подробно — `docs/sms-dispatch-design.md` §7, «Исполнение: задачи и воркеры».
+
+---
+
 ## ER-диаграмма
 
 ```mermaid
@@ -375,6 +396,18 @@ erDiagram
         integer last_status_code
     }
 
+    dispatch_tasks {
+        uuid id PK
+        uuid user_id FK
+        text status
+        integer attempts
+        timestamptz next_attempt_at
+        timestamptz lease_until
+        text last_error
+        timestamptz created_at
+        timestamptz failed_at
+    }
+
     users ||--o{ otp_codes : ""
     users ||--o{ sessions : ""
     users ||--o{ device_binding_codes : ""
@@ -384,6 +417,7 @@ erDiagram
     users ||--o{ sms : ""
     users ||--o{ api_keys : ""
     users ||--o{ webhooks : ""
+    users ||--o{ dispatch_tasks : ""
     devices ||--o{ sims : ""
     devices ||--o{ device_settings : ""
     sims ||--o| device_settings : "default_sim_id"
@@ -413,3 +447,6 @@ erDiagram
 | `webhooks`             | `user_id`, `url` (UNIQUE) | Уникальность подписки и вывод токена/секрета из пары (аккаунт, URL) |
 | `webhooks`             | `user_id`               | Список подписок аккаунта                          |
 | `webhook_deliveries`   | `next_attempt_at` (частичный, `WHERE delivered_at IS NULL AND failed_at IS NULL`) | Выборка доставок, которые пора забрать в работу |
+| `dispatch_tasks`       | `user_id` (UNIQUE, частичный, `WHERE status = 'queued'`) | Не больше одной ожидающей задачи на аккаунт |
+| `dispatch_tasks`       | `next_attempt_at` (частичный, `WHERE status = 'queued'`) | Выборка задач, которые пора забрать в работу |
+| `dispatch_tasks`       | `user_id` (частичный, `WHERE status = 'running'`) | Проверка «у аккаунта уже идёт проход» при заборе |

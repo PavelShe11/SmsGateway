@@ -20,9 +20,11 @@ type Reconnector interface {
 	SendReconnectCommand(deviceID uuid.UUID) bool
 }
 
-// SmsDeliverer — часть service.SmsService, нужная роутеру для исполнения сигнала dispatch.
-type SmsDeliverer interface {
-	DeliverToDevice(ctx context.Context, deviceID uuid.UUID)
+// DeliveryScheduler — часть service.DispatchService, нужная роутеру для исполнения
+// сигнала dispatch. Сигнал превращается в заявку в очередь доставки, а не исполняется в
+// горутине слушателя: число одновременных доставок ограничивает пул очереди.
+type DeliveryScheduler interface {
+	ScheduleDelivery(deviceID uuid.UUID)
 }
 
 // DeviceConfigPusher — часть service.DeviceService, нужная роутеру для исполнения
@@ -34,31 +36,31 @@ type DeviceConfigPusher interface {
 // RouterDeps — зависимости роутера. Структурой, а не позиционными аргументами:
 // исполнителей четыре, и все они однотипны с точки зрения компилятора.
 type RouterDeps struct {
-	Hub     Disconnector
-	Sender  Reconnector
-	Sms     SmsDeliverer
-	Devices DeviceConfigPusher
-	Log     *zap.Logger
+	Hub        Disconnector
+	Sender     Reconnector
+	Deliveries DeliveryScheduler
+	Devices    DeviceConfigPusher
+	Log        *zap.Logger
 }
 
 // Router выбирает исполнителя по виду сигнала и больше ничего не делает: ни
 // решений, ни походов в БД. Проверку «моё ли это устройство» делает сам
 // исполнитель — Kick и SendReconnectCommand уже являются no-op для чужого сокета.
 type Router struct {
-	hub     Disconnector
-	sender  Reconnector
-	sms     SmsDeliverer
-	devices DeviceConfigPusher
-	log     *zap.Logger
+	hub        Disconnector
+	sender     Reconnector
+	deliveries DeliveryScheduler
+	devices    DeviceConfigPusher
+	log        *zap.Logger
 }
 
 func NewRouter(d RouterDeps) *Router {
 	return &Router{
-		hub: d.Hub,
-		sender: d.Sender,
-		sms: d.Sms,
-		devices: d.Devices,
-		log: d.Log.Named("signal-router"),
+		hub:        d.Hub,
+		sender:     d.Sender,
+		deliveries: d.Deliveries,
+		devices:    d.Devices,
+		log:        d.Log.Named("signal-router"),
 	}
 }
 
@@ -75,7 +77,7 @@ func (r *Router) Handle(ctx context.Context, payload []byte) {
 	case service.SignalReconnect:
 		r.sender.SendReconnectCommand(p.DeviceID)
 	case service.SignalDispatch:
-		r.sms.DeliverToDevice(ctx, p.DeviceID)
+		r.deliveries.ScheduleDelivery(p.DeviceID)
 	case service.SignalConfig:
 		r.devices.PushConfig(ctx, p.DeviceID)
 	default:

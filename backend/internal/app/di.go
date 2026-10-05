@@ -9,6 +9,7 @@ import (
 	"github.com/PavelShe11/SmsGateway/backend/internal/config"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/common/closer"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/common/controller"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/dispatch"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/http"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/http/handler"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/http/middleware"
@@ -40,12 +41,15 @@ type diContainer struct {
 	bindingSessionRepo  *repo.BindingSessionRepo
 	deviceSessionRepo   *repo.DeviceSessionRepo
 	dispatchRepo        *repo.DispatchRepo
+	dispatchTaskRepo    *repo.DispatchTaskRepo
 	instanceRepo        *repo.InstanceRepo
 	webhookRepo         *repo.WebhookRepo
 	webhookDeliveryRepo *repo.WebhookDeliveryRepo
 
 	instanceHeartbeat *postgres.InstanceHeartbeat
 	webhookWorker     *webhook.Worker
+	dispatchWorker    *dispatch.Worker
+	deliveryQueue     *dispatch.DeliveryQueue
 
 	signalPublisher *postgres.SignalPublisher
 	signalListener  *signal.Listener
@@ -56,13 +60,15 @@ type diContainer struct {
 
 	webhookEnqueuer *postgres.WebhookEnqueuer
 
-	authService    *service.AuthService
-	smsService     *service.SmsService
-	apiKeyService  *service.ApiKeyService
-	deviceService  *service.DeviceService
-	statsService   *service.StatsService
-	userService    *service.UserService
-	webhookService *service.WebhookService
+	authService     *service.AuthService
+	smsService      *service.SmsService
+	dispatchService *service.DispatchService
+	deliveryService *service.DeliveryService
+	apiKeyService   *service.ApiKeyService
+	deviceService   *service.DeviceService
+	statsService    *service.StatsService
+	userService     *service.UserService
+	webhookService  *service.WebhookService
 
 	webhookClient *nethttp.Client
 
@@ -206,6 +212,13 @@ func (d *diContainer) DispatchRepo() *repo.DispatchRepo {
 	return d.dispatchRepo
 }
 
+func (d *diContainer) DispatchTaskRepo() *repo.DispatchTaskRepo {
+	if d.dispatchTaskRepo == nil {
+		d.dispatchTaskRepo = repo.NewDispatchTaskRepo(d.DB())
+	}
+	return d.dispatchTaskRepo
+}
+
 func (d *diContainer) InstanceRepo() *repo.InstanceRepo {
 	if d.instanceRepo == nil {
 		d.instanceRepo = repo.NewInstanceRepo(d.DB())
@@ -247,6 +260,32 @@ func (d *diContainer) WebhookWorker() *webhook.Worker {
 	return d.webhookWorker
 }
 
+// Конвейер распределения без обратных связей: SmsService ставит задачу → DispatchWorker
+// исполняет проход (DispatchService) → тот оставляет заявку в DeliveryQueue → её воркеры
+// пишут в сокет (DeliveryService). Поэтому оба пула стартуют сразу при создании.
+//
+// closer — LIFO, и порядок регистрации здесь значим: исполнитель прохода собирается ДО
+// воркера, значит очередь доставки регистрируется раньше и останавливается позже — проход,
+// доделываемый при остановке, ещё успевает оставить заявку. Оба регистрируются после БД
+// (DB() вызывается раньше) и до HTTP-сервера: сначала перестают приходить триггеры, потом
+// останавливаются воркеры, и только потом закрывается пул соединений.
+func (d *diContainer) DispatchWorker() *dispatch.Worker {
+	if d.dispatchWorker == nil {
+		runner := d.DispatchService()
+		d.dispatchWorker = dispatch.NewWorker(d.DispatchTaskRepo(), runner, d.Logger())
+		closer.Add("dispatch-worker", d.dispatchWorker.Close)
+	}
+	return d.dispatchWorker
+}
+
+func (d *diContainer) DeliveryQueue() *dispatch.DeliveryQueue {
+	if d.deliveryQueue == nil {
+		d.deliveryQueue = dispatch.NewDeliveryQueue(d.DeliveryService().DeliverToDevice, d.Logger())
+		closer.Add("delivery-queue", d.deliveryQueue.Close)
+	}
+	return d.deliveryQueue
+}
+
 // ── Сигналы устройствам ──────────────────────────────────────────────────────
 
 func (d *diContainer) SignalPublisher() *postgres.SignalPublisher {
@@ -259,11 +298,11 @@ func (d *diContainer) SignalPublisher() *postgres.SignalPublisher {
 func (d *diContainer) SignalListener() *signal.Listener {
 	if d.signalListener == nil {
 		router := signal.NewRouter(signal.RouterDeps{
-			Hub:     d.WsController(),
-			Sender:  d.WsSender(),
-			Sms:     d.SmsService(),
-			Devices: d.DeviceService(),
-			Log:     d.Logger(),
+			Hub:        d.WsController(),
+			Sender:     d.WsSender(),
+			Deliveries: d.DispatchService(),
+			Devices:    d.DeviceService(),
+			Log:        d.Logger(),
 		})
 		d.signalListener = signal.NewListener(
 			postgres.DSN(d.Config().DB), postgres.SignalChannel, router, d.Logger())
@@ -338,17 +377,38 @@ func (d *diContainer) SmsService() *service.SmsService {
 	if d.smsService == nil {
 		d.smsService = service.NewSmsService(
 			d.SmsRepo(),
-			d.WsController(),
 			d.WsSender(),
 			d.SimRepo(),
 			d.DeviceRepo(),
-			d.DispatchRepo(),
-			d.SignalPublisher(),
 			d.UserEventPublisher(),
 			d.WebhookEnqueuer(),
+			d.DispatchWorker(),
 			d.Logger())
 	}
 	return d.smsService
+}
+
+func (d *diContainer) DispatchService() *service.DispatchService {
+	if d.dispatchService == nil {
+		d.dispatchService = service.NewDispatchService(
+			d.DispatchRepo(),
+			d.WsController(),
+			d.SignalPublisher(),
+			d.DeliveryQueue(),
+			d.Logger())
+	}
+	return d.dispatchService
+}
+
+func (d *diContainer) DeliveryService() *service.DeliveryService {
+	if d.deliveryService == nil {
+		d.deliveryService = service.NewDeliveryService(
+			d.SmsRepo(),
+			d.WsController(),
+			d.WsSender(),
+			d.Logger())
+	}
+	return d.deliveryService
 }
 
 func (d *diContainer) ApiKeyService() *service.ApiKeyService {

@@ -120,5 +120,18 @@ func InitPgCron(ctx context.Context, db *sqlx.DB) error {
 	`); err != nil {
 		return err
 	}
+	// Журнал неудачных проходов: попытки не ограничены, и каждая неудача оставляет
+	// строку failed — без чистки таблица росла бы бесконечно. Строки queued и running
+	// не трогаются, сколько бы им ни было.
+	if _, err := db.ExecContext(ctx, `
+		SELECT cron.schedule(
+			'cleanup-dispatch-task-failures',
+			'0 * * * *',
+			$$DELETE FROM dispatch_tasks
+			  WHERE status = 'failed' AND failed_at < NOW() - INTERVAL '7 days'$$
+		)
+	`); err != nil {
+		return err
+	}
 	return nil
 }

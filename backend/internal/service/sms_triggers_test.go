@@ -9,17 +9,15 @@ import (
 	"go.uber.org/zap"
 )
 
-// spyDispatchTx — фейковый DispatchTx для триггеров §5. Раскладку (assign/eligibleFor/
-// гейт/FIFO, стадия 1) уже проверяет dispatch_test.go — здесь важен только сам факт и
-// адресат прохода: был ли он запущен вообще и для какого аккаунта, а не что именно он
-// разложил. fn(DispatchStore) намеренно не вызывается: триггеру всё равно, что внутри
-// прохода, а вызов записывается независимо от результата.
-type spyDispatchTx struct {
+// spyTasks — фейковый DispatchTaskEnqueuer для триггеров §5. Триггер прохода не
+// исполняет, он ставит задачу — поэтому здесь важен только сам факт постановки и её
+// адресат. Раскладку (стадия 1) проверяет dispatch_test.go через RunPass.
+type spyTasks struct {
 	calls      int
 	lastUserID uuid.UUID
 }
 
-func (s *spyDispatchTx) WithUserLock(_ context.Context, userID uuid.UUID, _ func(DispatchStore) error) error {
+func (s *spyTasks) Enqueue(_ context.Context, userID uuid.UUID) error {
 	s.calls++
 	s.lastUserID = userID
 	return nil
@@ -37,8 +35,8 @@ func (f *fakeSmsRepoCreate) Create(_ context.Context, sms *entity.Sms) (*entity.
 // Триггер 1 (§5): создание SMS — появилась работа, проход обязан пойти по аккаунту
 // отправителя.
 func TestSend_DispatchesForUser(t *testing.T) {
-	spy := &spyDispatchTx{}
-	svc := NewSmsService(&fakeSmsRepoCreate{}, nil, noopSender{}, nil, nil, spy, nil, noopEventPublisher{}, nil, zap.NewNop())
+	spy := &spyTasks{}
+	svc := NewSmsService(&fakeSmsRepoCreate{}, noopSender{}, nil, nil, noopEventPublisher{}, nil, spy, zap.NewNop())
 	userID := uuid.New()
 
 	if _, err := svc.Send(context.Background(), userID, "hi", "+79990000000", nil, nil, nil); err != nil {
@@ -60,12 +58,12 @@ func TestSend_DispatchesForUser(t *testing.T) {
 // Владелец устройства (ownerID) намеренно ОТЛИЧАЕТСЯ от sessionUserID в params: триггер 2
 // обязан использовать ТЕКУЩЕГО владельца устройства (DeviceLookup), а не зафиксированного
 // владельца сессии.
-func triggerFixture(fromStatus entity.SmsStatus) (svc *SmsService, spy *spyDispatchTx, params UpdateDeviceTookParams, ownerID uuid.UUID) {
+func triggerFixture(fromStatus entity.SmsStatus) (svc *SmsService, spy *spyTasks, params UpdateDeviceTookParams, ownerID uuid.UUID) {
 	smsID, deviceID, ownerID, sessionUserID := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	repo := &fakeSmsRepoForUpdateTook{sms: &entity.Sms{ID: smsID, Status: fromStatus}}
 	deviceLookup := &fakeDeviceLookup{owners: map[uuid.UUID]*uuid.UUID{deviceID: &ownerID}}
-	spy = &spyDispatchTx{}
-	svc = NewSmsService(repo, nil, noopSender{}, nil, deviceLookup, spy, nil, noopEventPublisher{}, nil, zap.NewNop())
+	spy = &spyTasks{}
+	svc = NewSmsService(repo, noopSender{}, nil, deviceLookup, noopEventPublisher{}, nil, spy, zap.NewNop())
 	params = UpdateDeviceTookParams{SmsID: smsID, UserID: sessionUserID, DeviceID: deviceID}
 	return svc, spy, params, ownerID
 }

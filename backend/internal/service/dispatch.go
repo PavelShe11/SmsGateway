@@ -15,21 +15,36 @@ type assignment struct {
 	sms      *entity.Sms
 }
 
-// DispatchForUser — один проход распределения по всему парку аккаунта (стадия 1, §7).
-// Ошибку не возвращает: проход запускается из триггеров (§5), у которых нет никого, кому
-// о неудаче можно было бы сообщить, — потерянный проход подберёт ближайший следующий
-// триггер, чаще всего отчёт устройства о sent (§5, «Область прохода»).
-func (s *SmsService) DispatchForUser(ctx context.Context, userID uuid.UUID) {
-	assignments, err := s.runPass(ctx, userID)
-	if err != nil {
-		s.log.Error("dispatch pass failed", zap.String("user_id", userID.String()), zap.Error(err))
-		return
-	}
-	// Доставка — вне лока намеренно: тормозящий сокет иначе остановил бы весь аккаунт (§7).
-	s.deliver(ctx, assignments)
+// DispatchService — стадии 1 и 2 (§7): проход распределения по аккаунту и раздача заявок
+// на доставку. Отдельно от SmsService: триггеры только ставят задачу, а проход исполняет
+// воркер задач — общих зависимостей у них нет.
+type DispatchService struct {
+	dispatchTx DispatchTx
+	locator    DeviceLocator
+	signals    SignalPublisher
+	deliveries DeliveryScheduler
+	log        *zap.Logger
 }
 
-func (s *SmsService) runPass(ctx context.Context, userID uuid.UUID) ([]assignment, error) {
+func NewDispatchService(dispatchTx DispatchTx, locator DeviceLocator, signals SignalPublisher, deliveries DeliveryScheduler, log *zap.Logger) *DispatchService {
+	return &DispatchService{dispatchTx: dispatchTx, locator: locator, signals: signals, deliveries: deliveries, log: log.Named("dispatch-service")}
+}
+
+// RunPass — один проход распределения по всему парку аккаунта (стадия 1, §7) и раздача
+// заявок на доставку. Вызывает воркер задач; ошибка означает, что проход не состоялся и
+// его нужно повторить. Неудача доставки ошибкой прохода не является: выдача уже
+// зафиксирована, а недоставленное пересмотрит следующий проход (§6).
+func (s *DispatchService) RunPass(ctx context.Context, userID uuid.UUID) error {
+	assignments, err := s.runPass(ctx, userID)
+	if err != nil {
+		return err
+	}
+	// Вне лока намеренно: под ним разрешены только выборка, подсчёт мест и фиксация (§7).
+	s.deliver(ctx, assignments)
+	return nil
+}
+
+func (s *DispatchService) runPass(ctx context.Context, userID uuid.UUID) ([]assignment, error) {
 	var out []assignment
 	err := s.dispatchTx.WithUserLock(ctx, userID, func(st DispatchStore) error {
 		candidates, err := st.Candidates(ctx, userID)
@@ -83,7 +98,7 @@ func (s *SmsService) runPass(ctx context.Context, userID uuid.UUID) ([]assignmen
 // телефон забился бы доверху, и до второго очередь дошла бы только после него — вместо
 // обещанных §3 «А, Б, В, А, Б» получится «А, А, А, А». Цикл по SMS даёт заодно FIFO по
 // всему аккаунту вместо FIFO отдельно внутри каждого телефона.
-func (s *SmsService) assign(
+func (s *DispatchService) assign(
 	ctx context.Context,
 	st DispatchStore,
 	b balancer.Balancer,
@@ -261,111 +276,34 @@ func candidateByID(candidates []*entity.Device, id *uuid.UUID) *entity.Device {
 	return nil
 }
 
-// deliver — стадия 3 (§7) для тех устройств, чьи сокеты держит этот инстанс, и стадия 2
-// для остальных. Идёт уже вне лока: под ним разрешены только выборка, подсчёт мест и
-// фиксация, без сетевых вызовов.
-func (s *SmsService) deliver(ctx context.Context, assignments []assignment) {
-	remote := make(map[uuid.UUID]struct{})
+// deliver — стадия 2 (§7): сообщает, что за устройством зафиксирована выдача. В сокет
+// не пишет — запись с дедлайном в 10 секунд заняла бы воркера проходов, и несколько
+// медленных телефонов остановили бы балансировку всего инстанса.
+//
+// Одна заявка или нотификация на устройство, а не на SMS: обе несут только device_id, и
+// исполнитель заберёт весь хвост этого телефона одной выборкой (DeliverToDevice).
+func (s *DispatchService) deliver(ctx context.Context, assignments []assignment) {
+	seen := make(map[uuid.UUID]struct{}, len(assignments))
 	for _, a := range assignments {
-		if _, local := s.locator.Get(a.deviceID); local {
-			s.hand(ctx, a.deviceID, a.sms)
+		if _, dup := seen[a.deviceID]; dup {
 			continue
 		}
-		remote[a.deviceID] = struct{}{}
-	}
-	// Одна нотификация на устройство, а не на SMS: сигнал несёт только device_id, и
-	// владелец всё равно заберёт весь хвост этого телефона одной выборкой.
-	for deviceID := range remote {
-		if err := s.signals.Publish(ctx, SignalDispatch, deviceID); err != nil {
+		seen[a.deviceID] = struct{}{}
+
+		if _, local := s.locator.Get(a.deviceID); local {
+			s.deliveries.Trigger(a.deviceID)
+			continue
+		}
+		if err := s.signals.Publish(ctx, SignalDispatch, a.deviceID); err != nil {
 			s.log.Error("publish dispatch signal failed",
-				zap.String("device_id", deviceID.String()), zap.Error(err))
+				zap.String("device_id", a.deviceID.String()), zap.Error(err))
 		}
 	}
 }
 
-// DeliverToDevice — исполнение сигнала dispatch на инстансе-владельце. Выдача уже
-// зафиксирована стадией 1, поэтому ни лока, ни повторного подбора здесь нет: только
-// пометка и запись в сокет. Не владеет сокетом — молча выходит: сигнал широковещательный,
-// и «это не про меня» — штатный исход для всех, кроме одного.
-func (s *SmsService) DeliverToDevice(ctx context.Context, deviceID uuid.UUID) {
-	if _, local := s.locator.Get(deviceID); !local {
-		return
-	}
-	list, err := s.smsRepo.FindClaimedUnhandedForDevice(ctx, deviceID)
-	if err != nil {
-		s.log.Error("find claimed sms failed",
-			zap.String("device_id", deviceID.String()), zap.Error(err))
-		return
-	}
-	for _, sms := range list {
-		s.hand(ctx, deviceID, sms)
-	}
-}
-
-// hand — пометка ставится ДО записи в сокет и снимается, если запись не удалась (§7).
-// Порядок «сначала пометка, потом запись» закрывает окно, в котором параллельный проход
-// увидел бы handed_at IS NULL и отдал SMS другому телефону, — и смещает все сбои в
-// безопасную сторону: падение между пометкой и записью даёт задержку (SMS ждёт телефон,
-// который её не получал, до реконнекта), а не дубль.
-func (s *SmsService) hand(ctx context.Context, deviceID uuid.UUID, sms *entity.Sms) {
-	marked, err := s.smsRepo.MarkHanded(ctx, sms.ID, deviceID)
-	if err != nil {
-		s.log.Error("mark handed failed", zap.String("sms_id", sms.ID.String()), zap.Error(err))
-		return
-	}
-	if !marked {
-		// Пометку успел поставить кто-то другой — значит и в сокет пишет он.
-		// Задвоения быть не может: сокет телефона существует в одном экземпляре (§7).
-		return
-	}
-
-	if err := s.sender.SendSmsTask(deviceID, sms); err != nil {
-		s.log.Warn("send task:send_sms failed, releasing handed_at",
-			zap.String("sms_id", sms.ID.String()),
-			zap.String("device_id", deviceID.String()),
-			zap.Error(err))
-		if err := s.smsRepo.UnmarkHanded(ctx, sms.ID, deviceID); err != nil {
-			s.log.Error("unmark handed failed", zap.String("sms_id", sms.ID.String()), zap.Error(err))
-		}
-		return
-	}
-	s.log.Info("task:send_sms sent",
-		zap.String("sms_id", sms.ID.String()), zap.String("device_id", deviceID.String()))
-}
-
-// DispatchForDevice — вход для триггеров, у которых устройство известно (3 и 5, §5).
-// Сначала переотправка задач с проставленным handed_at, потом обычный проход по парку.
-//
-// Порядок — вопрос FIFO, а не корректности: старые задачи созданы раньше новых, логично
-// отдать их первыми. На гейт он не влияет — непереотправленные задачи и так считаются
-// занимающими места (§2), поэтому число свободных мест одинаково в любом порядке.
-//
-// Проход идёт по всему парку, а не по одному устройству: полный проход — надмножество
-// узкого (см. «Сознательное отступление от §7» в шапке плана).
-func (s *SmsService) DispatchForDevice(ctx context.Context, device *entity.Device) {
-	if device.UserID == nil {
-		return // отвязано: новых задач не даём, только дослать статус уже взятого (§19)
-	}
-	s.resendHanded(ctx, device.ID)
-	s.DispatchForUser(ctx, *device.UserID)
-}
-
-// resendHanded — привязано только к триггеру 3 (WS-подключение): это единственный момент,
-// когда телефон переходит из офлайна в онлайн. Выдача не переигрывается — assigned_device_id
-// уже стоит, шлётся только task:send_sms (§8).
-func (s *SmsService) resendHanded(ctx context.Context, deviceID uuid.UUID) {
-	handed, err := s.smsRepo.FindHandedForDevice(ctx, deviceID)
-	if err != nil {
-		s.log.Error("find handed sms failed", zap.String("device_id", deviceID.String()), zap.Error(err))
-		return
-	}
-	for _, sms := range handed {
-		if err := s.sender.SendSmsTask(deviceID, sms); err != nil {
-			// handed_at не снимаем: телефон, возможно, задачу уже получил в прошлый раз,
-			// и вернуть её в общий подбор значило бы рискнуть дублем (§16).
-			s.log.Warn("resend task:send_sms failed",
-				zap.String("sms_id", sms.ID.String()), zap.Error(err))
-			return // порядок FIFO важнее — на первой же неудаче останавливаемся
-		}
-	}
+// ScheduleDelivery — вход для сигнала dispatch: соседний инстанс зафиксировал выдачу за
+// устройством и не нашёл его сокет у себя. «Моё ли это устройство» здесь не проверяется —
+// это делает DeliveryService.DeliverToDevice, одним обращением к реестру сокетов.
+func (s *DispatchService) ScheduleDelivery(deviceID uuid.UUID) {
+	s.deliveries.Trigger(deviceID)
 }

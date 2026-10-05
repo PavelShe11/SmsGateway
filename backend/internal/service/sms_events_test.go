@@ -50,7 +50,7 @@ func (f *fakeSmsRepoForDelete) Delete(ctx context.Context, id, userID uuid.UUID)
 
 func TestDelete_PublishesSmsEventOnSuccess(t *testing.T) {
 	events := &spyEventPublisher{}
-	svc := NewSmsService(&fakeSmsRepoForDelete{}, nil, nil, nil, nil, nil, nil, events, nil, zap.NewNop())
+	svc := NewSmsService(&fakeSmsRepoForDelete{}, nil, nil, nil, events, nil, nil, zap.NewNop())
 	userID := uuid.New()
 
 	if err := svc.Delete(context.Background(), uuid.New(), userID); err != nil {
@@ -63,7 +63,7 @@ func TestDelete_PublishesSmsEventOnSuccess(t *testing.T) {
 
 func TestDelete_DoesNotPublishOnRepoError(t *testing.T) {
 	events := &spyEventPublisher{}
-	svc := NewSmsService(&fakeSmsRepoForDelete{err: errors.New("db down")}, nil, nil, nil, nil, nil, nil, events, nil, zap.NewNop())
+	svc := NewSmsService(&fakeSmsRepoForDelete{err: errors.New("db down")}, nil, nil, nil, events, nil, nil, zap.NewNop())
 
 	if err := svc.Delete(context.Background(), uuid.New(), uuid.New()); err == nil {
 		t.Fatal("expected error to propagate")
@@ -83,7 +83,7 @@ func (f *fakeSmsRepoForBatch) CreateIncomingBatch(ctx context.Context, userID, d
 
 func TestCreateIncomingBatch_PublishesOnceRegardlessOfItemCount(t *testing.T) {
 	events := &spyEventPublisher{}
-	svc := NewSmsService(&fakeSmsRepoForBatch{}, nil, nil, nil, nil, nil, nil, events, nil, zap.NewNop())
+	svc := NewSmsService(&fakeSmsRepoForBatch{}, nil, nil, nil, events, nil, nil, zap.NewNop())
 	userID := uuid.New()
 	items := make([]IncomingItem, 50)
 

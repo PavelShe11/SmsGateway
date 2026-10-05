@@ -27,10 +27,6 @@ type SmsServiceInterface interface {
 	CountByStatus(ctx context.Context, userID uuid.UUID) (map[string]int64, error)
 }
 
-/*
-TODO: Убрать ws.Hab из handler - зивисимости объявляются не в виде конкртеных реализаций а в виде интерфейсов.
-*/
-
 // SimClaimer резолвит SIM устройства по снимку, присланному вместе с входящей SMS
 // (claim/reject/upsert — та же бизнес-логика, что и у heartbeat-синка, см. DeviceService).
 type SimClaimer interface {

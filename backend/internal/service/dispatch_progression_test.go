@@ -1,7 +1,6 @@
 package service
 
 import (
-	"context"
 	"testing"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/service/balancer"
@@ -19,9 +18,9 @@ func TestRunPass_RevisableSmsDoesNotEatFreeSlotBudget(t *testing.T) {
 		store.addRevisableSms("А")
 	}
 	store.deviceByName("А").queue = 20 // те же 20 SMS занимают места (§2)
-	svc := newTestSmsService(store)
+	svc := newTestDispatchService(store)
 
-	svc.DispatchForUser(context.Background(), store.userID)
+	mustRunPass(t, svc, store.userID)
 
 	if n := len(store.assigned); n != 20 {
 		t.Fatalf("недосланные SMS уже держат свои места — переразложить нужно все 20, got %d (LIMIT = %d)", n, store.limitAsked)
@@ -35,9 +34,9 @@ func TestRunPass_FullDeviceStillRepicksItsOwnUnhandedSms(t *testing.T) {
 	store := newFakeStore(devicesWithCapacity(map[string]int32{"А": 1}), nil, balancer.LeastLoaded)
 	store.addRevisableSms("А")
 	store.deviceByName("А").queue = 1 // она же и занимает единственное место
-	svc := newTestSmsService(store)
+	svc := newTestDispatchService(store)
 
-	svc.DispatchForUser(context.Background(), store.userID)
+	mustRunPass(t, svc, store.userID)
 
 	if got := store.assignedNames(); got != "А" {
 		t.Fatalf("своя недосланная задача должна переразложиться на тот же телефон, got %q", got)

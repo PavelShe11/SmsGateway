@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
-	"github.com/PavelShe11/SmsGateway/backend/internal/service/balancer"
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 )
@@ -109,8 +108,12 @@ func (s *handSender) SendSmsTask(_ uuid.UUID, sms *entity.Sms) error {
 	return nil
 }
 
-func newHandTestService(repo SmsRepository, sender SmsSender) *SmsService {
-	return NewSmsService(repo, nil, sender, nil, nil, nil, nil, noopEventPublisher{}, nil, zap.NewNop())
+func newHandTestService(repo SmsRepository, sender SmsSender) *DeliveryService {
+	return NewDeliveryService(repo, nil, sender, zap.NewNop())
+}
+
+func newResendTestService(repo SmsRepository, sender SmsSender) *SmsService {
+	return NewSmsService(repo, sender, nil, nil, noopEventPublisher{}, nil, nil, zap.NewNop())
 }
 
 // --- hand: тесты ---
@@ -186,7 +189,7 @@ func TestResendHanded_SendsEveryHandedTask(t *testing.T) {
 	repo := newHandRepo()
 	repo.handed = []*entity.Sms{{ID: uuid.New()}, {ID: uuid.New()}}
 	sender := &handSender{}
-	svc := newHandTestService(repo, sender)
+	svc := newResendTestService(repo, sender)
 
 	svc.resendHanded(context.Background(), uuid.New())
 
@@ -200,7 +203,7 @@ func TestResendHanded_StopsOnFirstFailure(t *testing.T) {
 	repo := newHandRepo()
 	repo.handed = []*entity.Sms{{ID: uuid.New()}, {ID: uuid.New()}, {ID: uuid.New()}}
 	sender := &handSender{failAt: 2}
-	svc := newHandTestService(repo, sender)
+	svc := newResendTestService(repo, sender)
 
 	svc.resendHanded(context.Background(), uuid.New())
 
@@ -214,7 +217,7 @@ func TestResendHanded_StopsOnFirstFailure(t *testing.T) {
 func TestResendHanded_KeepsMarkOnFailure(t *testing.T) {
 	repo := newHandRepo()
 	repo.handed = []*entity.Sms{{ID: uuid.New()}}
-	svc := newHandTestService(repo, &handSender{fail: true})
+	svc := newResendTestService(repo, &handSender{fail: true})
 
 	svc.resendHanded(context.Background(), uuid.New())
 
@@ -225,40 +228,12 @@ func TestResendHanded_KeepsMarkOnFailure(t *testing.T) {
 
 // --- DispatchForDevice: тесты ---
 
-// passStore — минимальный DispatchStore+DispatchTx: для этого теста важен не подбор,
-// а сам факт, что до прохода дошло, и МОМЕНТ этого факта относительно переотправки.
-// Candidates отдаёт пустой список — runPass выходит сразу же после записи события.
-type passStore struct{ order *callOrder }
+// orderTasks — фейковый DispatchTaskEnqueuer, пишущий в общий журнал: тесту важен МОМЕНТ
+// постановки задачи на проход относительно переотправки.
+type orderTasks struct{ order *callOrder }
 
-func (s *passStore) WithUserLock(_ context.Context, _ uuid.UUID, fn func(DispatchStore) error) error {
-	return fn(s)
-}
-func (s *passStore) Candidates(context.Context, uuid.UUID) ([]*entity.Device, error) {
-	if s.order != nil {
-		s.order.record("pass")
-	}
-	return nil, nil
-}
-func (s *passStore) PendingQueue(context.Context, uuid.UUID, int32) ([]*PendingSms, error) {
-	return nil, nil
-}
-func (s *passStore) Claim(context.Context, uuid.UUID, uuid.UUID) (bool, error) { return false, nil }
-func (s *passStore) Strategy(context.Context, uuid.UUID) (string, error)       { return "", nil }
-
-func (s *passStore) LoadRotation(context.Context, uuid.UUID) (balancer.Rotation, error) {
-	return balancer.Rotation{}, nil
-}
-func (s *passStore) SaveRotation(context.Context, uuid.UUID, balancer.Rotation) error { return nil }
-func (s *passStore) LoadNativeWeight(context.Context, uuid.UUID) (balancer.NativeWeight, error) {
-	return balancer.NativeWeight{}, nil
-}
-func (s *passStore) SaveNativeWeight(context.Context, uuid.UUID, balancer.NativeWeight) error {
-	return nil
-}
-func (s *passStore) LoadSmoothWeights(context.Context, uuid.UUID) (balancer.SmoothWeights, error) {
-	return nil, nil
-}
-func (s *passStore) SaveSmoothWeights(context.Context, uuid.UUID, balancer.SmoothWeights) error {
+func (o *orderTasks) Enqueue(context.Context, uuid.UUID) error {
+	o.order.record("enqueue")
 	return nil
 }
 
@@ -269,13 +244,12 @@ func TestDispatchForDevice_ResendsBeforeNewPass(t *testing.T) {
 	handed := &entity.Sms{ID: uuid.New()}
 	repo.handed = []*entity.Sms{handed}
 	sender := &handSender{order: order}
-	store := &passStore{order: order}
 	userID := uuid.New()
-	svc := NewSmsService(repo, nil, sender, nil, nil, store, nil, noopEventPublisher{}, nil, zap.NewNop())
+	svc := NewSmsService(repo, sender, nil, nil, noopEventPublisher{}, nil, &orderTasks{order: order}, zap.NewNop())
 
 	svc.DispatchForDevice(context.Background(), &entity.Device{ID: uuid.New(), UserID: &userID})
 
-	want := []string{"send:" + handed.ID.String(), "pass"}
+	want := []string{"send:" + handed.ID.String(), "enqueue"}
 	if !reflect.DeepEqual(order.calls, want) {
 		t.Fatalf("переотправка должна идти до подбора новых SMS, got %v", order.calls)
 	}
@@ -287,8 +261,8 @@ func TestDispatchForDevice_UnboundGetsNothing(t *testing.T) {
 	repo := newHandRepo()
 	repo.handed = []*entity.Sms{{ID: uuid.New()}} // будь путь открыт — было бы что слать
 	sender := &handSender{}
-	store := &passStore{}
-	svc := NewSmsService(repo, nil, sender, nil, nil, store, nil, noopEventPublisher{}, nil, zap.NewNop())
+	tasks := &spyTasks{}
+	svc := NewSmsService(repo, sender, nil, nil, noopEventPublisher{}, nil, tasks, zap.NewNop())
 
 	svc.DispatchForDevice(context.Background(), &entity.Device{ID: uuid.New(), UserID: nil})
 
@@ -297,5 +271,8 @@ func TestDispatchForDevice_UnboundGetsNothing(t *testing.T) {
 	}
 	if repo.findHandedN != 0 {
 		t.Fatal("для отвязанного устройства resendHanded не должен вызываться")
+	}
+	if tasks.calls != 0 {
+		t.Fatal("для отвязанного устройства задача на проход ставиться не должна")
 	}
 }

@@ -127,6 +127,18 @@ type DeviceSetting struct {
 	CreatedAt      time.Time     `json:"created_at"`
 }
 
+type DispatchTask struct {
+	ID            uuid.UUID      `json:"id"`
+	UserID        uuid.UUID      `json:"user_id"`
+	Status        string         `json:"status"`
+	Attempts      int32          `json:"attempts"`
+	NextAttemptAt time.Time      `json:"next_attempt_at"`
+	LeaseUntil    sql.NullTime   `json:"lease_until"`
+	LastError     sql.NullString `json:"last_error"`
+	CreatedAt     time.Time      `json:"created_at"`
+	FailedAt      sql.NullTime   `json:"failed_at"`
+}
+
 type Instance struct {
 	ID         string    `json:"id"`
 	LastSeenAt time.Time `json:"last_seen_at"`

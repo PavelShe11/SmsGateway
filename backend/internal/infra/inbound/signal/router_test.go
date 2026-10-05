@@ -22,10 +22,11 @@ func (s *spyReconnector) SendReconnectCommand(id uuid.UUID) bool {
 	return true
 }
 
-// spyDeliverer — фейк SmsDeliverer: запоминает, за каким устройством пришёл dispatch.
+// spyDeliverer — фейк DeliveryScheduler: запоминает, по какому устройству dispatch
+// превратился в заявку на доставку.
 type spyDeliverer struct{ delivered []uuid.UUID }
 
-func (s *spyDeliverer) DeliverToDevice(_ context.Context, deviceID uuid.UUID) {
+func (s *spyDeliverer) ScheduleDelivery(deviceID uuid.UUID) {
 	s.delivered = append(s.delivered, deviceID)
 }
 
@@ -38,7 +39,7 @@ func (s *spyDevicePusher) PushConfig(_ context.Context, deviceID uuid.UUID) {
 
 func TestRouter_RoutesKickAndReconnect(t *testing.T) {
 	hub, sender, sms, devices := &spyHub{}, &spyReconnector{}, &spyDeliverer{}, &spyDevicePusher{}
-	r := NewRouter(RouterDeps{Hub: hub, Sender: sender, Sms: sms, Devices: devices, Log: zap.NewNop()})
+	r := NewRouter(RouterDeps{Hub: hub, Sender: sender, Deliveries: sms, Devices: devices, Log: zap.NewNop()})
 	deviceID := uuid.New()
 
 	send := func(kind string) {
@@ -80,7 +81,7 @@ func TestRouter_IgnoresUnknownKind(t *testing.T) {
 
 func TestRouter_SkipsInvalidPayload(t *testing.T) {
 	hub := &spyHub{}
-	r := NewRouter(RouterDeps{Hub: hub, Sender: &spyReconnector{}, Sms: &spyDeliverer{}, Devices: &spyDevicePusher{}, Log: zap.NewNop()})
+	r := NewRouter(RouterDeps{Hub: hub, Sender: &spyReconnector{}, Deliveries: &spyDeliverer{}, Devices: &spyDevicePusher{}, Log: zap.NewNop()})
 
 	r.Handle(context.Background(), []byte("not json"))
 
