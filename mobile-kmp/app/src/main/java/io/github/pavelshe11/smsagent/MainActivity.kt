@@ -15,7 +15,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -43,7 +42,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        root.handleIntent(intent)
+        // root создаётся асинхронно в onCreate; если интент пришёл раньше, его подхватит корутина через getIntent()
+        setIntent(intent)
+        if (::root.isInitialized) root.handleIntent(intent)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -54,12 +55,11 @@ class MainActivity : ComponentActivity() {
         var isReady by mutableStateOf(false)
         splashScreen.setKeepOnScreenCondition { !isReady }
 
-        val originalIntent = intent
-
         lifecycleScope.launch {
-            val navConfig = if (appGraph.storage.activeUserId.first().isNullOrEmpty()) Bind else Main
+            val navConfig =
+                if (appGraph.storage.activeUserId.first().isNullOrEmpty()) Bind else Main
             root = createRoot(navConfig = navConfig)
-            root.handleIntent(originalIntent)
+            root.handleIntent(intent)
             isReady = true
         }
 
@@ -103,16 +103,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun createRoot(navConfig: RootComponent.Config = Bind) = appGraph.rootComponentFactory.create(
-        componentContext = defaultComponentContext(),
-        onExitRequested = {
-            val now = System.currentTimeMillis()
-            if (now - lastBackPressTime < 1500L) finish()
-            else {
-                lastBackPressTime = now
-                Toast.makeText(this, "Повторите чтобы выйти", Toast.LENGTH_SHORT).show()
-            }
-        },
-        navConfig = navConfig,
-    )
+    private fun createRoot(navConfig: RootComponent.Config = Bind) =
+        appGraph.rootComponentFactory.create(
+            componentContext = defaultComponentContext(),
+            onExitRequested = {
+                val now = System.currentTimeMillis()
+                if (now - lastBackPressTime < 1500L) finish()
+                else {
+                    lastBackPressTime = now
+                    Toast.makeText(this, "Повторите чтобы выйти", Toast.LENGTH_SHORT).show()
+                }
+            },
+            navConfig = navConfig,
+        )
 }

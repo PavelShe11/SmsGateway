@@ -9,6 +9,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -325,7 +327,7 @@ private fun UnbindSection(onConfirm: () -> Unit) {
             border = BorderStroke(1.dp, Error),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = Error),
         ) {
-            LogoutIcon(size = 18.dp, color = Error)
+            Icon(Icons.Filled.LinkOff, contentDescription = null, tint = Error, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text("Отвязать устройство", fontSize = 15.sp, fontWeight = FontWeight.W700)
         }
@@ -374,7 +376,7 @@ private fun UnbindConfirmSheet(onCancel: () -> Unit, onConfirm: () -> Unit) {
                     .background(Error.copy(alpha = 0.12f)),
                 contentAlignment = Alignment.Center,
             ) {
-                LogoutIcon(size = 26.dp, color = Error)
+                Icon(Icons.Filled.LinkOff, contentDescription = null, tint = Error, modifier = Modifier.size(26.dp))
             }
             Spacer(Modifier.height(14.dp))
             Text(
@@ -386,7 +388,7 @@ private fun UnbindConfirmSheet(onCancel: () -> Unit, onConfirm: () -> Unit) {
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                "Устройство будет отвязано от веб-панели. Незаконченные SMS не будут отправлены.",
+                "Устройство будет отвязано от аккаунта. Не отправленные SMS всё равно будут отправлены и синхронизированы с сервером",
                 fontSize = 14.sp,
                 color = TextSecondary,
                 lineHeight = 22.sp,
