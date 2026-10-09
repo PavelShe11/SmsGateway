@@ -67,6 +67,11 @@ func NewAuthService(
 	}
 }
 
+const (
+	sessionTTL          = 30 * 24 * time.Hour
+	sessionRefreshEvery = time.Hour
+)
+
 func (s *AuthService) SendCode(ctx context.Context, email string) (time.Time, error) {
 	s.log.Info("sending OTP code", zap.String("email", email))
 
@@ -151,7 +156,7 @@ func (s *AuthService) VerifyCode(ctx context.Context, email, code string) (strin
 	}
 
 	tokenHash := HashSHA256(token)
-	expiresAt := time.Now().Add(30 * 24 * time.Hour)
+	expiresAt := time.Now().Add(sessionTTL)
 
 	if _, err := s.sessionRepo.Create(ctx, user.ID, tokenHash, expiresAt); err != nil {
 		s.log.Error("failed to create session", zap.String("email", email), zap.Error(err))
@@ -186,8 +191,16 @@ func (s *AuthService) ValidateSession(ctx context.Context, sessionToken string) 
 		return nil, apperr.ErrSessionExpired
 	}
 
-	newExpiry := time.Now().Add(30 * 24 * time.Hour)
-	_ = s.sessionRepo.UpdateExpiry(ctx, sess.ID, newExpiry)
+	// Продление — вне запроса и не чаще раза в sessionRefreshEvery: скользящему окну в
+	// 30 дней точность до запроса не нужна, а UPDATE с коммитом на каждом обращении
+	// панели — это запись в WAL в горячем пути авторизации.
+	if time.Until(sess.ExpiresAt) < sessionTTL-sessionRefreshEvery {
+		go func() {
+			if err := s.sessionRepo.UpdateExpiry(context.Background(), sess.ID, time.Now().Add(sessionTTL)); err != nil {
+				s.log.Warn("update session expiry failed", zap.Error(err))
+			}
+		}()
+	}
 
 	return sess, nil
 }
