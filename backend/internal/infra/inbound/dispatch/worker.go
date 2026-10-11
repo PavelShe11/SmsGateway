@@ -85,15 +85,14 @@ func NewWorker(store TaskStore, runner PassRunner, log *zap.Logger) *Worker {
 	return w
 }
 
-// Enqueue ставит задачу и будит воркеры этого инстанса: обычный путь от триггера до
-// прохода не ждёт тикера.
+// Enqueue только вставляет задачу и воркеры не будит: вызывающий может быть внутри
+// транзакции, а до её коммита задача никому не видна. Будит Wake — после коммита.
 func (w *Worker) Enqueue(ctx context.Context, userID uuid.UUID) error {
-	if err := w.store.Enqueue(ctx, userID); err != nil {
-		return err
-	}
-	w.nudge()
-	return nil
+	return w.store.Enqueue(ctx, userID)
 }
+
+// Wake будит воркеры этого инстанса: обычный путь от триггера до прохода не ждёт тикера.
+func (w *Worker) Wake() { w.nudge() }
 
 func (w *Worker) nudge() {
 	select {

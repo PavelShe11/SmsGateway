@@ -309,11 +309,12 @@ func TestUpdateSmsDeviceTook_FirstReportRequiresAssignment(t *testing.T) {
 
 	report := func(deviceID uuid.UUID) {
 		t.Helper()
-		if err := q.UpdateSmsDeviceTook(context.Background(), sqlcdb.UpdateSmsDeviceTookParams{
+		// Ноль строк — штатный отказ: SMS этому устройству не выдана.
+		if _, err := q.UpdateSmsDeviceTook(context.Background(), sqlcdb.UpdateSmsDeviceTookParams{
 			DeviceTookID: uuid.NullUUID{UUID: deviceID, Valid: true},
 			Status:       "processing",
 			ID:           smsID,
-		}); err != nil {
+		}); err != nil && !errors.Is(err, sql.ErrNoRows) {
 			t.Fatalf("update device took: %v", err)
 		}
 	}

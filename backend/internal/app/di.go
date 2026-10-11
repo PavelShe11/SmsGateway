@@ -22,14 +22,16 @@ import (
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/webhook"
 	"github.com/PavelShe11/SmsGateway/backend/internal/service"
 	"github.com/PavelShe11/SmsGateway/backend/utils/logger"
+	"github.com/avito-tech/go-transaction-manager/trm/v2/manager"
 	"github.com/jmoiron/sqlx"
 	"go.uber.org/zap"
 )
 
 type diContainer struct {
-	cfg *config.Config
-	log *zap.Logger
-	db  *sqlx.DB
+	cfg       *config.Config
+	log       *zap.Logger
+	db        *sqlx.DB
+	txManager *manager.Manager
 
 	userRepo            *repo.UserRepo
 	otpRepo             *repo.OtpRepo
@@ -142,100 +144,112 @@ func (d *diContainer) DB() *sqlx.DB {
 
 // ── Репозитории ──────────────────────────────────────────────────────────────
 
+// TxDB — соединение для репозиториев: внутри tx.Do это транзакция из контекста, вне — пул.
+func (d *diContainer) TxDB() postgres.TxDB {
+	return postgres.NewTxDB(d.DB().DB)
+}
+
+func (d *diContainer) TxManager() *manager.Manager {
+	if d.txManager == nil {
+		d.txManager = postgres.NewTxManager(d.DB().DB)
+	}
+	return d.txManager
+}
+
 func (d *diContainer) UserRepo() *repo.UserRepo {
 	if d.userRepo == nil {
-		d.userRepo = repo.NewUserRepo(d.DB())
+		d.userRepo = repo.NewUserRepo(d.TxDB())
 	}
 	return d.userRepo
 }
 
 func (d *diContainer) OtpRepo() *repo.OtpRepo {
 	if d.otpRepo == nil {
-		d.otpRepo = repo.NewOtpRepo(d.DB())
+		d.otpRepo = repo.NewOtpRepo(d.TxDB())
 	}
 	return d.otpRepo
 }
 
 func (d *diContainer) SessionRepo() *repo.SessionRepo {
 	if d.sessionRepo == nil {
-		d.sessionRepo = repo.NewSessionRepo(d.DB())
+		d.sessionRepo = repo.NewSessionRepo(d.TxDB())
 	}
 	return d.sessionRepo
 }
 
 func (d *diContainer) SmsRepo() *repo.SmsRepo {
 	if d.smsRepo == nil {
-		d.smsRepo = repo.NewSmsRepo(d.DB())
+		d.smsRepo = repo.NewSmsRepo(d.TxDB())
 	}
 	return d.smsRepo
 }
 
 func (d *diContainer) SimRepo() *repo.SimRepo {
 	if d.simRepo == nil {
-		d.simRepo = repo.NewSimRepo(d.DB())
+		d.simRepo = repo.NewSimRepo(d.TxDB())
 	}
 	return d.simRepo
 }
 
 func (d *diContainer) ApiKeyRepo() *repo.ApiKeyRepo {
 	if d.apiKeyRepo == nil {
-		d.apiKeyRepo = repo.NewApiKeyRepo(d.DB())
+		d.apiKeyRepo = repo.NewApiKeyRepo(d.TxDB())
 	}
 	return d.apiKeyRepo
 }
 
 func (d *diContainer) DeviceRepo() *repo.DeviceRepo {
 	if d.deviceRepo == nil {
-		d.deviceRepo = repo.NewDeviceRepo(d.DB())
+		d.deviceRepo = repo.NewDeviceRepo(d.TxDB())
 	}
 	return d.deviceRepo
 }
 
 func (d *diContainer) BindingSessionRepo() *repo.BindingSessionRepo {
 	if d.bindingSessionRepo == nil {
-		d.bindingSessionRepo = repo.NewBindingSessionRepo(d.DB())
+		d.bindingSessionRepo = repo.NewBindingSessionRepo(d.TxDB())
 	}
 	return d.bindingSessionRepo
 }
 
 func (d *diContainer) DeviceSessionRepo() *repo.DeviceSessionRepo {
 	if d.deviceSessionRepo == nil {
-		d.deviceSessionRepo = repo.NewDeviceSessionRepo(d.DB())
+		d.deviceSessionRepo = repo.NewDeviceSessionRepo(d.TxDB())
 	}
 	return d.deviceSessionRepo
 }
 
 func (d *diContainer) DispatchRepo() *repo.DispatchRepo {
 	if d.dispatchRepo == nil {
-		d.dispatchRepo = repo.NewDispatchRepo(d.DB())
+		d.dispatchRepo = repo.NewDispatchRepo(d.TxDB())
 	}
 	return d.dispatchRepo
 }
 
 func (d *diContainer) DispatchTaskRepo() *repo.DispatchTaskRepo {
 	if d.dispatchTaskRepo == nil {
-		d.dispatchTaskRepo = repo.NewDispatchTaskRepo(d.DB())
+		d.dispatchTaskRepo = repo.NewDispatchTaskRepo(d.TxDB())
 	}
 	return d.dispatchTaskRepo
 }
 
 func (d *diContainer) InstanceRepo() *repo.InstanceRepo {
 	if d.instanceRepo == nil {
-		d.instanceRepo = repo.NewInstanceRepo(d.DB())
+		d.instanceRepo = repo.NewInstanceRepo(d.TxDB())
 	}
 	return d.instanceRepo
 }
 
 func (d *diContainer) WebhookRepo() *repo.WebhookRepo {
 	if d.webhookRepo == nil {
-		d.webhookRepo = repo.NewWebhookRepo(d.DB())
+		d.webhookRepo = repo.NewWebhookRepo(d.TxDB())
 	}
 	return d.webhookRepo
 }
 
 func (d *diContainer) WebhookDeliveryRepo() *repo.WebhookDeliveryRepo {
 	if d.webhookDeliveryRepo == nil {
-		d.webhookDeliveryRepo = repo.NewWebhookDeliveryRepo(d.DB())
+		d.webhookDeliveryRepo = repo.NewWebhookDeliveryRepo(d.TxDB())
 	}
 	return d.webhookDeliveryRepo
 }
@@ -353,7 +367,7 @@ func (d *diContainer) UserEventListener() *signal.Listener {
 
 func (d *diContainer) WebhookEnqueuer() *postgres.WebhookEnqueuer {
 	if d.webhookEnqueuer == nil {
-		d.webhookEnqueuer = postgres.NewWebhookEnqueuer(d.DB())
+		d.webhookEnqueuer = postgres.NewWebhookEnqueuer(d.TxDB())
 	}
 	return d.webhookEnqueuer
 }
@@ -376,6 +390,7 @@ func (d *diContainer) AuthService() *service.AuthService {
 func (d *diContainer) SmsService() *service.SmsService {
 	if d.smsService == nil {
 		d.smsService = service.NewSmsService(
+			d.TxManager(),
 			d.SmsRepo(),
 			d.WsSender(),
 			d.SimRepo(),
@@ -391,6 +406,7 @@ func (d *diContainer) SmsService() *service.SmsService {
 func (d *diContainer) DispatchService() *service.DispatchService {
 	if d.dispatchService == nil {
 		d.dispatchService = service.NewDispatchService(
+			d.TxManager(),
 			d.DispatchRepo(),
 			d.WsController(),
 			d.SignalPublisher(),

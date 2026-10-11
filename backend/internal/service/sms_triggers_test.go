@@ -14,8 +14,11 @@ import (
 // адресат. Раскладку (стадия 1) проверяет dispatch_test.go через RunPass.
 type spyTasks struct {
 	calls      int
+	wakes      int
 	lastUserID uuid.UUID
 }
+
+func (s *spyTasks) Wake() { s.wakes++ }
 
 func (s *spyTasks) Enqueue(_ context.Context, userID uuid.UUID) error {
 	s.calls++
@@ -36,7 +39,7 @@ func (f *fakeSmsRepoCreate) Create(_ context.Context, sms *entity.Sms) (*entity.
 // отправителя.
 func TestSend_DispatchesForUser(t *testing.T) {
 	spy := &spyTasks{}
-	svc := NewSmsService(&fakeSmsRepoCreate{}, noopSender{}, nil, nil, noopEventPublisher{}, nil, spy, zap.NewNop())
+	svc := NewSmsService(passTx{}, &fakeSmsRepoCreate{}, noopSender{}, nil, nil, noopEventPublisher{}, nil, spy, zap.NewNop())
 	userID := uuid.New()
 
 	if _, err := svc.Send(context.Background(), userID, "hi", "+79990000000", nil, nil, nil); err != nil {
@@ -63,7 +66,7 @@ func triggerFixture(fromStatus entity.SmsStatus) (svc *SmsService, spy *spyTasks
 	repo := &fakeSmsRepoForUpdateTook{sms: &entity.Sms{ID: smsID, Status: fromStatus}}
 	deviceLookup := &fakeDeviceLookup{owners: map[uuid.UUID]*uuid.UUID{deviceID: &ownerID}}
 	spy = &spyTasks{}
-	svc = NewSmsService(repo, noopSender{}, nil, deviceLookup, noopEventPublisher{}, nil, spy, zap.NewNop())
+	svc = NewSmsService(passTx{}, repo, noopSender{}, nil, deviceLookup, noopEventPublisher{}, nil, spy, zap.NewNop())
 	params = UpdateDeviceTookParams{SmsID: smsID, UserID: sessionUserID, DeviceID: deviceID}
 	return svc, spy, params, ownerID
 }

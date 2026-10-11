@@ -9,7 +9,6 @@ import (
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres/sqlcdb"
 	"github.com/PavelShe11/SmsGateway/backend/internal/service"
 	"github.com/google/uuid"
-	"github.com/jmoiron/sqlx"
 )
 
 // WebhookEnqueuer кладёт событие в очередь доставки и попутно отвечает за форму
@@ -20,10 +19,10 @@ import (
 // заводится отдельная схема на вебхуки. handler-пакет сюда импортировать нельзя
 // (направление зависимостей не то), поэтому совпадение полей — на совести автора
 // правки, а не контрактного теста.
-type WebhookEnqueuer struct{ db *sqlx.DB }
+type WebhookEnqueuer struct{ q *sqlcdb.Queries }
 
-func NewWebhookEnqueuer(db *sqlx.DB) *WebhookEnqueuer {
-	return &WebhookEnqueuer{db: db}
+func NewWebhookEnqueuer(db sqlcdb.DBTX) *WebhookEnqueuer {
+	return &WebhookEnqueuer{q: sqlcdb.New(db)}
 }
 
 func (e *WebhookEnqueuer) EnqueueSms(ctx context.Context, userID uuid.UUID, event string, sms *entity.Sms) error {
@@ -35,7 +34,7 @@ func (e *WebhookEnqueuer) EnqueueSms(ctx context.Context, userID uuid.UUID, even
 	// следующий статус делает предыдущий неактуальным, и недоставленная строка с ним
 	// не должна уехать вслед за более свежей. Остальные события одноразовые.
 	if event == service.WebhookEventSmsStatus {
-		return sqlcdb.New(e.db).EnqueueSmsStatusDeliveries(ctx, sqlcdb.EnqueueSmsStatusDeliveriesParams{
+		return e.q.EnqueueSmsStatusDeliveries(ctx, sqlcdb.EnqueueSmsStatusDeliveriesParams{
 			UserID:  userID,
 			SmsID:   sms.ID.String(),
 			Payload: payload,
@@ -53,7 +52,7 @@ func (e *WebhookEnqueuer) EnqueueDevice(ctx context.Context, userID uuid.UUID, e
 }
 
 func (e *WebhookEnqueuer) enqueue(ctx context.Context, userID uuid.UUID, event string, payload []byte) error {
-	return sqlcdb.New(e.db).EnqueueWebhookDeliveries(ctx, sqlcdb.EnqueueWebhookDeliveriesParams{
+	return e.q.EnqueueWebhookDeliveries(ctx, sqlcdb.EnqueueWebhookDeliveriesParams{
 		UserID:  userID,
 		Event:   event,
 		Payload: payload,

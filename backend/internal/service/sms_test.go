@@ -26,9 +26,15 @@ type fakeSmsRepoForUpdateTook struct {
 func (f *fakeSmsRepoForUpdateTook) FindByID(ctx context.Context, id, userID uuid.UUID) (*entity.Sms, error) {
 	return f.sms, nil
 }
-func (f *fakeSmsRepoForUpdateTook) UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, simTookID *uuid.UUID, status entity.SmsStatus, errMsg *string) error {
-	return nil
+func (f *fakeSmsRepoForUpdateTook) UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, simTookID *uuid.UUID, status entity.SmsStatus, errMsg *string) (*entity.Sms, error) {
+	return f.sms, nil
 }
+
+// passTx — Transactor без транзакции: просто вызывает fn. Юнит-тестам сервисов граница
+// транзакции не важна — откат и коммит проверяются на настоящей БД.
+type passTx struct{}
+
+func (passTx) Do(ctx context.Context, fn func(ctx context.Context) error) error { return fn(ctx) }
 
 type fakeDeviceLookup struct {
 	device *entity.Device
@@ -102,7 +108,8 @@ type smsServiceStubs struct {
 
 // dispatchServiceStubs — то же для DispatchService (проход и раздача заявок).
 type dispatchServiceStubs struct {
-	dispatchTx DispatchTx
+	tx         Transactor
+	store      DispatchStore
 	locator    DeviceLocator
 	signals    SignalPublisher
 	deliveries DeliveryScheduler
@@ -110,6 +117,9 @@ type dispatchServiceStubs struct {
 
 func newDispatchServiceForTest(t *testing.T, stubs dispatchServiceStubs) *DispatchService {
 	t.Helper()
+	if stubs.tx == nil {
+		stubs.tx = passTx{}
+	}
 	if stubs.locator == nil {
 		stubs.locator = fakeLocator{}
 	}
@@ -119,7 +129,7 @@ func newDispatchServiceForTest(t *testing.T, stubs dispatchServiceStubs) *Dispat
 	if stubs.deliveries == nil {
 		stubs.deliveries = &spyDeliveries{}
 	}
-	return NewDispatchService(stubs.dispatchTx, stubs.locator, stubs.signals, stubs.deliveries, zap.NewNop())
+	return NewDispatchService(stubs.tx, stubs.store, stubs.locator, stubs.signals, stubs.deliveries, zap.NewNop())
 }
 
 // spyDeliveries — фейковый DeliveryScheduler: запоминает устройства, по которым проход
@@ -149,7 +159,7 @@ func newSmsServiceForTest(t *testing.T, stubs smsServiceStubs) *SmsService {
 	if stubs.events == nil {
 		stubs.events = noopEventPublisher{}
 	}
-	return NewSmsService(stubs.smsRepo, stubs.sender, stubs.simFinder, stubs.deviceLookup, stubs.events, stubs.webhooks, stubs.tasks, zap.NewNop())
+	return NewSmsService(passTx{}, stubs.smsRepo, stubs.sender, stubs.simFinder, stubs.deviceLookup, stubs.events, stubs.webhooks, stubs.tasks, zap.NewNop())
 }
 
 // TestSend_RejectsForeignSendTarget — device_id/sim_id, не привязанные к аккаунту
@@ -173,7 +183,7 @@ func TestSend_RejectsForeignSendTarget(t *testing.T) {
 		ownSimID:     {ID: ownSimID, DeviceID: &ownDeviceID},
 		foreignSimID: {ID: foreignSimID, DeviceID: &foreignDeviceID},
 	}}
-	svc := NewSmsService(&fakeSmsRepoForDispatch{}, nil, simFinder, deviceLookup, noopEventPublisher{}, nil, nil, zap.NewNop())
+	svc := NewSmsService(passTx{}, &fakeSmsRepoForDispatch{}, nil, simFinder, deviceLookup, noopEventPublisher{}, nil, nil, zap.NewNop())
 
 	tests := []struct {
 		name     string
@@ -210,7 +220,7 @@ func TestUpdateDeviceTook_DoesNotDispatchToUnboundDevice(t *testing.T) {
 	smsRepo := &fakeSmsRepoForUpdateTook{sms: &entity.Sms{ID: smsID, Status: entity.SmsStatusProcessing}}
 	deviceLookup := &fakeDeviceLookup{} // owners пуст — владельца устройства нет (ErrNotFound)
 	spy := &spyTasks{}
-	svc := NewSmsService(smsRepo, noopSender{}, nil, deviceLookup, noopEventPublisher{}, nil, spy, zap.NewNop())
+	svc := NewSmsService(passTx{}, smsRepo, noopSender{}, nil, deviceLookup, noopEventPublisher{}, nil, spy, zap.NewNop())
 
 	err := svc.UpdateDeviceTook(context.Background(), UpdateDeviceTookParams{
 		SmsID:    smsID,

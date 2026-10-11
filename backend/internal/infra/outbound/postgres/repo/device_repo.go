@@ -9,14 +9,13 @@ import (
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres/sqlcdb"
 	"github.com/google/uuid"
-	"github.com/jmoiron/sqlx"
 )
 
 type DeviceRepo struct {
 	q *sqlcdb.Queries
 }
 
-func NewDeviceRepo(db *sqlx.DB) *DeviceRepo {
+func NewDeviceRepo(db sqlcdb.DBTX) *DeviceRepo {
 	return &DeviceRepo{q: sqlcdb.New(db)}
 }
 

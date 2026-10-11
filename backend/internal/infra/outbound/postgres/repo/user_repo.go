@@ -9,14 +9,13 @@ import (
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres/sqlcdb"
 	"github.com/google/uuid"
-	"github.com/jmoiron/sqlx"
 )
 
 type UserRepo struct {
 	q *sqlcdb.Queries
 }
 
-func NewUserRepo(db *sqlx.DB) *UserRepo {
+func NewUserRepo(db sqlcdb.DBTX) *UserRepo {
 	return &UserRepo{q: sqlcdb.New(db)}
 }
 

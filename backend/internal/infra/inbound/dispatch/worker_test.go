@@ -109,8 +109,30 @@ func TestRetryDelay_GrowsToCeilingAndStays(t *testing.T) {
 	}
 }
 
-// Обычный путь: постановка будит воркеры сама — проход начинается, не дожидаясь тикера.
-func TestWorker_EnqueueRunsPassWithoutWaitingForTicker(t *testing.T) {
+// Постановка сама воркеры не будит: вызывающий может быть внутри транзакции, и до её
+// коммита задачу никто не увидит. Без Wake проход ждёт тикера.
+func TestWorker_EnqueueAloneDoesNotWakeWorkers(t *testing.T) {
+	store := newFakeTaskStore()
+	ran := make(chan uuid.UUID, 1)
+	w := startedWorker(t, store, runnerFunc(func(_ context.Context, userID uuid.UUID) error {
+		ran <- userID
+		return nil
+	}))
+
+	if err := w.Enqueue(context.Background(), uuid.New()); err != nil {
+		t.Fatalf("enqueue: %v", err)
+	}
+
+	select {
+	case <-ran:
+		t.Fatal("pass must not start before Wake or the ticker")
+	case <-time.After(pollInterval / 4):
+	}
+}
+
+// Обычный путь: после постановки вызывающий будит воркеры — проход начинается, не
+// дожидаясь тикера.
+func TestWorker_WakeRunsPassWithoutWaitingForTicker(t *testing.T) {
 	store := newFakeTaskStore()
 	ran := make(chan uuid.UUID, 1)
 	w := startedWorker(t, store, runnerFunc(func(_ context.Context, userID uuid.UUID) error {
@@ -122,6 +144,7 @@ func TestWorker_EnqueueRunsPassWithoutWaitingForTicker(t *testing.T) {
 	if err := w.Enqueue(context.Background(), userID); err != nil {
 		t.Fatalf("enqueue: %v", err)
 	}
+	w.Wake()
 
 	select {
 	case got := <-ran:

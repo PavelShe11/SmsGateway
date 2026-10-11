@@ -9,7 +9,6 @@ import (
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres/sqlcdb"
 	"github.com/google/uuid"
-	"github.com/jmoiron/sqlx"
 )
 
 // DispatchTaskRepo — очередь задач на проход. Вся логика состояний живёт в SQL
@@ -18,7 +17,7 @@ type DispatchTaskRepo struct {
 	q *sqlcdb.Queries
 }
 
-func NewDispatchTaskRepo(db *sqlx.DB) *DispatchTaskRepo {
+func NewDispatchTaskRepo(db sqlcdb.DBTX) *DispatchTaskRepo {
 	return &DispatchTaskRepo{q: sqlcdb.New(db)}
 }
 

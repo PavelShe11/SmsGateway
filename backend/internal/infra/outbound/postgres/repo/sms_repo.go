@@ -12,14 +12,13 @@ import (
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres/sqlcdb"
 	"github.com/PavelShe11/SmsGateway/backend/internal/service"
 	"github.com/google/uuid"
-	"github.com/jmoiron/sqlx"
 )
 
 type SmsRepo struct {
 	q *sqlcdb.Queries
 }
 
-func NewSmsRepo(db *sqlx.DB) *SmsRepo {
+func NewSmsRepo(db sqlcdb.DBTX) *SmsRepo {
 	return &SmsRepo{q: sqlcdb.New(db)}
 }
 
@@ -96,6 +95,12 @@ func (r *SmsRepo) FindByID(ctx context.Context, id, userID uuid.UUID) (*entity.S
 		}
 		return nil, err
 	}
+	return smsFromRow(row), nil
+}
+
+// smsFromRow собирает SMS из строки формы FindSmsByID. Запросы записи статуса возвращают
+// строку той же формы, поэтому их результат приводится к этому типу, а не маппится заново.
+func smsFromRow(row sqlcdb.FindSmsByIDRow) *entity.Sms {
 	return &entity.Sms{
 		ID:                       row.ID,
 		UserID:                   row.UserID,
@@ -113,16 +118,24 @@ func (r *SmsRepo) FindByID(ctx context.Context, id, userID uuid.UUID) (*entity.S
 		SimTookSlot:              nullInt32ToPtr(row.SimTookSlot),
 		CreatedAt:                row.CreatedAt,
 		UpdatedAt:                row.UpdatedAt,
-	}, nil
+	}
 }
 
-func (r *SmsRepo) UpdateStatus(ctx context.Context, id, userID uuid.UUID, status entity.SmsStatus, errMsg *string) error {
-	return r.q.UpdateSmsStatus(ctx, sqlcdb.UpdateSmsStatusParams{
+// UpdateStatus возвращает SMS уже с новым статусом — в той же форме, что FindByID.
+func (r *SmsRepo) UpdateStatus(ctx context.Context, id, userID uuid.UUID, status entity.SmsStatus, errMsg *string) (*entity.Sms, error) {
+	row, err := r.q.UpdateSmsStatus(ctx, sqlcdb.UpdateSmsStatusParams{
 		Status:       string(status),
 		ErrorMessage: ptrToNullString(errMsg),
 		ID:           id,
 		UserID:       userID,
 	})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, apperr.ErrSmsNotFound
+		}
+		return nil, err
+	}
+	return smsFromRow(sqlcdb.FindSmsByIDRow(row)), nil
 }
 
 func ptrToNullString(s *string) sql.NullString {
@@ -261,14 +274,23 @@ func (r *SmsRepo) ClaimForDevice(ctx context.Context, smsID, deviceID uuid.UUID)
 	return n == 1, nil
 }
 
-func (r *SmsRepo) UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, simTookID *uuid.UUID, status entity.SmsStatus, errMsg *string) error {
-	return r.q.UpdateSmsDeviceTook(ctx, sqlcdb.UpdateSmsDeviceTookParams{
+// UpdateDeviceTook возвращает обновлённую SMS. nil без ошибки — условие запроса не
+// выполнено: SMS этому устройству не выдана, и запись ничего не изменила.
+func (r *SmsRepo) UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, simTookID *uuid.UUID, status entity.SmsStatus, errMsg *string) (*entity.Sms, error) {
+	row, err := r.q.UpdateSmsDeviceTook(ctx, sqlcdb.UpdateSmsDeviceTookParams{
 		DeviceTookID: uuid.NullUUID{UUID: deviceID, Valid: true},
 		SimTookID:    ptrToNullUUID(simTookID),
 		Status:       string(status),
 		ErrorMessage: ptrToNullString(errMsg),
 		ID:           smsID,
 	})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return smsFromRow(sqlcdb.FindSmsByIDRow(row)), nil
 }
 
 func (r *SmsRepo) CreateIncoming(ctx context.Context, userID, deviceID uuid.UUID, simID *uuid.UUID, phone, message string) (*entity.Sms, error) {

@@ -4,41 +4,31 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres/sqlcdb"
 	"github.com/PavelShe11/SmsGateway/backend/internal/service"
 	"github.com/PavelShe11/SmsGateway/backend/internal/service/balancer"
 	"github.com/google/uuid"
-	"github.com/jmoiron/sqlx"
 )
 
-type DispatchRepo struct{ db *sqlx.DB }
+type DispatchRepo struct{ q *sqlcdb.Queries }
 
-func NewDispatchRepo(db *sqlx.DB) *DispatchRepo { return &DispatchRepo{db: db} }
-
-// WithUserLock — единственный вход в проход. Лок берётся ПЕРВОЙ строкой транзакции:
-// всё, что делается до него, делается вне защиты. Под локом — только выборка, подсчёт
-// мест и фиксация выдачи, без сетевых вызовов (§7).
-func (r *DispatchRepo) WithUserLock(ctx context.Context, userID uuid.UUID, fn func(service.DispatchStore) error) error {
-	tx, err := r.db.BeginTxx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin dispatch tx: %w", err)
-	}
-	defer tx.Rollback() //nolint:errcheck // no-op после успешного Commit
-
-	q := sqlcdb.New(tx)
-	if err := q.LockUserDispatch(ctx, userID.String()); err != nil {
-		return fmt.Errorf("lock user dispatch: %w", err)
-	}
-	if err := fn(&dispatchStore{q: q}); err != nil {
-		return err
-	}
-	return tx.Commit()
+func NewDispatchRepo(db sqlcdb.DBTX) *DispatchRepo { 
+	return &DispatchRepo{q: sqlcdb.New(db)} 
 }
 
-type dispatchStore struct{ q *sqlcdb.Queries }
+// LockUser — лок аккаунта на время прохода. Берётся первой строкой транзакции, которую
+// открывает DispatchService.runPass. pg_advisory_xact_lock живёт до конца транзакции,
+// поэтому вне неё он снялся бы сразу и ничего не защитил — такой вызов возвращает ошибку,
+// а не проходит молча.
+func (r *DispatchRepo) LockUser(ctx context.Context, userID uuid.UUID) error {
+	if !postgres.InTx(ctx) {
+		return errors.New("dispatch lock taken outside a transaction")
+	}
+	return r.q.LockUserDispatch(ctx, userID.String())
+}
 
 // mapBalancerCandidateRow — тот же маппинг, что mapDeviceListRow (device_repo.go), но без
 // backlog: проходу он не нужен, а SimList не догружается — ни одна стратегия по нему не
@@ -71,8 +61,8 @@ func mapBalancerCandidateRow(row sqlcdb.FindBalancerCandidatesRow) *entity.Devic
 // Candidates отдаёт обычные *entity.Device — тем же маппингом, что и остальные выборки
 // устройств. Источник — БД, а не hub.ConnectedDevicesForUser: тот process-local и в
 // multi-instance покажет лишь часть парка (§7).
-func (s *dispatchStore) Candidates(ctx context.Context, userID uuid.UUID) ([]*entity.Device, error) {
-	rows, err := s.q.FindBalancerCandidates(ctx, uuid.NullUUID{UUID: userID, Valid: true})
+func (r *DispatchRepo) Candidates(ctx context.Context, userID uuid.UUID) ([]*entity.Device, error) {
+	rows, err := r.q.FindBalancerCandidates(ctx, uuid.NullUUID{UUID: userID, Valid: true})
 	if err != nil {
 		return nil, err
 	}
@@ -88,8 +78,8 @@ func (s *dispatchStore) Candidates(ctx context.Context, userID uuid.UUID) ([]*en
 // requested_sim_device_id/requested_device_lost/requested_sim_lost вычислены в самом
 // запросе (FindPendingSmsForUser) — предикат подбора обязан совпадать с условием
 // фиксации (§8).
-func (s *dispatchStore) PendingQueue(ctx context.Context, userID uuid.UUID, limit int32) ([]*service.PendingSms, error) {
-	rows, err := s.q.FindPendingSmsForUser(ctx, sqlcdb.FindPendingSmsForUserParams{UserID: userID, Limit: limit})
+func (r *DispatchRepo) PendingQueue(ctx context.Context, userID uuid.UUID, limit int32) ([]*service.PendingSms, error) {
+	rows, err := r.q.FindPendingSmsForUser(ctx, sqlcdb.FindPendingSmsForUserParams{UserID: userID, Limit: limit})
 	if err != nil {
 		return nil, err
 	}
@@ -121,8 +111,8 @@ func (s *dispatchStore) PendingQueue(ctx context.Context, userID uuid.UUID, limi
 }
 
 // Claim — фиксация выдачи (§8), прямая обёртка над ClaimSmsForDevice.
-func (s *dispatchStore) Claim(ctx context.Context, smsID, deviceID uuid.UUID) (bool, error) {
-	n, err := s.q.ClaimSmsForDevice(ctx, sqlcdb.ClaimSmsForDeviceParams{
+func (r *DispatchRepo) Claim(ctx context.Context, smsID, deviceID uuid.UUID) (bool, error) {
+	n, err := r.q.ClaimSmsForDevice(ctx, sqlcdb.ClaimSmsForDeviceParams{
 		AssignedDeviceID: uuid.NullUUID{UUID: deviceID, Valid: true},
 		ID:               smsID,
 	})
@@ -132,15 +122,15 @@ func (s *dispatchStore) Claim(ctx context.Context, smsID, deviceID uuid.UUID) (b
 	return n == 1, nil
 }
 
-func (s *dispatchStore) Strategy(ctx context.Context, userID uuid.UUID) (string, error) {
-	return s.q.GetBalancerStrategy(ctx, userID)
+func (r *DispatchRepo) Strategy(ctx context.Context, userID uuid.UUID) (string, error) {
+	return r.q.GetBalancerStrategy(ctx, userID)
 }
 
 // Реализация balancer.StateStore — шесть прямых методов, по паре на таблицу. Ни одного
 // ветвления: какую пару звать, решает сам балансировщик, а его выбрала фабрика.
 // Отсутствие строки означает «круг ещё не начинался», а не ошибку.
-func (s *dispatchStore) LoadRotation(ctx context.Context, userID uuid.UUID) (balancer.Rotation, error) {
-	lastDeviceID, err := s.q.GetRoundRobinState(ctx, userID)
+func (r *DispatchRepo) LoadRotation(ctx context.Context, userID uuid.UUID) (balancer.Rotation, error) {
+	lastDeviceID, err := r.q.GetRoundRobinState(ctx, userID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return balancer.Rotation{}, nil
 	}
@@ -150,14 +140,14 @@ func (s *dispatchStore) LoadRotation(ctx context.Context, userID uuid.UUID) (bal
 	return balancer.Rotation{LastDeviceID: nullUUIDToPtr(lastDeviceID)}, nil
 }
 
-func (s *dispatchStore) SaveRotation(ctx context.Context, userID uuid.UUID, st balancer.Rotation) error {
-	return s.q.SaveRoundRobinState(ctx, sqlcdb.SaveRoundRobinStateParams{
+func (r *DispatchRepo) SaveRotation(ctx context.Context, userID uuid.UUID, st balancer.Rotation) error {
+	return r.q.SaveRoundRobinState(ctx, sqlcdb.SaveRoundRobinStateParams{
 		UserID: userID, LastDeviceID: ptrToNullUUID(st.LastDeviceID),
 	})
 }
 
-func (s *dispatchStore) LoadNativeWeight(ctx context.Context, userID uuid.UUID) (balancer.NativeWeight, error) {
-	row, err := s.q.GetNativeWeightState(ctx, userID)
+func (r *DispatchRepo) LoadNativeWeight(ctx context.Context, userID uuid.UUID) (balancer.NativeWeight, error) {
+	row, err := r.q.GetNativeWeightState(ctx, userID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return balancer.NativeWeight{}, nil
 	}
@@ -170,16 +160,16 @@ func (s *dispatchStore) LoadNativeWeight(ctx context.Context, userID uuid.UUID) 
 	}, nil
 }
 
-func (s *dispatchStore) SaveNativeWeight(ctx context.Context, userID uuid.UUID, st balancer.NativeWeight) error {
-	return s.q.SaveNativeWeightState(ctx, sqlcdb.SaveNativeWeightStateParams{
+func (r *DispatchRepo) SaveNativeWeight(ctx context.Context, userID uuid.UUID, st balancer.NativeWeight) error {
+	return r.q.SaveNativeWeightState(ctx, sqlcdb.SaveNativeWeightStateParams{
 		UserID:       userID,
 		LastDeviceID: ptrToNullUUID(st.LastDeviceID),
 		CurrentCount: st.Count,
 	})
 }
 
-func (s *dispatchStore) LoadSmoothWeights(ctx context.Context, userID uuid.UUID) (balancer.SmoothWeights, error) {
-	rows, err := s.q.GetSmoothWeights(ctx, uuid.NullUUID{UUID: userID, Valid: true})
+func (r *DispatchRepo) LoadSmoothWeights(ctx context.Context, userID uuid.UUID) (balancer.SmoothWeights, error) {
+	rows, err := r.q.GetSmoothWeights(ctx, uuid.NullUUID{UUID: userID, Valid: true})
 	if err != nil {
 		return nil, err
 	}
@@ -192,7 +182,7 @@ func (s *dispatchStore) LoadSmoothWeights(ctx context.Context, userID uuid.UUID)
 
 // SaveSmoothWeights — пустая map означает, что кандидатов в проходе не было вовсе —
 // писать нечего, и вставка с пустыми массивами добавила бы ноль строк вхолостую.
-func (s *dispatchStore) SaveSmoothWeights(ctx context.Context, userID uuid.UUID, st balancer.SmoothWeights) error {
+func (r *DispatchRepo) SaveSmoothWeights(ctx context.Context, userID uuid.UUID, st balancer.SmoothWeights) error {
 	if len(st) == 0 {
 		return nil
 	}
@@ -202,7 +192,7 @@ func (s *dispatchStore) SaveSmoothWeights(ctx context.Context, userID uuid.UUID,
 		ids = append(ids, id)
 		weights = append(weights, w)
 	}
-	return s.q.SaveSmoothWeights(ctx, sqlcdb.SaveSmoothWeightsParams{
+	return r.q.SaveSmoothWeights(ctx, sqlcdb.SaveSmoothWeightsParams{
 		DeviceIds: ids, Weights: weights,
 	})
 }

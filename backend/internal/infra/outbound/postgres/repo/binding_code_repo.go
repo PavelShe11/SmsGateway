@@ -10,14 +10,13 @@ import (
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres/sqlcdb"
 	"github.com/google/uuid"
-	"github.com/jmoiron/sqlx"
 )
 
 type BindingSessionRepo struct {
 	q *sqlcdb.Queries
 }
 
-func NewBindingSessionRepo(db *sqlx.DB) *BindingSessionRepo {
+func NewBindingSessionRepo(db sqlcdb.DBTX) *BindingSessionRepo {
 	return &BindingSessionRepo{q: sqlcdb.New(db)}
 }
 

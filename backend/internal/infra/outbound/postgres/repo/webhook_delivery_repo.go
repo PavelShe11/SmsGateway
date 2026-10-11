@@ -8,7 +8,6 @@ import (
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres/sqlcdb"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/webhook"
 	"github.com/google/uuid"
-	"github.com/jmoiron/sqlx"
 )
 
 // WebhookDeliveryRepo — обёртка воркера над очередью доставок: сырые строки
@@ -18,7 +17,7 @@ type WebhookDeliveryRepo struct {
 	q *sqlcdb.Queries
 }
 
-func NewWebhookDeliveryRepo(db *sqlx.DB) *WebhookDeliveryRepo {
+func NewWebhookDeliveryRepo(db sqlcdb.DBTX) *WebhookDeliveryRepo {
 	return &WebhookDeliveryRepo{q: sqlcdb.New(db)}
 }
 

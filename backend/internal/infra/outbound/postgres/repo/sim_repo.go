@@ -9,14 +9,13 @@ import (
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres/sqlcdb"
 	"github.com/google/uuid"
-	"github.com/jmoiron/sqlx"
 )
 
 type SimRepo struct {
 	q *sqlcdb.Queries
 }
 
-func NewSimRepo(db *sqlx.DB) *SimRepo {
+func NewSimRepo(db sqlcdb.DBTX) *SimRepo {
 	return &SimRepo{q: sqlcdb.New(db)}
 }
 

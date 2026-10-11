@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
@@ -73,11 +74,15 @@ type DeviceLookup interface {
 type SmsRepository interface {
 	Create(ctx context.Context, sms *entity.Sms) (*entity.Sms, error)
 	FindByID(ctx context.Context, id, userID uuid.UUID) (*entity.Sms, error)
-	UpdateStatus(ctx context.Context, id, userID uuid.UUID, status entity.SmsStatus, errMsg *string) error
+	// UpdateStatus возвращает SMS уже с новым статусом: тело вебхука собирается из
+	// результата записи, без повторного чтения.
+	UpdateStatus(ctx context.Context, id, userID uuid.UUID, status entity.SmsStatus, errMsg *string) (*entity.Sms, error)
 	Delete(ctx context.Context, id, userID uuid.UUID) error
 	List(ctx context.Context, params ListSmsParams) ([]*entity.Sms, int64, error)
 	CountByStatus(ctx context.Context, userID uuid.UUID) (map[string]int64, error)
-	UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, simTookID *uuid.UUID, status entity.SmsStatus, errMsg *string) error
+	// UpdateDeviceTook возвращает обновлённую SMS. nil без ошибки — SMS этому устройству не
+	// выдана, и запись ничего не изменила.
+	UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, simTookID *uuid.UUID, status entity.SmsStatus, errMsg *string) (*entity.Sms, error)
 	CreateIncoming(ctx context.Context, userID, deviceID uuid.UUID, simID *uuid.UUID, phone, message string) (*entity.Sms, error)
 	// CreateIncomingBatch возвращает созданные записи: вебхукам (Task 6) нужно по одному
 	// событию sms:received на каждую, а не признак «что-то создалось».
@@ -111,32 +116,33 @@ type PendingSms struct {
 	SimLost    bool
 }
 
-// DispatchStore — доступ к БД в границах одной транзакции прохода. Отдельный интерфейс,
-// а не методы SmsRepository: эти запросы обязаны идти под тем же локом и в той же
-// транзакции, что и фиксация выдачи, — вызвать их «просто так» не должно быть возможно.
+// DispatchStore — доступ к БД для прохода. Отдельный интерфейс, а не методы SmsRepository:
+// эти запросы обязаны идти в одной транзакции и под локом аккаунта. Транзакцию открывает
+// DispatchService.runPass, лок берётся в ней первой строкой.
 type DispatchStore interface {
-	// Состояния стратегий — тем же соединением и под тем же локом, что и всё остальное.
+	// Состояния стратегий — в той же транзакции и под тем же локом, что и всё остальное.
 	// Встроен целиком: балансировщик получает st как StateStore и зовёт ровно ту пару
 	// методов, что соответствует его таблице.
 	balancer.StateStore
 
+	// LockUser берёт pg_advisory_xact_lock(user_id). Лок снимается сам на COMMIT/ROLLBACK
+	// (§7), поэтому «забыть отпустить» здесь нечего. Вне транзакции возвращает ошибку: там
+	// лок снялся бы сразу и ничего не защитил.
+	LockUser(ctx context.Context, userID uuid.UUID) error
 	Candidates(ctx context.Context, userID uuid.UUID) ([]*entity.Device, error)
 	PendingQueue(ctx context.Context, userID uuid.UUID, limit int32) ([]*PendingSms, error)
 	Claim(ctx context.Context, smsID, deviceID uuid.UUID) (bool, error)
 	Strategy(ctx context.Context, userID uuid.UUID) (string, error)
 }
 
-// DispatchTx — граница транзакции прохода. Открывает её, первой строкой берёт
-// pg_advisory_xact_lock(user_id) и отдаёт хранилище внутрь. Лок снимается сам на
-// COMMIT/ROLLBACK (§7), поэтому «забыть отпустить» здесь нечего.
-type DispatchTx interface {
-	WithUserLock(ctx context.Context, userID uuid.UUID, fn func(DispatchStore) error) error
-}
-
 // DispatchTaskEnqueuer — постановка задачи на проход по аккаунту (§7). Триггер только
 // ставит задачу; исполняет её воркер, возможно на другом инстансе.
 type DispatchTaskEnqueuer interface {
+	// Enqueue только вставляет задачу и участвует в транзакции вызывающего.
 	Enqueue(ctx context.Context, userID uuid.UUID) error
+	// Wake будит воркеры этого инстанса. Зовётся после коммита: разбуженный раньше воркер
+	// задачу не увидит и уснёт до тикера.
+	Wake()
 }
 
 // DeliveryScheduler — заявка «доставь зафиксированное этому устройству». Не блокируется
@@ -146,6 +152,7 @@ type DeliveryScheduler interface {
 }
 
 type SmsService struct {
+	tx           Transactor
 	smsRepo      SmsRepository
 	sender       SmsSender
 	simFinder    SimFinder
@@ -156,8 +163,8 @@ type SmsService struct {
 	log          *zap.Logger
 }
 
-func NewSmsService(smsRepo SmsRepository, sender SmsSender, simFinder SimFinder, deviceLookup DeviceLookup, events UserEventPublisher, webhooks WebhookEnqueuer, tasks DispatchTaskEnqueuer, log *zap.Logger) *SmsService {
-	return &SmsService{smsRepo: smsRepo, sender: sender, simFinder: simFinder, deviceLookup: deviceLookup, events: events, webhooks: webhooks, tasks: tasks, log: log.Named("sms-service")}
+func NewSmsService(tx Transactor, smsRepo SmsRepository, sender SmsSender, simFinder SimFinder, deviceLookup DeviceLookup, events UserEventPublisher, webhooks WebhookEnqueuer, tasks DispatchTaskEnqueuer, log *zap.Logger) *SmsService {
+	return &SmsService{tx: tx, smsRepo: smsRepo, sender: sender, simFinder: simFinder, deviceLookup: deviceLookup, events: events, webhooks: webhooks, tasks: tasks, log: log.Named("sms-service")}
 }
 
 // notifyUser сообщает панели пользователя, что состав или статусы его SMS
@@ -171,17 +178,26 @@ func (s *SmsService) notifyUser(ctx context.Context, userID uuid.UUID) {
 	}
 }
 
-// emitWebhook ставит событие в очередь доставки. Ошибка логируется и не
-// прерывает операцию — по той же причине, что и в notifyUser. webhooks == nil в
-// тестах, которым доставка не важна — тогда ставить нечего.
+// emitWebhook ставит событие в очередь доставки вне транзакции. Ошибка логируется и не
+// прерывает операцию — по той же причине, что и в notifyUser.
 func (s *SmsService) emitWebhook(ctx context.Context, userID uuid.UUID, event string, sms *entity.Sms) {
-	if s.webhooks == nil {
-		return
-	}
-	if err := s.webhooks.EnqueueSms(ctx, userID, event, sms); err != nil {
+	if err := s.enqueueWebhook(ctx, userID, event, sms); err != nil {
 		s.log.Warn("enqueue webhook delivery failed",
 			zap.String("event", event), zap.String("user_id", userID.String()), zap.Error(err))
 	}
+}
+
+// enqueueWebhook ставит событие в очередь доставки и возвращает ошибку: внутри транзакции
+// проглоченная ошибка недопустима (см. Transactor). webhooks == nil в тестах, которым
+// доставка не важна, — тогда ставить нечего.
+func (s *SmsService) enqueueWebhook(ctx context.Context, userID uuid.UUID, event string, sms *entity.Sms) error {
+	if s.webhooks == nil {
+		return nil
+	}
+	if err := s.webhooks.EnqueueSms(ctx, userID, event, sms); err != nil {
+		return fmt.Errorf("enqueue webhook delivery: %w", err)
+	}
+	return nil
 }
 
 // Send создаёт новое исходящее SMS со статусом pending. fromPhoneNumber — альтернативный
@@ -224,16 +240,26 @@ func (s *SmsService) Send(
 		RequestedDeviceID:        requestedDeviceID,
 		RequestedSimID:           requestedSimID,
 	}
-	created, err := s.smsRepo.Create(ctx, sms)
+	var created *entity.Sms
+	err := s.tx.Do(ctx, func(ctx context.Context) error {
+		var err error
+		if created, err = s.smsRepo.Create(ctx, sms); err != nil {
+			return err
+		}
+		// Триггер 1 (§5): создана SMS — появилась работа, задача на проход обязана встать.
+		// Задача и вебхук — в той же транзакции: SMS без задачи на проход не существует.
+		if err := s.enqueueTask(ctx, userID); err != nil {
+			return err
+		}
+		return s.enqueueWebhook(ctx, userID, WebhookEventSmsCreated, created)
+	})
 	if err != nil {
 		s.log.Error("failed to create sms", zap.Error(err))
 		return uuid.Nil, err
 	}
-
-	// Триггер 1 (§5): создана SMS — появилась работа, задача на проход обязана встать.
-	s.DispatchForUser(ctx, userID)
-
-	s.emitWebhook(ctx, userID, WebhookEventSmsCreated, created)
+	// После коммита: разбуженный раньше воркер не увидел бы задачу, а панель перечитала
+	// бы список без новой SMS.
+	s.wakeDispatch()
 	s.notifyUser(ctx, userID)
 
 	return created.ID, nil
@@ -323,13 +349,15 @@ func (s *SmsService) UpdateStatus(ctx context.Context, id, userID uuid.UUID, sta
 			return err
 		}
 	}
-	if err := s.smsRepo.UpdateStatus(ctx, id, userID, status, errMsg); err != nil {
+	err = s.tx.Do(ctx, func(ctx context.Context) error {
+		updated, err := s.smsRepo.UpdateStatus(ctx, id, userID, status, errMsg)
+		if err != nil {
+			return err
+		}
+		return s.enqueueWebhook(ctx, userID, WebhookEventSmsStatus, updated)
+	})
+	if err != nil {
 		return err
-	}
-	if updated, err := s.smsRepo.FindByID(ctx, id, userID); err != nil {
-		s.log.Warn("reread sms for webhook failed", zap.String("sms_id", id.String()), zap.Error(err))
-	} else {
-		s.emitWebhook(ctx, userID, WebhookEventSmsStatus, updated)
 	}
 	s.notifyUser(ctx, userID)
 	return nil
@@ -409,33 +437,50 @@ func (s *SmsService) UpdateDeviceTook(ctx context.Context, params UpdateDeviceTo
 	if !entity.CanTransition(currentSms.Status, params.Status) {
 		return apperr.ErrInvalidSmsStatus
 	}
-	if err := s.smsRepo.UpdateDeviceTook(ctx, params.SmsID, params.DeviceID, simTookID, params.Status, params.Error); err != nil {
-		return err
-	}
-	if updated, err := s.smsRepo.FindByID(ctx, params.SmsID, params.UserID); err != nil {
-		s.log.Warn("reread sms for webhook failed", zap.String("sms_id", params.SmsID.String()), zap.Error(err))
-	} else {
-		s.emitWebhook(ctx, params.UserID, WebhookEventSmsStatus, updated)
-	}
-	s.notifyUser(ctx, params.UserID)
-
 	// Триггер 2 (§5): место освобождает только отчёт об окончании работы телефона над
 	// SMS. processing места не освобождает — и pending, и processing входят в занятые
 	// (§2), отчёт лишь подтверждает, что задача дошла. delivered/delivery_error тоже:
 	// место сервер освободил раньше, на sent, а ответ оператора мест не прибавляет.
-	if params.Status != entity.SmsStatusSent && params.Status != entity.SmsStatusSendError {
-		return nil
-	}
+	//
 	// Область — весь парк, а не отчитавшееся устройство. Изменение локально, но широкий
 	// проход здесь самое дешёвое самолечение: он срабатывает всякий раз, когда работа
 	// вообще идёт, и разбирает состояние «у соседа есть места, а работа стоит» (§5).
-	owner, err := s.deviceLookup.FindUserIDByDeviceID(ctx, params.DeviceID)
-	if err != nil || owner == nil {
-		s.log.Warn("device owner lookup failed, skipping dispatch",
-			zap.String("device_id", params.DeviceID.String()), zap.Error(err))
-		return nil
+	//
+	// Владелец читается до транзакции: это чтение, и держать ради него транзакцию незачем.
+	var owner *uuid.UUID
+	if params.Status == entity.SmsStatusSent || params.Status == entity.SmsStatusSendError {
+		owner, err = s.deviceLookup.FindUserIDByDeviceID(ctx, params.DeviceID)
+		if err != nil || owner == nil {
+			s.log.Warn("device owner lookup failed, skipping dispatch",
+				zap.String("device_id", params.DeviceID.String()), zap.Error(err))
+			owner = nil
+		}
 	}
-	s.DispatchForUser(ctx, *owner)
+
+	applied := false
+	err = s.tx.Do(ctx, func(ctx context.Context) error {
+		updated, err := s.smsRepo.UpdateDeviceTook(ctx, params.SmsID, params.DeviceID, simTookID, params.Status, params.Error)
+		if err != nil || updated == nil {
+			// updated == nil — SMS этому устройству не выдана: писать и оповещать нечего.
+			return err
+		}
+		applied = true
+		if err := s.enqueueWebhook(ctx, params.UserID, WebhookEventSmsStatus, updated); err != nil {
+			return err
+		}
+		if owner == nil {
+			return nil
+		}
+		return s.enqueueTask(ctx, *owner)
+	})
+	if err != nil || !applied {
+		return err
+	}
+	// После коммита — по той же причине, что и в Send.
+	if owner != nil {
+		s.wakeDispatch()
+	}
+	s.notifyUser(ctx, params.UserID)
 	return nil
 }
 

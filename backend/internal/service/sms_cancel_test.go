@@ -25,9 +25,9 @@ func (f *fakeSmsRepoForCancel) FindByID(ctx context.Context, id, userID uuid.UUI
 	return f.sms, nil
 }
 
-func (f *fakeSmsRepoForCancel) UpdateStatus(ctx context.Context, id, userID uuid.UUID, status entity.SmsStatus, errMsg *string) error {
+func (f *fakeSmsRepoForCancel) UpdateStatus(ctx context.Context, id, userID uuid.UUID, status entity.SmsStatus, errMsg *string) (*entity.Sms, error) {
 	f.updateStatusCall = true
-	return nil
+	return f.sms, nil
 }
 
 var (
@@ -60,7 +60,7 @@ func newTestCancelService(sms *entity.Sms, owner *uuid.UUID) (*SmsService, *fake
 		owners[*sms.AssignedDeviceID] = owner
 	}
 	deviceLookup := &fakeDeviceLookup{owners: owners}
-	svc := NewSmsService(repo, nil, nil, deviceLookup, noopEventPublisher{}, nil, nil, zap.NewNop())
+	svc := NewSmsService(passTx{}, repo, nil, nil, deviceLookup, noopEventPublisher{}, nil, nil, zap.NewNop())
 	return svc, repo
 }
 

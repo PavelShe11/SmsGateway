@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
 	"github.com/google/uuid"
@@ -15,13 +16,32 @@ import (
 // Контекст отвязан от отмены намеренно: триггер приходит с контекстом запроса, и клиент,
 // оборвавший соединение сразу после создания SMS, иначе оставил бы её без задачи.
 //
-// tasks == nil в тестах, которым постановка не важна, — как webhooks в emitWebhook.
+// Записи SMS (Send, UpdateDeviceTook) этим входом не пользуются: они вставляют задачу в
+// своей транзакции через enqueueTask и будят воркеры после коммита.
 func (s *SmsService) DispatchForUser(ctx context.Context, userID uuid.UUID) {
-	if s.tasks == nil {
+	if err := s.enqueueTask(context.WithoutCancel(ctx), userID); err != nil {
+		s.log.Error("enqueue dispatch task failed", zap.String("user_id", userID.String()), zap.Error(err))
 		return
 	}
-	if err := s.tasks.Enqueue(context.WithoutCancel(ctx), userID); err != nil {
-		s.log.Error("enqueue dispatch task failed", zap.String("user_id", userID.String()), zap.Error(err))
+	s.wakeDispatch()
+}
+
+// enqueueTask вставляет задачу на проход и возвращает ошибку: внутри транзакции
+// проглоченная ошибка недопустима (см. Transactor). Воркеры не будит — это делает
+// wakeDispatch после коммита. tasks == nil в тестах, которым постановка не важна.
+func (s *SmsService) enqueueTask(ctx context.Context, userID uuid.UUID) error {
+	if s.tasks == nil {
+		return nil
+	}
+	if err := s.tasks.Enqueue(ctx, userID); err != nil {
+		return fmt.Errorf("enqueue dispatch task: %w", err)
+	}
+	return nil
+}
+
+func (s *SmsService) wakeDispatch() {
+	if s.tasks != nil {
+		s.tasks.Wake()
 	}
 }
 

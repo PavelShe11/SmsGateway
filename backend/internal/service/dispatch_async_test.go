@@ -13,9 +13,12 @@ import (
 // ctxTasks — DispatchTaskEnqueuer, запоминающий состояние контекста на момент постановки.
 type ctxTasks struct {
 	calls  int
+	wakes  int
 	ctxErr error
 	err    error
 }
+
+func (c *ctxTasks) Wake() { c.wakes++ }
 
 func (c *ctxTasks) Enqueue(ctx context.Context, _ uuid.UUID) error {
 	c.calls++
@@ -23,10 +26,10 @@ func (c *ctxTasks) Enqueue(ctx context.Context, _ uuid.UUID) error {
 	return c.err
 }
 
-// failingTx — DispatchTx, у которого проход не состоялся: лок или транзакция упали.
+// failingTx — Transactor, у которого транзакция не состоялась: упал BEGIN, лок или коммит.
 type failingTx struct{ err error }
 
-func (f failingTx) WithUserLock(context.Context, uuid.UUID, func(DispatchStore) error) error {
+func (f failingTx) Do(context.Context, func(ctx context.Context) error) error {
 	return f.err
 }
 
@@ -48,19 +51,47 @@ func TestDispatchForUser_EnqueuesEvenWhenRequestContextIsCanceled(t *testing.T) 
 	}
 }
 
-// Постановка задачи не удалась — SMS всё равно создана, и Send обязан ответить успехом:
-// откатывать созданное из-за непоставленной задачи нечем.
-func TestSend_SucceedsWhenEnqueueFails(t *testing.T) {
+// Триггер без транзакции: задача вставлена — воркеры будятся сразу.
+func TestDispatchForUser_WakesWorkersAfterEnqueue(t *testing.T) {
+	tasks := &ctxTasks{}
+	svc := newSmsServiceForTest(t, smsServiceStubs{tasks: tasks})
+
+	svc.DispatchForUser(context.Background(), uuid.New())
+
+	if tasks.calls != 1 || tasks.wakes != 1 {
+		t.Fatalf("want one enqueue and one wake, got %d and %d", tasks.calls, tasks.wakes)
+	}
+}
+
+// Вставка не удалась — будить воркеры незачем: задачи нет.
+func TestDispatchForUser_DoesNotWakeWhenEnqueueFails(t *testing.T) {
 	tasks := &ctxTasks{err: errors.New("db is down")}
-	svc := NewSmsService(&fakeSmsRepoCreate{}, noopSender{}, nil, nil, noopEventPublisher{}, nil, tasks, zap.NewNop())
+	svc := newSmsServiceForTest(t, smsServiceStubs{tasks: tasks})
+
+	svc.DispatchForUser(context.Background(), uuid.New())
+
+	if tasks.wakes != 0 {
+		t.Fatalf("workers must not be woken when nothing was enqueued, got %d wakes", tasks.wakes)
+	}
+}
+
+// Постановка задачи не удалась — Send обязан вернуть ошибку, чтобы транзакция откатила
+// и саму SMS: SMS без задачи на проход существовать не должна. Воркер при этом не будится.
+func TestSend_FailsWhenEnqueueFails(t *testing.T) {
+	enqueueErr := errors.New("db is down")
+	tasks := &ctxTasks{err: enqueueErr}
+	svc := NewSmsService(passTx{}, &fakeSmsRepoCreate{}, noopSender{}, nil, nil, noopEventPublisher{}, nil, tasks, zap.NewNop())
 
 	id, err := svc.Send(context.Background(), uuid.New(), "hi", "+79990000000", nil, nil, nil)
 
-	if err != nil {
-		t.Fatalf("send must succeed even if the task was not enqueued: %v", err)
+	if !errors.Is(err, enqueueErr) {
+		t.Fatalf("send must return the enqueue error so the transaction rolls back, got %v", err)
 	}
-	if id == uuid.Nil {
-		t.Fatal("send must return the created sms id")
+	if id != uuid.Nil {
+		t.Fatal("send must not return an sms id when the write was rolled back")
+	}
+	if tasks.wakes != 0 {
+		t.Fatal("workers must not be woken when nothing was committed")
 	}
 }
 
@@ -71,7 +102,7 @@ func TestRunPass_ReturnsPassError(t *testing.T) {
 	deliveries := &spyDeliveries{}
 	signals := &spyPublisher{}
 	svc := newDispatchServiceForTest(t, dispatchServiceStubs{
-		dispatchTx: failingTx{err: passErr}, deliveries: deliveries, signals: signals,
+		tx: failingTx{err: passErr}, deliveries: deliveries, signals: signals,
 	})
 
 	err := svc.RunPass(context.Background(), uuid.New())

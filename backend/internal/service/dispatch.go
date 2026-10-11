@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
 	"github.com/PavelShe11/SmsGateway/backend/internal/service/balancer"
@@ -19,15 +20,16 @@ type assignment struct {
 // на доставку. Отдельно от SmsService: триггеры только ставят задачу, а проход исполняет
 // воркер задач — общих зависимостей у них нет.
 type DispatchService struct {
-	dispatchTx DispatchTx
+	tx         Transactor
+	store      DispatchStore
 	locator    DeviceLocator
 	signals    SignalPublisher
 	deliveries DeliveryScheduler
 	log        *zap.Logger
 }
 
-func NewDispatchService(dispatchTx DispatchTx, locator DeviceLocator, signals SignalPublisher, deliveries DeliveryScheduler, log *zap.Logger) *DispatchService {
-	return &DispatchService{dispatchTx: dispatchTx, locator: locator, signals: signals, deliveries: deliveries, log: log.Named("dispatch-service")}
+func NewDispatchService(tx Transactor, store DispatchStore, locator DeviceLocator, signals SignalPublisher, deliveries DeliveryScheduler, log *zap.Logger) *DispatchService {
+	return &DispatchService{tx: tx, store: store, locator: locator, signals: signals, deliveries: deliveries, log: log.Named("dispatch-service")}
 }
 
 // RunPass — один проход распределения по всему парку аккаунта (стадия 1, §7) и раздача
@@ -46,7 +48,13 @@ func (s *DispatchService) RunPass(ctx context.Context, userID uuid.UUID) error {
 
 func (s *DispatchService) runPass(ctx context.Context, userID uuid.UUID) ([]assignment, error) {
 	var out []assignment
-	err := s.dispatchTx.WithUserLock(ctx, userID, func(st DispatchStore) error {
+	st := s.store
+	err := s.tx.Do(ctx, func(ctx context.Context) error {
+		// Лок — первой строкой транзакции: всё, что делается до него, делается вне защиты.
+		// Под локом — только выборка, подсчёт мест и фиксация выдачи, без сетевых вызовов (§7).
+		if err := st.LockUser(ctx, userID); err != nil {
+			return fmt.Errorf("lock user dispatch: %w", err)
+		}
 		candidates, err := st.Candidates(ctx, userID)
 		if err != nil || len(candidates) == 0 {
 			return err

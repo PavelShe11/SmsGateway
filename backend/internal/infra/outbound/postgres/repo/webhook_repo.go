@@ -9,14 +9,13 @@ import (
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres/sqlcdb"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jmoiron/sqlx"
 )
 
 type WebhookRepo struct {
 	q *sqlcdb.Queries
 }
 
-func NewWebhookRepo(db *sqlx.DB) *WebhookRepo {
+func NewWebhookRepo(db sqlcdb.DBTX) *WebhookRepo {
 	return &WebhookRepo{q: sqlcdb.New(db)}
 }
 

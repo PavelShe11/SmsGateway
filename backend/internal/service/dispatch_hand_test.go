@@ -62,7 +62,7 @@ func (r *handRepo) Create(context.Context, *entity.Sms) (*entity.Sms, error) { p
 func (r *handRepo) FindByID(context.Context, uuid.UUID, uuid.UUID) (*entity.Sms, error) {
 	panic("not used")
 }
-func (r *handRepo) UpdateStatus(context.Context, uuid.UUID, uuid.UUID, entity.SmsStatus, *string) error {
+func (r *handRepo) UpdateStatus(context.Context, uuid.UUID, uuid.UUID, entity.SmsStatus, *string) (*entity.Sms, error) {
 	panic("not used")
 }
 func (r *handRepo) Delete(context.Context, uuid.UUID, uuid.UUID) error { panic("not used") }
@@ -78,7 +78,7 @@ func (r *handRepo) FindPendingForDevice(context.Context, uuid.UUID, uuid.UUID) (
 func (r *handRepo) ClaimForDevice(context.Context, uuid.UUID, uuid.UUID) (bool, error) {
 	panic("not used")
 }
-func (r *handRepo) UpdateDeviceTook(context.Context, uuid.UUID, uuid.UUID, *uuid.UUID, entity.SmsStatus, *string) error {
+func (r *handRepo) UpdateDeviceTook(context.Context, uuid.UUID, uuid.UUID, *uuid.UUID, entity.SmsStatus, *string) (*entity.Sms, error) {
 	panic("not used")
 }
 func (r *handRepo) CreateIncoming(context.Context, uuid.UUID, uuid.UUID, *uuid.UUID, string, string) (*entity.Sms, error) {
@@ -113,7 +113,7 @@ func newHandTestService(repo SmsRepository, sender SmsSender) *DeliveryService {
 }
 
 func newResendTestService(repo SmsRepository, sender SmsSender) *SmsService {
-	return NewSmsService(repo, sender, nil, nil, noopEventPublisher{}, nil, nil, zap.NewNop())
+	return NewSmsService(passTx{}, repo, sender, nil, nil, noopEventPublisher{}, nil, nil, zap.NewNop())
 }
 
 // --- hand: тесты ---
@@ -232,6 +232,8 @@ func TestResendHanded_KeepsMarkOnFailure(t *testing.T) {
 // постановки задачи на проход относительно переотправки.
 type orderTasks struct{ order *callOrder }
 
+func (o *orderTasks) Wake() {}
+
 func (o *orderTasks) Enqueue(context.Context, uuid.UUID) error {
 	o.order.record("enqueue")
 	return nil
@@ -245,7 +247,7 @@ func TestDispatchForDevice_ResendsBeforeNewPass(t *testing.T) {
 	repo.handed = []*entity.Sms{handed}
 	sender := &handSender{order: order}
 	userID := uuid.New()
-	svc := NewSmsService(repo, sender, nil, nil, noopEventPublisher{}, nil, &orderTasks{order: order}, zap.NewNop())
+	svc := NewSmsService(passTx{}, repo, sender, nil, nil, noopEventPublisher{}, nil, &orderTasks{order: order}, zap.NewNop())
 
 	svc.DispatchForDevice(context.Background(), &entity.Device{ID: uuid.New(), UserID: &userID})
 
@@ -262,7 +264,7 @@ func TestDispatchForDevice_UnboundGetsNothing(t *testing.T) {
 	repo.handed = []*entity.Sms{{ID: uuid.New()}} // будь путь открыт — было бы что слать
 	sender := &handSender{}
 	tasks := &spyTasks{}
-	svc := NewSmsService(repo, sender, nil, nil, noopEventPublisher{}, nil, tasks, zap.NewNop())
+	svc := NewSmsService(passTx{}, repo, sender, nil, nil, noopEventPublisher{}, nil, tasks, zap.NewNop())
 
 	svc.DispatchForDevice(context.Background(), &entity.Device{ID: uuid.New(), UserID: nil})
 

@@ -1158,10 +1158,22 @@ func (q *Queries) UnmarkSmsHanded(ctx context.Context, arg UnmarkSmsHandedParams
 	return err
 }
 
-const updateSmsDeviceTook = `-- name: UpdateSmsDeviceTook :exec
-UPDATE sms SET device_took_id = $1, sim_took_id = $2, status = $3, error_message = $4, updated_at = NOW()
-WHERE id = $5
-  AND (device_took_id = $1 OR (device_took_id IS NULL AND assigned_device_id = $1))
+const updateSmsDeviceTook = `-- name: UpdateSmsDeviceTook :one
+WITH upd AS (
+    UPDATE sms u SET device_took_id = $1, sim_took_id = $2, status = $3, error_message = $4, updated_at = NOW()
+    WHERE u.id = $5
+      AND (u.device_took_id = $1 OR (u.device_took_id IS NULL AND u.assigned_device_id = $1))
+    RETURNING u.id, u.user_id, u.message, u.correspondent_phone_number, u.direction, u.status, u.error_message,
+        u.requested_device_id, u.assigned_device_id, u.device_took_id, u.requested_sim_id, u.sim_took_id, u.created_at, u.updated_at
+)
+SELECT
+    s.id, s.user_id, s.message, s.correspondent_phone_number, s.direction, s.status, s.error_message,
+    s.requested_device_id, s.assigned_device_id, s.device_took_id, s.requested_sim_id, s.sim_took_id, s.created_at, s.updated_at,
+    ds_took.name AS device_took_name,
+    s_took.slot AS sim_took_slot
+FROM upd s
+LEFT JOIN device_settings ds_took ON ds_took.device_id = s.device_took_id AND ds_took.user_id = s.user_id
+LEFT JOIN sims s_took ON s_took.id = s.sim_took_id
 `
 
 type UpdateSmsDeviceTookParams struct {
@@ -1170,6 +1182,25 @@ type UpdateSmsDeviceTookParams struct {
 	Status       string         `json:"status"`
 	ErrorMessage sql.NullString `json:"error_message"`
 	ID           uuid.UUID      `json:"id"`
+}
+
+type UpdateSmsDeviceTookRow struct {
+	ID                       uuid.UUID      `json:"id"`
+	UserID                   uuid.UUID      `json:"user_id"`
+	Message                  string         `json:"message"`
+	CorrespondentPhoneNumber string         `json:"correspondent_phone_number"`
+	Direction                SmsDirection   `json:"direction"`
+	Status                   string         `json:"status"`
+	ErrorMessage             sql.NullString `json:"error_message"`
+	RequestedDeviceID        uuid.NullUUID  `json:"requested_device_id"`
+	AssignedDeviceID         uuid.NullUUID  `json:"assigned_device_id"`
+	DeviceTookID             uuid.NullUUID  `json:"device_took_id"`
+	RequestedSimID           uuid.NullUUID  `json:"requested_sim_id"`
+	SimTookID                uuid.NullUUID  `json:"sim_took_id"`
+	CreatedAt                time.Time      `json:"created_at"`
+	UpdatedAt                time.Time      `json:"updated_at"`
+	DeviceTookName           sql.NullString `json:"device_took_name"`
+	SimTookSlot              sql.NullInt32  `json:"sim_took_slot"`
 }
 
 // Первый отчёт устройства (обычно processing) фиксирует SMS за ним — device_took_id ещё
@@ -1181,21 +1212,55 @@ type UpdateSmsDeviceTookParams struct {
 // Последующие отчёты (sent/delivered/...) проходят уже по проставленному device_took_id и
 // от текущей выдачи не зависят — взявшее задачу устройство обязано довести её до конца
 // даже после того, как перестало принадлежать этому аккаунту (§19).
-func (q *Queries) UpdateSmsDeviceTook(ctx context.Context, arg UpdateSmsDeviceTookParams) error {
-	_, err := q.db.ExecContext(ctx, updateSmsDeviceTook,
+//
+// Возвращает обновлённую строку в форме FindSmsByID. Ноль строк — условие не выполнено:
+// SMS этому устройству не выдана.
+func (q *Queries) UpdateSmsDeviceTook(ctx context.Context, arg UpdateSmsDeviceTookParams) (UpdateSmsDeviceTookRow, error) {
+	row := q.db.QueryRowContext(ctx, updateSmsDeviceTook,
 		arg.DeviceTookID,
 		arg.SimTookID,
 		arg.Status,
 		arg.ErrorMessage,
 		arg.ID,
 	)
-	return err
+	var i UpdateSmsDeviceTookRow
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Message,
+		&i.CorrespondentPhoneNumber,
+		&i.Direction,
+		&i.Status,
+		&i.ErrorMessage,
+		&i.RequestedDeviceID,
+		&i.AssignedDeviceID,
+		&i.DeviceTookID,
+		&i.RequestedSimID,
+		&i.SimTookID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeviceTookName,
+		&i.SimTookSlot,
+	)
+	return i, err
 }
 
-const updateSmsStatus = `-- name: UpdateSmsStatus :exec
-UPDATE sms
-SET status = $1, error_message = $2, updated_at = NOW()
-WHERE id = $3 AND user_id = $4
+const updateSmsStatus = `-- name: UpdateSmsStatus :one
+WITH upd AS (
+    UPDATE sms u
+    SET status = $1, error_message = $2, updated_at = NOW()
+    WHERE u.id = $3 AND u.user_id = $4
+    RETURNING u.id, u.user_id, u.message, u.correspondent_phone_number, u.direction, u.status, u.error_message,
+        u.requested_device_id, u.assigned_device_id, u.device_took_id, u.requested_sim_id, u.sim_took_id, u.created_at, u.updated_at
+)
+SELECT
+    s.id, s.user_id, s.message, s.correspondent_phone_number, s.direction, s.status, s.error_message,
+    s.requested_device_id, s.assigned_device_id, s.device_took_id, s.requested_sim_id, s.sim_took_id, s.created_at, s.updated_at,
+    ds_took.name AS device_took_name,
+    s_took.slot AS sim_took_slot
+FROM upd s
+LEFT JOIN device_settings ds_took ON ds_took.device_id = s.device_took_id AND ds_took.user_id = s.user_id
+LEFT JOIN sims s_took ON s_took.id = s.sim_took_id
 `
 
 type UpdateSmsStatusParams struct {
@@ -1205,12 +1270,54 @@ type UpdateSmsStatusParams struct {
 	UserID       uuid.UUID      `json:"user_id"`
 }
 
-func (q *Queries) UpdateSmsStatus(ctx context.Context, arg UpdateSmsStatusParams) error {
-	_, err := q.db.ExecContext(ctx, updateSmsStatus,
+type UpdateSmsStatusRow struct {
+	ID                       uuid.UUID      `json:"id"`
+	UserID                   uuid.UUID      `json:"user_id"`
+	Message                  string         `json:"message"`
+	CorrespondentPhoneNumber string         `json:"correspondent_phone_number"`
+	Direction                SmsDirection   `json:"direction"`
+	Status                   string         `json:"status"`
+	ErrorMessage             sql.NullString `json:"error_message"`
+	RequestedDeviceID        uuid.NullUUID  `json:"requested_device_id"`
+	AssignedDeviceID         uuid.NullUUID  `json:"assigned_device_id"`
+	DeviceTookID             uuid.NullUUID  `json:"device_took_id"`
+	RequestedSimID           uuid.NullUUID  `json:"requested_sim_id"`
+	SimTookID                uuid.NullUUID  `json:"sim_took_id"`
+	CreatedAt                time.Time      `json:"created_at"`
+	UpdatedAt                time.Time      `json:"updated_at"`
+	DeviceTookName           sql.NullString `json:"device_took_name"`
+	SimTookSlot              sql.NullInt32  `json:"sim_took_slot"`
+}
+
+// Возвращает обновлённую строку в той же форме, что FindSmsByID: тело вебхука собирается
+// из результата записи, без повторного чтения. Ноль строк — SMS с таким id у пользователя нет.
+// Колонки в UPDATE квалифицированы: анализатор sqlc затягивает колонки CTE в область
+// видимости основного запроса, и голый id для него неоднозначен.
+func (q *Queries) UpdateSmsStatus(ctx context.Context, arg UpdateSmsStatusParams) (UpdateSmsStatusRow, error) {
+	row := q.db.QueryRowContext(ctx, updateSmsStatus,
 		arg.Status,
 		arg.ErrorMessage,
 		arg.ID,
 		arg.UserID,
 	)
-	return err
+	var i UpdateSmsStatusRow
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Message,
+		&i.CorrespondentPhoneNumber,
+		&i.Direction,
+		&i.Status,
+		&i.ErrorMessage,
+		&i.RequestedDeviceID,
+		&i.AssignedDeviceID,
+		&i.DeviceTookID,
+		&i.RequestedSimID,
+		&i.SimTookID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeviceTookName,
+		&i.SimTookSlot,
+	)
+	return i, err
 }

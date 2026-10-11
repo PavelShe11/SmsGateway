@@ -10,14 +10,13 @@ import (
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres/sqlcdb"
 	"github.com/google/uuid"
-	"github.com/jmoiron/sqlx"
 )
 
 type OtpRepo struct {
 	q *sqlcdb.Queries
 }
 
-func NewOtpRepo(db *sqlx.DB) *OtpRepo {
+func NewOtpRepo(db sqlcdb.DBTX) *OtpRepo {
 	return &OtpRepo{q: sqlcdb.New(db)}
 }
 

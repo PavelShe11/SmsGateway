@@ -9,14 +9,13 @@ import (
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres/sqlcdb"
 	"github.com/google/uuid"
-	"github.com/jmoiron/sqlx"
 )
 
 type ApiKeyRepo struct {
 	q *sqlcdb.Queries
 }
 
-func NewApiKeyRepo(db *sqlx.DB) *ApiKeyRepo {
+func NewApiKeyRepo(db sqlcdb.DBTX) *ApiKeyRepo {
 	return &ApiKeyRepo{q: sqlcdb.New(db)}
 }
 

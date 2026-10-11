@@ -13,7 +13,7 @@ import (
 	"go.uber.org/zap"
 )
 
-// --- fakeStore: фейковый DispatchStore + DispatchTx для юнит-тестов раскладки. ---
+// --- fakeStore: фейковый DispatchStore + Transactor для юнит-тестов раскладки. ---
 //
 // Устройства и их Queue/QueueCapacity — независимое, явно заданное состояние (через
 // devices/devicesWithCapacity), а не производное от списка pending SMS: фейк проверяет
@@ -142,17 +142,22 @@ func (s *fakeStore) assignedNames() string {
 	return sb.String()
 }
 
-// --- DispatchTx ---
+// --- Transactor ---
 
-func (s *fakeStore) WithUserLock(ctx context.Context, userID uuid.UUID, fn func(DispatchStore) error) error {
-	s.lockTaken = true
-	s.locked = true
-	err := fn(s)
+// Do — «транзакция» фейка: лок аккаунта живёт до её конца, как pg_advisory_xact_lock.
+func (s *fakeStore) Do(ctx context.Context, fn func(ctx context.Context) error) error {
+	err := fn(ctx)
 	s.locked = false
 	return err
 }
 
 // --- DispatchStore ---
+
+func (s *fakeStore) LockUser(ctx context.Context, userID uuid.UUID) error {
+	s.lockTaken = true
+	s.locked = true
+	return nil
+}
 
 // Candidates отдаёт устройства отсортированными по id — тот же контракт, что и
 // FindBalancerCandidates (ORDER BY d.id ASC, §4): round_robin полагается на этот порядок,
@@ -254,7 +259,7 @@ func newTestDispatchService(store *fakeStore) *DispatchService {
 
 func newTestDispatchServiceWithDeliveries(store *fakeStore, deliveries *spyDeliveries) *DispatchService {
 	deliveries.store = store
-	return NewDispatchService(store, alwaysLocalLocator{}, nil, deliveries, zap.NewNop())
+	return NewDispatchService(store, store, alwaysLocalLocator{}, nil, deliveries, zap.NewNop())
 }
 
 // mustRunPass — проход напрямую, как его зовёт воркер задач.
