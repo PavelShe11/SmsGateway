@@ -93,15 +93,18 @@ LEFT JOIN user_device_defaults udd ON udd.user_id = u.id
 WHERE u.id = $2
 ON CONFLICT (device_id, user_id) DO NOTHING;
 
--- name: UpdateDeviceHeartbeat :exec
+-- name: UpdateDeviceHeartbeat :one
+-- is_online здесь не меняется: в online ведёт один путь — SetDeviceOnline при подключении
+-- сокета. Текущее значение возвращается, чтобы сервис заметил рассинхрон «сокет жив, а в
+-- БД устройство offline» и разорвал соединение (DeviceService.UpdateHeartbeat).
 UPDATE devices
 SET battery         = $2,
     is_charging     = $3,
     agent_version   = COALESCE($4, agent_version),
     android_version = COALESCE($5, android_version),
-    is_online       = true,
     last_online_at  = NOW()
-WHERE id = $1;
+WHERE id = $1
+RETURNING is_online;
 
 -- name: SetDeviceOnline :exec
 UPDATE devices

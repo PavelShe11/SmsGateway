@@ -30,7 +30,7 @@ type DeviceRepository interface {
 	FindByAndroidID(ctx context.Context, androidID string) (*entity.Device, error)
 	FindUserIDByDeviceID(ctx context.Context, deviceID uuid.UUID) (*uuid.UUID, error)
 	SetOwner(ctx context.Context, deviceID uuid.UUID, userID *uuid.UUID) error
-	UpdateHeartbeat(ctx context.Context, id uuid.UUID, battery int32, isCharging bool, agentVersion, androidVersion *string) error
+	UpdateHeartbeat(ctx context.Context, id uuid.UUID, battery int32, isCharging bool, agentVersion, androidVersion *string) (bool, error)
 	SetOnline(ctx context.Context, id, connID uuid.UUID, instanceID string) error
 	SetOffline(ctx context.Context, id, connID uuid.UUID) (bool, error)
 }
@@ -551,8 +551,18 @@ func (s *DeviceService) UpdateHeartbeat(ctx context.Context, deviceID uuid.UUID,
 			s.log.Error("sim sync failed", zap.Error(err))
 		}
 	}
-	if err := s.deviceRepo.UpdateHeartbeat(ctx, deviceID, battery, isCharging, agentVersion, androidVersion); err != nil {
+	online, err := s.deviceRepo.UpdateHeartbeat(ctx, deviceID, battery, isCharging, agentVersion, androidVersion)
+	if err != nil {
 		return nil, err
+	}
+	if !online {
+		// Heartbeat пришёл по живому сокету, а в БД устройство offline: строку сняли мимо
+		// этого соединения (pg_cron счёл инстанс мёртвым) либо Connect не записался.
+		// В online ведёт один путь — Connect, поэтому сокет рвётся, и агент входит заново.
+		if err := s.signals.Publish(ctx, SignalKick, deviceID); err != nil {
+			s.log.Warn("publish kick signal failed",
+				zap.String("device_id", deviceID.String()), zap.Error(err))
+		}
 	}
 	// userID — из реестра сокетов, а не из userID выше: heartbeat пришёл по сокету этого
 	// инстанса, значит устройство в реестре уже есть, и лишний запрос в БД не нужен.

@@ -304,14 +304,20 @@ func (r *DeviceRepo) ProvisionSettings(ctx context.Context, deviceID, userID uui
 	})
 }
 
-func (r *DeviceRepo) UpdateHeartbeat(ctx context.Context, id uuid.UUID, battery int32, isCharging bool, agentVersion, androidVersion *string) error {
-	return r.q.UpdateDeviceHeartbeat(ctx, sqlcdb.UpdateDeviceHeartbeatParams{
+// UpdateHeartbeat возвращает is_online устройства на момент записи: heartbeat онлайн не
+// меняет, а сервис по этому значению замечает рассинхрон с живым сокетом.
+func (r *DeviceRepo) UpdateHeartbeat(ctx context.Context, id uuid.UUID, battery int32, isCharging bool, agentVersion, androidVersion *string) (bool, error) {
+	online, err := r.q.UpdateDeviceHeartbeat(ctx, sqlcdb.UpdateDeviceHeartbeatParams{
 		ID:             id,
 		Battery:        battery,
 		IsCharging:     isCharging,
 		AgentVersion:   sql.NullString{String: ptrStr(agentVersion), Valid: agentVersion != nil},
 		AndroidVersion: sql.NullString{String: ptrStr(androidVersion), Valid: androidVersion != nil},
 	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, apperr.ErrNotFound
+	}
+	return online, err
 }
 
 func ptrStr(s *string) string {

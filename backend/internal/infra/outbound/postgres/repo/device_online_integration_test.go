@@ -103,14 +103,39 @@ func TestUpdateDeviceHeartbeat_KeepsOnlineConnID(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("online: %v", err)
 	}
-	if err := q.UpdateDeviceHeartbeat(ctx, sqlcdb.UpdateDeviceHeartbeatParams{
+	online, err := q.UpdateDeviceHeartbeat(ctx, sqlcdb.UpdateDeviceHeartbeatParams{
 		ID: deviceID, Battery: 50,
-	}); err != nil {
+	})
+	if err != nil {
 		t.Fatalf("heartbeat: %v", err)
+	}
+	if !online {
+		t.Fatal("heartbeat must report online for a connected device")
 	}
 
 	if row := findDeviceRow(t, q, deviceID); row.OnlineConnID.UUID != connID {
 		t.Fatalf("heartbeat overwrote owner: %v", row.OnlineConnID)
+	}
+}
+
+// Heartbeat не поднимает онлайн: строка без соединения остаётся offline, а запрос
+// сообщает об этом вызывающему — по этому значению сервис рвёт сокет.
+func TestUpdateDeviceHeartbeat_DoesNotSetOnline(t *testing.T) {
+	q, tx := newTestTx(t)
+	userID := insertUser(t, tx)
+	deviceID := insertDevice(t, tx, &userID)
+
+	online, err := q.UpdateDeviceHeartbeat(context.Background(), sqlcdb.UpdateDeviceHeartbeatParams{
+		ID: deviceID, Battery: 50,
+	})
+	if err != nil {
+		t.Fatalf("heartbeat: %v", err)
+	}
+	if online {
+		t.Fatal("heartbeat must report offline for a device without a connection")
+	}
+	if row := findDeviceRow(t, q, deviceID); row.IsOnline {
+		t.Fatal("heartbeat must not set is_online")
 	}
 }
 

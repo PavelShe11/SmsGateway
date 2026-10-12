@@ -88,14 +88,17 @@ func TestDisconnect_SkipsEventWhenAlreadyReconnectedElsewhere(t *testing.T) {
 
 type fakeDeviceRepoForHeartbeat struct {
 	DeviceRepository
+	// offline — что репозиторий сообщает об is_online устройства. Нулевое значение
+	// означает «онлайн», чтобы существующим тестам фейк не нужно было настраивать.
+	offline bool
 }
 
 func (f *fakeDeviceRepoForHeartbeat) FindUserIDByDeviceID(ctx context.Context, id uuid.UUID) (*uuid.UUID, error) {
 	return nil, nil
 }
 
-func (f *fakeDeviceRepoForHeartbeat) UpdateHeartbeat(ctx context.Context, id uuid.UUID, battery int32, isCharging bool, agentVersion, androidVersion *string) error {
-	return nil
+func (f *fakeDeviceRepoForHeartbeat) UpdateHeartbeat(ctx context.Context, id uuid.UUID, battery int32, isCharging bool, agentVersion, androidVersion *string) (bool, error) {
+	return !f.offline, nil
 }
 
 type fakeLocatorForHeartbeat struct {
@@ -137,6 +140,45 @@ func TestUpdateHeartbeat_SkipsEventWhenDeviceNotRegisteredLocally(t *testing.T) 
 	}
 	if len(events.published) != 0 {
 		t.Fatal("must not publish when device is not registered on this instance")
+	}
+}
+
+// Heartbeat по живому сокету при offline в БД — рассинхрон: сервис рвёт соединение,
+// чтобы устройство вошло в онлайн единственным штатным путём, через Connect.
+func TestUpdateHeartbeat_KicksDeviceThatIsOfflineInDB(t *testing.T) {
+	signals := &spyPublisher{}
+	deviceID := uuid.New()
+	svc := NewDeviceService(DeviceDeps{
+		DeviceRepo: &fakeDeviceRepoForHeartbeat{offline: true},
+		Locator:    &fakeLocatorForHeartbeat{ok: false},
+		Signals:    signals,
+		Events:     &spyDeviceEventPublisher{},
+		Log:        zap.NewNop(),
+	})
+
+	if _, err := svc.UpdateHeartbeat(context.Background(), deviceID, 80, false, nil, nil, nil); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(signals.published) != 1 || signals.published[0].kind != SignalKick || signals.published[0].deviceID != deviceID {
+		t.Fatalf("expected one kick for the device, got %+v", signals.published)
+	}
+}
+
+func TestUpdateHeartbeat_DoesNotKickOnlineDevice(t *testing.T) {
+	signals := &spyPublisher{}
+	svc := NewDeviceService(DeviceDeps{
+		DeviceRepo: &fakeDeviceRepoForHeartbeat{},
+		Locator:    &fakeLocatorForHeartbeat{ok: false},
+		Signals:    signals,
+		Events:     &spyDeviceEventPublisher{},
+		Log:        zap.NewNop(),
+	})
+
+	if _, err := svc.UpdateHeartbeat(context.Background(), uuid.New(), 80, false, nil, nil, nil); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(signals.published) != 0 {
+		t.Fatalf("online device must not be kicked, got %+v", signals.published)
 	}
 }
 

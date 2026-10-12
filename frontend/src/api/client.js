@@ -1,3 +1,4 @@
+import { ref } from 'vue'
 import axios from 'axios'
 
 export const API_BASE = import.meta.env.API_URL || globalThis.__ENV__?.API_URL || '/api'
@@ -20,5 +21,22 @@ const client = axios.create({
     return parts.join('&')
   },
 })
+
+// serverUnreachable — backend не отвечает: запрос до него не дошёл или за него ответил
+// прокси (502–504). Любой ответ самого backend, включая 401 и 500, флаг снимает.
+export const serverUnreachable = ref(false)
+
+export const isUnreachable = (e) => !e.response || [502, 503, 504].includes(e.response.status)
+
+client.interceptors.response.use(
+  (r) => {
+    serverUnreachable.value = false
+    return r
+  },
+  (e) => {
+    serverUnreachable.value = isUnreachable(e)
+    return Promise.reject(e)
+  },
+)
 
 export default client

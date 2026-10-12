@@ -3,6 +3,10 @@ import { ref } from 'vue'
 import { sendCode, verifyCode, logout as apiLogout } from '../api/auth'
 import { checkSession as apiCheckSession } from '../api/user'
 import { closeEventStream } from '../composables/useServerEvents'
+import { isUnreachable } from '../api/client'
+
+// Пауза между проверками сессии, пока сервер недоступен.
+const SESSION_RETRY_MS = 3000
 
 export const useAuthStore = defineStore('auth', () => {
   const isAuthenticated = ref(false)
@@ -65,11 +69,22 @@ export const useAuthStore = defineStore('auth', () => {
     sessionPromise = (async () => {
       loading.value = true
       try {
-        await apiCheckSession()
-        isAuthenticated.value = true
-        email.value = localStorage.getItem('user_email') || ''
-      } catch {
-        isAuthenticated.value = false
+        // Недоступный сервер — не ответ на вопрос «есть ли сессия». Ждём, пока он
+        // вернётся: иначе перезагрузка страницы при лежащем backend отправляла бы на вход.
+        for (;;) {
+          try {
+            await apiCheckSession()
+            isAuthenticated.value = true
+            email.value = localStorage.getItem('user_email') || ''
+            break
+          } catch (e) {
+            if (!isUnreachable(e)) {
+              isAuthenticated.value = false
+              break
+            }
+            await new Promise((resolve) => setTimeout(resolve, SESSION_RETRY_MS))
+          }
+        }
       } finally {
         loading.value = false
         sessionReady.value = true

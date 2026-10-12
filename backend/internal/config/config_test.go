@@ -10,6 +10,16 @@ func TestLoadAppConfig_SetsNonEmptyInstanceID(t *testing.T) {
 	}
 }
 
+// Id инстанса обязан меняться от запуска к запуску: с общим id pg_cron считал бы
+// перезапущенный процесс прежним и не снимал онлайн с его устройств.
+func TestLoadAppConfig_InstanceIDIsUniquePerRun(t *testing.T) {
+	a, b := loadAppConfig().InstanceID, loadAppConfig().InstanceID
+
+	if a == b {
+		t.Fatalf("expected a different instance id on each load, got %q twice", a)
+	}
+}
+
 func TestLoadRateLimitConfig_Defaults(t *testing.T) {
 	cfg := loadRateLimitConfig()
 

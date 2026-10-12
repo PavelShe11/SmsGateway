@@ -125,11 +125,13 @@ func (h *WsHandler) ServeWS(c *gin.Context) {
 
 	h.controller.Serve(ctx, device.ID, conn)
 
-	if h.controller.Disconnect(device.ID, conn) {
-		// Соединение уже разорвано, и request-контекст к этому моменту может быть
-		// отменён — снятие онлайна не должно зависеть от его живости.
-		if _, err := h.deviceSvc.Disconnect(context.WithoutCancel(ctx), device.ID, connID, session.UserID); err != nil {
-			h.log.Error("device disconnect failed", zap.String("device_id", device.ID.String()), zap.Error(err))
-		}
+	// Реестр к этому моменту мог опустеть без нас (kick при отвязке, CloseAll при
+	// остановке) или уже держать новое соединение этого устройства. На снятие онлайна
+	// это не влияет: «моё ли это соединение» решает SQL по online_conn_id.
+	h.controller.Disconnect(device.ID, conn)
+	// Соединение уже разорвано, и request-контекст к этому моменту может быть
+	// отменён — снятие онлайна не должно зависеть от его живости.
+	if _, err := h.deviceSvc.Disconnect(context.WithoutCancel(ctx), device.ID, connID, session.UserID); err != nil {
+		h.log.Error("device disconnect failed", zap.String("device_id", device.ID.String()), zap.Error(err))
 	}
 }

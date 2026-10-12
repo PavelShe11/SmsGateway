@@ -81,7 +81,11 @@ func setCapacity(t *testing.T, tx *sql.Tx, deviceID uuid.UUID, capacity int) {
 
 func setOnline(t *testing.T, tx *sql.Tx, deviceID uuid.UUID, online bool) {
 	t.Helper()
-	if _, err := tx.Exec(`UPDATE devices SET is_online = $2 WHERE id = $1`, deviceID, online); err != nil {
+	// CHECK devices_online_consistent: is_online и online_conn_id меняются только вместе.
+	if _, err := tx.Exec(
+		`UPDATE devices SET is_online = $2, online_conn_id = CASE WHEN $2 THEN gen_random_uuid() END WHERE id = $1`,
+		deviceID, online,
+	); err != nil {
 		t.Fatalf("set online: %v", err)
 	}
 }

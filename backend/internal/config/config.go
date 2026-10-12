@@ -6,6 +6,8 @@ import (
 	"os"
 	"strconv"
 	"strings"
+
+	"github.com/google/uuid"
 )
 
 const Version = "1.0.0"
@@ -167,10 +169,15 @@ func loadAppConfig() AppConfig {
 		logLevel = "info"
 	}
 
-	instanceID, err := os.Hostname()
-	if err != nil || instanceID == "" {
-		instanceID = "unknown"
+	hostname, err := os.Hostname()
+	if err != nil || hostname == "" {
+		hostname = "unknown"
 	}
+	// Суффикс на каждый запуск: реестр сокетов живёт в памяти процесса, поэтому
+	// перезапущенный процесс — другой инстанс, даже в том же контейнере с тем же
+	// hostname. С общим id pg_cron считал бы прежний процесс живым и не снимал бы
+	// онлайн с устройств, чьи сокеты умерли вместе с ним.
+	instanceID := hostname + "-" + uuid.NewString()[:8]
 
 	return AppConfig{
 		LogLevel:   logLevel,

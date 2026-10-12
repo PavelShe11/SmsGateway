@@ -20,6 +20,7 @@
     <!-- Table -->
     <div style="flex:1;min-height:0;overflow:auto;background:#161616">
       <EmptyState v-if="filtered.length === 0"
+        :has-data="store.devices.length > 0"
         text="// устройств не найдено"
         hint="Попробуйте другой фильтр или подключите новое устройство."/>
       <table v-else style="min-width:100%;border-collapse:collapse;font-family:inherit;font-size:12px">
@@ -39,7 +40,7 @@
             <th :style="thStyle">ОЧЕРЕДЬ</th>
             <th v-if="isWeightedRR" :style="thStyle">ВЕС</th>
             <th :style="thStyle">SIM</th>
-            <th :style="thStyle">LAST SEEN</th>
+            <th :style="thStyle">БЫЛО В СЕТИ</th>
             <th :style="thStyle"/>
           </tr>
         </thead>
@@ -266,15 +267,11 @@ function simListText(d) {
 }
 
 function formatLastSeen(ts, isOnline) {
-  if (isOnline) return 'now'
-  if (!ts) return 'never'
-  const date = new Date(ts * 1000)
-  const day = date.getDate()
-  const month = date.toLocaleString('en', { month: 'short' })
-  const year = date.getFullYear()
-  const hh = String(date.getHours()).padStart(2, '0')
-  const mm = String(date.getMinutes()).padStart(2, '0')
-  return `${day} ${month} ${year}, ${hh}:${mm}`
+  if (isOnline) return 'Сейчас'
+  if (!ts) return 'Никогда'
+  const d = new Date(ts * 1000)
+  const p = (n) => String(n).padStart(2, '0')
+  return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`
 }
 
 async function toggleActive(d) {

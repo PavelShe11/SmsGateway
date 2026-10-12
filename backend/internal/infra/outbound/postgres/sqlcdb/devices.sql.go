@@ -627,15 +627,15 @@ func (q *Queries) SetDeviceOwner(ctx context.Context, arg SetDeviceOwnerParams) 
 	return err
 }
 
-const updateDeviceHeartbeat = `-- name: UpdateDeviceHeartbeat :exec
+const updateDeviceHeartbeat = `-- name: UpdateDeviceHeartbeat :one
 UPDATE devices
 SET battery         = $2,
     is_charging     = $3,
     agent_version   = COALESCE($4, agent_version),
     android_version = COALESCE($5, android_version),
-    is_online       = true,
     last_online_at  = NOW()
 WHERE id = $1
+RETURNING is_online
 `
 
 type UpdateDeviceHeartbeatParams struct {
@@ -646,15 +646,20 @@ type UpdateDeviceHeartbeatParams struct {
 	AndroidVersion sql.NullString `json:"android_version"`
 }
 
-func (q *Queries) UpdateDeviceHeartbeat(ctx context.Context, arg UpdateDeviceHeartbeatParams) error {
-	_, err := q.db.ExecContext(ctx, updateDeviceHeartbeat,
+// is_online здесь не меняется: в online ведёт один путь — SetDeviceOnline при подключении
+// сокета. Текущее значение возвращается, чтобы сервис заметил рассинхрон «сокет жив, а в
+// БД устройство offline» и разорвал соединение (DeviceService.UpdateHeartbeat).
+func (q *Queries) UpdateDeviceHeartbeat(ctx context.Context, arg UpdateDeviceHeartbeatParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, updateDeviceHeartbeat,
 		arg.ID,
 		arg.Battery,
 		arg.IsCharging,
 		arg.AgentVersion,
 		arg.AndroidVersion,
 	)
-	return err
+	var is_online bool
+	err := row.Scan(&is_online)
+	return is_online, err
 }
 
 const updateDeviceSettings = `-- name: UpdateDeviceSettings :exec
