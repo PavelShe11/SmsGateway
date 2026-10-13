@@ -22,8 +22,8 @@
             <span v-if="d.queue > 0" style="color:#F59E0B"> · {{ d.queue }} queued</span>
           </div>
         </div>
-        <span :style="{ fontFamily: '\'JetBrains Mono\', monospace', fontSize: '12px', color: batteryColor(d.battery) }">
-          {{ d.battery != null ? `${d.battery}%` : '—' }}
+        <span :style="{ fontFamily: '\'JetBrains Mono\', monospace', fontSize: '12px', color: batteryColor(d.is_online ? d.battery : null) }">
+          {{ d.is_online && d.battery != null ? `${d.battery}%` : '—' }}
         </span>
       </div>
     </template>
