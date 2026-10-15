@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/common/metrics"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/common/telemetry"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres"
 	"github.com/PavelShe11/SmsGateway/backend/internal/service"
 	"github.com/google/uuid"
@@ -24,7 +26,7 @@ type Reconnector interface {
 // сигнала dispatch. Сигнал превращается в заявку в очередь доставки, а не исполняется в
 // горутине слушателя: число одновременных доставок ограничивает пул очереди.
 type DeliveryScheduler interface {
-	ScheduleDelivery(deviceID uuid.UUID)
+	ScheduleDelivery(ctx context.Context, deviceID uuid.UUID)
 }
 
 // DeviceConfigPusher — часть service.DeviceService, нужная роутеру для исполнения
@@ -70,6 +72,8 @@ func (r *Router) Handle(ctx context.Context, payload []byte) {
 		r.log.Warn("invalid signal payload", zap.String("payload", string(payload)), zap.Error(err))
 		return
 	}
+	metrics.SignalsReceived.WithLabelValues(p.Kind).Inc()
+	ctx = telemetry.WithTraceParent(ctx, p.TraceParent)
 
 	switch p.Kind {
 	case service.SignalKick:
@@ -77,7 +81,7 @@ func (r *Router) Handle(ctx context.Context, payload []byte) {
 	case service.SignalReconnect:
 		r.sender.SendReconnectCommand(p.DeviceID)
 	case service.SignalDispatch:
-		r.deliveries.ScheduleDelivery(p.DeviceID)
+		r.deliveries.ScheduleDelivery(ctx, p.DeviceID)
 	case service.SignalConfig:
 		r.devices.PushConfig(ctx, p.DeviceID)
 	default:

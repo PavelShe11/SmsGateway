@@ -1,0 +1,102 @@
+{
+  "uid": "sms-dispatch",
+  "title": "SMS Gateway — распределение и вебхуки",
+  "tags": ["sms-gateway"],
+  "schemaVersion": 39,
+  "editable": true,
+  "time": { "from": "now-30m", "to": "now" },
+  "refresh": "10s",
+  "panels": [
+    {
+      "type": "timeseries", "title": "Проходы в секунду",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "ops" }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "sum by (result) (rate(sms_gateway_dispatch_pass_duration_seconds_count[1m]))", "legendFormat": "{{result}}" } ]
+    },
+    {
+      "type": "timeseries", "title": "Длительность прохода p95",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "histogram_quantile(0.95, sum by (le) (rate(sms_gateway_dispatch_pass_duration_seconds_bucket[5m])))", "legendFormat": "p95" } ]
+    },
+    {
+      "type": "timeseries", "title": "Задачи на проход",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "max(sms_gateway_dispatch_tasks_queued)", "legendFormat": "ждут" },
+        { "refId": "B", "expr": "max(sms_gateway_dispatch_tasks_running)", "legendFormat": "в работе" }
+      ]
+    },
+    {
+      "type": "timeseries", "title": "Сколько ждёт самая старая задача на проход",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "max(sms_gateway_dispatch_tasks_oldest_due_seconds)", "legendFormat": "возраст" } ]
+    },
+    {
+      "type": "timeseries", "title": "Записи task:send_sms в сокет в секунду",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "ops" }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "sum(rate(sms_gateway_sms_create_to_socket_seconds_count[1m]))", "legendFormat": "записи" } ]
+    },
+    {
+      "type": "timeseries", "title": "SMS на один проход",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "sum(rate(sms_gateway_sms_create_to_socket_seconds_count[5m])) / sum(rate(sms_gateway_dispatch_pass_duration_seconds_count[5m]))", "legendFormat": "SMS/проход" } ]
+    },
+    {
+      "type": "timeseries", "title": "Очередь доставки по инстансам",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 24 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "sms_gateway_delivery_queue_length", "legendFormat": "{{instance}}" } ]
+    },
+    {
+      "type": "timeseries", "title": "Сквозная задержка: создание SMS → сокет телефона",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 24 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "histogram_quantile(0.5, sum by (le) (rate(sms_gateway_sms_create_to_socket_seconds_bucket[1m])))", "legendFormat": "p50" },
+        { "refId": "B", "expr": "histogram_quantile(0.95, sum by (le) (rate(sms_gateway_sms_create_to_socket_seconds_bucket[1m])))", "legendFormat": "p95" },
+        { "refId": "C", "expr": "histogram_quantile(0.99, sum by (le) (rate(sms_gateway_sms_create_to_socket_seconds_bucket[1m])))", "legendFormat": "p99" }
+      ]
+    },
+    {
+      "type": "timeseries", "title": "Вебхуки: попытки в секунду по исходу",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 32 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "ops" }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "sum by (result) (rate(sms_gateway_webhook_delivery_duration_seconds_count[1m]))", "legendFormat": "{{result}}" } ]
+    },
+    {
+      "type": "timeseries", "title": "Вебхуки: длительность попытки p95",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 32 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "histogram_quantile(0.95, sum by (le) (rate(sms_gateway_webhook_delivery_duration_seconds_bucket[5m])))", "legendFormat": "p95" } ]
+    },
+    {
+      "type": "timeseries", "title": "Вебхуки: недоставленные",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 40 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "max(sms_gateway_webhook_deliveries_pending)", "legendFormat": "в очереди" } ]
+    },
+    {
+      "type": "timeseries", "title": "Вебхуки: отставание",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 40 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "max(sms_gateway_webhook_deliveries_oldest_pending_seconds)", "legendFormat": "возраст старейшего" } ]
+    }
+  ]
+}

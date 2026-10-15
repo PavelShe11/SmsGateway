@@ -59,7 +59,7 @@ func (s *DeliveryService) hand(ctx context.Context, deviceID uuid.UUID, sms *ent
 		return
 	}
 
-	if err := s.sender.SendSmsTask(deviceID, sms); err != nil {
+	if err := s.sender.SendSmsTask(ctx, deviceID, sms); err != nil {
 		s.log.Warn("send task:send_sms failed, releasing handed_at",
 			zap.String("sms_id", sms.ID.String()),
 			zap.String("device_id", deviceID.String()),

@@ -238,7 +238,7 @@ function cancelCreate() {
 async function toggleKey(k) {
   try {
     await store.toggle(k.id, !k.is_active)
-    emitToast({ text: !k.is_active ? 'Key activated' : 'Key revoked' })
+    emitToast({ text: k.is_active ? 'Key activated' : 'Key revoked' })
   } catch {
     emitToast({ text: 'Failed to update key', kind: 'error' })
   }

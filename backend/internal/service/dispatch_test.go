@@ -230,7 +230,7 @@ func (s *fakeStore) SaveSmoothWeights(ctx context.Context, userID uuid.UUID, st 
 
 type noopSender struct{}
 
-func (noopSender) SendSmsTask(uuid.UUID, *entity.Sms) error { return nil }
+func (noopSender) SendSmsTask(context.Context, uuid.UUID, *entity.Sms) error { return nil }
 
 // recordingSender записывает вызовы — нужен тестам доставки (dispatch_deliver_test.go),
 // которым важен сам факт и число записей в сокет.
@@ -238,7 +238,7 @@ type recordingSender struct {
 	sent []*entity.Sms
 }
 
-func (r *recordingSender) SendSmsTask(_ uuid.UUID, sms *entity.Sms) error {
+func (r *recordingSender) SendSmsTask(_ context.Context, _ uuid.UUID, sms *entity.Sms) error {
 	r.sent = append(r.sent, sms)
 	return nil
 }

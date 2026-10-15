@@ -19,6 +19,8 @@ type Config struct {
 	HTTP      HTTPConfig
 	RateLimit RateLimitConfig
 	Webhook   WebhookConfig
+
+	Observability ObservabilityConfig
 }
 
 type AppConfig struct {
@@ -89,6 +91,8 @@ func Load() *Config {
 		HTTP:      loadHTTPConfig(),
 		RateLimit: loadRateLimitConfig(),
 		Webhook:   loadWebhookConfig(),
+
+		Observability: loadObservabilityConfig(),
 	}
 }
 
@@ -220,6 +224,26 @@ func loadWebhookConfig() WebhookConfig {
 	return WebhookConfig{
 		SigningKey:           []byte(requireEnv("WEBHOOK_SIGNING_KEY")),
 		AllowPrivateNetworks: os.Getenv("WEBHOOK_ALLOW_PRIVATE_NETWORKS") == "true",
+	}
+}
+
+// ObservabilityConfig — включатели телеметрии. Пустое значение выключает свой сигнал:
+// стенд без стека наблюдаемости не платит ни за /metrics, ни за трейсы.
+type ObservabilityConfig struct {
+	// LogFormat — console (цветной вывод, по умолчанию) или json (строка JSON на запись, для Loki).
+	LogFormat string
+	// MetricsPort — порт /metrics; пусто — эндпоинт не поднимается.
+	MetricsPort string
+	// TracesEndpoint — только включатель трассировки: адрес, выборку и имя сервиса
+	// SDK OpenTelemetry сам читает из стандартных переменных OTEL_*.
+	TracesEndpoint string
+}
+
+func loadObservabilityConfig() ObservabilityConfig {
+	return ObservabilityConfig{
+		LogFormat:      getEnv("LOG_FORMAT", "console"),
+		MetricsPort:    os.Getenv("METRICS_PORT"),
+		TracesEndpoint: os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"),
 	}
 }
 

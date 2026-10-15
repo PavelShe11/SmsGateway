@@ -9,6 +9,8 @@ import (
 	"github.com/PavelShe11/SmsGateway/backend/internal/config"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/common/closer"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/common/controller"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/common/metrics"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/common/telemetry"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/dispatch"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/http"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/http/handler"
@@ -23,6 +25,7 @@ import (
 	"github.com/PavelShe11/SmsGateway/backend/internal/service"
 	"github.com/PavelShe11/SmsGateway/backend/utils/logger"
 	"github.com/avito-tech/go-transaction-manager/trm/v2/manager"
+	"github.com/gin-gonic/gin"
 	"github.com/jmoiron/sqlx"
 	"go.uber.org/zap"
 )
@@ -32,6 +35,9 @@ type diContainer struct {
 	log       *zap.Logger
 	db        *sqlx.DB
 	txManager *manager.Manager
+
+	metricsStarted bool
+	tracingStarted bool
 
 	userRepo            *repo.UserRepo
 	otpRepo             *repo.OtpRepo
@@ -105,7 +111,7 @@ func (d *diContainer) Config() *config.Config {
 
 func (d *diContainer) Logger() *zap.Logger {
 	if d.log == nil {
-		log, err := logger.New(d.Config().App.LogLevel)
+		log, err := logger.New(d.Config().App.LogLevel, d.Config().Observability.LogFormat)
 		if err != nil {
 			panic("init logger: " + err.Error())
 		}
@@ -128,6 +134,7 @@ func (d *diContainer) DB() *sqlx.DB {
 		if err != nil {
 			d.Logger().Fatal("failed to connect to db", zap.Error(err))
 		}
+		metrics.RegisterDB(db.DB)
 		closer.Add("база данных", func(_ context.Context) error {
 			return db.Close()
 		})
@@ -295,6 +302,9 @@ func (d *diContainer) DispatchWorker() *dispatch.Worker {
 func (d *diContainer) DeliveryQueue() *dispatch.DeliveryQueue {
 	if d.deliveryQueue == nil {
 		d.deliveryQueue = dispatch.NewDeliveryQueue(d.DeliveryService().DeliverToDevice, d.Logger())
+		metrics.GaugeFunc("sms_gateway_delivery_queue_length",
+			"Устройства, ждущие воркера очереди доставки на этом инстансе.",
+			func() float64 { return float64(d.deliveryQueue.Len()) })
 		closer.Add("delivery-queue", d.deliveryQueue.Close)
 	}
 	return d.deliveryQueue
@@ -508,6 +518,9 @@ func (d *diContainer) WebhookClient() *nethttp.Client {
 func (d *diContainer) WsController() *controller.Ws {
 	if d.wsController == nil {
 		d.wsController = controller.NewWs(d.Logger())
+		metrics.GaugeFunc("sms_gateway_ws_connections",
+			"Открытые WS-соединения устройств на этом инстансе.",
+			func() float64 { return float64(d.wsController.Count()) })
 	}
 	return d.wsController
 }
@@ -544,12 +557,49 @@ func (d *diContainer) WsHandler() *handler.WsHandler {
 	return d.wsHandler
 }
 
+// Tracing — экспорт трейсов в Tempo; без OTEL_EXPORTER_OTLP_ENDPOINT только ставит формат
+// распространения. Ошибка настройки не роняет процесс: без трейсов сервис работает как раньше.
+func (d *diContainer) Tracing() {
+	if d.tracingStarted {
+		return
+	}
+	d.tracingStarted = true
+	shutdown, err := telemetry.InitTracing(context.Background(),
+		d.Config().Observability.TracesEndpoint, d.Config().App.InstanceID)
+	if err != nil {
+		d.Logger().Warn("tracing disabled", zap.Error(err))
+		return
+	}
+	closer.Add("tracing", shutdown)
+}
+
+// MetricsServer — /metrics на внутреннем порту; без METRICS_PORT не поднимается.
+// Регистрируется в closer раньше HTTP-сервера и останавливается позже него: Prometheus
+// успевает снять последние значения.
+func (d *diContainer) MetricsServer() {
+	port := d.Config().Observability.MetricsPort
+	if d.metricsStarted || port == "" {
+		return
+	}
+	d.metricsStarted = true
+	closer.Add("metrics-server", metrics.Serve(port, d.Logger()))
+}
+
 // ── HTTP-роутер ──────────────────────────────────────────────────────────────
 
 func (d *diContainer) Router() *http.Router {
 	if d.router == nil {
+		d.Tracing()       // побочный эффект: включает экспорт трейсов
+		d.MetricsServer() // побочный эффект: поднимает /metrics
+		// Строки доступа — в формате основного логгера. В консольном режиме остаётся
+		// текстовый gin.Logger: его строки разбирает perf/server_stats.py.
+		accessLog := gin.Logger()
+		if d.Config().Observability.LogFormat == "json" {
+			accessLog = middleware.AccessLog(d.Logger())
+		}
 		r := http.NewRouter(
 			d.Config().HTTP.AllowedOrigins,
+			accessLog,
 			middleware.IPRateLimit(
 				d.Config().RateLimit.IPRPS,
 				d.Config().RateLimit.IPBurst,

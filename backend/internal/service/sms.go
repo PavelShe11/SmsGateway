@@ -52,7 +52,7 @@ type DeviceLocator interface {
 
 // SmsSender — часть sender.Ws, нужная сервису для отправки задачи на SMS.
 type SmsSender interface {
-	SendSmsTask(deviceID uuid.UUID, sms *entity.Sms) error
+	SendSmsTask(ctx context.Context, deviceID uuid.UUID, sms *entity.Sms) error
 }
 
 type SimFinder interface {
@@ -148,7 +148,8 @@ type DispatchTaskEnqueuer interface {
 // DeliveryScheduler — заявка «доставь зафиксированное этому устройству». Не блокируется
 // и не возвращает ошибку: запись в сокет идёт в своём пуле, а не в горутине прохода.
 type DeliveryScheduler interface {
-	Trigger(deviceID uuid.UUID)
+	// ctx — контекст прохода: очередь берёт из него только сквозные метаданные, отмены не наследует.
+	Trigger(ctx context.Context, deviceID uuid.UUID)
 }
 
 type SmsService struct {

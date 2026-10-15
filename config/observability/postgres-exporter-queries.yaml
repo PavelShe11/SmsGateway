@@ -1,0 +1,61 @@
+# ponytail: --extend.query-path в postgres_exporter помечен устаревшим, но в v0.20 работает.
+# Если его уберут — перенести эти запросы в sql_exporter.
+sms_gateway_dispatch_tasks:
+  query: |
+    SELECT
+      count(*) FILTER (WHERE status = 'queued')  AS queued,
+      count(*) FILTER (WHERE status = 'running') AS running,
+      COALESCE(EXTRACT(EPOCH FROM NOW() - MIN(next_attempt_at)
+        FILTER (WHERE status = 'queued' AND next_attempt_at <= NOW())), 0) AS oldest_due_seconds
+    FROM dispatch_tasks
+  metrics:
+    - queued:
+        usage: GAUGE
+        description: "Задачи на проход, ждущие воркера"
+    - running:
+        usage: GAUGE
+        description: "Задачи на проход в работе"
+    - oldest_due_seconds:
+        usage: GAUGE
+        description: "Сколько ждёт воркера самая старая задача, чей срок подошёл"
+
+sms_gateway_webhook_deliveries:
+  query: |
+    SELECT
+      count(*) AS pending,
+      COALESCE(EXTRACT(EPOCH FROM NOW() - MIN(occurred_at)), 0) AS oldest_pending_seconds
+    FROM webhook_deliveries
+    WHERE delivered_at IS NULL AND failed_at IS NULL
+  metrics:
+    - pending:
+        usage: GAUGE
+        description: "Недоставленные вебхуки, включая ждущие повтора"
+    - oldest_pending_seconds:
+        usage: GAUGE
+        description: "Отставание вебхуков: возраст самого старого недоставленного события"
+
+sms_gateway_sms_active:
+  query: |
+    SELECT s.status, count(m.id) AS count
+    FROM (VALUES ('pending'), ('processing')) AS s(status)
+    LEFT JOIN sms m ON m.status = s.status
+    GROUP BY s.status
+  metrics:
+    - status:
+        usage: LABEL
+        description: "Статус SMS"
+    - count:
+        usage: GAUGE
+        description: "SMS в незавершённых статусах"
+
+sms_gateway_devices:
+  query: |
+    SELECT count(*) FILTER (WHERE is_online) AS online, count(*) AS total
+    FROM devices
+  metrics:
+    - online:
+        usage: GAUGE
+        description: "Устройства online"
+    - total:
+        usage: GAUGE
+        description: "Все устройства"

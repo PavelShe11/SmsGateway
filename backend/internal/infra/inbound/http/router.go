@@ -3,14 +3,17 @@ package http
 import (
 	"context"
 	"net/http"
+	"strings"
 	"time"
 
 	_ "github.com/PavelShe11/SmsGateway/backend/docs"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/http/handler"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/http/middleware"
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 	swaggerFiles "github.com/swaggo/files"
 	ginSwagger "github.com/swaggo/gin-swagger"
+	"go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin"
 )
 
 type Router struct {
@@ -19,6 +22,7 @@ type Router struct {
 
 func NewRouter(
 	allowedOrigins []string,
+	accessLog gin.HandlerFunc,
 	ipRateLimitMiddleware gin.HandlerFunc,
 	userRateLimitMiddleware gin.HandlerFunc,
 	apiKeyAuthMiddleware gin.HandlerFunc,
@@ -36,7 +40,13 @@ func NewRouter(
 	userHandler *handler.UserHandler,
 	eventsHandler *handler.EventsHandler,
 ) *Router {
-	g := gin.Default()
+	// gin.New вместо gin.Default: строку доступа выбирает di (accessLog), Recovery — тот же.
+	g := gin.New()
+	// otelgin — первым: спан запроса накрывает всё остальное, а строка доступа уже видит его trace_id.
+	g.Use(
+		otelgin.Middleware("sms-gateway-service", otelgin.WithGinFilter(traced)),
+		middleware.TraceHeader(), accessLog, middleware.Metrics(), gin.Recovery(),
+	)
 	g.Use(ipRateLimitMiddleware)
 
 	allowed := make(map[string]struct{}, len(allowedOrigins))
@@ -51,6 +61,7 @@ func NewRouter(
 		},
 		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
 		AllowHeaders:     []string{"Origin", "Content-Type", "Authorization", "X-Api-Key"},
+		ExposeHeaders:    []string{"X-Trace-Id"},
 		AllowCredentials: true,
 	}))
 
@@ -186,4 +197,11 @@ func (r *Router) Stop(ctx context.Context) error {
 
 func (r *Router) Handler() http.Handler {
 	return r.srv.Handler
+}
+
+// traced — какие запросы трассировать. /ws и /events живут столько же, сколько
+// соединение: такой «спан» ничего не раскладывает. /health Traefik дёргает каждые 10 секунд.
+func traced(c *gin.Context) bool {
+	p := c.FullPath()
+	return p != "/health" && p != "/ws" && p != "/events" && !strings.HasPrefix(p, "/swagger")
 }

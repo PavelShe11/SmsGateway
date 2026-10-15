@@ -97,7 +97,7 @@ type handSender struct {
 	calls  int
 }
 
-func (s *handSender) SendSmsTask(_ uuid.UUID, sms *entity.Sms) error {
+func (s *handSender) SendSmsTask(_ context.Context, _ uuid.UUID, sms *entity.Sms) error {
 	s.calls++
 	if s.order != nil {
 		s.order.record("send:" + sms.ID.String())

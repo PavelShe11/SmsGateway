@@ -1,6 +1,7 @@
 package sender
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 
@@ -36,7 +37,7 @@ func TestMarshalEvent_WrapsEventAndData(t *testing.T) {
 func TestWs_SendSmsTask_DeviceNotConnected_ReturnsError(t *testing.T) {
 	s := NewWs(controller.NewWs(zap.NewNop()), zap.NewNop())
 
-	if err := s.SendSmsTask(uuid.New(), &entity.Sms{ID: uuid.New()}); err == nil {
+	if err := s.SendSmsTask(context.Background(), uuid.New(), &entity.Sms{ID: uuid.New()}); err == nil {
 		t.Fatal("expected error for a device with no registered connection")
 	}
 }

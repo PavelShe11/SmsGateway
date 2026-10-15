@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/common/metrics"
 	"github.com/PavelShe11/SmsGateway/backend/internal/service"
 	"github.com/google/uuid"
 	"go.uber.org/zap"
@@ -102,7 +103,9 @@ func (w *Worker) tick(ctx context.Context) {
 }
 
 func (w *Worker) deliver(ctx context.Context, d Delivery) {
+	start := time.Now()
 	status, err := w.post(ctx, d)
+	elapsed := time.Since(start).Seconds()
 
 	// Отметка на вебхуке идёт в любом исходе: колонка «Последняя доставка»
 	// показывает последнюю попытку, а не последний успех.
@@ -111,6 +114,7 @@ func (w *Worker) deliver(ctx context.Context, d Delivery) {
 	}
 
 	if err == nil && status != nil && *status >= 200 && *status < 300 {
+		metrics.WebhookDeliveryDuration.WithLabelValues("success").Observe(elapsed)
 		if err := w.store.MarkDone(ctx, d.ID, status); err != nil {
 			w.log.Warn("mark webhook delivery done failed", zap.Error(err))
 		}
@@ -119,6 +123,11 @@ func (w *Worker) deliver(ctx context.Context, d Delivery) {
 
 	attempt := int(d.Attempts) // Claim уже инкрементировал: это номер только что сделанной попытки
 	giveUp := attempt > len(retryDelays)
+	result := "retry"
+	if giveUp {
+		result = "give_up"
+	}
+	metrics.WebhookDeliveryDuration.WithLabelValues(result).Observe(elapsed)
 	retryIn := time.Duration(0)
 	if !giveUp {
 		retryIn = retryDelays[attempt-1]

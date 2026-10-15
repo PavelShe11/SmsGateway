@@ -12,8 +12,16 @@ import (
 	"github.com/PavelShe11/SmsGateway/backend/internal/service"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 	"go.uber.org/zap"
 )
+
+// traceSms помечает спан запроса id SMS — по этому атрибуту в Tempo находится весь путь
+// SMS: создание, проход, доставка и отчёты телефона.
+func traceSms(c *gin.Context, id string) {
+	trace.SpanFromContext(c.Request.Context()).SetAttributes(attribute.String("sms_id", id))
+}
 
 type SmsServiceInterface interface {
 	Send(ctx context.Context, userID uuid.UUID, message, correspondentPhoneNumber string, requestedDeviceID *uuid.UUID, requestedSimID *uuid.UUID, fromPhoneNumber *string) (uuid.UUID, error)
@@ -266,6 +274,7 @@ func (h *SmsHandler) Send(c *gin.Context) {
 		return
 	}
 
+	traceSms(c, id.String())
 	c.JSON(http.StatusCreated, gin.H{"id": id.String()})
 }
 
@@ -356,6 +365,7 @@ func (h *SmsHandler) Get(c *gin.Context) {
 		common.RespondInvalidRequest(c, "invalid id format")
 		return
 	}
+	traceSms(c, id.String())
 
 	userIDVal, ok := c.Get("user_id")
 	if !ok {
@@ -403,6 +413,7 @@ func (h *SmsHandler) UpdateStatus(c *gin.Context) {
 		common.RespondInvalidRequest(c, "invalid id format")
 		return
 	}
+	traceSms(c, rawID)
 
 	var req updateSmsStatusRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -468,6 +479,7 @@ func (h *SmsHandler) Delete(c *gin.Context) {
 		common.RespondInvalidRequest(c, "invalid id format")
 		return
 	}
+	traceSms(c, id.String())
 
 	userIDVal, ok := c.Get("user_id")
 	if !ok {

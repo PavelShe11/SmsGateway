@@ -1,5 +1,5 @@
 
-ARG GO_VERSION=1.25.0
+ARG GO_VERSION=1.26.0
 FROM --platform=$BUILDPLATFORM golang:${GO_VERSION} AS build
 WORKDIR /src
 RUN --mount=type=cache,target=/go/pkg/mod/ \

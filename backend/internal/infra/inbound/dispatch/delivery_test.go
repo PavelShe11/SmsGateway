@@ -53,13 +53,13 @@ func TestDeliveryQueue_CollapsesTriggersBeforeProcessing(t *testing.T) {
 	// Занимаем весь пул другими устройствами: заявки ниже гарантированно лягут в
 	// очередь раньше, чем до них дойдёт воркер.
 	for range deliveryWorkers {
-		q.Trigger(uuid.New())
+		q.Trigger(context.Background(), uuid.New())
 	}
 	for range deliveryWorkers {
 		waitSignal(t, busy, "pool never filled")
 	}
 	for range 5 {
-		q.Trigger(deviceID)
+		q.Trigger(context.Background(), deviceID)
 	}
 	release()
 
@@ -88,10 +88,10 @@ func TestDeliveryQueue_TriggerDuringProcessingRerunsOnce(t *testing.T) {
 		running.Add(-1)
 	})
 
-	q.Trigger(deviceID)
+	q.Trigger(context.Background(), deviceID)
 	waitSignal(t, started, "first run never started")
 	for range 3 {
-		q.Trigger(deviceID) // все три приходят, пока первый запуск ещё идёт
+		q.Trigger(context.Background(), deviceID) // все три приходят, пока первый запуск ещё идёт
 	}
 	release <- struct{}{}
 	waitSignal(t, started, "rerun never started")
@@ -129,7 +129,7 @@ func TestDeliveryQueue_ConcurrencyIsBoundedByPool(t *testing.T) {
 	})
 
 	for range devices {
-		q.Trigger(uuid.New())
+		q.Trigger(context.Background(), uuid.New())
 	}
 	// Ждём, пока пул заполнится, и только потом отпускаем.
 	deadline := time.Now().Add(waitFor)
@@ -158,7 +158,7 @@ func TestDeliveryQueue_CloseStopsWorkers(t *testing.T) {
 		t.Fatalf("close must return once workers are idle: %v", err)
 	}
 
-	q.Trigger(uuid.New())
+	q.Trigger(context.Background(), uuid.New())
 	time.Sleep(50 * time.Millisecond)
 	if n := calls.Load(); n != 0 {
 		t.Fatalf("stopped queue must not start new deliveries, got %d", n)

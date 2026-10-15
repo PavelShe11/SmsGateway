@@ -299,7 +299,7 @@ func (s *DispatchService) deliver(ctx context.Context, assignments []assignment)
 		seen[a.deviceID] = struct{}{}
 
 		if _, local := s.locator.Get(a.deviceID); local {
-			s.deliveries.Trigger(a.deviceID)
+			s.deliveries.Trigger(ctx, a.deviceID)
 			continue
 		}
 		if err := s.signals.Publish(ctx, SignalDispatch, a.deviceID); err != nil {
@@ -312,6 +312,6 @@ func (s *DispatchService) deliver(ctx context.Context, assignments []assignment)
 // ScheduleDelivery — вход для сигнала dispatch: соседний инстанс зафиксировал выдачу за
 // устройством и не нашёл его сокет у себя. «Моё ли это устройство» здесь не проверяется —
 // это делает DeliveryService.DeliverToDevice, одним обращением к реестру сокетов.
-func (s *DispatchService) ScheduleDelivery(deviceID uuid.UUID) {
-	s.deliveries.Trigger(deviceID)
+func (s *DispatchService) ScheduleDelivery(ctx context.Context, deviceID uuid.UUID) {
+	s.deliveries.Trigger(ctx, deviceID)
 }

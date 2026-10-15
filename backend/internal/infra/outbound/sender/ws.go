@@ -1,11 +1,18 @@
 package sender
 
 import (
+	"context"
 	"encoding/json"
+	"time"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/common/controller"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/common/metrics"
 	"github.com/google/uuid"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 	"go.uber.org/zap"
 )
 
@@ -45,7 +52,16 @@ func (s *Ws) SendReconnectCommand(deviceID uuid.UUID) bool {
 	return true
 }
 
-func (s *Ws) SendSmsTask(deviceID uuid.UUID, sms *entity.Sms) error {
+var tracer = otel.Tracer("github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/sender")
+
+func (s *Ws) SendSmsTask(ctx context.Context, deviceID uuid.UUID, sms *entity.Sms) error {
+	// sms_id — атрибут, по которому в Tempo находится весь путь SMS.
+	_, span := tracer.Start(ctx, "ws.send task:send_sms", trace.WithAttributes(
+		attribute.String("sms_id", sms.ID.String()),
+		attribute.String("device_id", deviceID.String()),
+	))
+	defer span.End()
+
 	toSim := int32(-2)
 	if sms.ToSimSlot != nil {
 		toSim = *sms.ToSimSlot
@@ -65,7 +81,13 @@ func (s *Ws) SendSmsTask(deviceID uuid.UUID, sms *entity.Sms) error {
 	if err != nil {
 		return err
 	}
-	return s.controller.Write(deviceID, payload)
+	if err := s.controller.Write(deviceID, payload); err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "ws write failed")
+		return err
+	}
+	metrics.SmsSocketLatency.Observe(time.Since(sms.CreatedAt).Seconds())
+	return nil
 }
 
 func (s *Ws) SendConfig(deviceID, userID uuid.UUID, panelURL, version, name string, queueCapacity int32) {

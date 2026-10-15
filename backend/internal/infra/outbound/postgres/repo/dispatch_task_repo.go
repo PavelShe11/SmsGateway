@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/common/telemetry"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres/sqlcdb"
 	"github.com/google/uuid"
 )
@@ -22,7 +23,11 @@ func NewDispatchTaskRepo(db sqlcdb.DBTX) *DispatchTaskRepo {
 }
 
 func (r *DispatchTaskRepo) Enqueue(ctx context.Context, userID uuid.UUID) error {
-	return r.q.EnqueueDispatchTask(ctx, userID)
+	tp := telemetry.TraceParent(ctx)
+	return r.q.EnqueueDispatchTask(ctx, sqlcdb.EnqueueDispatchTaskParams{
+		UserID:      userID,
+		Traceparent: sql.NullString{String: tp, Valid: tp != ""},
+	})
 }
 
 // Claim возвращает nil без ошибки, когда брать нечего: пустая очередь — штатный
@@ -35,7 +40,12 @@ func (r *DispatchTaskRepo) Claim(ctx context.Context, lease time.Duration) (*ent
 	if err != nil {
 		return nil, err
 	}
-	return &entity.DispatchTask{ID: row.ID, UserID: row.UserID, Attempts: row.Attempts}, nil
+	return &entity.DispatchTask{
+		ID:          row.ID,
+		UserID:      row.UserID,
+		Attempts:    row.Attempts,
+		TraceParent: row.Traceparent.String,
+	}, nil
 }
 
 func (r *DispatchTaskRepo) Complete(ctx context.Context, id uuid.UUID) error {

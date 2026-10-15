@@ -73,7 +73,7 @@ func (s *SmsService) resendHanded(ctx context.Context, deviceID uuid.UUID) {
 		return
 	}
 	for _, sms := range handed {
-		if err := s.sender.SendSmsTask(deviceID, sms); err != nil {
+		if err := s.sender.SendSmsTask(ctx, deviceID, sms); err != nil {
 			// handed_at не снимаем: телефон, возможно, задачу уже получил в прошлый раз,
 			// и вернуть её в общий подбор значило бы рискнуть дублем (§16).
 			s.log.Warn("resend task:send_sms failed",

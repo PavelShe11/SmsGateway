@@ -141,7 +141,7 @@ type spyDeliveries struct {
 	triggered            []uuid.UUID
 }
 
-func (s *spyDeliveries) Trigger(deviceID uuid.UUID) {
+func (s *spyDeliveries) Trigger(_ context.Context, deviceID uuid.UUID) {
 	if s.store != nil && !s.store.locked {
 		s.triggeredAfterCommit = true
 	}

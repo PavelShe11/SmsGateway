@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/common/metrics"
 	"github.com/jackc/pgx/v5"
 	"go.uber.org/zap"
 )
@@ -54,6 +55,7 @@ func (l *Listener) Run(ctx context.Context) {
 			// Подписка была живой — предыдущая серия неудач роли уже не играет.
 			backoff = reconnectMin
 		}
+		metrics.ListenerReconnects.WithLabelValues(l.channel).Inc()
 		l.log.Warn("listener disconnected, reconnecting",
 			zap.Duration("in", backoff), zap.Error(err))
 		select {

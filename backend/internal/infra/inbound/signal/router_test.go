@@ -26,7 +26,7 @@ func (s *spyReconnector) SendReconnectCommand(id uuid.UUID) bool {
 // превратился в заявку на доставку.
 type spyDeliverer struct{ delivered []uuid.UUID }
 
-func (s *spyDeliverer) ScheduleDelivery(deviceID uuid.UUID) {
+func (s *spyDeliverer) ScheduleDelivery(_ context.Context, deviceID uuid.UUID) {
 	s.delivered = append(s.delivered, deviceID)
 }
 

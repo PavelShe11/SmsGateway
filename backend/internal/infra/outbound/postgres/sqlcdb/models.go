@@ -137,6 +137,7 @@ type DispatchTask struct {
 	LastError     sql.NullString `json:"last_error"`
 	CreatedAt     time.Time      `json:"created_at"`
 	FailedAt      sql.NullTime   `json:"failed_at"`
+	Traceparent   sql.NullString `json:"traceparent"`
 }
 
 type Instance struct {

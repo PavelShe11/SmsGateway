@@ -4,6 +4,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/common/metrics"
+
 	"go.uber.org/zap"
 )
 
@@ -64,6 +66,7 @@ func (h *InstanceHeartbeat) run(ctx context.Context) {
 
 func (h *InstanceHeartbeat) beat(ctx context.Context) {
 	if err := h.repo.Heartbeat(ctx, h.id); err != nil {
+		metrics.InstanceHeartbeatFailures.Inc()
 		h.log.Warn("heartbeat failed", zap.Error(err))
 	}
 }

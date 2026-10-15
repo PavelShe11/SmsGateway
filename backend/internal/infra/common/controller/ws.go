@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/common/metrics"
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 	"go.uber.org/zap"
@@ -95,6 +96,13 @@ func (ws *Ws) Kick(deviceID uuid.UUID) {
 
 // Get возвращает userID, за которым числится текущее соединение устройства.
 // Не источник данных о самом устройстве — за этим в репозиторий.
+// Count — число открытых соединений на этом инстансе.
+func (ws *Ws) Count() int {
+	ws.mu.RLock()
+	defer ws.mu.RUnlock()
+	return len(ws.conns)
+}
+
 func (ws *Ws) Get(deviceID uuid.UUID) (uuid.UUID, bool) {
 	ws.mu.RLock()
 	defer ws.mu.RUnlock()
@@ -215,9 +223,13 @@ func (ws *Ws) readLoop(ctx context.Context, conn *websocket.Conn, deviceID uuid.
 
 		h, ok := ws.handlers[msg.Event]
 		if !ok {
+			// Метка — только для известных типов: имя события приходит от клиента, и без
+			// этого любой агент мог бы раздуть число рядов в Prometheus.
+			metrics.WsEvents.WithLabelValues("unknown").Inc()
 			ws.log.Warn("unknown ws event", zap.String("event", msg.Event))
 			continue
 		}
+		metrics.WsEvents.WithLabelValues(msg.Event).Inc()
 		h(ctx, deviceID, msg.Data)
 	}
 }

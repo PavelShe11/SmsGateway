@@ -269,6 +269,7 @@ SIM-карты идентифицируются по UUID, что позволя
 | `last_error`      | text (nullable)                       | Текст ошибки неуспешного прохода                                         |
 | `created_at`      | timestamptz, default `NOW()`          | Когда задача поставлена                                                  |
 | `failed_at`       | timestamptz (nullable)                | Когда попытка упала; по нему работает автоочистка                        |
+| `traceparent`     | text (nullable)                       | Трейс триггера (W3C traceparent): проход ссылается на него в Tempo. Перезаписывается последним триггером |
 
 > Задача означает «пройдись по аккаунту», а не «отправь эту SMS». Успешная задача удаляется,
 > поэтому в покое в таблице лежит только журнал `failed`, который `pg_cron` чистит через 7 дней.
@@ -411,6 +412,7 @@ erDiagram
         text last_error
         timestamptz created_at
         timestamptz failed_at
+        text traceparent
     }
 
     users ||--o{ otp_codes : ""

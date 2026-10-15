@@ -129,7 +129,7 @@ func TestScheduleDelivery_TriggersDeliveryQueue(t *testing.T) {
 	deliveries := &spyDeliveries{}
 	svc := newDispatchServiceForTest(t, dispatchServiceStubs{deliveries: deliveries})
 
-	svc.ScheduleDelivery(deviceID)
+	svc.ScheduleDelivery(context.Background(), deviceID)
 
 	if len(deliveries.triggered) != 1 || deliveries.triggered[0] != deviceID {
 		t.Fatalf("signal must become a delivery request, got %v", deliveries.triggered)

@@ -8,4 +8,6 @@ type DispatchTask struct {
 	ID       uuid.UUID
 	UserID   uuid.UUID
 	Attempts int32
+	// TraceParent — трейс триггера в формате W3C; пусто, если трассировки не было.
+	TraceParent string
 }

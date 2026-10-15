@@ -5,6 +5,8 @@ import (
 	"sync"
 
 	"github.com/google/uuid"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 	"go.uber.org/zap"
 )
 
@@ -32,6 +34,9 @@ type DeliveryQueue struct {
 	mu      sync.Mutex
 	state   map[uuid.UUID]keyState
 	pending []uuid.UUID
+	// parents — спан, ради которого поставлена заявка: доставка станет его дочерним спаном.
+	// Заявки на одно устройство схлопываются, и родителем остаётся последний.
+	parents map[uuid.UUID]trace.SpanContext
 
 	wake   chan struct{}
 	ctx    context.Context
@@ -46,6 +51,7 @@ func NewDeliveryQueue(deliver func(ctx context.Context, deviceID uuid.UUID), log
 		deliver: deliver,
 		log:     log.Named("delivery-queue"),
 		state:   make(map[uuid.UUID]keyState),
+		parents: make(map[uuid.UUID]trace.SpanContext),
 		wake:    make(chan struct{}, deliveryWorkers),
 		ctx:     ctx,
 		cancel:  cancel,
@@ -59,8 +65,18 @@ func NewDeliveryQueue(deliver func(ctx context.Context, deviceID uuid.UUID), log
 
 // Trigger не блокируется и не отказывает: размер очереди ограничен числом разных
 // устройств с незавершённой доставкой, а не частотой заявок.
-func (q *DeliveryQueue) Trigger(deviceID uuid.UUID) {
+// Len — устройства, ждущие воркера; те, что сейчас в работе, не считаются.
+func (q *DeliveryQueue) Len() int {
 	q.mu.Lock()
+	defer q.mu.Unlock()
+	return len(q.pending)
+}
+
+func (q *DeliveryQueue) Trigger(ctx context.Context, deviceID uuid.UUID) {
+	q.mu.Lock()
+	if sc := trace.SpanContextFromContext(ctx); sc.IsValid() {
+		q.parents[deviceID] = sc
+	}
 	switch q.state[deviceID] {
 	case 0:
 		q.state[deviceID] = stateQueued
@@ -90,29 +106,38 @@ func (q *DeliveryQueue) loop() {
 		case <-q.wake:
 		}
 		for q.ctx.Err() == nil {
-			deviceID, ok := q.take()
+			deviceID, parent, ok := q.take()
 			if !ok {
 				break
 			}
 			q.nudge() // в очереди может быть ещё — будим соседа, пока сами заняты сокетом
 			// Контекст отвязан от отмены: взятая заявка дорабатывается и при остановке.
-			q.deliver(context.WithoutCancel(q.ctx), deviceID)
+			// Сигнал широковещательный, поэтому такой спан есть и на инстансах, у которых
+			// сокета нет: у них он короткий и пустой.
+			ctx, span := tracer.Start(
+				trace.ContextWithSpanContext(context.WithoutCancel(q.ctx), parent),
+				"delivery.device",
+				trace.WithAttributes(attribute.String("device_id", deviceID.String())))
+			q.deliver(ctx, deviceID)
+			span.End()
 			q.finish(deviceID)
 		}
 	}
 }
 
-func (q *DeliveryQueue) take() (uuid.UUID, bool) {
+func (q *DeliveryQueue) take() (uuid.UUID, trace.SpanContext, bool) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if len(q.pending) == 0 {
 		q.pending = nil // отпускаем массив, выросший на пике
-		return uuid.Nil, false
+		return uuid.Nil, trace.SpanContext{}, false
 	}
 	deviceID := q.pending[0]
 	q.pending = q.pending[1:]
 	q.state[deviceID] = stateRunning
-	return deviceID, true
+	parent := q.parents[deviceID]
+	delete(q.parents, deviceID)
+	return deviceID, parent, true
 }
 
 func (q *DeliveryQueue) finish(deviceID uuid.UUID) {

@@ -6,9 +6,19 @@ import (
 	"time"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/common/metrics"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/common/telemetry"
+	"github.com/PavelShe11/SmsGateway/backend/utils/logger"
 	"github.com/google/uuid"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 	"go.uber.org/zap"
 )
+
+// Трейсер пакета — им пользуется и delivery.go.
+var tracer = otel.Tracer("github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/dispatch")
 
 const (
 	// ponytail: размер пула — константа. Каждый воркер на время прохода держит одно
@@ -145,17 +155,36 @@ func (w *Worker) runOne() bool {
 	}
 	w.nudge() // в таблице может быть ещё — будим соседа, пока сами заняты проходом
 
-	passCtx, cancel := context.WithTimeout(ctx, leaseFor)
+	// Проход — свой трейс со ссылкой на трейс триггера, а не дочерний спан: задача одна на
+	// несколько триггеров, и родителем прохода ни один из них не является.
+	passCtx, span := tracer.Start(ctx, "dispatch.pass",
+		trace.WithNewRoot(),
+		trace.WithLinks(trace.LinkFromContext(telemetry.WithTraceParent(ctx, task.TraceParent))),
+		trace.WithAttributes(
+			attribute.String("user_id", task.UserID.String()),
+			attribute.Int("attempt", int(task.Attempts)),
+		))
+	passCtx, cancel := context.WithTimeout(passCtx, leaseFor)
+	start := time.Now()
 	err = w.runner.RunPass(passCtx, task.UserID)
 	cancel()
+	result := "ok"
+	if err != nil {
+		result = "error"
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "dispatch pass failed")
+	}
+	metrics.DispatchPassDuration.WithLabelValues(result).Observe(time.Since(start).Seconds())
+	span.End()
 
 	if err != nil {
 		retryIn := retryDelay(task.Attempts)
-		w.log.Error("dispatch pass failed",
+		w.log.Error("dispatch pass failed", append([]zap.Field{
 			zap.String("user_id", task.UserID.String()),
 			zap.Int32("attempt", task.Attempts),
 			zap.Duration("retry_in", retryIn),
-			zap.Error(err))
+			zap.Error(err),
+		}, logger.Trace(passCtx)...)...)
 		if err := w.store.Fail(ctx, task.ID, err.Error(), retryIn); err != nil {
 			// Строка останется running и вернётся в работу по истечении аренды.
 			w.log.Warn("record dispatch task failure failed", zap.Error(err))

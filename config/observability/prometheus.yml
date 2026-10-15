@@ -1,0 +1,27 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: traefik
+    static_configs:
+      - targets: ["traefik:8082"]
+
+  - job_name: postgres
+    static_configs:
+      - targets: ["postgres-exporter:9187"]
+
+  - job_name: containers
+    static_configs:
+      - targets: ["container-stats:8080"]
+
+  - job_name: backend
+    dns_sd_configs:
+      - names: ["sms-gateway-service"]
+        type: A
+        port: 9100
+        refresh_interval: 15s

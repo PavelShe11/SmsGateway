@@ -21,3 +21,18 @@ down-debug:
 .PHONY: up-multi
 up-multi:
 	docker compose up -d --build --scale sms-gateway-service=2
+
+OBS = -f docker-compose.yaml -f docker-compose.observability.yaml
+
+.PHONY: up-obs
+up-obs:
+	docker compose $(OBS) up -d --build
+
+.PHONY: up-obs-multi
+up-obs-multi:
+	docker compose $(OBS) up -d --build --scale sms-gateway-service=2
+
+# make down контейнеры стека не останавливает: их нет в основном compose-файле.
+.PHONY: down-obs
+down-obs:
+	docker compose $(OBS) down

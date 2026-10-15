@@ -7,10 +7,12 @@ import (
 	"time"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/config"
+	"github.com/exaring/otelpgx"
 	"github.com/golang-migrate/migrate/v4"
 	"github.com/golang-migrate/migrate/v4/database/postgres"
 	_ "github.com/golang-migrate/migrate/v4/source/file"
-	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/jmoiron/sqlx"
 	"go.uber.org/zap"
 )
@@ -33,10 +35,13 @@ func NewDB(config config.DBConfig, log *zap.Logger) (*sqlx.DB, error) {
 		zap.String("db", config.Name),
 	)
 
-	db, err := sqlx.Open("pgx", dsn)
+	connCfg, err := pgx.ParseConfig(dsn)
 	if err != nil {
-		return nil, fmt.Errorf("open db: %w", err)
+		return nil, fmt.Errorf("parse dsn: %w", err)
 	}
+	// Спан на каждый SQL-запрос. Без провайдера трассировки трейсер — заглушка и ничего не стоит.
+	connCfg.Tracer = otelpgx.NewTracer()
+	db := sqlx.NewDb(stdlib.OpenDB(*connCfg), "pgx")
 
 	db.SetMaxOpenConns(20)
 	db.SetMaxIdleConns(5)

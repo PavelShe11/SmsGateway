@@ -32,13 +32,14 @@ WHERE t.id = (
     LIMIT 1
     FOR UPDATE OF c SKIP LOCKED
 )
-RETURNING t.id, t.user_id, t.attempts
+RETURNING t.id, t.user_id, t.attempts, t.traceparent
 `
 
 type ClaimDispatchTaskRow struct {
-	ID       uuid.UUID `json:"id"`
-	UserID   uuid.UUID `json:"user_id"`
-	Attempts int32     `json:"attempts"`
+	ID          uuid.UUID      `json:"id"`
+	UserID      uuid.UUID      `json:"user_id"`
+	Attempts    int32          `json:"attempts"`
+	Traceparent sql.NullString `json:"traceparent"`
 }
 
 // Берёт одну задачу и ставит аренду. SKIP LOCKED — два инстанса одну строку не возьмут.
@@ -52,7 +53,12 @@ type ClaimDispatchTaskRow struct {
 func (q *Queries) ClaimDispatchTask(ctx context.Context, lease time.Duration) (ClaimDispatchTaskRow, error) {
 	row := q.db.QueryRowContext(ctx, claimDispatchTask, lease)
 	var i ClaimDispatchTaskRow
-	err := row.Scan(&i.ID, &i.UserID, &i.Attempts)
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Attempts,
+		&i.Traceparent,
+	)
 	return i, err
 }
 
@@ -67,19 +73,25 @@ func (q *Queries) CompleteDispatchTask(ctx context.Context, id uuid.UUID) error 
 }
 
 const enqueueDispatchTask = `-- name: EnqueueDispatchTask :exec
-INSERT INTO dispatch_tasks (user_id)
-VALUES ($1)
+INSERT INTO dispatch_tasks (user_id, traceparent)
+VALUES ($1, $2)
 ON CONFLICT (user_id) WHERE status = 'queued'
-DO UPDATE SET next_attempt_at = NOW()
+DO UPDATE SET next_attempt_at = NOW(), traceparent = EXCLUDED.traceparent
 `
+
+type EnqueueDispatchTaskParams struct {
+	UserID      uuid.UUID      `json:"user_id"`
+	Traceparent sql.NullString `json:"traceparent"`
+}
 
 // Постановка задачи триггером. Ожидающая задача у аккаунта уже есть — новая не
 // вставляется, а срок существующей сдвигается на «сейчас»: если она ждала повтора
 // после ошибки, пауза сбрасывается (у SMS есть срок годности). attempts не трогается.
 // Задачи running и failed под частичный индекс не попадают, поэтому рядом с ними
-// вставка проходит как обычно.
-func (q *Queries) EnqueueDispatchTask(ctx context.Context, userID uuid.UUID) error {
-	_, err := q.db.ExecContext(ctx, enqueueDispatchTask, userID)
+// вставка проходит как обычно. traceparent перезаписывается последним триггером:
+// проход один на все триггеры, и ссылку он держит на последний.
+func (q *Queries) EnqueueDispatchTask(ctx context.Context, arg EnqueueDispatchTaskParams) error {
+	_, err := q.db.ExecContext(ctx, enqueueDispatchTask, arg.UserID, arg.Traceparent)
 	return err
 }
 
@@ -88,10 +100,10 @@ WITH failed AS (
     UPDATE dispatch_tasks t
     SET status = 'failed', last_error = $2, failed_at = NOW(), lease_until = NULL
     WHERE t.id = $3 AND t.status = 'running'
-    RETURNING t.user_id, t.attempts
+    RETURNING t.user_id, t.attempts, t.traceparent
 )
-INSERT INTO dispatch_tasks (user_id, attempts, next_attempt_at)
-SELECT f.user_id, f.attempts, NOW() + $1::interval
+INSERT INTO dispatch_tasks (user_id, attempts, next_attempt_at, traceparent)
+SELECT f.user_id, f.attempts, NOW() + $1::interval, f.traceparent
 FROM failed f
 ON CONFLICT (user_id) WHERE status = 'queued' DO NOTHING
 `

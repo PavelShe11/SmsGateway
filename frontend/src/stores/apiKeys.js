@@ -23,7 +23,7 @@ export const useApiKeysStore = defineStore('apiKeys', () => {
   async function create(name) {
     const data = await createApiKey(name)
     newKeyValue.value = data.key
-    keys.value.unshift({ id: data.id, name: data.name, is_active: data.is_active, created_at: data.created_at, last_used_at: null })
+    keys.value.unshift({ id: data.id, name: data.name, is_active: true, created_at: data.created_at, last_used_at: null })
     return data
   }
 

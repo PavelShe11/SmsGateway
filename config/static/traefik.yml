@@ -1,6 +1,9 @@
 entryPoints:
   web:
     address: ":80"
+    asDefault: true
+  metrics:
+    address: ":8082"
 
 providers:
   docker:
@@ -21,4 +24,5 @@ log:
 accessLog: {}
 
 metrics:
-  prometheus: {}
+  prometheus:
+    entryPoint: metrics
