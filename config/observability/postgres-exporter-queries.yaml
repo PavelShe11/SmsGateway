@@ -38,7 +38,7 @@ sms_gateway_sms_active:
   query: |
     SELECT s.status, count(m.id) AS count
     FROM (VALUES ('pending'), ('processing')) AS s(status)
-    LEFT JOIN sms m ON m.status = s.status
+    LEFT JOIN sms m ON m.status = s.status AND m.direction = 'outgoing'
     GROUP BY s.status
   metrics:
     - status:
@@ -46,7 +46,7 @@ sms_gateway_sms_active:
         description: "Статус SMS"
     - count:
         usage: GAUGE
-        description: "SMS в незавершённых статусах"
+        description: "Исходящие SMS в незавершённых статусах"
 
 sms_gateway_devices:
   query: |

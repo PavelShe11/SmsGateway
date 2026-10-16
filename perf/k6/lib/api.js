@@ -1,0 +1,72 @@
+import http from 'k6/http';
+import { API, smsText, phoneNumber } from './profile.js';
+
+const JSON_H = { 'Content-Type': 'application/json' };
+const session = (a) => ({ ...JSON_H, Cookie: `session=${a.session}` });
+const key = (a) => ({ ...JSON_H, 'X-Api-Key': a.key });
+const dev = (token) => ({ ...JSON_H, 'X-Device-Token': token });
+
+function trace(r, name) {
+  if (r.status >= 500 || r.timings.duration > 1000) {
+    console.warn(`slow_or_failed ${name} status=${r.status} ms=${Math.round(r.timings.duration)} trace_id=${r.headers['X-Trace-Id']}`);
+  }
+  return r;
+}
+
+// Привязка настоящим путём: connect-link по сессии, затем /connect/:id. Возвращает токен устройства.
+export function bindDevice(a, n) {
+  const link = http.post(`${API}/devices/connect-link`, null, {
+    headers: session(a),
+    tags: { name: 'connect_link' },
+  });
+  if (link.status !== 200) return null;
+  const r = http.post(
+    `${API}/connect/${link.json('session_id')}`,
+    JSON.stringify({ name: `lt-${a.i}-${n}`, android_id: `lt-android-${a.i}-${n}` }),
+    { headers: JSON_H, tags: { name: 'connect' } },
+  );
+  return r.status === 200 ? r.json('device_token') : null;
+}
+
+export function listDevices(a) {
+  const r = http.get(`${API}/devices`, { headers: key(a), tags: { name: 'devices_list' } });
+  return r.status === 200 ? r.json().map((d) => d.device_id) : [];
+}
+
+export function sendSms(a, body, tags) {
+  const r = http.post(`${API}/sms/send`, JSON.stringify(body), {
+    headers: key(a),
+    tags: { name: 'sms_send', ...tags },
+    responseCallback: http.expectedStatuses(201, 429),
+  });
+  return trace(r, 'sms_send');
+}
+
+// 409 ждём: устройство, не взявшее SMS, получает его же ответом на чужой PATCH — их считает phone.js.
+export function patchStatus(token, id, status) {
+  const r = http.patch(`${API}/sms/${id}`, JSON.stringify({ status }), {
+    headers: dev(token),
+    tags: { name: 'sms_patch' },
+    responseCallback: http.expectedStatuses(204, 409, 429),
+  });
+  return trace(r, 'sms_patch');
+}
+
+export function receiveSms(token) {
+  const body = { items: [{ message: smsText(), correspondent_phone_number: phoneNumber() }] };
+  const r = http.post(`${API}/sms/receive`, JSON.stringify(body), {
+    headers: dev(token),
+    tags: { name: 'sms_receive' },
+    responseCallback: http.expectedStatuses(200, 429),
+  });
+  return trace(r, 'sms_receive');
+}
+
+export function listSms(a) {
+  const r = http.get(`${API}/sms?page=1&page_size=20&sort_desc=true`, {
+    headers: session(a),
+    tags: { name: 'sms_list' },
+    responseCallback: http.expectedStatuses(200, 429),
+  });
+  return trace(r, 'sms_list');
+}

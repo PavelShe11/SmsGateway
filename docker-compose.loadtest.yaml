@@ -1,0 +1,35 @@
+# Надстройка для нагрузочных прогонов (perf/run.sh поднимает стенд с этим файлом третьим).
+services:
+  webhook-stub:
+    image: mccutchen/go-httpbin:2.26.0
+    restart: unless-stopped
+    networks:
+      - shared-network
+
+  sms-gateway-service:
+    environment:
+      # Весь k6 для backend — один IP; лимит по IP в прогонах не предмет проверки.
+      RATE_LIMIT_IP_RPS: "100000"
+      RATE_LIMIT_IP_BURST: "100000"
+      # Лимит на пользователя боевой только в stress-prod (perf/run.sh задаёт LT_USER_*).
+      RATE_LIMIT_USER_RPS: ${LT_USER_RPS:-100000}
+      RATE_LIMIT_USER_BURST: ${LT_USER_BURST:-100000}
+      # Заглушка вебхуков живёт во внутренней сети — SSRF-гард её бы отсёк.
+      WEBHOOK_ALLOW_PRIVATE_NETWORKS: "true"
+      # При доле 1,0 трассировка сама грузит backend и Tempo.
+      OTEL_TRACES_SAMPLER_ARG: ${LT_TRACE_RATIO:-0.01}
+
+  k6:
+    image: grafana/k6:1.1.0
+    profiles: ["k6"]
+    entrypoint: ["k6"]
+    environment:
+      K6_PROMETHEUS_RW_SERVER_URL: http://prometheus:9090/api/v1/write
+      K6_PROMETHEUS_RW_PUSH_INTERVAL: 5s
+      K6_PROMETHEUS_RW_TREND_STATS: "p(50),p(95),p(99),max"
+      K6_PROMETHEUS_RW_STALE_MARKERS: "true"
+    volumes:
+      - ./perf/k6:/scripts:ro
+      - ./perf/results:/results
+    networks:
+      - shared-network

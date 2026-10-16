@@ -1,0 +1,154 @@
+calls,total_ms,mean_ms,rows,query
+1,9181,9181.46,1290057,"COPY public.sms (id, user_id, message, correspondent_phone_number, direction, requested_device_id, device_took_id, created_at, updated_at, status, requested_sim_id, sim_took_id, error_message, assigne"
+19,5410,284.74,38,"SELECT s.status, count(m.id) AS count
+FROM (VALUES ($1), ($2)) AS s(status)
+LEFT JOIN sms m ON m.status = s.status
+GROUP BY s.status"
+10,1292,129.19,10,"-- name: FindDeviceByID :one
+SELECT d.id, d.user_id, d.battery, d.is_charging, d.is_online, d.last_online_at, d.created_at, d.short_id, d.agent_version, d.android_version, d.android_id, d.online_conn_"
+1,602,601.62,5,"-- name: FindAllDevicesByUserID :many
+SELECT d.id, d.user_id, d.battery, d.is_charging, d.is_online, d.last_online_at, d.created_at, d.short_id, d.agent_version, d.android_version, d.android_id, d.onl"
+236,181,0.77,1064,"-- name: CountSmsByStatus :many
+SELECT s.status, COUNT(*) AS count
+FROM sms s
+WHERE s.user_id = $1
+GROUP BY s.status"
+19,109,5.75,418,"SELECT
+		current_database() datname,
+		schemaname,
+		relname,
+		seq_scan,
+		seq_tup_read,
+		idx_scan,
+		idx_tup_fetch,
+		n_tup_ins,
+		n_tup_upd,
+		n_tup_del,
+		n_tup_hot_upd,
+		n_live_tup,
+		n_dead_tu"
+76,105,1.39,76,SELECT pg_database_size($1)
+548,85,0.16,77,"-- name: ClaimWebhookDeliveries :many
+UPDATE webhook_deliveries d
+SET attempts        = d.attempts + $2,
+    -- Захват = аренда на время доставки. Без сдвига срока строка остаётся видимой
+    -- сосед"
+236,76,0.32,236,"-- name: CountSms :one
+SELECT COUNT(*)
+FROM sms s
+WHERE s.user_id = $1
+  AND ($2::text = $9 OR s.message ILIKE $10 || $2 || $11 OR s.correspondent_phone_number ILIKE $12 || $2 || $13)
+  AND ($3::text "
+236,42,0.18,4720,"-- name: ListSms :many
+SELECT
+    s.id, s.user_id, s.message, s.correspondent_phone_number, s.direction, s.status, s.error_message,
+    s.requested_device_id, s.assigned_device_id, s.device_took_id, s"
+57,39,0.69,57,"-- name: UpdateSmsDeviceTook :one
+WITH upd AS (
+    UPDATE sms u SET device_took_id = $1, sim_took_id = $2, status = $3, error_message = $4, updated_at = NOW()
+    WHERE u.id = $5
+      AND (u.device_"
+19,32,1.69,5035,"SELECT name, setting, COALESCE(unit, $1), COALESCE(short_desc, $2), vartype FROM pg_settings WHERE vartype IN ($3, $4, $5) AND name NOT IN ($6, $7)"
+692,32,0.05,48,"-- name: ClaimDispatchTask :one
+UPDATE dispatch_tasks t
+SET status      = $2,
+    attempts    = t.attempts + $3,
+    lease_until = NOW() + $1::interval
+WHERE t.id = (
+    SELECT c.id
+    FROM dispatch"
+57,27,0.48,57,"-- name: FindSmsByID :one
+SELECT
+    s.id, s.user_id, s.message, s.correspondent_phone_number, s.direction, s.status, s.error_message,
+    s.requested_device_id, s.assigned_device_id, s.device_took_id"
+57,24,0.43,57,"-- name: EnqueueSmsStatusDeliveries :exec
+WITH stale AS (
+    DELETE FROM webhook_deliveries d
+    USING webhooks w
+    WHERE w.id = d.webhook_id
+      AND w.user_id = $2
+      AND d.event = $4
+      "
+19,21,1.13,1871,"SELECT
+		pg_get_userbyid(userid) as user,
+		pg_database.datname,
+		pg_stat_statements.queryid,
+		LEFT(pg_stat_statements.query, $1) as query,
+		pg_stat_statements.calls as calls_total,
+		pg_stat_state"
+246,13,0.05,246,"-- name: FindSessionByTokenHash :one
+SELECT id, user_id, token_hash, expires_at, created_at FROM sessions WHERE token_hash = $1 LIMIT $2"
+19,13,0.67,684,"SELECT 
+		  pg_database.datname as datname,
+		  tmp.mode as mode,
+		  COALESCE(count, $1) as count 
+		FROM 
+		  (
+		    VALUES 
+		      ($2), 
+		      ($3), 
+		      ($4), 
+		      ($5), 
+		      ($6)"
+19,11,0.59,418,"SELECT
+		current_database() datname,
+		schemaname,
+		relname,
+		heap_blks_read,
+		heap_blks_hit,
+		idx_blks_read,
+		idx_blks_hit,
+		toast_blks_read,
+		toast_blks_hit,
+		tidx_blks_read,
+		tidx_blks_hit"
+80,11,0.14,80,"-- name: UpdateDeviceHeartbeat :one
+UPDATE devices
+SET battery         = $2,
+    is_charging     = $3,
+    agent_version   = COALESCE($4, agent_version),
+    android_version = COALESCE($5, android_ver"
+19,11,0.57,19,"-- name: CreateSms :one
+INSERT INTO sms (user_id, message, correspondent_phone_number, direction, status, requested_device_id, requested_sim_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING id, user_"
+19,9,0.47,495,"SELECT
+				pg_database.datname,
+				tmp.state,
+				tmp2.usename,
+				tmp2.application_name,
+				tmp2.backend_type,
+				tmp2.wait_event_type,
+				tmp2.wait_event,
+				COALESCE(count,$1) as count,
+				C"
+77,9,0.11,77,"-- name: TouchWebhookLastDelivery :exec
+UPDATE webhooks
+SET last_status_code = $2, last_attempt_at = NOW()
+WHERE id = $1"
+48,8,0.17,48,"-- name: EnqueueDispatchTask :exec
+INSERT INTO dispatch_tasks (user_id, traceparent)
+VALUES ($1, $2)
+ON CONFLICT (user_id) WHERE status = $3
+DO UPDATE SET next_attempt_at = NOW(), traceparent = EXCLUD"
+19,8,0.42,19,"SELECT
+			COUNT(*) AS segments,
+			SUM(size) AS size
+		FROM pg_ls_waldir()
+		WHERE name ~ $1"
+77,7,0.09,77,"-- name: MarkWebhookDeliveryDone :exec
+UPDATE webhook_deliveries
+SET delivered_at = NOW(), last_status_code = $2
+WHERE id = $1"
+38,7,0.18,38,"-- name: Heartbeat :exec
+INSERT INTO instances (id, last_seen_at) VALUES ($1, NOW())
+ON CONFLICT (id) DO UPDATE SET last_seen_at = NOW()"
+19,6,0.30,19,"-- name: ClaimSmsForDevice :execrows
+UPDATE sms s
+SET assigned_device_id = $1, assigned_at = NOW(), updated_at = NOW()
+FROM devices d
+JOIN device_settings ds ON ds.device_id = d.id AND ds.user_id = d."
+48,5,0.11,220,"-- name: FindBalancerCandidates :many
+SELECT d.id, d.user_id, d.battery, d.is_charging, d.is_online, d.last_online_at, d.created_at, d.short_id, d.agent_version, d.android_version, d.android_id, d.onl"
+100,4,0.04,100,"-- name: GetDeviceUserID :one
+SELECT user_id FROM devices WHERE id = $1"

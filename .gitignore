@@ -20,3 +20,6 @@ certs/
 
 # Gradle
 .gradle/
+
+# Load testing
+perf/snapshot/

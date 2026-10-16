@@ -36,3 +36,21 @@ up-obs-multi:
 .PHONY: down-obs
 down-obs:
 	docker compose $(OBS) down
+
+LT = $(OBS) -f docker-compose.loadtest.yaml
+
+.PHONY: perf-up perf-seed perf-snapshot perf-smoke perf-load perf-soak perf-spike perf-stress-prod perf-stress-free perf-scalability
+perf-up:
+	docker compose $(LT) up -d --build --scale sms-gateway-service=$(or $(INSTANCES),2)
+
+perf-seed:
+	@set -a; . ./.env; set +a; docker compose $(LT) exec -T sms-gateway-db psql -U $$DB_USER -d $$DB_NAME -v webhook_delay=50ms < perf/seed/seed.sql
+
+perf-snapshot:
+	perf/snapshot.sh dump
+
+perf-smoke perf-load perf-soak perf-spike perf-stress-prod perf-stress-free:
+	perf/run.sh $(subst perf-,,$@) $(INSTANCES)
+
+perf-scalability:
+	for n in 1 2 3 4 5; do perf/run.sh scalability $$n || exit 1; done

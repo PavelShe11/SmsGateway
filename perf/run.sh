@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Нагрузочный прогон. Выполняет пользователь.
+#   perf/run.sh <smoke|load|soak|spike|stress-prod|stress-free|scalability> [инстансов, по умолчанию 2]
+set -euo pipefail
+cd "$(dirname "$0")/.."
+set -a; . ./.env; set +a
+
+NAME=${1:?usage: $0 <test> [instances]}
+export INSTANCES=${2:-2}
+TEST=${NAME%%-*} # stress-prod → stress
+
+export LT_USER_RPS=100000 LT_USER_BURST=100000
+[ "$NAME" = stress-prod ] && { LT_USER_RPS=5; LT_USER_BURST=10; }
+export LT_TRACE_RATIO=${LT_TRACE_RATIO:-0.01}
+
+case "$TEST" in
+  smoke) BIND_SEC=40; ACCOUNTS=11,12 ;;
+  *)     BIND_SEC=240; ACCOUNTS= ;;
+esac
+BURST_AT=$((BIND_SEC + 600))
+KILL_AT=$((BIND_SEC + 1200))
+
+ID="$NAME-i$INSTANCES-$(date +%Y%m%d-%H%M%S)"
+OUT=perf/results/$ID
+mkdir -p "$OUT"
+COMPOSE="docker compose -f docker-compose.yaml -f docker-compose.observability.yaml -f docker-compose.loadtest.yaml"
+psqlx() { $COMPOSE exec -T sms-gateway-db psql -U "$DB_USER" -d "$DB_NAME" "$@"; }
+
+$COMPOSE up -d --build --scale sms-gateway-service="$INSTANCES"
+perf/snapshot.sh restore # данные из снимка, pg_stat_statements обнулён, backend перезапущен
+until curl -fs http://localhost/api/health >/dev/null; do sleep 1; done
+
+{
+  git rev-parse HEAD
+  $COMPOSE ps --format '{{.Name}} {{.Image}}'
+  $COMPOSE config | grep -E 'RATE_LIMIT|OTEL_TRACES_SAMPLER_ARG'
+  docker info --format 'cpus={{.NCPU}} mem={{.MemTotal}}'
+} > "$OUT/env.txt"
+
+SINCE=$(date -u +'%Y-%m-%d %H:%M:%S')
+if [ "$TEST" = spike ]; then
+  (
+    until grep -q 'params {' "$OUT/k6.log" 2>/dev/null; do sleep 1; done
+    sleep "$KILL_AT"
+    date -u +%FT%TZ > "$OUT/kill.txt"
+    docker kill "$($COMPOSE ps -q sms-gateway-service | head -1)"
+  ) &
+fi
+
+set +e
+$COMPOSE run --rm -T \
+  -e TEST="$TEST" -e TEST_ID="$ID" -e ACCOUNTS="$ACCOUNTS" -e BIND_SEC="$BIND_SEC" \
+  -e SPIKE_BURST_AT="$BURST_AT" -e SPIKE_KILL_AT="$KILL_AT" \
+  -e LT_INSTANCES="$INSTANCES" -e LT_USER_RPS="$LT_USER_RPS" -e LT_TRACE_RATIO="$LT_TRACE_RATIO" \
+  k6 run -o experimental-prometheus-rw --tag testid="$ID" /scripts/main.js 2>&1 | tee "$OUT/k6.log"
+K6_RC=${PIPESTATUS[0]}
+set -e
+
+psqlx -c "COPY (SELECT calls, round(total_exec_time) AS total_ms, round(mean_exec_time::numeric, 2) AS mean_ms, rows, left(query, 200) AS query FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 30) TO STDOUT WITH CSV HEADER" > "$OUT/pg_stat_statements.csv"
+
+# summary.json k6 пишет в /results/$ID внутри контейнера = $OUT на хосте (volume ./perf/results:/results)
+CREATED=$(jq -r '.metrics.sms_created.values.count // .metrics.sms_created.count // 0' "$OUT/summary.json" 2>/dev/null || true)
+case "$CREATED" in
+  ''|*[!0-9]*) echo "ошибка: не удалось прочитать sms_created из $OUT/summary.json (CREATED='$CREATED'); k6 rc=$K6_RC" >&2; exit 1 ;;
+esac
+psqlx -At -v since="$SINCE" -v created="$CREATED" -f - < perf/invariants.sql | tee "$OUT/invariants.txt"
+BAD=$(awk -F'|' '{ s += $2 } END { print s + 0 }' "$OUT/invariants.txt")
+
+echo "k6 exit=$K6_RC, нарушений инвариантов=$BAD, результаты: $OUT"
+[ "$K6_RC" -eq 0 ] && [ "$BAD" -eq 0 ]
