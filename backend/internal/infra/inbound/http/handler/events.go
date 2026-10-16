@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"github.com/PavelShe11/SmsGateway/backend/utils/logger"
 	"net/http"
 	"time"
 
@@ -64,7 +65,7 @@ func (h *EventsHandler) Stream(c *gin.Context) {
 	// Снимаем WriteTimeout сервера только для этого соединения: стрим живёт
 	// минутами, а общий лимит записи обрывал бы его по расписанию.
 	if err := rc.SetWriteDeadline(time.Time{}); err != nil {
-		h.log.Warn("cannot clear write deadline for sse", zap.Error(err))
+		logger.Ctx(c.Request.Context(), h.log).Warn("cannot clear write deadline for sse", zap.Error(err))
 	}
 
 	ch, cancel := h.bus.Subscribe(userID)

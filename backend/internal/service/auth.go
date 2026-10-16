@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/PavelShe11/SmsGateway/backend/utils/logger"
 	"math/big"
 	"time"
 
@@ -73,25 +74,25 @@ const (
 )
 
 func (s *AuthService) SendCode(ctx context.Context, email string) (time.Time, error) {
-	s.log.Info("sending OTP code", zap.String("email", email))
+	logger.Ctx(ctx, s.log).Info("sending OTP code", zap.String("email", email))
 
 	user, err := s.userRepo.FindByEmail(ctx, email)
 	if err != nil {
 		if !errors.Is(err, apperr.ErrNotFound) {
-			s.log.Error("failed to find user", zap.String("email", email), zap.Error(err))
+			logger.Ctx(ctx, s.log).Error("failed to find user", zap.String("email", email), zap.Error(err))
 			return time.Time{}, fmt.Errorf("find user: %w", err)
 		}
-		s.log.Info("user not found, creating new", zap.String("email", email))
+		logger.Ctx(ctx, s.log).Info("user not found, creating new", zap.String("email", email))
 		user, err = s.userRepo.Create(ctx, email)
 		if err != nil {
-			s.log.Error("failed to create user", zap.String("email", email), zap.Error(err))
+			logger.Ctx(ctx, s.log).Error("failed to create user", zap.String("email", email), zap.Error(err))
 			return time.Time{}, fmt.Errorf("create user: %w", err)
 		}
 	}
 
 	existing, err := s.otpRepo.FindLatestByUserID(ctx, user.ID)
 	if err == nil && time.Now().Before(existing.ExpiresAt) {
-		s.log.Info("OTP still valid, skipping resend", zap.String("email", email))
+		logger.Ctx(ctx, s.log).Info("OTP still valid, skipping resend", zap.String("email", email))
 		return existing.ExpiresAt, apperr.ErrOTPNotExpired
 	}
 
@@ -115,36 +116,36 @@ func (s *AuthService) SendCode(ctx context.Context, email string) (time.Time, er
 	}
 
 	if err := s.email.SendOTP(ctx, email, code); err != nil {
-		s.log.Error("failed to send OTP email", zap.String("email", email), zap.Error(err))
+		logger.Ctx(ctx, s.log).Error("failed to send OTP email", zap.String("email", email), zap.Error(err))
 		return time.Time{}, fmt.Errorf("send email: %w", err)
 	}
 
-	s.log.Info("OTP code sent successfully", zap.String("email", email))
+	logger.Ctx(ctx, s.log).Info("OTP code sent successfully", zap.String("email", email))
 	return expiresAt, nil
 }
 
 func (s *AuthService) VerifyCode(ctx context.Context, email, code string) (string, error) {
-	s.log.Info("verifying OTP code", zap.String("email", email))
+	logger.Ctx(ctx, s.log).Info("verifying OTP code", zap.String("email", email))
 
 	user, err := s.userRepo.FindByEmail(ctx, email)
 	if err != nil {
-		s.log.Warn("verify failed: user not found", zap.String("email", email))
+		logger.Ctx(ctx, s.log).Warn("verify failed: user not found", zap.String("email", email))
 		return "", apperr.ErrOTPInvalid
 	}
 
 	otp, err := s.otpRepo.FindLatestByUserID(ctx, user.ID)
 	if err != nil {
-		s.log.Warn("verify failed: no OTP found", zap.String("email", email))
+		logger.Ctx(ctx, s.log).Warn("verify failed: no OTP found", zap.String("email", email))
 		return "", apperr.ErrOTPInvalid
 	}
 
 	if time.Now().After(otp.ExpiresAt) {
-		s.log.Warn("verify failed: OTP expired", zap.String("email", email))
+		logger.Ctx(ctx, s.log).Warn("verify failed: OTP expired", zap.String("email", email))
 		return "", apperr.ErrOTPExpired
 	}
 
 	if err := bcrypt.CompareHashAndPassword([]byte(otp.CodeHash), []byte(code)); err != nil {
-		s.log.Warn("verify failed: invalid OTP code", zap.String("email", email))
+		logger.Ctx(ctx, s.log).Warn("verify failed: invalid OTP code", zap.String("email", email))
 		return "", apperr.ErrOTPInvalid
 	}
 
@@ -159,16 +160,16 @@ func (s *AuthService) VerifyCode(ctx context.Context, email, code string) (strin
 	expiresAt := time.Now().Add(sessionTTL)
 
 	if _, err := s.sessionRepo.Create(ctx, user.ID, tokenHash, expiresAt); err != nil {
-		s.log.Error("failed to create session", zap.String("email", email), zap.Error(err))
+		logger.Ctx(ctx, s.log).Error("failed to create session", zap.String("email", email), zap.Error(err))
 		return "", fmt.Errorf("create session: %w", err)
 	}
 
-	s.log.Info("session created successfully", zap.String("email", email), zap.String("user_id", user.ID.String()))
+	logger.Ctx(ctx, s.log).Info("session created successfully", zap.String("email", email), zap.String("user_id", user.ID.String()))
 	return token, nil
 }
 
 func (s *AuthService) Logout(ctx context.Context, sessionToken string) error {
-	s.log.Info("user logout")
+	logger.Ctx(ctx, s.log).Info("user logout")
 
 	tokenHash := HashSHA256(sessionToken)
 	sess, err := s.sessionRepo.FindByTokenHash(ctx, tokenHash)
@@ -182,12 +183,12 @@ func (s *AuthService) ValidateSession(ctx context.Context, sessionToken string) 
 	tokenHash := HashSHA256(sessionToken)
 	sess, err := s.sessionRepo.FindByTokenHash(ctx, tokenHash)
 	if err != nil {
-		s.log.Debug("session validation failed: not found")
+		logger.Ctx(ctx, s.log).Debug("session validation failed: not found")
 		return nil, apperr.ErrSessionExpired
 	}
 
 	if time.Now().After(sess.ExpiresAt) {
-		s.log.Debug("session validation failed: expired", zap.String("user_id", sess.UserID.String()))
+		logger.Ctx(ctx, s.log).Debug("session validation failed: expired", zap.String("user_id", sess.UserID.String()))
 		return nil, apperr.ErrSessionExpired
 	}
 
@@ -197,7 +198,7 @@ func (s *AuthService) ValidateSession(ctx context.Context, sessionToken string) 
 	if time.Until(sess.ExpiresAt) < sessionTTL-sessionRefreshEvery {
 		go func() {
 			if err := s.sessionRepo.UpdateExpiry(context.Background(), sess.ID, time.Now().Add(sessionTTL)); err != nil {
-				s.log.Warn("update session expiry failed", zap.Error(err))
+				logger.Ctx(ctx, s.log).Warn("update session expiry failed", zap.Error(err))
 			}
 		}()
 	}

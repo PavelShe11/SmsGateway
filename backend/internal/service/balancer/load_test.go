@@ -14,7 +14,9 @@ type fakeStore struct {
 	saved    string
 }
 
-func (f *fakeStore) LoadRotation(context.Context, uuid.UUID) (Rotation, error) { return f.rotation, nil }
+func (f *fakeStore) LoadRotation(context.Context, uuid.UUID) (Rotation, error) {
+	return f.rotation, nil
+}
 func (f *fakeStore) SaveRotation(_ context.Context, _ uuid.UUID, st Rotation) error {
 	f.rotation, f.saved = st, "rotation"
 	return nil

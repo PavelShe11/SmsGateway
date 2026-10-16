@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/PavelShe11/SmsGateway/backend/utils/logger"
 	"time"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
@@ -166,7 +167,7 @@ func NewDeviceService(d DeviceDeps) *DeviceService {
 // прерывает уже состоявшуюся операцию.
 func (s *DeviceService) notifyUser(ctx context.Context, userID uuid.UUID) {
 	if err := s.events.Publish(ctx, EventDevice, userID); err != nil {
-		s.log.Warn("publish device event failed",
+		logger.Ctx(ctx, s.log).Warn("publish device event failed",
 			zap.String("user_id", userID.String()), zap.Error(err))
 	}
 }
@@ -179,7 +180,7 @@ func (s *DeviceService) emitWebhook(ctx context.Context, userID uuid.UUID, event
 		return
 	}
 	if err := s.webhooks.EnqueueDevice(ctx, userID, event, device); err != nil {
-		s.log.Warn("enqueue webhook delivery failed",
+		logger.Ctx(ctx, s.log).Warn("enqueue webhook delivery failed",
 			zap.String("event", event), zap.String("user_id", userID.String()), zap.Error(err))
 	}
 }
@@ -197,11 +198,11 @@ func (s *DeviceService) notifyBound(ctx context.Context, sessionID, userID, devi
 		DeviceID string `json:"deviceId"`
 	}{DeviceID: deviceID.String()})
 	if err != nil {
-		s.log.Warn("marshal bound event payload failed", zap.Error(err))
+		logger.Ctx(ctx, s.log).Warn("marshal bound event payload failed", zap.Error(err))
 		return
 	}
 	if err := s.events.PublishWithData(ctx, "bound:"+sessionID.String(), userID, string(payload)); err != nil {
-		s.log.Warn("publish bound event failed",
+		logger.Ctx(ctx, s.log).Warn("publish bound event failed",
 			zap.String("session_id", sessionID.String()), zap.Error(err))
 	}
 }
@@ -283,7 +284,7 @@ func (s *DeviceService) EditDevice(ctx context.Context, id, userID uuid.UUID, is
 	// сообщение в сокет, а не ветка в протоколе.
 	if isActive != nil || queueCapacity != nil || name != nil {
 		if err := s.signals.Publish(ctx, SignalConfig, id); err != nil {
-			s.log.Warn("publish config signal failed",
+			logger.Ctx(ctx, s.log).Warn("publish config signal failed",
 				zap.String("device_id", id.String()), zap.Error(err))
 		}
 	}
@@ -318,7 +319,7 @@ func (s *DeviceService) releaseSim(ctx context.Context, simID, fromDeviceID, use
 	}
 
 	if err := s.smsRepo.ApplySimUnbindStrategy(ctx, simID, userID, strategy); err != nil {
-		s.log.Error("apply sim unbind strategy failed", zap.String("sim_id", simID.String()), zap.Error(err))
+		logger.Ctx(ctx, s.log).Error("apply sim unbind strategy failed", zap.String("sim_id", simID.String()), zap.Error(err))
 		return err
 	}
 
@@ -350,22 +351,22 @@ func (s *DeviceService) UnbindDevice(ctx context.Context, deviceID, userID uuid.
 
 	strategy, err := s.userRepo.GetUnbindStrategy(ctx, userID)
 	if err != nil {
-		s.log.Error("get unbind strategy failed, defaulting to reassign", zap.Error(err))
+		logger.Ctx(ctx, s.log).Error("get unbind strategy failed, defaulting to reassign", zap.Error(err))
 		strategy = "reassign"
 	}
 	if err := s.smsRepo.ApplyUnbindStrategy(ctx, deviceID, userID, strategy); err != nil {
-		s.log.Error("apply unbind strategy failed", zap.String("device_id", deviceID.String()), zap.Error(err))
+		logger.Ctx(ctx, s.log).Error("apply unbind strategy failed", zap.String("device_id", deviceID.String()), zap.Error(err))
 		return err
 	}
 
 	sims, err := s.simRepo.GetByDeviceID(ctx, deviceID)
 	if err != nil {
-		s.log.Error("list sims for device unbind failed", zap.String("device_id", deviceID.String()), zap.Error(err))
+		logger.Ctx(ctx, s.log).Error("list sims for device unbind failed", zap.String("device_id", deviceID.String()), zap.Error(err))
 		return err
 	}
 	for _, sim := range sims {
 		if err := s.releaseSim(ctx, sim.ID, deviceID, userID, strategy); err != nil {
-			s.log.Error("release sim on device unbind failed", zap.String("sim_id", sim.ID.String()), zap.Error(err))
+			logger.Ctx(ctx, s.log).Error("release sim on device unbind failed", zap.String("sim_id", sim.ID.String()), zap.Error(err))
 		}
 	}
 
@@ -379,7 +380,7 @@ func (s *DeviceService) UnbindDevice(ctx context.Context, deviceID, userID uuid.
 			return err
 		}
 		if err := s.signals.Publish(ctx, SignalKick, deviceID); err != nil {
-			s.log.Warn("publish kick signal failed",
+			logger.Ctx(ctx, s.log).Warn("publish kick signal failed",
 				zap.String("device_id", deviceID.String()), zap.Error(err))
 		}
 		s.emitWebhook(ctx, userID, WebhookEventDeviceDelete, snapshot)
@@ -391,7 +392,7 @@ func (s *DeviceService) UnbindDevice(ctx context.Context, deviceID, userID uuid.
 		return err
 	}
 	if err := s.signals.Publish(ctx, SignalKick, deviceID); err != nil {
-		s.log.Warn("publish kick signal failed",
+		logger.Ctx(ctx, s.log).Warn("publish kick signal failed",
 			zap.String("device_id", deviceID.String()), zap.Error(err))
 	}
 	s.emitWebhook(ctx, userID, WebhookEventDeviceDelete, snapshot)
@@ -436,7 +437,7 @@ func (s *DeviceService) BindDeviceByID(ctx context.Context, bindingID uuid.UUID,
 			// нормальный исход, когда таких SMS не нашлось.
 			staleOwners, err := s.smsRepo.FindStaleAnchorOwners(ctx, existing.ID, session.UserID)
 			if err != nil {
-				s.log.Warn("find stale anchor owners failed, skipping trigger 6a",
+				logger.Ctx(ctx, s.log).Warn("find stale anchor owners failed, skipping trigger 6a",
 					zap.String("device_id", existing.ID.String()), zap.Error(err))
 			}
 			device, plainToken, err := s.attachSession(ctx, existing, session.UserID, name)
@@ -548,7 +549,7 @@ func (s *DeviceService) UpdateHeartbeat(ctx context.Context, deviceID uuid.UUID,
 		// Устройство отвязано (userID == nil) — SIM синк пропускаем: их уже освободила отвязка.
 		staleOwners, err = s.syncSims(ctx, deviceID, *userID, simList)
 		if err != nil {
-			s.log.Error("sim sync failed", zap.Error(err))
+			logger.Ctx(ctx, s.log).Error("sim sync failed", zap.Error(err))
 		}
 	}
 	online, err := s.deviceRepo.UpdateHeartbeat(ctx, deviceID, battery, isCharging, agentVersion, androidVersion)
@@ -560,7 +561,7 @@ func (s *DeviceService) UpdateHeartbeat(ctx context.Context, deviceID uuid.UUID,
 		// этого соединения (pg_cron счёл инстанс мёртвым) либо Connect не записался.
 		// В online ведёт один путь — Connect, поэтому сокет рвётся, и агент входит заново.
 		if err := s.signals.Publish(ctx, SignalKick, deviceID); err != nil {
-			s.log.Warn("publish kick signal failed",
+			logger.Ctx(ctx, s.log).Warn("publish kick signal failed",
 				zap.String("device_id", deviceID.String()), zap.Error(err))
 		}
 	}
@@ -597,12 +598,12 @@ func (s *DeviceService) syncSims(ctx context.Context, deviceID, userID uuid.UUID
 		if strategy == "" {
 			strategy, err = s.userRepo.GetUnbindStrategy(ctx, userID)
 			if err != nil {
-				s.log.Error("get unbind strategy failed for sim release, defaulting to reassign", zap.Error(err))
+				logger.Ctx(ctx, s.log).Error("get unbind strategy failed for sim release, defaulting to reassign", zap.Error(err))
 				strategy = "reassign"
 			}
 		}
 		if err := s.releaseSim(ctx, old.ID, deviceID, userID, strategy); err != nil {
-			s.log.Error("release sim failed", zap.String("sim_id", old.ID.String()), zap.Error(err))
+			logger.Ctx(ctx, s.log).Error("release sim failed", zap.String("sim_id", old.ID.String()), zap.Error(err))
 		}
 	}
 
@@ -630,7 +631,7 @@ func (s *DeviceService) confirmSims(ctx context.Context, deviceID, userID uuid.U
 	for _, sim := range simList {
 		upserted, err := s.claimOrUpsertSim(ctx, deviceID, userID, sim)
 		if err != nil {
-			s.log.Warn("upsert sim failed", zap.Int("slot", sim.Slot), zap.Error(err))
+			logger.Ctx(ctx, s.log).Warn("upsert sim failed", zap.Int("slot", sim.Slot), zap.Error(err))
 			continue
 		}
 		if upserted == nil {
@@ -642,7 +643,7 @@ func (s *DeviceService) confirmSims(ctx context.Context, deviceID, userID uuid.U
 		}
 		owners, err := s.smsRepo.FindStaleSimAnchorOwners(ctx, upserted.ID, userID)
 		if err != nil {
-			s.log.Warn("find stale sim anchor owners failed, skipping trigger 6b",
+			logger.Ctx(ctx, s.log).Warn("find stale sim anchor owners failed, skipping trigger 6b",
 				zap.String("sim_id", upserted.ID.String()), zap.Error(err))
 			continue
 		}
@@ -663,12 +664,12 @@ func (s *DeviceService) claimOrUpsertSim(ctx context.Context, deviceID, userID u
 			existing.DeviceID != nil && *existing.DeviceID != deviceID {
 			ownerID, err := s.deviceRepo.FindUserIDByDeviceID(ctx, *existing.DeviceID)
 			if err != nil {
-				s.log.Warn("resolve current sim owner failed, skipping claim", zap.Error(err))
+				logger.Ctx(ctx, s.log).Warn("resolve current sim owner failed, skipping claim", zap.Error(err))
 				return nil, nil
 			}
 			if ownerID != nil && *ownerID != userID {
 				// Чужая SIM — заявка безусловно отклоняется, запись не трогаем.
-				s.log.Warn("rejected foreign sim claim",
+				logger.Ctx(ctx, s.log).Warn("rejected foreign sim claim",
 					zap.String("phone_number", *sim.PhoneNumber),
 					zap.String("claiming_device_id", deviceID.String()))
 				return nil, nil

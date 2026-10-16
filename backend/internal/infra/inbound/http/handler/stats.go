@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"github.com/PavelShe11/SmsGateway/backend/utils/logger"
 	"net/http"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/common"
@@ -86,7 +87,7 @@ func (h *StatsHandler) Get(c *gin.Context) {
 
 	result, err := h.svc.Get(c.Request.Context(), userID, period)
 	if err != nil {
-		h.log.Error("get stats failed", zap.Error(err))
+		logger.Ctx(c.Request.Context(), h.log).Error("get stats failed", zap.Error(err))
 		common.RespondInternalError(c)
 		return
 	}

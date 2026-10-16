@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"errors"
+	"github.com/PavelShe11/SmsGateway/backend/utils/logger"
 	"net/http"
 	"time"
 
@@ -20,6 +21,7 @@ import (
 // traceSms помечает спан запроса id SMS — по этому атрибуту в Tempo находится весь путь
 // SMS: создание, проход, доставка и отчёты телефона.
 func traceSms(c *gin.Context, id string) {
+	c.Set("sms_id", id) // строка доступа и спан запроса берут его из контекста
 	trace.SpanFromContext(c.Request.Context()).SetAttributes(attribute.String("sms_id", id))
 }
 
@@ -269,7 +271,7 @@ func (h *SmsHandler) Send(c *gin.Context) {
 			common.RespondInvalidRequest(c, err.Error())
 			return
 		}
-		h.log.Error("send sms failed", zap.Error(err))
+		logger.Ctx(c.Request.Context(), h.log).Error("send sms failed", zap.Error(err))
 		common.RespondInternalError(c)
 		return
 	}
@@ -324,7 +326,7 @@ func (h *SmsHandler) Receive(c *gin.Context) {
 				PhoneNumber: phoneNumber,
 			})
 			if err != nil {
-				h.log.Warn("claim sim for incoming sms failed", zap.Error(err))
+				logger.Ctx(c.Request.Context(), h.log).Warn("claim sim for incoming sms failed", zap.Error(err))
 			} else {
 				simID = resolved
 			}
@@ -337,7 +339,7 @@ func (h *SmsHandler) Receive(c *gin.Context) {
 	}
 
 	if err := h.svc.CreateIncomingBatch(c.Request.Context(), userID, device.ID, items); err != nil {
-		h.log.Error("create incoming sms batch failed", zap.Error(err))
+		logger.Ctx(c.Request.Context(), h.log).Error("create incoming sms batch failed", zap.Error(err))
 		common.RespondInternalError(c)
 		return
 	}
@@ -380,7 +382,7 @@ func (h *SmsHandler) Get(c *gin.Context) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "sms not found"})
 			return
 		}
-		h.log.Error("get sms failed", zap.String("id", c.Param("sms_id")), zap.Error(err))
+		logger.Ctx(c.Request.Context(), h.log).Error("get sms failed", zap.String("id", c.Param("sms_id")), zap.Error(err))
 		common.RespondInternalError(c)
 		return
 	}
@@ -452,7 +454,7 @@ func (h *SmsHandler) UpdateStatus(c *gin.Context) {
 		case errors.Is(err, apperr.ErrInvalidSimID):
 			common.RespondInvalidRequest(c, errInvalidSimID)
 		default:
-			h.log.Error("update sms status failed", zap.String("sms_id", rawID), zap.Error(err))
+			logger.Ctx(c.Request.Context(), h.log).Error("update sms status failed", zap.String("sms_id", rawID), zap.Error(err))
 			common.RespondInternalError(c)
 		}
 		return
@@ -489,7 +491,7 @@ func (h *SmsHandler) Delete(c *gin.Context) {
 	userID := userIDVal.(uuid.UUID)
 
 	if err := h.svc.Delete(c.Request.Context(), id, userID); err != nil {
-		h.log.Error("delete sms failed", zap.String("sms_id", c.Param("sms_id")), zap.Error(err))
+		logger.Ctx(c.Request.Context(), h.log).Error("delete sms failed", zap.String("sms_id", c.Param("sms_id")), zap.Error(err))
 		common.RespondInternalError(c)
 		return
 	}
@@ -564,14 +566,14 @@ func (h *SmsHandler) List(c *gin.Context) {
 
 	smsList, total, err := h.svc.List(c.Request.Context(), params)
 	if err != nil {
-		h.log.Error("list sms failed", zap.Error(err))
+		logger.Ctx(c.Request.Context(), h.log).Error("list sms failed", zap.Error(err))
 		common.RespondInternalError(c)
 		return
 	}
 
 	countersByStatus, err := h.svc.CountByStatus(c.Request.Context(), userID)
 	if err != nil {
-		h.log.Error("count sms by status failed", zap.Error(err))
+		logger.Ctx(c.Request.Context(), h.log).Error("count sms by status failed", zap.Error(err))
 		common.RespondInternalError(c)
 		return
 	}

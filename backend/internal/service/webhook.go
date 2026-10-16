@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"github.com/PavelShe11/SmsGateway/backend/utils/logger"
 	"io"
 	"net/http"
 	"net/url"
@@ -110,21 +111,21 @@ func (s *WebhookService) Verify(ctx context.Context, userID uuid.UUID, rawURL st
 	}
 	resp, err := s.client.Do(req)
 	if err != nil {
-		s.log.Info("webhook verification request failed",
+		logger.Ctx(ctx, s.log).Info("webhook verification request failed",
 			zap.String("user_id", userID.String()), zap.String("url", normalized), zap.Error(err))
 		return false, nil
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		s.log.Info("webhook verification bad status",
+		logger.Ctx(ctx, s.log).Info("webhook verification bad status",
 			zap.String("user_id", userID.String()), zap.String("url", normalized),
 			zap.Int("status", resp.StatusCode))
 		return false, nil
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, verifyBodyLimit))
 	if err != nil {
-		s.log.Info("webhook verification body read failed",
+		logger.Ctx(ctx, s.log).Info("webhook verification body read failed",
 			zap.String("user_id", userID.String()), zap.String("url", normalized), zap.Error(err))
 		return false, nil
 	}
@@ -132,7 +133,7 @@ func (s *WebhookService) Verify(ctx context.Context, userID uuid.UUID, rawURL st
 	// с переводом строки, и требовать побайтового равенства значило бы ловить
 	// его на форматировании, а не на владении доменом.
 	if !strings.Contains(string(body), want) {
-		s.log.Info("webhook verification token mismatch",
+		logger.Ctx(ctx, s.log).Info("webhook verification token mismatch",
 			zap.String("user_id", userID.String()), zap.String("url", normalized))
 		return false, nil
 	}

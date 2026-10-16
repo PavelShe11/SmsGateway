@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"errors"
+	"github.com/PavelShe11/SmsGateway/backend/utils/logger"
 	"net/http"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
@@ -100,7 +101,7 @@ func (h *WebhookHandler) respondErr(c *gin.Context, err error) {
 	case errors.Is(err, apperr.ErrWebhookNotVerified):
 		c.JSON(http.StatusPreconditionFailed, common.ErrorResponse{Error: err.Error()})
 	default:
-		h.log.Error("webhook request failed", zap.Error(err))
+		logger.Ctx(c.Request.Context(), h.log).Error("webhook request failed", zap.Error(err))
 		common.RespondInternalError(c)
 	}
 }
@@ -127,7 +128,7 @@ func (h *WebhookHandler) List(c *gin.Context) {
 
 	hooks, err := h.svc.List(c.Request.Context(), userID)
 	if err != nil {
-		h.log.Error("list webhooks failed", zap.Error(err))
+		logger.Ctx(c.Request.Context(), h.log).Error("list webhooks failed", zap.Error(err))
 		common.RespondInternalError(c)
 		return
 	}
@@ -274,7 +275,7 @@ func (h *WebhookHandler) ToggleStatus(c *gin.Context) {
 	userID := userIDVal.(uuid.UUID)
 
 	if err := h.svc.SetActive(c.Request.Context(), id, userID, req.IsActive); err != nil {
-		h.log.Error("toggle webhook status failed", zap.String("id", id.String()), zap.Error(err))
+		logger.Ctx(c.Request.Context(), h.log).Error("toggle webhook status failed", zap.String("id", id.String()), zap.Error(err))
 		common.RespondInternalError(c)
 		return
 	}
@@ -306,7 +307,7 @@ func (h *WebhookHandler) Delete(c *gin.Context) {
 	userID := userIDVal.(uuid.UUID)
 
 	if err := h.svc.Delete(c.Request.Context(), id, userID); err != nil {
-		h.log.Error("delete webhook failed", zap.String("id", id.String()), zap.Error(err))
+		logger.Ctx(c.Request.Context(), h.log).Error("delete webhook failed", zap.String("id", id.String()), zap.Error(err))
 		common.RespondInternalError(c)
 		return
 	}

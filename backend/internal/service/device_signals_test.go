@@ -61,7 +61,7 @@ type spyNotifier struct {
 }
 
 func (n *spyNotifier) SendConfig(uuid.UUID, uuid.UUID, string, string, string, int32) { n.configs++ }
-func (n *spyNotifier) SendDeviceState(uuid.UUID, bool)                        { n.states++ }
+func (n *spyNotifier) SendDeviceState(uuid.UUID, bool)                                { n.states++ }
 
 // countingDeviceRepo — минимальный DeviceRepository для EditDevice/PushConfig: считает
 // обращения к FindByIDRaw отдельно от результата, чтобы "foreign device" было видно по

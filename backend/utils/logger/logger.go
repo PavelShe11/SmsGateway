@@ -49,3 +49,12 @@ func Trace(ctx context.Context) []zap.Field {
 		zap.String("span_id", sc.SpanID().String()),
 	}
 }
+
+// Ctx — логгер с trace_id и span_id из контекста: строку лога можно связать с запросом и трассой.
+// Без трейса в контексте возвращает l как есть.
+func Ctx(ctx context.Context, l *zap.Logger) *zap.Logger {
+	if f := Trace(ctx); f != nil {
+		return l.With(f...)
+	}
+	return l
+}

@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"errors"
+	"github.com/PavelShe11/SmsGateway/backend/utils/logger"
 	"net/http"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
@@ -88,7 +89,7 @@ func (h *ConnectHandler) Handle(c *gin.Context) {
 			c.JSON(http.StatusConflict, gin.H{"error": "device is already bound to another account; unbind it first"})
 			return
 		}
-		h.log.Error("bind device by id failed", zap.Error(err))
+		logger.Ctx(c.Request.Context(), h.log).Error("bind device by id failed", zap.Error(err))
 		common.RespondInternalError(c)
 		return
 	}

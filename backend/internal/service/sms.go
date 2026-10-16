@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/PavelShe11/SmsGateway/backend/utils/logger"
 	"time"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
@@ -174,7 +175,7 @@ func NewSmsService(tx Transactor, smsRepo SmsRepository, sender SmsSender, simFi
 // обновление и переподключение стрима.
 func (s *SmsService) notifyUser(ctx context.Context, userID uuid.UUID) {
 	if err := s.events.Publish(ctx, EventSms, userID); err != nil {
-		s.log.Warn("publish sms event failed",
+		logger.Ctx(ctx, s.log).Warn("publish sms event failed",
 			zap.String("user_id", userID.String()), zap.Error(err))
 	}
 }
@@ -183,7 +184,7 @@ func (s *SmsService) notifyUser(ctx context.Context, userID uuid.UUID) {
 // прерывает операцию — по той же причине, что и в notifyUser.
 func (s *SmsService) emitWebhook(ctx context.Context, userID uuid.UUID, event string, sms *entity.Sms) {
 	if err := s.enqueueWebhook(ctx, userID, event, sms); err != nil {
-		s.log.Warn("enqueue webhook delivery failed",
+		logger.Ctx(ctx, s.log).Warn("enqueue webhook delivery failed",
 			zap.String("event", event), zap.String("user_id", userID.String()), zap.Error(err))
 	}
 }
@@ -255,7 +256,7 @@ func (s *SmsService) Send(
 		return s.enqueueWebhook(ctx, userID, WebhookEventSmsCreated, created)
 	})
 	if err != nil {
-		s.log.Error("failed to create sms", zap.Error(err))
+		logger.Ctx(ctx, s.log).Error("failed to create sms", zap.Error(err))
 		return uuid.Nil, err
 	}
 	// После коммита: разбуженный раньше воркер не увидел бы задачу, а панель перечитала
@@ -336,7 +337,7 @@ func (s *SmsService) GetByID(ctx context.Context, id, userID uuid.UUID) (*entity
 func (s *SmsService) UpdateStatus(ctx context.Context, id, userID uuid.UUID, status entity.SmsStatus, errMsg *string) error {
 	currentSms, err := s.smsRepo.FindByID(ctx, id, userID)
 	if err != nil {
-		s.log.Error("failed to get sms for status check", zap.Error(err))
+		logger.Ctx(ctx, s.log).Error("failed to get sms for status check", zap.Error(err))
 		return err
 	}
 	if currentSms.Status == status {
@@ -429,7 +430,7 @@ func (s *SmsService) UpdateDeviceTook(ctx context.Context, params UpdateDeviceTo
 
 	currentSms, err := s.smsRepo.FindByID(ctx, params.SmsID, params.UserID)
 	if err != nil {
-		s.log.Error("failed to get sms for status check", zap.Error(err))
+		logger.Ctx(ctx, s.log).Error("failed to get sms for status check", zap.Error(err))
 		return err
 	}
 	if currentSms.Status == params.Status {
@@ -452,7 +453,7 @@ func (s *SmsService) UpdateDeviceTook(ctx context.Context, params UpdateDeviceTo
 	if params.Status == entity.SmsStatusSent || params.Status == entity.SmsStatusSendError {
 		owner, err = s.deviceLookup.FindUserIDByDeviceID(ctx, params.DeviceID)
 		if err != nil || owner == nil {
-			s.log.Warn("device owner lookup failed, skipping dispatch",
+			logger.Ctx(ctx, s.log).Warn("device owner lookup failed, skipping dispatch",
 				zap.String("device_id", params.DeviceID.String()), zap.Error(err))
 			owner = nil
 		}

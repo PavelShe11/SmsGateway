@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"errors"
+	"github.com/PavelShe11/SmsGateway/backend/utils/logger"
 	"net/http"
 	"time"
 
@@ -43,7 +44,6 @@ func isRequestSecure(r *http.Request) bool {
 	return r.Header.Get("X-Forwarded-Proto") == "https"
 }
 
-
 type sendCodeRequest struct {
 	Email string `json:"email" binding:"required,email" example:"user@example.com"`
 }
@@ -69,13 +69,13 @@ type verifyCodeRequest struct {
 func (h *AuthHandler) SendCode(c *gin.Context) {
 	var req sendCodeRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		h.log.Warn("invalid send-code request", zap.Error(err))
+		logger.Ctx(c.Request.Context(), h.log).Warn("invalid send-code request", zap.Error(err))
 		common.RespondInvalidRequest(c, "email is required")
 		return
 	}
 	expiresAt, err := h.svc.SendCode(c.Request.Context(), req.Email)
 	if err != nil && !errors.Is(err, apperr.ErrOTPNotExpired) {
-		h.log.Error("send-code failed", zap.String("email", req.Email), zap.Error(err))
+		logger.Ctx(c.Request.Context(), h.log).Error("send-code failed", zap.String("email", req.Email), zap.Error(err))
 		common.RespondInternalError(c)
 		return
 	}
@@ -98,7 +98,7 @@ func (h *AuthHandler) SendCode(c *gin.Context) {
 func (h *AuthHandler) VerifyCode(c *gin.Context) {
 	var req verifyCodeRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		h.log.Warn("invalid verify-code request", zap.Error(err))
+		logger.Ctx(c.Request.Context(), h.log).Warn("invalid verify-code request", zap.Error(err))
 		common.RespondInvalidRequest(c, "email and 6-digit code are required")
 		return
 	}
@@ -109,7 +109,7 @@ func (h *AuthHandler) VerifyCode(c *gin.Context) {
 			common.RespondUnauthorized(c)
 			return
 		}
-		h.log.Error("verify-code failed", zap.String("email", req.Email), zap.Error(err))
+		logger.Ctx(c.Request.Context(), h.log).Error("verify-code failed", zap.String("email", req.Email), zap.Error(err))
 		common.RespondInternalError(c)
 		return
 	}
@@ -154,4 +154,3 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 	})
 	c.Status(http.StatusNoContent)
 }
-

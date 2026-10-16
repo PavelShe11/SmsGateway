@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"github.com/PavelShe11/SmsGateway/backend/utils/logger"
 	"net/http"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/config"
@@ -107,7 +108,7 @@ func (h *WsHandler) ServeWS(c *gin.Context) {
 
 	conn, err := h.upgrader.Upgrade(c.Writer, c.Request, nil)
 	if err != nil {
-		h.log.Warn("ws upgrade failed", zap.Error(err))
+		logger.Ctx(c.Request.Context(), h.log).Warn("ws upgrade failed", zap.Error(err))
 		return
 	}
 	defer conn.Close()
@@ -119,7 +120,7 @@ func (h *WsHandler) ServeWS(c *gin.Context) {
 
 	ctx := c.Request.Context()
 	if err := h.deviceSvc.Connect(ctx, device, session.UserID, connID); err != nil {
-		h.log.Error("device connect failed", zap.String("device_id", device.ID.String()), zap.Error(err))
+		logger.Ctx(c.Request.Context(), h.log).Error("device connect failed", zap.String("device_id", device.ID.String()), zap.Error(err))
 	}
 	h.smsSvc.DispatchForDevice(ctx, device)
 
@@ -132,6 +133,6 @@ func (h *WsHandler) ServeWS(c *gin.Context) {
 	// Соединение уже разорвано, и request-контекст к этому моменту может быть
 	// отменён — снятие онлайна не должно зависеть от его живости.
 	if _, err := h.deviceSvc.Disconnect(context.WithoutCancel(ctx), device.ID, connID, session.UserID); err != nil {
-		h.log.Error("device disconnect failed", zap.String("device_id", device.ID.String()), zap.Error(err))
+		logger.Ctx(c.Request.Context(), h.log).Error("device disconnect failed", zap.String("device_id", device.ID.String()), zap.Error(err))
 	}
 }

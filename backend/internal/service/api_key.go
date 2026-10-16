@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"github.com/PavelShe11/SmsGateway/backend/utils/logger"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
@@ -39,7 +40,7 @@ func (s *ApiKeyService) ValidateApiKey(ctx context.Context, apiKey string) (*ent
 	}
 	go func() {
 		if err := s.apiKeyRepo.UpdateLastUsedAt(context.Background(), key.ID); err != nil {
-			s.log.Warn("update api key last_used_at failed", zap.Error(err))
+			logger.Ctx(ctx, s.log).Warn("update api key last_used_at failed", zap.Error(err))
 		}
 	}()
 	return key, nil
@@ -60,7 +61,7 @@ func (s *ApiKeyService) CreateApiKey(ctx context.Context, userID uuid.UUID, name
 	id := uuid.New()
 	apiKey, err := s.apiKeyRepo.Create(ctx, id, userID, name, keyHash)
 	if err != nil {
-		s.log.Error("failed to save api key", zap.Error(err))
+		logger.Ctx(ctx, s.log).Error("failed to save api key", zap.Error(err))
 		return nil, "", fmt.Errorf("save api key: %w", err)
 	}
 	return apiKey, plainKey, nil

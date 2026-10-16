@@ -29,7 +29,7 @@ func (s *stubWebhookRepo) Create(_ context.Context, userID uuid.UUID, url string
 	return s.created, nil
 }
 func (s *stubWebhookRepo) SetActive(context.Context, uuid.UUID, uuid.UUID, bool) error { return nil }
-func (s *stubWebhookRepo) Delete(context.Context, uuid.UUID, uuid.UUID) error         { return nil }
+func (s *stubWebhookRepo) Delete(context.Context, uuid.UUID, uuid.UUID) error          { return nil }
 
 func newTestWebhookService(t *testing.T, repo WebhookRepository) *WebhookService {
 	t.Helper()

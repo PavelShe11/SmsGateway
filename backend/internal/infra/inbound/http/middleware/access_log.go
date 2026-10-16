@@ -27,6 +27,9 @@ func AccessLog(log *zap.Logger) gin.HandlerFunc {
 			zap.Duration("latency", time.Since(start)),
 			zap.String("client_ip", c.ClientIP()),
 		}
+		for _, kv := range requestInfo(c) {
+			fields = append(fields, zap.String(kv[0], kv[1]))
+		}
 		log.Info("request", append(fields, logger.Trace(c.Request.Context())...)...)
 	}
 }

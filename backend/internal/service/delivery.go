@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"github.com/PavelShe11/SmsGateway/backend/utils/logger"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
 	"github.com/google/uuid"
@@ -33,7 +34,7 @@ func (s *DeliveryService) DeliverToDevice(ctx context.Context, deviceID uuid.UUI
 	}
 	list, err := s.smsRepo.FindClaimedUnhandedForDevice(ctx, deviceID)
 	if err != nil {
-		s.log.Error("find claimed sms failed",
+		logger.Ctx(ctx, s.log).Error("find claimed sms failed",
 			zap.String("device_id", deviceID.String()), zap.Error(err))
 		return
 	}
@@ -50,7 +51,7 @@ func (s *DeliveryService) DeliverToDevice(ctx context.Context, deviceID uuid.UUI
 func (s *DeliveryService) hand(ctx context.Context, deviceID uuid.UUID, sms *entity.Sms) {
 	marked, err := s.smsRepo.MarkHanded(ctx, sms.ID, deviceID)
 	if err != nil {
-		s.log.Error("mark handed failed", zap.String("sms_id", sms.ID.String()), zap.Error(err))
+		logger.Ctx(ctx, s.log).Error("mark handed failed", zap.String("sms_id", sms.ID.String()), zap.Error(err))
 		return
 	}
 	if !marked {
@@ -60,15 +61,15 @@ func (s *DeliveryService) hand(ctx context.Context, deviceID uuid.UUID, sms *ent
 	}
 
 	if err := s.sender.SendSmsTask(ctx, deviceID, sms); err != nil {
-		s.log.Warn("send task:send_sms failed, releasing handed_at",
+		logger.Ctx(ctx, s.log).Warn("send task:send_sms failed, releasing handed_at",
 			zap.String("sms_id", sms.ID.String()),
 			zap.String("device_id", deviceID.String()),
 			zap.Error(err))
 		if err := s.smsRepo.UnmarkHanded(ctx, sms.ID, deviceID); err != nil {
-			s.log.Error("unmark handed failed", zap.String("sms_id", sms.ID.String()), zap.Error(err))
+			logger.Ctx(ctx, s.log).Error("unmark handed failed", zap.String("sms_id", sms.ID.String()), zap.Error(err))
 		}
 		return
 	}
-	s.log.Info("task:send_sms sent",
+	logger.Ctx(ctx, s.log).Info("task:send_sms sent",
 		zap.String("sms_id", sms.ID.String()), zap.String("device_id", deviceID.String()))
 }

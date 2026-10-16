@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"errors"
+	"github.com/PavelShe11/SmsGateway/backend/utils/logger"
 	"net/http"
 	"net/url"
 
@@ -176,7 +177,7 @@ func (h *DevicesHandler) CreateConnectLink(c *gin.Context) {
 
 	bc, err := h.svc.CreateBindingSession(c.Request.Context(), userID)
 	if err != nil {
-		h.log.Error("generate binding code failed", zap.Error(err))
+		logger.Ctx(c.Request.Context(), h.log).Error("generate binding code failed", zap.Error(err))
 		common.RespondInternalError(c)
 		return
 	}
@@ -211,7 +212,7 @@ func (h *DevicesHandler) GetAllDevices(c *gin.Context) {
 
 	devices, err := h.svc.ListDevices(c.Request.Context(), userID)
 	if err != nil {
-		h.log.Error("list devices failed", zap.Error(err))
+		logger.Ctx(c.Request.Context(), h.log).Error("list devices failed", zap.Error(err))
 		common.RespondInternalError(c)
 		return
 	}
@@ -253,7 +254,7 @@ func (h *DevicesHandler) GetDevice(c *gin.Context) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "device not found"})
 			return
 		}
-		h.log.Error("get device failed", zap.String("id", id.String()), zap.Error(err))
+		logger.Ctx(c.Request.Context(), h.log).Error("get device failed", zap.String("id", id.String()), zap.Error(err))
 		common.RespondInternalError(c)
 		return
 	}
@@ -309,7 +310,7 @@ func (h *DevicesHandler) EditDevice(c *gin.Context) {
 			common.RespondInvalidRequest(c, err.Error())
 			return
 		}
-		h.log.Error("edit device failed", zap.String("id", id.String()), zap.Error(err))
+		logger.Ctx(c.Request.Context(), h.log).Error("edit device failed", zap.String("id", id.String()), zap.Error(err))
 		common.RespondInternalError(c)
 		return
 	}
@@ -351,7 +352,7 @@ func (h *DevicesHandler) UnbindDevice(c *gin.Context) {
 	userID := userIDVal.(uuid.UUID)
 
 	if err := h.svc.UnbindDevice(c.Request.Context(), id, userID); err != nil {
-		h.log.Error("unbind device failed", zap.String("id", id.String()), zap.Error(err))
+		logger.Ctx(c.Request.Context(), h.log).Error("unbind device failed", zap.String("id", id.String()), zap.Error(err))
 		common.RespondInternalError(c)
 		return
 	}
@@ -400,7 +401,7 @@ func (h *DevicesHandler) ReconnectDevice(c *gin.Context) {
 	}
 
 	if err := h.signals.Publish(c.Request.Context(), service.SignalReconnect, id); err != nil {
-		h.log.Error("publish reconnect signal failed", zap.String("id", id.String()), zap.Error(err))
+		logger.Ctx(c.Request.Context(), h.log).Error("publish reconnect signal failed", zap.String("id", id.String()), zap.Error(err))
 		common.RespondInternalError(c)
 		return
 	}

@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"github.com/PavelShe11/SmsGateway/backend/utils/logger"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
 	"github.com/PavelShe11/SmsGateway/backend/internal/service/balancer"
@@ -140,7 +141,7 @@ func (s *DispatchService) assign(
 		}
 		if picked == nil {
 			// ponytail: временная диагностика «прогрессии» — почему SMS не разместилась.
-			s.log.Debug("sms not placed",
+			logger.Ctx(ctx, s.log).Debug("sms not placed",
 				zap.String("sms_id", sms.ID.String()),
 				zap.Bool("addressed", addressed(sms)),
 				zap.Int("eligible", len(eligible)),
@@ -150,12 +151,12 @@ func (s *DispatchService) assign(
 
 		claimed, err := st.Claim(ctx, sms.ID, picked.ID)
 		if err != nil {
-			s.log.Error("claim sms failed", zap.String("sms_id", sms.ID.String()), zap.Error(err))
+			logger.Ctx(ctx, s.log).Error("claim sms failed", zap.String("sms_id", sms.ID.String()), zap.Error(err))
 			continue
 		}
 		if !claimed {
 			// Проигранная попытка тихо уступает: под локом это означать нечего (§8).
-			s.log.Debug("claim rejected", zap.String("sms_id", sms.ID.String()))
+			logger.Ctx(ctx, s.log).Debug("claim rejected", zap.String("sms_id", sms.ID.String()))
 			continue
 		}
 
@@ -303,7 +304,7 @@ func (s *DispatchService) deliver(ctx context.Context, assignments []assignment)
 			continue
 		}
 		if err := s.signals.Publish(ctx, SignalDispatch, a.deviceID); err != nil {
-			s.log.Error("publish dispatch signal failed",
+			logger.Ctx(ctx, s.log).Error("publish dispatch signal failed",
 				zap.String("device_id", a.deviceID.String()), zap.Error(err))
 		}
 	}

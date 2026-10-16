@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"errors"
+	"github.com/PavelShe11/SmsGateway/backend/utils/logger"
 	"net/http"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
@@ -73,25 +74,25 @@ func (h *UserHandler) GetSettings(c *gin.Context) {
 	userID := c.MustGet("user_id").(uuid.UUID)
 	strategy, err := h.svc.GetUnbindStrategy(c.Request.Context(), userID)
 	if err != nil {
-		h.log.Error("get user settings failed", zap.Error(err))
+		logger.Ctx(c.Request.Context(), h.log).Error("get user settings failed", zap.Error(err))
 		common.RespondInternalError(c)
 		return
 	}
 	balancerStrategy, err := h.svc.GetBalancerStrategy(c.Request.Context(), userID)
 	if err != nil {
-		h.log.Error("get user settings failed", zap.Error(err))
+		logger.Ctx(c.Request.Context(), h.log).Error("get user settings failed", zap.Error(err))
 		common.RespondInternalError(c)
 		return
 	}
 	defaults, err := h.svc.GetDeviceDefaults(c.Request.Context(), userID)
 	if err != nil {
-		h.log.Error("get user settings failed", zap.Error(err))
+		logger.Ctx(c.Request.Context(), h.log).Error("get user settings failed", zap.Error(err))
 		common.RespondInternalError(c)
 		return
 	}
 	holdDegrade, err := h.svc.GetHoldDegradeToReassign(c.Request.Context(), userID)
 	if err != nil {
-		h.log.Error("get user settings failed", zap.Error(err))
+		logger.Ctx(c.Request.Context(), h.log).Error("get user settings failed", zap.Error(err))
 		common.RespondInternalError(c)
 		return
 	}
@@ -132,7 +133,7 @@ func (h *UserHandler) UpdateUnbindStrategy(c *gin.Context) {
 			common.RespondInvalidRequest(c, "invalid strategy, valid values: reassign, cancel, hold")
 			return
 		}
-		h.log.Error("update unbind strategy failed", zap.Error(err))
+		logger.Ctx(c.Request.Context(), h.log).Error("update unbind strategy failed", zap.Error(err))
 		common.RespondInternalError(c)
 		return
 	}
@@ -164,7 +165,7 @@ func (h *UserHandler) UpdateBalancerStrategy(c *gin.Context) {
 			common.RespondInvalidRequest(c, "invalid strategy, valid values: random, least_loaded, round_robin, weighted_round_robin, smooth_weighted_round_robin")
 			return
 		}
-		h.log.Error("update balancer strategy failed", zap.Error(err))
+		logger.Ctx(c.Request.Context(), h.log).Error("update balancer strategy failed", zap.Error(err))
 		common.RespondInternalError(c)
 		return
 	}
@@ -201,7 +202,7 @@ func (h *UserHandler) UpdateDeviceDefaults(c *gin.Context) {
 			common.RespondInvalidRequest(c, err.Error())
 			return
 		}
-		h.log.Error("update device defaults failed", zap.Error(err))
+		logger.Ctx(c.Request.Context(), h.log).Error("update device defaults failed", zap.Error(err))
 		common.RespondInternalError(c)
 		return
 	}
@@ -229,7 +230,7 @@ func (h *UserHandler) UpdateHoldDegradeToReassign(c *gin.Context) {
 		return
 	}
 	if err := h.svc.UpdateHoldDegradeToReassign(c.Request.Context(), userID, req.Enabled); err != nil {
-		h.log.Error("update hold degrade toggle failed", zap.Error(err))
+		logger.Ctx(c.Request.Context(), h.log).Error("update hold degrade toggle failed", zap.Error(err))
 		common.RespondInternalError(c)
 		return
 	}

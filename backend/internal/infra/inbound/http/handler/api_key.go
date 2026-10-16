@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"github.com/PavelShe11/SmsGateway/backend/utils/logger"
 	"net/http"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
@@ -88,7 +89,7 @@ func (h *ApiKeyHandler) List(c *gin.Context) {
 
 	keys, err := h.svc.ListApiKeys(c.Request.Context(), userID)
 	if err != nil {
-		h.log.Error("list api keys failed", zap.Error(err))
+		logger.Ctx(c.Request.Context(), h.log).Error("list api keys failed", zap.Error(err))
 		common.RespondInternalError(c)
 		return
 	}
@@ -116,7 +117,7 @@ func (h *ApiKeyHandler) List(c *gin.Context) {
 func (h *ApiKeyHandler) Create(c *gin.Context) {
 	var req createApiKeyRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		h.log.Warn("invalid create-api-key request", zap.Error(err))
+		logger.Ctx(c.Request.Context(), h.log).Warn("invalid create-api-key request", zap.Error(err))
 		common.RespondInvalidRequest(c, err.Error())
 		return
 	}
@@ -130,7 +131,7 @@ func (h *ApiKeyHandler) Create(c *gin.Context) {
 
 	key, plainKey, err := h.svc.CreateApiKey(c.Request.Context(), userID, req.Name)
 	if err != nil {
-		h.log.Error("create api key failed", zap.Error(err))
+		logger.Ctx(c.Request.Context(), h.log).Error("create api key failed", zap.Error(err))
 		common.RespondInternalError(c)
 		return
 	}
@@ -165,7 +166,7 @@ func (h *ApiKeyHandler) ToggleStatus(c *gin.Context) {
 
 	var req toggleApiKeyStatusRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		h.log.Warn("invalid toggle-status request", zap.Error(err))
+		logger.Ctx(c.Request.Context(), h.log).Warn("invalid toggle-status request", zap.Error(err))
 		common.RespondInvalidRequest(c, err.Error())
 		return
 	}
@@ -178,7 +179,7 @@ func (h *ApiKeyHandler) ToggleStatus(c *gin.Context) {
 	userID := userIDVal.(uuid.UUID)
 
 	if err := h.svc.SetActive(c.Request.Context(), id, userID, req.IsActive); err != nil {
-		h.log.Error("toggle api key status failed", zap.String("id", id.String()), zap.Error(err))
+		logger.Ctx(c.Request.Context(), h.log).Error("toggle api key status failed", zap.String("id", id.String()), zap.Error(err))
 		common.RespondInternalError(c)
 		return
 	}
@@ -212,7 +213,7 @@ func (h *ApiKeyHandler) Delete(c *gin.Context) {
 	userID := userIDVal.(uuid.UUID)
 
 	if err := h.svc.Delete(c.Request.Context(), id, userID); err != nil {
-		h.log.Error("delete api key failed", zap.String("id", id.String()), zap.Error(err))
+		logger.Ctx(c.Request.Context(), h.log).Error("delete api key failed", zap.String("id", id.String()), zap.Error(err))
 		common.RespondInternalError(c)
 		return
 	}
