@@ -1,0 +1,125 @@
+calls,total_ms,mean_ms,rows,query
+1,9458,9457.85,1290057,"COPY public.sms (id, user_id, message, correspondent_phone_number, direction, requested_device_id, device_took_id, created_at, updated_at, status, requested_sim_id, sim_took_id, error_message, assigne"
+1,321,320.87,2,"SELECT s.status, count(m.id) AS count
+FROM (VALUES ($1), ($2)) AS s(status)
+LEFT JOIN sms m ON m.status = s.status
+GROUP BY s.status"
+32,18,0.55,32,"-- name: SetDeviceOffline :execrows
+UPDATE devices
+SET is_online = $3, online_conn_id = $4, online_instance_id = $5
+WHERE id = $1 AND online_conn_id = $2"
+32,15,0.47,32,"-- name: CreateBindingSession :one
+INSERT INTO device_binding_sessions (user_id, expires_at)
+VALUES ($1, $2)
+RETURNING id, user_id, expires_at, created_at"
+125,8,0.06,33,"-- name: ClaimDispatchTask :one
+UPDATE dispatch_tasks t
+SET status      = $2,
+    attempts    = t.attempts + $3,
+    lease_until = NOW() + $1::interval
+WHERE t.id = (
+    SELECT c.id
+    FROM dispatch"
+32,6,0.18,32,"-- name: UpsertDeviceSession :one
+INSERT INTO device_sessions (device_id, user_id, token_hash)
+VALUES ($1, $2, $3)
+ON CONFLICT (device_id, user_id) DO UPDATE SET token_hash = EXCLUDED.token_hash, crea"
+32,6,0.17,32,"-- name: CreateDevice :one
+INSERT INTO devices (user_id, short_id, android_id)
+VALUES ($1, $2, $3)
+RETURNING id, user_id, battery, is_charging, is_online, last_online_at, created_at, short_id, agent_v"
+32,5,0.17,32,"-- name: ProvisionDeviceSettings :exec
+INSERT INTO device_settings (device_id, user_id, name, is_active, queue_capacity, balancer_weight)
+SELECT $1, $2, $3,
+       COALESCE(udd.is_active, $4),
+       "
+33,5,0.16,33,"-- name: EnqueueDispatchTask :exec
+INSERT INTO dispatch_tasks (user_id, traceparent)
+VALUES ($1, $2)
+ON CONFLICT (user_id) WHERE status = $3
+DO UPDATE SET next_attempt_at = NOW(), traceparent = EXCLUD"
+1,5,4.56,22,"SELECT
+		current_database() datname,
+		schemaname,
+		relname,
+		seq_scan,
+		seq_tup_read,
+		idx_scan,
+		idx_tup_fetch,
+		n_tup_ins,
+		n_tup_upd,
+		n_tup_del,
+		n_tup_hot_upd,
+		n_live_tup,
+		n_dead_tu"
+10,4,0.38,10,"SELECT cron.schedule(
+			$1,
+			$2,
+			$3
+		)"
+4,4,0.88,4,SELECT pg_database_size($1)
+33,2,0.08,33,"-- name: SetDeviceOnline :exec
+UPDATE devices
+SET is_online = $4, online_conn_id = $2, online_instance_id = $3, last_online_at = NOW()
+WHERE id = $1"
+1,2,2.06,265,"SELECT name, setting, COALESCE(unit, $1), COALESCE(short_desc, $2), vartype FROM pg_settings WHERE vartype IN ($3, $4, $5) AND name NOT IN ($6, $7)"
+32,2,0.06,32,"-- name: FindSessionByTokenHash :one
+SELECT id, user_id, token_hash, expires_at, created_at FROM sessions WHERE token_hash = $1 LIMIT $2"
+33,2,0.06,33,"-- name: FindBalancerCandidates :many
+SELECT d.id, d.user_id, d.battery, d.is_charging, d.is_online, d.last_online_at, d.created_at, d.short_id, d.agent_version, d.android_version, d.android_id, d.onl"
+32,2,0.05,32,"-- name: SetDeviceOwner :exec
+UPDATE devices SET user_id = $2 WHERE id = $1"
+32,2,0.05,32,"-- name: FindDeviceByID :one
+SELECT d.id, d.user_id, d.battery, d.is_charging, d.is_online, d.last_online_at, d.created_at, d.short_id, d.agent_version, d.android_version, d.android_id, d.online_conn_"
+33,1,0.04,33,"-- name: UpdateDeviceHeartbeat :one
+UPDATE devices
+SET battery         = $2,
+    is_charging     = $3,
+    agent_version   = COALESCE($4, agent_version),
+    android_version = COALESCE($5, android_ver"
+1,1,1.15,133,"COPY public.api_keys (id, user_id, name, key_hash, is_active, created_at, last_used_at) FROM stdin"
+1,1,1.14,142,"COPY public.sessions (id, user_id, token_hash, expires_at, created_at) FROM stdin"
+1,1,1.07,134,"COPY public.users (id, email, created_at, unbind_pending_sms_strategy, balancer_strategy, hold_degrade_to_reassign) FROM stdin"
+1,1,0.91,1,"-- name: ClaimSmsForDevice :execrows
+UPDATE sms s
+SET assigned_device_id = $1, assigned_at = NOW(), updated_at = NOW()
+FROM devices d
+JOIN device_settings ds ON ds.device_id = d.id AND ds.user_id = d."
+34,1,0.02,34,"-- name: FindDeviceByIDRaw :one
+SELECT d.id, d.user_id, d.battery, d.is_charging, d.is_online, d.last_online_at, d.created_at, d.short_id, d.agent_version, d.android_version, d.android_id, d.online_co"
+33,1,0.02,1,"-- name: FindPendingSmsForUser :many
+SELECT s.id, s.user_id, s.message, s.correspondent_phone_number, s.status,
+       s.requested_device_id, s.requested_sim_id, s.assigned_device_id, s.handed_at,
+   "
+1,1,0.76,22,"SELECT
+		current_database() datname,
+		schemaname,
+		relname,
+		heap_blks_read,
+		heap_blks_hit,
+		idx_blks_read,
+		idx_blks_hit,
+		toast_blks_read,
+		toast_blks_hit,
+		tidx_blks_read,
+		tidx_blks_hit"
+1,1,0.70,36,"SELECT 
+		  pg_database.datname as datname,
+		  tmp.mode as mode,
+		  COALESCE(count, $1) as count 
+		FROM 
+		  (
+		    VALUES 
+		      ($2), 
+		      ($3), 
+		      ($4), 
+		      ($5), 
+		      ($6)"
+163,1,0.00,163,"SELECT pg_notify($1, $2)"
+1,1,0.67,1,"-- name: UpdateSmsDeviceTook :one
+WITH upd AS (
+    UPDATE sms u SET device_took_id = $1, sim_took_id = $2, status = $3, error_message = $4, updated_at = NOW()
+    WHERE u.id = $5
+      AND (u.device_"
+32,1,0.02,32,"-- name: FindBindingSessionByID :one
+SELECT id, user_id, expires_at, created_at FROM device_binding_sessions WHERE id = $1 LIMIT $2"

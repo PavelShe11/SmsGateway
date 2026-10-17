@@ -35,6 +35,12 @@ export const P = {
   delays: { processing: [0.5, 2], sent: [1, 3], delivered: [2, 10] },
   sendErrorShare: 0.02,
   heartbeatSec: 30,
+  // Как в приложении (mobile-kmp): ping Ktor 20 с, переподключение с нарастающей паузой,
+  // счётчик попыток сбрасывается, если соединение продержалось дольше stableSec.
+  wsPingSec: num('WS_PING_SEC', 20),
+  reconnectMs: [300, 300, 1000, 2000, 4000, 6000],
+  stableSec: 5,
+  simsPerPhone: num('SIMS_PER_PHONE', 1),
   incomingShare: 0.1,
   panelPollSec: 0.5,
   bindGapSec: num('BIND_GAP_SEC', 0.2),

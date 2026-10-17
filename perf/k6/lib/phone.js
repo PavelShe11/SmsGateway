@@ -60,33 +60,63 @@ function onMessage(socket, raw, token, seen) {
 
 export function phone() {
   const t0 = Date.now();
-  const { acc, n } = PHONES[exec.scenario.iterationInTest];
+  const idx = exec.scenario.iterationInTest;
+  const { acc, n } = PHONES[idx];
   sleep(exec.scenario.iterationInTest * P.bindGapSec); // привязка постепенная
   const token = bindDevice(acc, n);
   if (!token) return bindFailed.add(1);
 
   const deadline = t0 + HOLD_SEC * 1000;
   const seen = new Set();
-  const heartbeat = JSON.stringify({ event: 'device:heartbeat', data: { battery: 80, is_charging: false } });
+  // Состав как у приложения: SIM, версии. Номера уникальны на телефон — сервер ведёт SIM по номеру.
+  const heartbeat = JSON.stringify({
+    event: 'device:heartbeat',
+    data: {
+      battery: 80,
+      is_charging: false,
+      agent_version: '1.0.0',
+      android_version: '14',
+      sim_list: Array.from({ length: P.simsPerPhone }, (_, slot) => ({
+        slot,
+        operator: 'LoadTest',
+        carrier_id: 1,
+        phone_number: `+7900${String(idx * 10 + slot).padStart(7, '0')}`,
+      })),
+    },
+  });
   let droppedAt = 0;
+  let attempt = 0;
 
   while (Date.now() < deadline) {
     let opened = false;
-    ws.connect(WS_URL, { headers: { 'X-Device-Token': token } }, (socket) => {
-      socket.on('open', () => {
-        opened = true;
-        if (droppedAt) wsReconnect.add(Date.now() - droppedAt);
-        droppedAt = 0;
-        socket.send(heartbeat);
-        socket.setInterval(() => socket.send(heartbeat), P.heartbeatSec * 1000);
-        socket.setTimeout(() => socket.close(), Math.max(deadline - Date.now(), 1));
+    let openedAt = 0;
+    let closedByUs = false;
+    try {
+      ws.connect(WS_URL, { headers: { 'X-Device-Token': token } }, (socket) => {
+        socket.on('open', () => {
+          opened = true;
+          openedAt = Date.now();
+          if (droppedAt) wsReconnect.add(Date.now() - droppedAt);
+          droppedAt = 0;
+          socket.send(heartbeat);
+          socket.setInterval(() => socket.send(heartbeat), P.heartbeatSec * 1000);
+          socket.setInterval(() => socket.ping(), P.wsPingSec * 1000);
+          socket.setTimeout(() => {
+            closedByUs = true;
+            socket.close();
+          }, Math.max(deadline - Date.now(), 1));
+        });
+        socket.on('message', (raw) => onMessage(socket, raw, token, seen));
       });
-      socket.on('message', (raw) => onMessage(socket, raw, token, seen));
-    });
-    if (Date.now() >= deadline) break;
+    } catch (_) {
+      // как в приложении: сбой подключения — обычная ветка «подождать и повторить»
+    }
+    if (closedByUs || Date.now() >= deadline) break;
     // Сюда попали, если сокет закрыли не мы.
     if (!droppedAt) droppedAt = Date.now();
     opened ? wsDrops.add(1) : wsConnectFailed.add(1);
-    sleep(rnd(1, 3));
+    if (opened && Date.now() - openedAt >= P.stableSec * 1000) attempt = 0;
+    sleep(P.reconnectMs[Math.min(attempt, P.reconnectMs.length - 1)] / 1000);
+    attempt++;
   }
 }
