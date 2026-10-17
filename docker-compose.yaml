@@ -63,7 +63,6 @@ services:
   sms-gateway-db:
     build:
       context: ./backend/postgres
-    container_name: auth-db-postgres
     environment:
       POSTGRES_DB: ${DB_NAME}
       POSTGRES_USER: ${DB_USER}
@@ -87,7 +86,6 @@ services:
       context: ./frontend/
       dockerfile: Dockerfile
       target: final
-    container_name: sms-gateway-panel
     environment:
       API_URL: /api
     restart: unless-stopped
