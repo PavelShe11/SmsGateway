@@ -69,7 +69,9 @@ class SmsRepository(
         smsId: String,
         status: SmsStatus,
         error: String? = null,
-        simSlot: Int? = null
+        simSlot: Int? = null,
+        /** Нужен только воссозданной записи — у живой телефон уже есть. */
+        phone: String = "",
     ) {
         // Аккаунт отдренирован и забыт: отчитываться уже нечем и некуда. Без этой проверки
         // поздний delivered воссоздал бы через addReport файл очереди-сироту без настроек —
@@ -82,7 +84,7 @@ class SmsRepository(
             // Только для ответа оператора: на любом другом статусе отсутствие записи значит
             // чужой или стухший intent, и создавать под него запись нечего.
             if (status == SmsStatus.DELIVERED || status == SmsStatus.DELIVERY_ERROR) {
-                queue.addReport(smsId, status, error, simSlot)
+                queue.addReport(smsId, status, error, simSlot, phone)
             }
             return
         }

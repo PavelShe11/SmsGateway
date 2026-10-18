@@ -10,6 +10,7 @@ internal object SmsBroadcastContract {
     const val EXTRA_SMS_ID = "sms_id"
     const val EXTRA_TO_SIM = "to_sim"
     const val EXTRA_USER_ID = "user_id"
+    const val EXTRA_PHONE = "phone"
 
     private const val SCHEME = "smsagent"
 

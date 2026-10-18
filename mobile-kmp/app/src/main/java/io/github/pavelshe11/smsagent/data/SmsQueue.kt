@@ -21,9 +21,9 @@ import java.io.OutputStream
 @Serializable
 data class PendingSmsStatus(
     val smsId: String,
-    /** Пусто у записи-«только отчёт», воссозданной по позднему callback'у (§17). */
+    /** Пусто у записи-«только отчёт», воссозданной по intent'у без телефона (выпущен до его добавления в extras). */
     val phone: String = "",
-    /** Пусто по той же причине: тело нужно для отправки, а не для отчёта. */
+    /** Пусто у записи-«только отчёт», воссозданной по позднему callback'у (§17): тело нужно для отправки, а не для отчёта. */
     val text: String = "",
     val status: SmsStatus,
     val createdAt: Long = System.currentTimeMillis(),
@@ -152,11 +152,11 @@ class SmsQueue private constructor(
      * а оператор ответил позже (§17). Создаём «только отчёт» из данных intent'а и дописываем
      * в ХВОСТ — к самым старым, чтобы она уехала в общем порядке досылки, а не вперёд работы.
      */
-    suspend fun addReport(smsId: String, status: SmsStatus, error: String?, simSlot: Int?) {
+    suspend fun addReport(smsId: String, status: SmsStatus, error: String?, simSlot: Int?, phone: String = "") {
         store.updateData { q ->
             if (q.outgoing.any { it.smsId == smsId }) return@updateData q
             q.copy(outgoing = q.outgoing + PendingSmsStatus(
-                smsId = smsId, status = status, error = error, simSlot = simSlot,
+                smsId = smsId, phone = phone, status = status, error = error, simSlot = simSlot,
             ))
         }
     }

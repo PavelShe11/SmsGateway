@@ -127,15 +127,16 @@ class SmsQueueTest {
     @Test
     fun `a recreated record carries the report without the message body`() = runTest {
         val queue = SmsQueue.open(tempFolder.newFile("queue.json"))
-        queue.addReport("late", SmsStatus.DELIVERY_ERROR, error = "boom", simSlot = 1)
+        queue.addReport("late", SmsStatus.DELIVERY_ERROR, error = "boom", simSlot = 1, phone = "+7000")
 
         val item = queue.item("late")!!
         assertEquals(SmsStatus.DELIVERY_ERROR, item.status)
         assertEquals("boom", item.error)
         assertEquals(1, item.simSlot)
-        // phone/text в intent не кладутся: extras PendingIntent живут в системном процессе
-        // до срабатывания, а delivered может не сработать никогда.
-        assertEquals("", item.phone)
+        // Телефон intent несёт — экрану очереди нечего показывать вместо него. Текст нет:
+        // extras PendingIntent живут в системном процессе до срабатывания, а delivered
+        // может не сработать никогда.
+        assertEquals("+7000", item.phone)
         assertEquals("", item.text)
         assertFalse(item.synced)
     }

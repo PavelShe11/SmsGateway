@@ -43,6 +43,9 @@ class SmsSender(
                 putExtra(SmsBroadcastContract.EXTRA_SMS_ID, task.smsId)
                 putExtra(SmsBroadcastContract.EXTRA_TO_SIM, task.toSim)
                 putExtra(SmsBroadcastContract.EXTRA_USER_ID, userId)
+                // Телефон — для экрана очереди у записи, воссозданной поздним delivered (§17).
+                // Тело не кладём: оно тяжелее, а extras не сработавшего delivered живут в системе.
+                putExtra(SmsBroadcastContract.EXTRA_PHONE, task.correspondentPhoneNumber)
             }
             // Уникальность PendingIntent'ов держится на data-Uri, а не на requestCode:
             // filterEquals игнорирует extras, но сравнивает data, поэтому разные sms_id дают

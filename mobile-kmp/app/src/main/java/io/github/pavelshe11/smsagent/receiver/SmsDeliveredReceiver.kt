@@ -21,6 +21,7 @@ class SmsDeliveredReceiver : BroadcastReceiver() {
         val smsId = intent.getStringExtra(SmsBroadcastContract.EXTRA_SMS_ID) ?: return
         val slot = SmsBroadcastContract.resolveActualSlot(context, intent.getIntExtra(SmsBroadcastContract.EXTRA_TO_SIM, -1))
         val userId = intent.getStringExtra(SmsBroadcastContract.EXTRA_USER_ID) ?: return
+        val phone = intent.getStringExtra(SmsBroadcastContract.EXTRA_PHONE).orEmpty()
 
         scope.launch {
             val appGraph = context.appGraph
@@ -30,6 +31,7 @@ class SmsDeliveredReceiver : BroadcastReceiver() {
                 if (ok) SmsStatus.DELIVERED else SmsStatus.DELIVERY_ERROR,
                 if (ok) null else "Result code: $resultCode",
                 slot,
+                phone = phone,
             )
         }
     }
