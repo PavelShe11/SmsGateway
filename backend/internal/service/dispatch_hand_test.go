@@ -69,7 +69,7 @@ func (r *handRepo) Delete(context.Context, uuid.UUID, uuid.UUID) error { panic("
 func (r *handRepo) List(context.Context, ListSmsParams) ([]*entity.Sms, int64, error) {
 	panic("not used")
 }
-func (r *handRepo) CountByStatus(context.Context, uuid.UUID) (map[string]int64, error) {
+func (r *handRepo) CountByStatus(context.Context, ListSmsParams) (map[string]int64, error) {
 	panic("not used")
 }
 func (r *handRepo) FindPendingForDevice(context.Context, uuid.UUID, uuid.UUID) (*entity.Sms, error) {

@@ -221,8 +221,24 @@ func (r *SmsRepo) List(ctx context.Context, params service.ListSmsParams) ([]*en
 	return result, count, nil
 }
 
-func (r *SmsRepo) CountByStatus(ctx context.Context, userID uuid.UUID) (map[string]int64, error) {
-	rows, err := r.q.CountSmsByStatus(ctx, userID)
+func (r *SmsRepo) CountByStatus(ctx context.Context, params service.ListSmsParams) (map[string]int64, error) {
+	var dateFrom, dateTo time.Time
+	if params.DateFrom != nil {
+		dateFrom = *params.DateFrom
+	}
+	if params.DateTo != nil {
+		dateTo = *params.DateTo
+	}
+
+	rows, err := r.q.CountSmsByStatus(ctx, sqlcdb.CountSmsByStatusParams{
+		UserID:                   params.UserID,
+		Search:                   params.Search,
+		FilterDirection:          params.FilterDirection,
+		FilterCorrespondentPhone: params.FilterCorrespondentPhone,
+		FilterDevice:             params.FilterDevice,
+		DateFrom:                 dateFrom,
+		DateTo:                   dateTo,
+	})
 	if err != nil {
 		return nil, postgres.WrapUnavailable(err)
 	}

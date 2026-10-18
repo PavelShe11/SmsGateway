@@ -80,7 +80,9 @@ type SmsRepository interface {
 	UpdateStatus(ctx context.Context, id, userID uuid.UUID, status entity.SmsStatus, errMsg *string) (*entity.Sms, error)
 	Delete(ctx context.Context, id, userID uuid.UUID) error
 	List(ctx context.Context, params ListSmsParams) ([]*entity.Sms, int64, error)
-	CountByStatus(ctx context.Context, userID uuid.UUID) (map[string]int64, error)
+	// CountByStatus считает SMS по статусам с теми же фильтрами, что List, кроме
+	// FilterStatus и пагинации.
+	CountByStatus(ctx context.Context, params ListSmsParams) (map[string]int64, error)
 	// UpdateDeviceTook возвращает обновлённую SMS. nil без ошибки — SMS этому устройству не
 	// выдана, и запись ничего не изменила.
 	UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, simTookID *uuid.UUID, status entity.SmsStatus, errMsg *string) (*entity.Sms, error)
@@ -417,9 +419,9 @@ func (s *SmsService) List(ctx context.Context, params ListSmsParams) ([]*entity.
 	return s.smsRepo.List(ctx, params)
 }
 
-// CountByStatus возвращает счётчики SMS по статусам.
-func (s *SmsService) CountByStatus(ctx context.Context, userID uuid.UUID) (map[string]int64, error) {
-	return s.smsRepo.CountByStatus(ctx, userID)
+// CountByStatus возвращает счётчики SMS по статусам в рамках фильтров списка.
+func (s *SmsService) CountByStatus(ctx context.Context, params ListSmsParams) (map[string]int64, error) {
+	return s.smsRepo.CountByStatus(ctx, params)
 }
 
 func (s *SmsService) UpdateDeviceTook(ctx context.Context, params UpdateDeviceTookParams) error {

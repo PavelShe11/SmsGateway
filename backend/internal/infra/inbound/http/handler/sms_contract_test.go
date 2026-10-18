@@ -21,6 +21,7 @@ type fakeSmsService struct {
 		RequestedDeviceID *uuid.UUID
 		RequestedSimID    *uuid.UUID
 	}
+	countParams service.ListSmsParams
 }
 
 func (f *fakeSmsService) Send(ctx context.Context, userID uuid.UUID, message, correspondentPhoneNumber string, requestedDeviceID *uuid.UUID, requestedSimID *uuid.UUID, fromPhoneNumber *string) (uuid.UUID, error) {
@@ -57,7 +58,8 @@ func (f *fakeSmsService) List(ctx context.Context, params service.ListSmsParams)
 	return nil, 0, nil
 }
 
-func (f *fakeSmsService) CountByStatus(ctx context.Context, userID uuid.UUID) (map[string]int64, error) {
+func (f *fakeSmsService) CountByStatus(ctx context.Context, params service.ListSmsParams) (map[string]int64, error) {
+	f.countParams = params
 	return nil, nil
 }
 
@@ -111,5 +113,25 @@ func TestSendSms_OldDeviceIDIgnored(t *testing.T) {
 	}
 	if svc.lastSend.RequestedDeviceID != nil {
 		t.Fatal("старое имя device_id не должно распознаваться — переходного периода нет")
+	}
+}
+
+func TestList_PassesFiltersToCounters(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := NewSmsHandler(svc, nil, zap.NewNop())
+
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodGet, "/sms?page=1&page_size=20&search=111&direction=outgoing", nil)
+	c.Set("user_id", uuid.New())
+
+	h.List(c)
+	c.Writer.WriteHeaderNow()
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("got %d: %s", rec.Code, rec.Body)
+	}
+	if svc.countParams.Search != "111" || svc.countParams.FilterDirection != "outgoing" {
+		t.Fatalf("фильтры должны доехать до счётчиков, got %+v", svc.countParams)
 	}
 }

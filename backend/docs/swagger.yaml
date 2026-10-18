@@ -895,8 +895,8 @@ paths:
       - events
   /sms:
     get:
-      description: Счётчики (counters) считаются по всем SMS аккаунта и не зависят
-        от фильтров и пагинации запроса.
+      description: Счётчики (counters) считаются по тем же фильтрам, что и список,
+        кроме status; от пагинации не зависят.
       parameters:
       - description: Номер страницы
         in: query

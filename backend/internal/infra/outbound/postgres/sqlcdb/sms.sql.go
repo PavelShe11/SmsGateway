@@ -206,16 +206,44 @@ const countSmsByStatus = `-- name: CountSmsByStatus :many
 SELECT s.status, COUNT(*) AS count
 FROM sms s
 WHERE s.user_id = $1
+  AND ($2::text = '' OR s.message ILIKE '%' || $2 || '%' OR s.correspondent_phone_number ILIKE '%' || $2 || '%')
+  AND ($3::text = '' OR s.direction::text = $3)
+  AND ($4::text = '' OR s.correspondent_phone_number ILIKE '%' || $4 || '%')
+  AND ($5::text = '' OR s.requested_device_id::text = $5
+       OR s.assigned_device_id::text = $5
+       OR s.device_took_id::text = $5)
+  AND ($6::timestamp = '0001-01-01' OR s.created_at >= $6)
+  AND ($7::timestamp = '0001-01-01' OR s.created_at <= $7)
 GROUP BY s.status
 `
+
+type CountSmsByStatusParams struct {
+	UserID                   uuid.UUID `json:"user_id"`
+	Search                   string    `json:"search"`
+	FilterDirection          string    `json:"filter_direction"`
+	FilterCorrespondentPhone string    `json:"filter_correspondent_phone"`
+	FilterDevice             string    `json:"filter_device"`
+	DateFrom                 time.Time `json:"date_from"`
+	DateTo                   time.Time `json:"date_to"`
+}
 
 type CountSmsByStatusRow struct {
 	Status string `json:"status"`
 	Count  int64  `json:"count"`
 }
 
-func (q *Queries) CountSmsByStatus(ctx context.Context, userID uuid.UUID) ([]CountSmsByStatusRow, error) {
-	rows, err := q.db.QueryContext(ctx, countSmsByStatus, userID)
+// Те же фильтры, что у ListSms, кроме статуса: счётчик таба = размер выборки, которую
+// даст этот таб при текущих остальных фильтрах.
+func (q *Queries) CountSmsByStatus(ctx context.Context, arg CountSmsByStatusParams) ([]CountSmsByStatusRow, error) {
+	rows, err := q.db.QueryContext(ctx, countSmsByStatus,
+		arg.UserID,
+		arg.Search,
+		arg.FilterDirection,
+		arg.FilterCorrespondentPhone,
+		arg.FilterDevice,
+		arg.DateFrom,
+		arg.DateTo,
+	)
 	if err != nil {
 		return nil, err
 	}

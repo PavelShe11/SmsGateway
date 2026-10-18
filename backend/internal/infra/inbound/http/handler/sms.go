@@ -34,7 +34,7 @@ type SmsServiceInterface interface {
 	CreateIncomingBatch(ctx context.Context, userID, deviceID uuid.UUID, items []service.IncomingItem) error
 	Delete(ctx context.Context, id, userID uuid.UUID) error
 	List(ctx context.Context, params service.ListSmsParams) ([]*entity.Sms, int64, error)
-	CountByStatus(ctx context.Context, userID uuid.UUID) (map[string]int64, error)
+	CountByStatus(ctx context.Context, params service.ListSmsParams) (map[string]int64, error)
 }
 
 // SimClaimer резолвит SIM устройства по снимку, присланному вместе с входящей SMS
@@ -135,8 +135,8 @@ type paginationResponse struct {
 	Total    int64 `json:"total"`
 }
 
-// smsCountersResponse — счётчики SMS по статусам за весь аккаунт, без учёта
-// фильтров и пагинации текущего запроса.
+// smsCountersResponse — счётчики SMS по статусам в рамках фильтров запроса (поиск,
+// направление, устройство, даты), кроме фильтра статуса и пагинации.
 type smsCountersResponse struct {
 	Total         int64 `json:"total"`
 	Pending       int64 `json:"pending"`
@@ -502,7 +502,7 @@ func (h *SmsHandler) Delete(c *gin.Context) {
 // List godoc
 //
 //	@Summary		Список SMS
-//	@Description	Счётчики (counters) считаются по всем SMS аккаунта и не зависят от фильтров и пагинации запроса.
+//	@Description	Счётчики (counters) считаются по тем же фильтрам, что и список, кроме status; от пагинации не зависят.
 //	@Tags			sms
 //	@Produce		json
 //	@Param			page		query		int		true	"Номер страницы"
@@ -571,7 +571,7 @@ func (h *SmsHandler) List(c *gin.Context) {
 		return
 	}
 
-	countersByStatus, err := h.svc.CountByStatus(c.Request.Context(), userID)
+	countersByStatus, err := h.svc.CountByStatus(c.Request.Context(), params)
 	if err != nil {
 		logger.Ctx(c.Request.Context(), h.log).Error("count sms by status failed", zap.Error(err))
 		common.RespondUnexpectedError(c, err)
