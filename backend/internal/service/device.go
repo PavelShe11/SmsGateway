@@ -415,7 +415,7 @@ const legacyBuggyAndroidID = "9774d56d682e549c"
 func (s *DeviceService) BindDeviceByID(ctx context.Context, bindingID uuid.UUID, name, androidID string) (*entity.Device, string, []uuid.UUID, error) {
 	session, err := s.bindingRepo.FindByID(ctx, bindingID)
 	if err != nil {
-		return nil, "", nil, apperr.ErrNotFound
+		return nil, "", nil, err
 	}
 	if time.Now().After(session.ExpiresAt) {
 		_ = s.bindingRepo.Delete(ctx, session.ID)

@@ -46,5 +46,5 @@ func (p *UserEventPublisher) publish(ctx context.Context, kind string, userID uu
 		return err
 	}
 	_, err = p.db.ExecContext(ctx, "SELECT pg_notify($1, $2)", UserEventChannel, string(payload))
-	return err
+	return WrapUnavailable(err)
 }

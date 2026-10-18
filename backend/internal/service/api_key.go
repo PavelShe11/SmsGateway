@@ -33,7 +33,7 @@ func (s *ApiKeyService) ValidateApiKey(ctx context.Context, apiKey string) (*ent
 	keyHash := HashSHA256(apiKey)
 	key, err := s.apiKeyRepo.FindByKeyHash(ctx, keyHash)
 	if err != nil {
-		return nil, apperr.ErrNotFound
+		return nil, err
 	}
 	if !key.IsActive {
 		return nil, apperr.ErrApiKeyInactive

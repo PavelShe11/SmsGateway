@@ -9,6 +9,7 @@ import (
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres/sqlcdb"
 	"github.com/PavelShe11/SmsGateway/backend/internal/service"
 	"github.com/google/uuid"
@@ -64,7 +65,7 @@ func (r *SmsRepo) Create(ctx context.Context, sms *entity.Sms) (*entity.Sms, err
 		RequestedSimID:           ptrToNullUUID(sms.RequestedSimID),
 	})
 	if err != nil {
-		return nil, err
+		return nil, postgres.WrapUnavailable(err)
 	}
 	return &entity.Sms{
 		ID:                       row.ID,
@@ -93,7 +94,7 @@ func (r *SmsRepo) FindByID(ctx context.Context, id, userID uuid.UUID) (*entity.S
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, apperr.ErrSmsNotFound
 		}
-		return nil, err
+		return nil, postgres.WrapUnavailable(err)
 	}
 	return smsFromRow(row), nil
 }
@@ -133,7 +134,7 @@ func (r *SmsRepo) UpdateStatus(ctx context.Context, id, userID uuid.UUID, status
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, apperr.ErrSmsNotFound
 		}
-		return nil, err
+		return nil, postgres.WrapUnavailable(err)
 	}
 	return smsFromRow(sqlcdb.FindSmsByIDRow(row)), nil
 }
@@ -146,10 +147,10 @@ func ptrToNullString(s *string) sql.NullString {
 }
 
 func (r *SmsRepo) Delete(ctx context.Context, id, userID uuid.UUID) error {
-	return r.q.DeleteSms(ctx, sqlcdb.DeleteSmsParams{
+	return postgres.WrapUnavailable(r.q.DeleteSms(ctx, sqlcdb.DeleteSmsParams{
 		ID:     id,
 		UserID: userID,
-	})
+	}))
 }
 
 func (r *SmsRepo) List(ctx context.Context, params service.ListSmsParams) ([]*entity.Sms, int64, error) {
@@ -178,7 +179,7 @@ func (r *SmsRepo) List(ctx context.Context, params service.ListSmsParams) ([]*en
 		PageSize:                 params.PageSize,
 	})
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, postgres.WrapUnavailable(err)
 	}
 
 	count, err := r.q.CountSms(ctx, sqlcdb.CountSmsParams{
@@ -192,7 +193,7 @@ func (r *SmsRepo) List(ctx context.Context, params service.ListSmsParams) ([]*en
 		DateTo:                   dateTo,
 	})
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, postgres.WrapUnavailable(err)
 	}
 
 	result := make([]*entity.Sms, 0, len(rows))
@@ -223,7 +224,7 @@ func (r *SmsRepo) List(ctx context.Context, params service.ListSmsParams) ([]*en
 func (r *SmsRepo) CountByStatus(ctx context.Context, userID uuid.UUID) (map[string]int64, error) {
 	rows, err := r.q.CountSmsByStatus(ctx, userID)
 	if err != nil {
-		return nil, err
+		return nil, postgres.WrapUnavailable(err)
 	}
 
 	result := make(map[string]int64, len(rows))
@@ -243,7 +244,7 @@ func (r *SmsRepo) FindPendingForDevice(ctx context.Context, userID, deviceID uui
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, apperr.ErrSmsNotFound
 		}
-		return nil, err
+		return nil, postgres.WrapUnavailable(err)
 	}
 	return &entity.Sms{
 		ID:                       row.ID,
@@ -269,7 +270,7 @@ func (r *SmsRepo) ClaimForDevice(ctx context.Context, smsID, deviceID uuid.UUID)
 		ID:               smsID,
 	})
 	if err != nil {
-		return false, err
+		return false, postgres.WrapUnavailable(err)
 	}
 	return n == 1, nil
 }
@@ -288,7 +289,7 @@ func (r *SmsRepo) UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUI
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil
 		}
-		return nil, err
+		return nil, postgres.WrapUnavailable(err)
 	}
 	return smsFromRow(sqlcdb.FindSmsByIDRow(row)), nil
 }
@@ -302,7 +303,7 @@ func (r *SmsRepo) CreateIncoming(ctx context.Context, userID, deviceID uuid.UUID
 		SimTookID:                ptrToNullUUID(simID),
 	})
 	if err != nil {
-		return nil, err
+		return nil, postgres.WrapUnavailable(err)
 	}
 	return &entity.Sms{
 		ID:                       row.ID,
@@ -327,7 +328,7 @@ func (r *SmsRepo) MarkHanded(ctx context.Context, smsID, deviceID uuid.UUID) (bo
 		AssignedDeviceID: uuid.NullUUID{UUID: deviceID, Valid: true},
 	})
 	if err != nil {
-		return false, err
+		return false, postgres.WrapUnavailable(err)
 	}
 	return n == 1, nil
 }
@@ -335,10 +336,10 @@ func (r *SmsRepo) MarkHanded(ctx context.Context, smsID, deviceID uuid.UUID) (bo
 // UnmarkHanded — обёртка над UnmarkSmsHanded: снимает пометку после неудачной записи
 // в сокет, возвращая бронь в общий подбор без отмены самой выдачи (§7).
 func (r *SmsRepo) UnmarkHanded(ctx context.Context, smsID, deviceID uuid.UUID) error {
-	return r.q.UnmarkSmsHanded(ctx, sqlcdb.UnmarkSmsHandedParams{
+	return postgres.WrapUnavailable(r.q.UnmarkSmsHanded(ctx, sqlcdb.UnmarkSmsHandedParams{
 		ID:               smsID,
 		AssignedDeviceID: uuid.NullUUID{UUID: deviceID, Valid: true},
-	})
+	}))
 }
 
 // FindHandedForDevice — задачи, уже отданные этому телефону, для переотправки при его
@@ -359,7 +360,7 @@ func (r *SmsRepo) findForDevice(ctx context.Context, deviceID uuid.UUID, handed 
 		Handed:           handed,
 	})
 	if err != nil {
-		return nil, err
+		return nil, postgres.WrapUnavailable(err)
 	}
 	out := make([]*entity.Sms, 0, len(rows))
 	for _, row := range rows {
@@ -385,7 +386,8 @@ func (r *SmsRepo) findForDevice(ctx context.Context, deviceID uuid.UUID, handed 
 }
 
 func (r *SmsRepo) DeviceHasAnySms(ctx context.Context, deviceID uuid.UUID) (bool, error) {
-	return r.q.DeviceHasAnySms(ctx, uuid.NullUUID{UUID: deviceID, Valid: true})
+	v, err := r.q.DeviceHasAnySms(ctx, uuid.NullUUID{UUID: deviceID, Valid: true})
+	return v, postgres.WrapUnavailable(err)
 }
 
 // ApplyUnbindStrategy применяет выбранную пользователем стратегию к ещё не отправленным
@@ -394,17 +396,17 @@ func (r *SmsRepo) DeviceHasAnySms(ctx context.Context, deviceID uuid.UUID) (bool
 func (r *SmsRepo) ApplyUnbindStrategy(ctx context.Context, deviceID, userID uuid.UUID, strategy string) error {
 	switch strategy {
 	case "cancel":
-		return r.q.CancelPendingSmsForDevice(ctx, sqlcdb.CancelPendingSmsForDeviceParams{
+		return postgres.WrapUnavailable(r.q.CancelPendingSmsForDevice(ctx, sqlcdb.CancelPendingSmsForDeviceParams{
 			RequestedDeviceID: uuid.NullUUID{UUID: deviceID, Valid: true},
 			UserID:            userID,
-		})
+		}))
 	case "hold":
 		return nil
 	default: // "reassign" и любое неизвестное историческое значение
-		return r.q.ClearDeviceIDForPendingSms(ctx, sqlcdb.ClearDeviceIDForPendingSmsParams{
+		return postgres.WrapUnavailable(r.q.ClearDeviceIDForPendingSms(ctx, sqlcdb.ClearDeviceIDForPendingSmsParams{
 			RequestedDeviceID: uuid.NullUUID{UUID: deviceID, Valid: true},
 			UserID:            userID,
-		})
+		}))
 	}
 }
 
@@ -418,7 +420,7 @@ func (r *SmsRepo) CountByStatusForPeriod(ctx context.Context, userID uuid.UUID, 
 		Column2: fromTime,
 	})
 	if err != nil {
-		return nil, err
+		return nil, postgres.WrapUnavailable(err)
 	}
 	result := make(map[entity.SmsStatus]int64, len(rows))
 	for _, row := range rows {
@@ -432,10 +434,11 @@ func (r *SmsRepo) CountIncomingForPeriod(ctx context.Context, userID uuid.UUID, 
 	if from != nil {
 		fromTime = *from
 	}
-	return r.q.CountIncomingForPeriod(ctx, sqlcdb.CountIncomingForPeriodParams{
+	v, err := r.q.CountIncomingForPeriod(ctx, sqlcdb.CountIncomingForPeriodParams{
 		UserID:  userID,
 		Column2: fromTime,
 	})
+	return v, postgres.WrapUnavailable(err)
 }
 
 // CreateIncomingBatch возвращает созданные записи: вебхукам (Task 6) нужно по одному
@@ -461,7 +464,7 @@ func (r *SmsRepo) CreateIncomingBatch(ctx context.Context, userID, deviceID uuid
 		SimTookIds:   simIDs,
 	})
 	if err != nil {
-		return nil, err
+		return nil, postgres.WrapUnavailable(err)
 	}
 	created := make([]*entity.Sms, len(rows))
 	for i, row := range rows {
@@ -486,7 +489,8 @@ func (r *SmsRepo) CreateIncomingBatch(ctx context.Context, userID, deviceID uuid
 }
 
 func (r *SmsRepo) SimHasAnySms(ctx context.Context, simID uuid.UUID) (bool, error) {
-	return r.q.SimHasAnySms(ctx, uuid.NullUUID{UUID: simID, Valid: true})
+	v, err := r.q.SimHasAnySms(ctx, uuid.NullUUID{UUID: simID, Valid: true})
+	return v, postgres.WrapUnavailable(err)
 }
 
 // ApplySimUnbindStrategy — зеркально ApplyUnbindStrategy, но для SMS, адресованных
@@ -494,30 +498,32 @@ func (r *SmsRepo) SimHasAnySms(ctx context.Context, simID uuid.UUID) (bool, erro
 func (r *SmsRepo) ApplySimUnbindStrategy(ctx context.Context, simID, userID uuid.UUID, strategy string) error {
 	switch strategy {
 	case "cancel":
-		return r.q.CancelPendingSmsForSim(ctx, sqlcdb.CancelPendingSmsForSimParams{
+		return postgres.WrapUnavailable(r.q.CancelPendingSmsForSim(ctx, sqlcdb.CancelPendingSmsForSimParams{
 			RequestedSimID: uuid.NullUUID{UUID: simID, Valid: true},
 			UserID:         userID,
-		})
+		}))
 	case "hold":
 		return nil
 	default: // "reassign" и любое неизвестное историческое значение
-		return r.q.ClearSimIDForPendingSms(ctx, sqlcdb.ClearSimIDForPendingSmsParams{
+		return postgres.WrapUnavailable(r.q.ClearSimIDForPendingSms(ctx, sqlcdb.ClearSimIDForPendingSmsParams{
 			RequestedSimID: uuid.NullUUID{UUID: simID, Valid: true},
 			UserID:         userID,
-		})
+		}))
 	}
 }
 
 func (r *SmsRepo) FindStaleAnchorOwners(ctx context.Context, deviceID, excludeUserID uuid.UUID) ([]uuid.UUID, error) {
-	return r.q.FindPendingOwnersAnchoredToDevice(ctx, sqlcdb.FindPendingOwnersAnchoredToDeviceParams{
+	v, err := r.q.FindPendingOwnersAnchoredToDevice(ctx, sqlcdb.FindPendingOwnersAnchoredToDeviceParams{
 		RequestedDeviceID: uuid.NullUUID{UUID: deviceID, Valid: true},
 		UserID:            excludeUserID,
 	})
+	return v, postgres.WrapUnavailable(err)
 }
 
 func (r *SmsRepo) FindStaleSimAnchorOwners(ctx context.Context, simID, excludeUserID uuid.UUID) ([]uuid.UUID, error) {
-	return r.q.FindPendingOwnersAnchoredToSim(ctx, sqlcdb.FindPendingOwnersAnchoredToSimParams{
+	v, err := r.q.FindPendingOwnersAnchoredToSim(ctx, sqlcdb.FindPendingOwnersAnchoredToSimParams{
 		RequestedSimID: uuid.NullUUID{UUID: simID, Valid: true},
 		UserID:         excludeUserID,
 	})
+	return v, postgres.WrapUnavailable(err)
 }

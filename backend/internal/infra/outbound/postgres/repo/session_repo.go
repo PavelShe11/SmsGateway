@@ -8,6 +8,7 @@ import (
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres/sqlcdb"
 	"github.com/google/uuid"
 )
@@ -27,7 +28,7 @@ func (r *SessionRepo) Create(ctx context.Context, userID uuid.UUID, tokenHash st
 		ExpiresAt: expiresAt,
 	})
 	if err != nil {
-		return nil, err
+		return nil, postgres.WrapUnavailable(err)
 	}
 	return &entity.Session{ID: row.ID, UserID: row.UserID, TokenHash: row.TokenHash, ExpiresAt: row.ExpiresAt}, nil
 }
@@ -38,15 +39,15 @@ func (r *SessionRepo) FindByTokenHash(ctx context.Context, tokenHash string) (*e
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, apperr.ErrNotFound
 		}
-		return nil, err
+		return nil, postgres.WrapUnavailable(err)
 	}
 	return &entity.Session{ID: row.ID, UserID: row.UserID, TokenHash: row.TokenHash, ExpiresAt: row.ExpiresAt}, nil
 }
 
 func (r *SessionRepo) UpdateExpiry(ctx context.Context, id uuid.UUID, expiresAt time.Time) error {
-	return r.q.UpdateSessionExpiry(ctx, sqlcdb.UpdateSessionExpiryParams{ID: id, ExpiresAt: expiresAt})
+	return postgres.WrapUnavailable(r.q.UpdateSessionExpiry(ctx, sqlcdb.UpdateSessionExpiryParams{ID: id, ExpiresAt: expiresAt}))
 }
 
 func (r *SessionRepo) DeleteByID(ctx context.Context, id uuid.UUID) error {
-	return r.q.DeleteSessionByID(ctx, id)
+	return postgres.WrapUnavailable(r.q.DeleteSessionByID(ctx, id))
 }

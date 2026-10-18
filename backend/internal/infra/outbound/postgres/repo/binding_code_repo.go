@@ -8,6 +8,7 @@ import (
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres/sqlcdb"
 	"github.com/google/uuid"
 )
@@ -35,7 +36,7 @@ func (r *BindingSessionRepo) Create(ctx context.Context, userID uuid.UUID, expir
 		ExpiresAt: expiresAt,
 	})
 	if err != nil {
-		return nil, err
+		return nil, postgres.WrapUnavailable(err)
 	}
 	return mapBindingSession(row), nil
 }
@@ -46,11 +47,11 @@ func (r *BindingSessionRepo) FindByID(ctx context.Context, id uuid.UUID) (*entit
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, apperr.ErrNotFound
 		}
-		return nil, err
+		return nil, postgres.WrapUnavailable(err)
 	}
 	return mapBindingSession(row), nil
 }
 
 func (r *BindingSessionRepo) Delete(ctx context.Context, id uuid.UUID) error {
-	return r.q.DeleteBindingSession(ctx, id)
+	return postgres.WrapUnavailable(r.q.DeleteBindingSession(ctx, id))
 }

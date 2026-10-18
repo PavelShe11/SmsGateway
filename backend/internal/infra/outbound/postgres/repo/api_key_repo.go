@@ -7,6 +7,7 @@ import (
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres/sqlcdb"
 	"github.com/google/uuid"
 )
@@ -40,7 +41,7 @@ func (r *ApiKeyRepo) FindByKeyHash(ctx context.Context, keyHash string) (*entity
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, apperr.ErrNotFound
 		}
-		return nil, err
+		return nil, postgres.WrapUnavailable(err)
 	}
 	return mapApiKey(row), nil
 }
@@ -48,7 +49,7 @@ func (r *ApiKeyRepo) FindByKeyHash(ctx context.Context, keyHash string) (*entity
 func (r *ApiKeyRepo) FindAllByUserID(ctx context.Context, userID uuid.UUID) ([]*entity.ApiKey, error) {
 	rows, err := r.q.FindAllApiKeysByUserID(ctx, userID)
 	if err != nil {
-		return nil, err
+		return nil, postgres.WrapUnavailable(err)
 	}
 	keys := make([]*entity.ApiKey, 0, len(rows))
 	for _, row := range rows {
@@ -65,26 +66,26 @@ func (r *ApiKeyRepo) Create(ctx context.Context, id, userID uuid.UUID, name, key
 		KeyHash: keyHash,
 	})
 	if err != nil {
-		return nil, err
+		return nil, postgres.WrapUnavailable(err)
 	}
 	return mapApiKey(row), nil
 }
 
 func (r *ApiKeyRepo) SetActive(ctx context.Context, id, userID uuid.UUID, isActive bool) error {
-	return r.q.UpdateApiKeyIsActive(ctx, sqlcdb.UpdateApiKeyIsActiveParams{
+	return postgres.WrapUnavailable(r.q.UpdateApiKeyIsActive(ctx, sqlcdb.UpdateApiKeyIsActiveParams{
 		IsActive: isActive,
 		ID:       id,
 		UserID:   userID,
-	})
+	}))
 }
 
 func (r *ApiKeyRepo) UpdateLastUsedAt(ctx context.Context, id uuid.UUID) error {
-	return r.q.UpdateApiKeyLastUsedAt(ctx, id)
+	return postgres.WrapUnavailable(r.q.UpdateApiKeyLastUsedAt(ctx, id))
 }
 
 func (r *ApiKeyRepo) Delete(ctx context.Context, id, userID uuid.UUID) error {
-	return r.q.DeleteApiKey(ctx, sqlcdb.DeleteApiKeyParams{
+	return postgres.WrapUnavailable(r.q.DeleteApiKey(ctx, sqlcdb.DeleteApiKeyParams{
 		ID:     id,
 		UserID: userID,
-	})
+	}))
 }

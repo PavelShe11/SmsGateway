@@ -35,5 +35,5 @@ func (p *SignalPublisher) Publish(ctx context.Context, kind string, deviceID uui
 		return err
 	}
 	_, err = p.db.ExecContext(ctx, "SELECT pg_notify($1, $2)", SignalChannel, string(payload))
-	return err
+	return WrapUnavailable(err)
 }

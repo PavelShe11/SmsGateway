@@ -49,4 +49,21 @@ describe('auth store — проверка сессии', () => {
     expect(auth.isAuthenticated).toBe(false)
     expect(auth.sessionReady).toBe(true)
   })
+
+  it('на 500 не отправляет на вход, а повторяет проверку с заглушкой', async () => {
+    checkSession
+      .mockRejectedValueOnce(httpError(500))
+      .mockResolvedValueOnce({})
+    const auth = useAuthStore()
+
+    const done = auth.initSession()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(auth.sessionRetrying).toBe(true)
+    expect(auth.sessionReady).toBe(false)
+
+    await vi.advanceTimersByTimeAsync(3000)
+    await done
+    expect(checkSession).toHaveBeenCalledTimes(2)
+    expect(auth.isAuthenticated).toBe(true)
+  })
 })

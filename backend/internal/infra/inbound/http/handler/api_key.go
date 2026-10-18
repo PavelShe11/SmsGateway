@@ -90,7 +90,7 @@ func (h *ApiKeyHandler) List(c *gin.Context) {
 	keys, err := h.svc.ListApiKeys(c.Request.Context(), userID)
 	if err != nil {
 		logger.Ctx(c.Request.Context(), h.log).Error("list api keys failed", zap.Error(err))
-		common.RespondInternalError(c)
+		common.RespondUnexpectedError(c, err)
 		return
 	}
 
@@ -132,7 +132,7 @@ func (h *ApiKeyHandler) Create(c *gin.Context) {
 	key, plainKey, err := h.svc.CreateApiKey(c.Request.Context(), userID, req.Name)
 	if err != nil {
 		logger.Ctx(c.Request.Context(), h.log).Error("create api key failed", zap.Error(err))
-		common.RespondInternalError(c)
+		common.RespondUnexpectedError(c, err)
 		return
 	}
 
@@ -180,7 +180,7 @@ func (h *ApiKeyHandler) ToggleStatus(c *gin.Context) {
 
 	if err := h.svc.SetActive(c.Request.Context(), id, userID, req.IsActive); err != nil {
 		logger.Ctx(c.Request.Context(), h.log).Error("toggle api key status failed", zap.String("id", id.String()), zap.Error(err))
-		common.RespondInternalError(c)
+		common.RespondUnexpectedError(c, err)
 		return
 	}
 
@@ -214,7 +214,7 @@ func (h *ApiKeyHandler) Delete(c *gin.Context) {
 
 	if err := h.svc.Delete(c.Request.Context(), id, userID); err != nil {
 		logger.Ctx(c.Request.Context(), h.log).Error("delete api key failed", zap.String("id", id.String()), zap.Error(err))
-		common.RespondInternalError(c)
+		common.RespondUnexpectedError(c, err)
 		return
 	}
 

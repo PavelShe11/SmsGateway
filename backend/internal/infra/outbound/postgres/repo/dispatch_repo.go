@@ -27,7 +27,7 @@ func (r *DispatchRepo) LockUser(ctx context.Context, userID uuid.UUID) error {
 	if !postgres.InTx(ctx) {
 		return errors.New("dispatch lock taken outside a transaction")
 	}
-	return r.q.LockUserDispatch(ctx, userID.String())
+	return postgres.WrapUnavailable(r.q.LockUserDispatch(ctx, userID.String()))
 }
 
 // mapBalancerCandidateRow — тот же маппинг, что mapDeviceListRow (device_repo.go), но без
@@ -64,7 +64,7 @@ func mapBalancerCandidateRow(row sqlcdb.FindBalancerCandidatesRow) *entity.Devic
 func (r *DispatchRepo) Candidates(ctx context.Context, userID uuid.UUID) ([]*entity.Device, error) {
 	rows, err := r.q.FindBalancerCandidates(ctx, uuid.NullUUID{UUID: userID, Valid: true})
 	if err != nil {
-		return nil, err
+		return nil, postgres.WrapUnavailable(err)
 	}
 	out := make([]*entity.Device, 0, len(rows))
 	for _, row := range rows {
@@ -81,7 +81,7 @@ func (r *DispatchRepo) Candidates(ctx context.Context, userID uuid.UUID) ([]*ent
 func (r *DispatchRepo) PendingQueue(ctx context.Context, userID uuid.UUID, limit int32) ([]*service.PendingSms, error) {
 	rows, err := r.q.FindPendingSmsForUser(ctx, sqlcdb.FindPendingSmsForUserParams{UserID: userID, Limit: limit})
 	if err != nil {
-		return nil, err
+		return nil, postgres.WrapUnavailable(err)
 	}
 	out := make([]*service.PendingSms, 0, len(rows))
 	for _, row := range rows {
@@ -117,13 +117,14 @@ func (r *DispatchRepo) Claim(ctx context.Context, smsID, deviceID uuid.UUID) (bo
 		ID:               smsID,
 	})
 	if err != nil {
-		return false, err
+		return false, postgres.WrapUnavailable(err)
 	}
 	return n == 1, nil
 }
 
 func (r *DispatchRepo) Strategy(ctx context.Context, userID uuid.UUID) (string, error) {
-	return r.q.GetBalancerStrategy(ctx, userID)
+	v, err := r.q.GetBalancerStrategy(ctx, userID)
+	return v, postgres.WrapUnavailable(err)
 }
 
 // Реализация balancer.StateStore — шесть прямых методов, по паре на таблицу. Ни одного
@@ -135,15 +136,15 @@ func (r *DispatchRepo) LoadRotation(ctx context.Context, userID uuid.UUID) (bala
 		return balancer.Rotation{}, nil
 	}
 	if err != nil {
-		return balancer.Rotation{}, err
+		return balancer.Rotation{}, postgres.WrapUnavailable(err)
 	}
 	return balancer.Rotation{LastDeviceID: nullUUIDToPtr(lastDeviceID)}, nil
 }
 
 func (r *DispatchRepo) SaveRotation(ctx context.Context, userID uuid.UUID, st balancer.Rotation) error {
-	return r.q.SaveRoundRobinState(ctx, sqlcdb.SaveRoundRobinStateParams{
+	return postgres.WrapUnavailable(r.q.SaveRoundRobinState(ctx, sqlcdb.SaveRoundRobinStateParams{
 		UserID: userID, LastDeviceID: ptrToNullUUID(st.LastDeviceID),
-	})
+	}))
 }
 
 func (r *DispatchRepo) LoadNativeWeight(ctx context.Context, userID uuid.UUID) (balancer.NativeWeight, error) {
@@ -152,7 +153,7 @@ func (r *DispatchRepo) LoadNativeWeight(ctx context.Context, userID uuid.UUID) (
 		return balancer.NativeWeight{}, nil
 	}
 	if err != nil {
-		return balancer.NativeWeight{}, err
+		return balancer.NativeWeight{}, postgres.WrapUnavailable(err)
 	}
 	return balancer.NativeWeight{
 		Rotation: balancer.Rotation{LastDeviceID: nullUUIDToPtr(row.LastDeviceID)},
@@ -161,17 +162,17 @@ func (r *DispatchRepo) LoadNativeWeight(ctx context.Context, userID uuid.UUID) (
 }
 
 func (r *DispatchRepo) SaveNativeWeight(ctx context.Context, userID uuid.UUID, st balancer.NativeWeight) error {
-	return r.q.SaveNativeWeightState(ctx, sqlcdb.SaveNativeWeightStateParams{
+	return postgres.WrapUnavailable(r.q.SaveNativeWeightState(ctx, sqlcdb.SaveNativeWeightStateParams{
 		UserID:       userID,
 		LastDeviceID: ptrToNullUUID(st.LastDeviceID),
 		CurrentCount: st.Count,
-	})
+	}))
 }
 
 func (r *DispatchRepo) LoadSmoothWeights(ctx context.Context, userID uuid.UUID) (balancer.SmoothWeights, error) {
 	rows, err := r.q.GetSmoothWeights(ctx, uuid.NullUUID{UUID: userID, Valid: true})
 	if err != nil {
-		return nil, err
+		return nil, postgres.WrapUnavailable(err)
 	}
 	weights := make(balancer.SmoothWeights, len(rows))
 	for _, row := range rows {
@@ -192,7 +193,7 @@ func (r *DispatchRepo) SaveSmoothWeights(ctx context.Context, userID uuid.UUID, 
 		ids = append(ids, id)
 		weights = append(weights, w)
 	}
-	return r.q.SaveSmoothWeights(ctx, sqlcdb.SaveSmoothWeightsParams{
+	return postgres.WrapUnavailable(r.q.SaveSmoothWeights(ctx, sqlcdb.SaveSmoothWeightsParams{
 		DeviceIds: ids, Weights: weights,
-	})
+	}))
 }

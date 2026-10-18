@@ -8,6 +8,7 @@ import (
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres/sqlcdb"
 	"github.com/google/uuid"
 )
@@ -27,7 +28,7 @@ func (r *OtpRepo) Create(ctx context.Context, userID uuid.UUID, codeHash string,
 		ExpiresAt: expiresAt,
 	})
 	if err != nil {
-		return nil, err
+		return nil, postgres.WrapUnavailable(err)
 	}
 	return &entity.OtpSession{ID: row.ID, UserID: row.UserID, CodeHash: row.CodeHash, ExpiresAt: row.ExpiresAt}, nil
 }
@@ -38,11 +39,11 @@ func (r *OtpRepo) FindLatestByUserID(ctx context.Context, userID uuid.UUID) (*en
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, apperr.ErrNotFound
 		}
-		return nil, err
+		return nil, postgres.WrapUnavailable(err)
 	}
 	return &entity.OtpSession{ID: row.ID, UserID: row.UserID, CodeHash: row.CodeHash, ExpiresAt: row.ExpiresAt}, nil
 }
 
 func (r *OtpRepo) DeleteByUserID(ctx context.Context, userID uuid.UUID) error {
-	return r.q.DeleteOtpSessionsByUserID(ctx, userID)
+	return postgres.WrapUnavailable(r.q.DeleteOtpSessionsByUserID(ctx, userID))
 }

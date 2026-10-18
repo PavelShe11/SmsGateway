@@ -6,6 +6,7 @@ import (
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres/sqlcdb"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -40,7 +41,7 @@ func mapWebhook(row sqlcdb.Webhook) *entity.Webhook {
 func (r *WebhookRepo) FindAllByUserID(ctx context.Context, userID uuid.UUID) ([]*entity.Webhook, error) {
 	rows, err := r.q.FindAllWebhooksByUserID(ctx, userID)
 	if err != nil {
-		return nil, err
+		return nil, postgres.WrapUnavailable(err)
 	}
 	hooks := make([]*entity.Webhook, 0, len(rows))
 	for _, row := range rows {
@@ -50,7 +51,8 @@ func (r *WebhookRepo) FindAllByUserID(ctx context.Context, userID uuid.UUID) ([]
 }
 
 func (r *WebhookRepo) CountByUserID(ctx context.Context, userID uuid.UUID) (int64, error) {
-	return r.q.CountWebhooksByUserID(ctx, userID)
+	v, err := r.q.CountWebhooksByUserID(ctx, userID)
+	return v, postgres.WrapUnavailable(err)
 }
 
 // Create переводит нарушение уникального индекса в доменную ошибку: гонку двух
@@ -67,19 +69,19 @@ func (r *WebhookRepo) Create(ctx context.Context, userID uuid.UUID, url string, 
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 			return nil, apperr.ErrWebhookURLTaken
 		}
-		return nil, err
+		return nil, postgres.WrapUnavailable(err)
 	}
 	return mapWebhook(row), nil
 }
 
 func (r *WebhookRepo) SetActive(ctx context.Context, id, userID uuid.UUID, isActive bool) error {
-	return r.q.UpdateWebhookIsActive(ctx, sqlcdb.UpdateWebhookIsActiveParams{
+	return postgres.WrapUnavailable(r.q.UpdateWebhookIsActive(ctx, sqlcdb.UpdateWebhookIsActiveParams{
 		IsActive: isActive,
 		ID:       id,
 		UserID:   userID,
-	})
+	}))
 }
 
 func (r *WebhookRepo) Delete(ctx context.Context, id, userID uuid.UUID) error {
-	return r.q.DeleteWebhook(ctx, sqlcdb.DeleteWebhookParams{ID: id, UserID: userID})
+	return postgres.WrapUnavailable(r.q.DeleteWebhook(ctx, sqlcdb.DeleteWebhookParams{ID: id, UserID: userID}))
 }

@@ -128,15 +128,21 @@ func (s *AuthService) VerifyCode(ctx context.Context, email, code string) (strin
 	logger.Ctx(ctx, s.log).Info("verifying OTP code", zap.String("email", email))
 
 	user, err := s.userRepo.FindByEmail(ctx, email)
-	if err != nil {
+	if errors.Is(err, apperr.ErrNotFound) {
 		logger.Ctx(ctx, s.log).Warn("verify failed: user not found", zap.String("email", email))
 		return "", apperr.ErrOTPInvalid
 	}
+	if err != nil {
+		return "", err
+	}
 
 	otp, err := s.otpRepo.FindLatestByUserID(ctx, user.ID)
-	if err != nil {
+	if errors.Is(err, apperr.ErrNotFound) {
 		logger.Ctx(ctx, s.log).Warn("verify failed: no OTP found", zap.String("email", email))
 		return "", apperr.ErrOTPInvalid
+	}
+	if err != nil {
+		return "", err
 	}
 
 	if time.Now().After(otp.ExpiresAt) {
@@ -182,9 +188,12 @@ func (s *AuthService) Logout(ctx context.Context, sessionToken string) error {
 func (s *AuthService) ValidateSession(ctx context.Context, sessionToken string) (*entity.Session, error) {
 	tokenHash := HashSHA256(sessionToken)
 	sess, err := s.sessionRepo.FindByTokenHash(ctx, tokenHash)
-	if err != nil {
+	if errors.Is(err, apperr.ErrNotFound) {
 		logger.Ctx(ctx, s.log).Debug("session validation failed: not found")
 		return nil, apperr.ErrSessionExpired
+	}
+	if err != nil {
+		return nil, err
 	}
 
 	if time.Now().After(sess.ExpiresAt) {

@@ -3,7 +3,6 @@ import { ref } from 'vue'
 import { sendCode, verifyCode, logout as apiLogout } from '../api/auth'
 import { checkSession as apiCheckSession } from '../api/user'
 import { closeEventStream } from '../composables/useServerEvents'
-import { isUnreachable } from '../api/client'
 
 // Пауза между проверками сессии, пока сервер недоступен.
 const SESSION_RETRY_MS = 3000
@@ -11,6 +10,10 @@ const SESSION_RETRY_MS = 3000
 export const useAuthStore = defineStore('auth', () => {
   const isAuthenticated = ref(false)
   const sessionReady = ref(false)
+  // sessionRetrying — проверка сессии сорвалась не по 401 и повторяется. Пока так,
+  // App.vue показывает заглушку: при 500 флага serverUnreachable нет, а роутер ждёт
+  // initSession, и без заглушки экран остался бы пустым.
+  const sessionRetrying = ref(false)
   const email = ref('')
   const loading = ref(false)
   const error = ref(null)
@@ -69,8 +72,8 @@ export const useAuthStore = defineStore('auth', () => {
     sessionPromise = (async () => {
       loading.value = true
       try {
-        // Недоступный сервер — не ответ на вопрос «есть ли сессия». Ждём, пока он
-        // вернётся: иначе перезагрузка страницы при лежащем backend отправляла бы на вход.
+        // На вопрос «есть ли сессия» отвечают только 200 и 401. Всё остальное — сеть, 5xx —
+        // значит, что сервер не смог ответить: ждём его, иначе сбой backend отправлял бы на вход.
         for (;;) {
           try {
             await apiCheckSession()
@@ -78,10 +81,11 @@ export const useAuthStore = defineStore('auth', () => {
             email.value = localStorage.getItem('user_email') || ''
             break
           } catch (e) {
-            if (!isUnreachable(e)) {
+            if (e.response?.status === 401) {
               isAuthenticated.value = false
               break
             }
+            sessionRetrying.value = true
             await new Promise((resolve) => setTimeout(resolve, SESSION_RETRY_MS))
           }
         }
@@ -93,5 +97,5 @@ export const useAuthStore = defineStore('auth', () => {
     return sessionPromise
   }
 
-  return { isAuthenticated, sessionReady, email, loading, error, codeExpiresAt, requestCode, confirmCode, signOut, initSession }
+  return { isAuthenticated, sessionReady, sessionRetrying, email, loading, error, codeExpiresAt, requestCode, confirmCode, signOut, initSession }
 })

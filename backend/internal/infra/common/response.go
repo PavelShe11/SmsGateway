@@ -1,8 +1,10 @@
 package common
 
 import (
+	"errors"
 	"net/http"
 
+	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
 	"github.com/gin-gonic/gin"
 )
 
@@ -21,6 +23,16 @@ func RespondInvalidRequest(c *gin.Context, msg string) {
 
 func RespondInternalError(c *gin.Context) {
 	c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
+}
+
+// RespondUnexpectedError — ответ на ошибку, которую хендлер не разобрал как доменную:
+// недоступная БД — 503 (клиент повторит запрос позже), всё остальное — 500.
+func RespondUnexpectedError(c *gin.Context, err error) {
+	if errors.Is(err, apperr.ErrDBUnavailable) {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "service unavailable"})
+		return
+	}
+	RespondInternalError(c)
 }
 
 func RespondTooManyRequests(c *gin.Context) {

@@ -24,7 +24,6 @@ import (
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/webhook"
 	"github.com/PavelShe11/SmsGateway/backend/internal/service"
 	"github.com/PavelShe11/SmsGateway/backend/utils/logger"
-	"github.com/avito-tech/go-transaction-manager/trm/v2/manager"
 	"github.com/gin-gonic/gin"
 	"github.com/jmoiron/sqlx"
 	"go.uber.org/zap"
@@ -34,7 +33,7 @@ type diContainer struct {
 	cfg       *config.Config
 	log       *zap.Logger
 	db        *sqlx.DB
-	txManager *manager.Manager
+	txManager *postgres.TxManager
 
 	metricsStarted bool
 	tracingStarted bool
@@ -156,7 +155,7 @@ func (d *diContainer) TxDB() postgres.TxDB {
 	return postgres.NewTxDB(d.DB().DB)
 }
 
-func (d *diContainer) TxManager() *manager.Manager {
+func (d *diContainer) TxManager() *postgres.TxManager {
 	if d.txManager == nil {
 		d.txManager = postgres.NewTxManager(d.DB().DB)
 	}

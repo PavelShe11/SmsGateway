@@ -7,6 +7,7 @@ import (
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres/sqlcdb"
 	"github.com/google/uuid"
 )
@@ -145,7 +146,7 @@ func (r *DeviceRepo) simListByDeviceIDs(ctx context.Context, deviceIDs []uuid.UU
 	}
 	rows, err := r.q.GetSimsByDeviceIDs(ctx, deviceIDs)
 	if err != nil {
-		return nil, err
+		return nil, postgres.WrapUnavailable(err)
 	}
 	result := make(map[uuid.UUID][]entity.SimInfo, len(deviceIDs))
 	for _, row := range rows {
@@ -191,7 +192,7 @@ func mapDeviceByAndroidIDRow(row sqlcdb.FindDeviceByAndroidIDRow) *entity.Device
 func (r *DeviceRepo) FindAllByUserID(ctx context.Context, userID uuid.UUID) ([]*entity.Device, error) {
 	rows, err := r.q.FindAllDevicesByUserID(ctx, uuid.NullUUID{UUID: userID, Valid: true})
 	if err != nil {
-		return nil, err
+		return nil, postgres.WrapUnavailable(err)
 	}
 
 	deviceIDs := make([]uuid.UUID, len(rows))
@@ -200,7 +201,7 @@ func (r *DeviceRepo) FindAllByUserID(ctx context.Context, userID uuid.UUID) ([]*
 	}
 	simsByDevice, err := r.simListByDeviceIDs(ctx, deviceIDs)
 	if err != nil {
-		return nil, err
+		return nil, postgres.WrapUnavailable(err)
 	}
 
 	devices := make([]*entity.Device, 0, len(rows))
@@ -221,13 +222,13 @@ func (r *DeviceRepo) FindByID(ctx context.Context, id, userID uuid.UUID) (*entit
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, apperr.ErrNotFound
 		}
-		return nil, err
+		return nil, postgres.WrapUnavailable(err)
 	}
 
 	d := mapDeviceByIDRow(row)
 	simsByDevice, err := r.simListByDeviceIDs(ctx, []uuid.UUID{id})
 	if err != nil {
-		return nil, err
+		return nil, postgres.WrapUnavailable(err)
 	}
 	d.SimList = simsByDevice[id]
 	return d, nil
@@ -242,7 +243,7 @@ func (r *DeviceRepo) FindByIDRaw(ctx context.Context, id uuid.UUID) (*entity.Dev
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, apperr.ErrNotFound
 		}
-		return nil, err
+		return nil, postgres.WrapUnavailable(err)
 	}
 	return mapDeviceByIDRawRow(row), nil
 }
@@ -271,14 +272,14 @@ func (r *DeviceRepo) UpdateSettings(ctx context.Context, id, userID uuid.UUID, i
 	if balancerWeight != nil {
 		params.BalancerWeight = sql.NullInt32{Int32: *balancerWeight, Valid: true}
 	}
-	return r.q.UpdateDeviceSettings(ctx, params)
+	return postgres.WrapUnavailable(r.q.UpdateDeviceSettings(ctx, params))
 }
 
 func (r *DeviceRepo) Delete(ctx context.Context, id, userID uuid.UUID) error {
-	return r.q.DeleteDevice(ctx, sqlcdb.DeleteDeviceParams{
+	return postgres.WrapUnavailable(r.q.DeleteDevice(ctx, sqlcdb.DeleteDeviceParams{
 		ID:     id,
 		UserID: uuid.NullUUID{UUID: userID, Valid: true},
-	})
+	}))
 }
 
 func (r *DeviceRepo) Create(ctx context.Context, userID uuid.UUID, shortID, androidID string) (*entity.Device, error) {
@@ -288,7 +289,7 @@ func (r *DeviceRepo) Create(ctx context.Context, userID uuid.UUID, shortID, andr
 		AndroidID: sql.NullString{String: androidID, Valid: androidID != ""},
 	})
 	if err != nil {
-		return nil, err
+		return nil, postgres.WrapUnavailable(err)
 	}
 	return mapDevice(row), nil
 }
@@ -297,11 +298,11 @@ func (r *DeviceRepo) Create(ctx context.Context, userID uuid.UUID, shortID, andr
 // Существующую строку не трогает — на этом и держится восстановление настроек при
 // повторной привязке к тому же аккаунту.
 func (r *DeviceRepo) ProvisionSettings(ctx context.Context, deviceID, userID uuid.UUID, name string) error {
-	return r.q.ProvisionDeviceSettings(ctx, sqlcdb.ProvisionDeviceSettingsParams{
+	return postgres.WrapUnavailable(r.q.ProvisionDeviceSettings(ctx, sqlcdb.ProvisionDeviceSettingsParams{
 		DeviceID: deviceID,
 		UserID:   userID,
 		Name:     name,
-	})
+	}))
 }
 
 // UpdateHeartbeat возвращает is_online устройства на момент записи: heartbeat онлайн не
@@ -317,7 +318,7 @@ func (r *DeviceRepo) UpdateHeartbeat(ctx context.Context, id uuid.UUID, battery 
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, apperr.ErrNotFound
 	}
-	return online, err
+	return online, postgres.WrapUnavailable(err)
 }
 
 func ptrStr(s *string) string {
@@ -328,11 +329,11 @@ func ptrStr(s *string) string {
 }
 
 func (r *DeviceRepo) SetOnline(ctx context.Context, id, connID uuid.UUID, instanceID string) error {
-	return r.q.SetDeviceOnline(ctx, sqlcdb.SetDeviceOnlineParams{
+	return postgres.WrapUnavailable(r.q.SetDeviceOnline(ctx, sqlcdb.SetDeviceOnlineParams{
 		ID:               id,
 		OnlineConnID:     uuid.NullUUID{UUID: connID, Valid: true},
 		OnlineInstanceID: sql.NullString{String: instanceID, Valid: instanceID != ""},
-	})
+	}))
 }
 
 // SetOffline возвращает false, когда устройство уже держит другое соединение —
@@ -343,7 +344,7 @@ func (r *DeviceRepo) SetOffline(ctx context.Context, id, connID uuid.UUID) (bool
 		OnlineConnID: uuid.NullUUID{UUID: connID, Valid: true},
 	})
 	if err != nil {
-		return false, err
+		return false, postgres.WrapUnavailable(err)
 	}
 	return n == 1, nil
 }
@@ -357,17 +358,17 @@ func (r *DeviceRepo) FindByAndroidID(ctx context.Context, androidID string) (*en
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, apperr.ErrNotFound
 		}
-		return nil, err
+		return nil, postgres.WrapUnavailable(err)
 	}
 	return mapDeviceByAndroidIDRow(row), nil
 }
 
 // SetOwner переставляет devices.user_id — nil означает "отвязано, но не удалено".
 func (r *DeviceRepo) SetOwner(ctx context.Context, deviceID uuid.UUID, userID *uuid.UUID) error {
-	return r.q.SetDeviceOwner(ctx, sqlcdb.SetDeviceOwnerParams{
+	return postgres.WrapUnavailable(r.q.SetDeviceOwner(ctx, sqlcdb.SetDeviceOwnerParams{
 		ID:     deviceID,
 		UserID: ptrToNullUUID(userID),
-	})
+	}))
 }
 
 // FindUserIDByDeviceID возвращает текущего владельца устройства (nil — отвязано).
@@ -378,7 +379,7 @@ func (r *DeviceRepo) FindUserIDByDeviceID(ctx context.Context, deviceID uuid.UUI
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, apperr.ErrNotFound
 		}
-		return nil, err
+		return nil, postgres.WrapUnavailable(err)
 	}
 	return nullUUIDToPtr(userID), nil
 }
@@ -386,7 +387,7 @@ func (r *DeviceRepo) FindUserIDByDeviceID(ctx context.Context, deviceID uuid.UUI
 func (r *DeviceRepo) GetStatsSummary(ctx context.Context, userID uuid.UUID) (entity.DeviceStatsSummary, error) {
 	row, err := r.q.GetDeviceStatsSummary(ctx, userID)
 	if err != nil {
-		return entity.DeviceStatsSummary{}, err
+		return entity.DeviceStatsSummary{}, postgres.WrapUnavailable(err)
 	}
 	return entity.DeviceStatsSummary{
 		Total:        row.Total,
@@ -403,7 +404,7 @@ func (r *DeviceRepo) GetMinBatteryDevice(ctx context.Context, userID uuid.UUID) 
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil
 		}
-		return nil, err
+		return nil, postgres.WrapUnavailable(err)
 	}
 	return &entity.MinBatteryDevice{
 		ID:      row.ID,

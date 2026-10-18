@@ -7,6 +7,7 @@ import (
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres/sqlcdb"
 	"github.com/google/uuid"
 )
@@ -47,7 +48,7 @@ func (r *SimRepo) Upsert(ctx context.Context, deviceID uuid.UUID, slot int32, op
 			PhoneNumber: sql.NullString{String: *phoneNumber, Valid: true},
 		})
 		if err != nil {
-			return entity.Sim{}, err
+			return entity.Sim{}, postgres.WrapUnavailable(err)
 		}
 		return mapSimFields(row.ID, row.DeviceID, row.Slot, row.Operator, row.CarrierID, row.PhoneNumber), nil
 	}
@@ -59,7 +60,7 @@ func (r *SimRepo) Upsert(ctx context.Context, deviceID uuid.UUID, slot int32, op
 		CarrierID: carID,
 	})
 	if err != nil {
-		return entity.Sim{}, err
+		return entity.Sim{}, postgres.WrapUnavailable(err)
 	}
 	return mapSimFields(row.ID, row.DeviceID, row.Slot, row.Operator, row.CarrierID, row.PhoneNumber), nil
 }
@@ -67,7 +68,7 @@ func (r *SimRepo) Upsert(ctx context.Context, deviceID uuid.UUID, slot int32, op
 func (r *SimRepo) GetByDeviceID(ctx context.Context, deviceID uuid.UUID) ([]entity.Sim, error) {
 	rows, err := r.q.GetSimsByDeviceID(ctx, uuid.NullUUID{UUID: deviceID, Valid: true})
 	if err != nil {
-		return nil, err
+		return nil, postgres.WrapUnavailable(err)
 	}
 	sims := make([]entity.Sim, 0, len(rows))
 	for _, row := range rows {
@@ -82,7 +83,7 @@ func (r *SimRepo) GetByID(ctx context.Context, id uuid.UUID) (entity.Sim, error)
 		if errors.Is(err, sql.ErrNoRows) {
 			return entity.Sim{}, apperr.ErrNotFound
 		}
-		return entity.Sim{}, err
+		return entity.Sim{}, postgres.WrapUnavailable(err)
 	}
 	return mapSimFields(row.ID, row.DeviceID, row.Slot, row.Operator, row.CarrierID, row.PhoneNumber), nil
 }
@@ -93,7 +94,7 @@ func (r *SimRepo) GetByDeviceAndSlot(ctx context.Context, deviceID uuid.UUID, sl
 		Slot:     sql.NullInt32{Int32: slot, Valid: true},
 	})
 	if err != nil {
-		return entity.Sim{}, err
+		return entity.Sim{}, postgres.WrapUnavailable(err)
 	}
 	return mapSimFields(row.ID, row.DeviceID, row.Slot, row.Operator, row.CarrierID, row.PhoneNumber), nil
 }
@@ -107,7 +108,7 @@ func (r *SimRepo) GetByPhoneNumber(ctx context.Context, phoneNumber string) (ent
 		if errors.Is(err, sql.ErrNoRows) {
 			return entity.Sim{}, apperr.ErrNotFound
 		}
-		return entity.Sim{}, err
+		return entity.Sim{}, postgres.WrapUnavailable(err)
 	}
 	return mapSimFields(row.ID, row.DeviceID, row.Slot, row.Operator, row.CarrierID, row.PhoneNumber), nil
 }
@@ -119,13 +120,13 @@ func (r *SimRepo) Release(ctx context.Context, id, expectedDeviceID uuid.UUID) (
 		DeviceID: uuid.NullUUID{UUID: expectedDeviceID, Valid: true},
 	})
 	if err != nil {
-		return false, err
+		return false, postgres.WrapUnavailable(err)
 	}
 	return n == 1, nil
 }
 
 func (r *SimRepo) Delete(ctx context.Context, id uuid.UUID) error {
-	return r.q.DeleteSim(ctx, id)
+	return postgres.WrapUnavailable(r.q.DeleteSim(ctx, id))
 }
 
 
@@ -141,7 +142,7 @@ func (r *SimRepo) GetByUserIDAndPhoneNumber(ctx context.Context, userID uuid.UUI
 		if errors.Is(err, sql.ErrNoRows) {
 			return entity.Sim{}, apperr.ErrNotFound
 		}
-		return entity.Sim{}, err
+		return entity.Sim{}, postgres.WrapUnavailable(err)
 	}
 	return mapSimFields(row.ID, row.DeviceID, row.Slot, row.Operator, row.CarrierID, row.PhoneNumber), nil
 }

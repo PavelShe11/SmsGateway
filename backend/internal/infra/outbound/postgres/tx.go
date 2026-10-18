@@ -42,8 +42,17 @@ func InTx(ctx context.Context) bool {
 	return trmcontext.DefaultManager.Default(ctx) != nil
 }
 
+// TxManager — менеджер транзакций для сервисов (service.Transactor). Ошибку недоступной БД из
+// BeginTx, Commit и Rollback, которые выполняет сам менеджер, переводит в
+// apperr.ErrDBUnavailable — так же, как репозитории делают это для своих запросов.
+type TxManager struct{ m *manager.Manager }
+
 // NewTxManager — менеджер транзакций поверх пула. Настройки по умолчанию: вложенный Do
 // присоединяется к уже открытой транзакции, уровень изоляции — как у базы.
-func NewTxManager(db *sql.DB) *manager.Manager {
-	return manager.Must(trmsql.NewDefaultFactory(db))
+func NewTxManager(db *sql.DB) *TxManager {
+	return &TxManager{m: manager.Must(trmsql.NewDefaultFactory(db))}
+}
+
+func (t *TxManager) Do(ctx context.Context, fn func(ctx context.Context) error) error {
+	return WrapUnavailable(t.m.Do(ctx, fn))
 }

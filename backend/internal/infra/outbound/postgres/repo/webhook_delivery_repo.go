@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"time"
 
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres/sqlcdb"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/webhook"
 	"github.com/google/uuid"
@@ -31,7 +32,7 @@ func nullInt32FromPtr(v *int32) sql.NullInt32 {
 func (r *WebhookDeliveryRepo) Claim(ctx context.Context, limit int32) ([]webhook.Delivery, error) {
 	rows, err := r.q.ClaimWebhookDeliveries(ctx, limit)
 	if err != nil {
-		return nil, err
+		return nil, postgres.WrapUnavailable(err)
 	}
 	deliveries := make([]webhook.Delivery, 0, len(rows))
 	for _, row := range rows {
@@ -50,24 +51,24 @@ func (r *WebhookDeliveryRepo) Claim(ctx context.Context, limit int32) ([]webhook
 }
 
 func (r *WebhookDeliveryRepo) MarkDone(ctx context.Context, id uuid.UUID, status *int32) error {
-	return r.q.MarkWebhookDeliveryDone(ctx, sqlcdb.MarkWebhookDeliveryDoneParams{
+	return postgres.WrapUnavailable(r.q.MarkWebhookDeliveryDone(ctx, sqlcdb.MarkWebhookDeliveryDoneParams{
 		ID:             id,
 		LastStatusCode: nullInt32FromPtr(status),
-	})
+	}))
 }
 
 func (r *WebhookDeliveryRepo) Reschedule(ctx context.Context, id uuid.UUID, status *int32, retryIn time.Duration, giveUp bool) error {
-	return r.q.RescheduleWebhookDelivery(ctx, sqlcdb.RescheduleWebhookDeliveryParams{
+	return postgres.WrapUnavailable(r.q.RescheduleWebhookDelivery(ctx, sqlcdb.RescheduleWebhookDeliveryParams{
 		ID:             id,
 		LastStatusCode: nullInt32FromPtr(status),
 		RetryIn:        retryIn,
 		GiveUp:         giveUp,
-	})
+	}))
 }
 
 func (r *WebhookDeliveryRepo) TouchWebhook(ctx context.Context, webhookID uuid.UUID, status *int32) error {
-	return r.q.TouchWebhookLastDelivery(ctx, sqlcdb.TouchWebhookLastDeliveryParams{
+	return postgres.WrapUnavailable(r.q.TouchWebhookLastDelivery(ctx, sqlcdb.TouchWebhookLastDeliveryParams{
 		ID:             webhookID,
 		LastStatusCode: nullInt32FromPtr(status),
-	})
+	}))
 }

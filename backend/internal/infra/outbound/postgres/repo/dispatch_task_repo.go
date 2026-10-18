@@ -8,6 +8,7 @@ import (
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/common/telemetry"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres/sqlcdb"
 	"github.com/google/uuid"
 )
@@ -24,10 +25,10 @@ func NewDispatchTaskRepo(db sqlcdb.DBTX) *DispatchTaskRepo {
 
 func (r *DispatchTaskRepo) Enqueue(ctx context.Context, userID uuid.UUID) error {
 	tp := telemetry.TraceParent(ctx)
-	return r.q.EnqueueDispatchTask(ctx, sqlcdb.EnqueueDispatchTaskParams{
+	return postgres.WrapUnavailable(r.q.EnqueueDispatchTask(ctx, sqlcdb.EnqueueDispatchTaskParams{
 		UserID:      userID,
 		Traceparent: sql.NullString{String: tp, Valid: tp != ""},
-	})
+	}))
 }
 
 // Claim возвращает nil без ошибки, когда брать нечего: пустая очередь — штатный
@@ -38,7 +39,7 @@ func (r *DispatchTaskRepo) Claim(ctx context.Context, lease time.Duration) (*ent
 		return nil, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, postgres.WrapUnavailable(err)
 	}
 	return &entity.DispatchTask{
 		ID:          row.ID,
@@ -49,13 +50,13 @@ func (r *DispatchTaskRepo) Claim(ctx context.Context, lease time.Duration) (*ent
 }
 
 func (r *DispatchTaskRepo) Complete(ctx context.Context, id uuid.UUID) error {
-	return r.q.CompleteDispatchTask(ctx, id)
+	return postgres.WrapUnavailable(r.q.CompleteDispatchTask(ctx, id))
 }
 
 func (r *DispatchTaskRepo) Fail(ctx context.Context, id uuid.UUID, lastError string, retryIn time.Duration) error {
-	return r.q.FailDispatchTask(ctx, sqlcdb.FailDispatchTaskParams{
+	return postgres.WrapUnavailable(r.q.FailDispatchTask(ctx, sqlcdb.FailDispatchTaskParams{
 		ID:        id,
 		LastError: sql.NullString{String: lastError, Valid: true},
 		RetryIn:   retryIn,
-	})
+	}))
 }

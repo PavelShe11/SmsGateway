@@ -7,6 +7,7 @@ import (
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
+	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres/sqlcdb"
 	"github.com/google/uuid"
 )
@@ -34,7 +35,7 @@ func (r *DeviceSessionRepo) Upsert(ctx context.Context, deviceID, userID uuid.UU
 		DeviceID: deviceID, UserID: userID, TokenHash: tokenHash,
 	})
 	if err != nil {
-		return nil, err
+		return nil, postgres.WrapUnavailable(err)
 	}
 	return mapDeviceSession(row), nil
 }
@@ -45,7 +46,7 @@ func (r *DeviceSessionRepo) FindByTokenHash(ctx context.Context, tokenHash strin
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, apperr.ErrNotFound
 		}
-		return nil, err
+		return nil, postgres.WrapUnavailable(err)
 	}
 	return mapDeviceSession(row), nil
 }

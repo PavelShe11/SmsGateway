@@ -11,6 +11,9 @@ var (
 
 	// General
 	ErrNotFound = errors.New("not found")
+	// ErrDBUnavailable — БД не ответила: выполнить запрос сейчас нельзя. Ставит слой postgres
+	// по признакам драйвера (postgres.WrapUnavailable).
+	ErrDBUnavailable = errors.New("database unavailable")
 
 	// SMS
 	ErrSmsNotFound       = errors.New("sms not found")

@@ -22,8 +22,9 @@ const client = axios.create({
   },
 })
 
-// serverUnreachable — backend не отвечает: запрос до него не дошёл или за него ответил
-// прокси (502–504). Любой ответ самого backend, включая 401 и 500, флаг снимает.
+// serverUnreachable — сервер не может ответить: запрос до backend не дошёл, за него ответил
+// прокси (502–504) или сам backend сообщил о недоступной БД (503). Остальные ответы,
+// включая 401 и 500, флаг снимают.
 export const serverUnreachable = ref(false)
 
 export const isUnreachable = (e) => !e.response || [502, 503, 504].includes(e.response.status)

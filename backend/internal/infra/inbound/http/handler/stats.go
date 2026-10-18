@@ -88,7 +88,7 @@ func (h *StatsHandler) Get(c *gin.Context) {
 	result, err := h.svc.Get(c.Request.Context(), userID, period)
 	if err != nil {
 		logger.Ctx(c.Request.Context(), h.log).Error("get stats failed", zap.Error(err))
-		common.RespondInternalError(c)
+		common.RespondUnexpectedError(c, err)
 		return
 	}
 

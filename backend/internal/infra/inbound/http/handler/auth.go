@@ -76,7 +76,7 @@ func (h *AuthHandler) SendCode(c *gin.Context) {
 	expiresAt, err := h.svc.SendCode(c.Request.Context(), req.Email)
 	if err != nil && !errors.Is(err, apperr.ErrOTPNotExpired) {
 		logger.Ctx(c.Request.Context(), h.log).Error("send-code failed", zap.String("email", req.Email), zap.Error(err))
-		common.RespondInternalError(c)
+		common.RespondUnexpectedError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"expires_at": expiresAt.Unix()})
@@ -110,7 +110,7 @@ func (h *AuthHandler) VerifyCode(c *gin.Context) {
 			return
 		}
 		logger.Ctx(c.Request.Context(), h.log).Error("verify-code failed", zap.String("email", req.Email), zap.Error(err))
-		common.RespondInternalError(c)
+		common.RespondUnexpectedError(c, err)
 		return
 	}
 

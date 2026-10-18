@@ -102,7 +102,7 @@ func (h *WebhookHandler) respondErr(c *gin.Context, err error) {
 		c.JSON(http.StatusPreconditionFailed, common.ErrorResponse{Error: err.Error()})
 	default:
 		logger.Ctx(c.Request.Context(), h.log).Error("webhook request failed", zap.Error(err))
-		common.RespondInternalError(c)
+		common.RespondUnexpectedError(c, err)
 	}
 }
 
@@ -129,7 +129,7 @@ func (h *WebhookHandler) List(c *gin.Context) {
 	hooks, err := h.svc.List(c.Request.Context(), userID)
 	if err != nil {
 		logger.Ctx(c.Request.Context(), h.log).Error("list webhooks failed", zap.Error(err))
-		common.RespondInternalError(c)
+		common.RespondUnexpectedError(c, err)
 		return
 	}
 	resp := make([]webhookResponse, 0, len(hooks))
@@ -276,7 +276,7 @@ func (h *WebhookHandler) ToggleStatus(c *gin.Context) {
 
 	if err := h.svc.SetActive(c.Request.Context(), id, userID, req.IsActive); err != nil {
 		logger.Ctx(c.Request.Context(), h.log).Error("toggle webhook status failed", zap.String("id", id.String()), zap.Error(err))
-		common.RespondInternalError(c)
+		common.RespondUnexpectedError(c, err)
 		return
 	}
 	c.Status(http.StatusNoContent)
@@ -308,7 +308,7 @@ func (h *WebhookHandler) Delete(c *gin.Context) {
 
 	if err := h.svc.Delete(c.Request.Context(), id, userID); err != nil {
 		logger.Ctx(c.Request.Context(), h.log).Error("delete webhook failed", zap.String("id", id.String()), zap.Error(err))
-		common.RespondInternalError(c)
+		common.RespondUnexpectedError(c, err)
 		return
 	}
 	c.Status(http.StatusNoContent)

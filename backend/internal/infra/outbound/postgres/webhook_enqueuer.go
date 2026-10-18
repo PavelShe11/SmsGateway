@@ -34,11 +34,11 @@ func (e *WebhookEnqueuer) EnqueueSms(ctx context.Context, userID uuid.UUID, even
 	// следующий статус делает предыдущий неактуальным, и недоставленная строка с ним
 	// не должна уехать вслед за более свежей. Остальные события одноразовые.
 	if event == service.WebhookEventSmsStatus {
-		return e.q.EnqueueSmsStatusDeliveries(ctx, sqlcdb.EnqueueSmsStatusDeliveriesParams{
+		return WrapUnavailable(e.q.EnqueueSmsStatusDeliveries(ctx, sqlcdb.EnqueueSmsStatusDeliveriesParams{
 			UserID:  userID,
 			SmsID:   sms.ID.String(),
 			Payload: payload,
-		})
+		}))
 	}
 	return e.enqueue(ctx, userID, event, payload)
 }
@@ -52,11 +52,11 @@ func (e *WebhookEnqueuer) EnqueueDevice(ctx context.Context, userID uuid.UUID, e
 }
 
 func (e *WebhookEnqueuer) enqueue(ctx context.Context, userID uuid.UUID, event string, payload []byte) error {
-	return e.q.EnqueueWebhookDeliveries(ctx, sqlcdb.EnqueueWebhookDeliveriesParams{
+	return WrapUnavailable(e.q.EnqueueWebhookDeliveries(ctx, sqlcdb.EnqueueWebhookDeliveriesParams{
 		UserID:  userID,
 		Event:   event,
 		Payload: payload,
-	})
+	}))
 }
 
 // putIfNotNil/putUUIDIfNotNil — omitempty для map[string]any: nil-поле не попадает

@@ -272,7 +272,7 @@ func (h *SmsHandler) Send(c *gin.Context) {
 			return
 		}
 		logger.Ctx(c.Request.Context(), h.log).Error("send sms failed", zap.Error(err))
-		common.RespondInternalError(c)
+		common.RespondUnexpectedError(c, err)
 		return
 	}
 
@@ -340,7 +340,7 @@ func (h *SmsHandler) Receive(c *gin.Context) {
 
 	if err := h.svc.CreateIncomingBatch(c.Request.Context(), userID, device.ID, items); err != nil {
 		logger.Ctx(c.Request.Context(), h.log).Error("create incoming sms batch failed", zap.Error(err))
-		common.RespondInternalError(c)
+		common.RespondUnexpectedError(c, err)
 		return
 	}
 
@@ -383,7 +383,7 @@ func (h *SmsHandler) Get(c *gin.Context) {
 			return
 		}
 		logger.Ctx(c.Request.Context(), h.log).Error("get sms failed", zap.String("id", c.Param("sms_id")), zap.Error(err))
-		common.RespondInternalError(c)
+		common.RespondUnexpectedError(c, err)
 		return
 	}
 
@@ -455,7 +455,7 @@ func (h *SmsHandler) UpdateStatus(c *gin.Context) {
 			common.RespondInvalidRequest(c, errInvalidSimID)
 		default:
 			logger.Ctx(c.Request.Context(), h.log).Error("update sms status failed", zap.String("sms_id", rawID), zap.Error(err))
-			common.RespondInternalError(c)
+			common.RespondUnexpectedError(c, err)
 		}
 		return
 	}
@@ -492,7 +492,7 @@ func (h *SmsHandler) Delete(c *gin.Context) {
 
 	if err := h.svc.Delete(c.Request.Context(), id, userID); err != nil {
 		logger.Ctx(c.Request.Context(), h.log).Error("delete sms failed", zap.String("sms_id", c.Param("sms_id")), zap.Error(err))
-		common.RespondInternalError(c)
+		common.RespondUnexpectedError(c, err)
 		return
 	}
 
@@ -567,14 +567,14 @@ func (h *SmsHandler) List(c *gin.Context) {
 	smsList, total, err := h.svc.List(c.Request.Context(), params)
 	if err != nil {
 		logger.Ctx(c.Request.Context(), h.log).Error("list sms failed", zap.Error(err))
-		common.RespondInternalError(c)
+		common.RespondUnexpectedError(c, err)
 		return
 	}
 
 	countersByStatus, err := h.svc.CountByStatus(c.Request.Context(), userID)
 	if err != nil {
 		logger.Ctx(c.Request.Context(), h.log).Error("count sms by status failed", zap.Error(err))
-		common.RespondInternalError(c)
+		common.RespondUnexpectedError(c, err)
 		return
 	}
 

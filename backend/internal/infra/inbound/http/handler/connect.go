@@ -90,7 +90,7 @@ func (h *ConnectHandler) Handle(c *gin.Context) {
 			return
 		}
 		logger.Ctx(c.Request.Context(), h.log).Error("bind device by id failed", zap.Error(err))
-		common.RespondInternalError(c)
+		common.RespondUnexpectedError(c, err)
 		return
 	}
 
