@@ -23,3 +23,4 @@ certs/
 
 # Load testing
 perf/snapshot/
+perf/results/*/

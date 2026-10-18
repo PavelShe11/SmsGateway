@@ -31,8 +31,9 @@ export const PANEL_ACCOUNTS = tabs.length ? tabs : [ACCOUNTS[0]];
 export const P = {
   smsPerMin: num('SMS_PER_MIN', 1000),
   addressedShare: 0.2,
-  // секунды: processing — после задачи, sent — после processing, delivered — после sent
-  delays: { processing: [0.5, 2], sent: [1, 3], delivered: [2, 10] },
+  // секунды: sent — от получения задачи (радио), delivered — после sent (оператор).
+  // processing телефон ставит сам сразу при получении задачи.
+  delays: { sent: [1, 3], delivered: [2, 10] },
   sendErrorShare: 0.02,
   heartbeatSec: 30,
   // Как в приложении (mobile-kmp): ping Ktor 20 с, переподключение с нарастающей паузой,
@@ -40,6 +41,13 @@ export const P = {
   wsPingSec: num('WS_PING_SEC', 20),
   reconnectMs: [300, 300, 1000, 2000, 4000, 6000],
   stableSec: 5,
+  // Досылка статусов и входящих — тоже как в приложении: только при живом сокете, по изменению
+  // очереди с debounce и повтором раз в syncRetrySec; после отвязки — раз в drainRetrySec.
+  // Таймаут — дефолтный у OkHttp.
+  syncDebounceMs: 300,
+  syncRetrySec: 15,
+  drainRetrySec: 5,
+  deviceHttpTimeout: '10s',
   simsPerPhone: num('SIMS_PER_PHONE', 1),
   incomingShare: 0.1,
   panelPollSec: 0.5,

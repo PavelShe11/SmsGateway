@@ -121,5 +121,7 @@ const slo = {
 if (TEST === 'spike') delete slo.ws_drops; // обрывы после docker kill — предмет проверки, а не провал
 export const thresholds = {
   handout_conflict: ['count==0'],
+  duplicate_send: ['count==0'],
+  phone_detached: ['count==0'],
   ...(TEST === 'stress' || TEST === 'scalability' ? {} : slo),
 };

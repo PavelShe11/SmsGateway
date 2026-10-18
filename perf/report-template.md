@@ -34,7 +34,7 @@
 k6 < 70 % CPU, иначе прогон недостоверен.
 
 ## 5. Инварианты
-<`invariants.txt`; `handout_conflict` из `summary.json`>
+<`invariants.txt`; `handout_conflict`, `duplicate_send`, `phone_detached` из `summary.json`>
 
 ## 6. Узкие места и гипотеза
 | # | Потолок из плана | Ожидание | Факт | Подтверждён? |

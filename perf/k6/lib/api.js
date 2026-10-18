@@ -1,5 +1,5 @@
 import http from 'k6/http';
-import { API, smsText, phoneNumber } from './profile.js';
+import { API, P } from './profile.js';
 
 const JSON_H = { 'Content-Type': 'application/json' };
 const session = (a) => ({ ...JSON_H, Cookie: `session=${a.session}` });
@@ -43,20 +43,21 @@ export function sendSms(a, body, tags) {
 }
 
 // 409 ждём: устройство, не взявшее SMS, получает его же ответом на чужой PATCH — их считает phone.js.
-export function patchStatus(token, id, status) {
-  const r = http.patch(`${API}/sms/${id}`, JSON.stringify({ status }), {
+export function patchStatus(token, id, status, error, simSlot) {
+  const r = http.patch(`${API}/sms/${id}`, JSON.stringify({ status, error, sim_slot: simSlot }), {
     headers: dev(token),
     tags: { name: 'sms_patch' },
+    timeout: P.deviceHttpTimeout,
     responseCallback: http.expectedStatuses(204, 409, 429),
   });
   return trace(r, 'sms_patch');
 }
 
-export function receiveSms(token) {
-  const body = { items: [{ message: smsText(), correspondent_phone_number: phoneNumber() }] };
-  const r = http.post(`${API}/sms/receive`, JSON.stringify(body), {
+export function receiveSms(token, items) {
+  const r = http.post(`${API}/sms/receive`, JSON.stringify({ items }), {
     headers: dev(token),
     tags: { name: 'sms_receive' },
+    timeout: P.deviceHttpTimeout,
     responseCallback: http.expectedStatuses(200, 429),
   });
   return trace(r, 'sms_receive');
