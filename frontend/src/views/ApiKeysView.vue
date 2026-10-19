@@ -4,7 +4,7 @@
     <div class="az-page-head">
       <div style="font-size:13px;color:var(--fg-muted)">Используйте для отправки SMS через HTTP API.</div>
       <div style="display:flex;align-items:center;gap:8px">
-        <BaseButton variant="secondary" icon="refresh" hotkey="apikeys.refresh" @click="store.fetchKeys()">Обновить</BaseButton>
+        <BaseButton variant="secondary" icon="refresh" hotkey="apikeys.refresh" @click="refresh">Обновить</BaseButton>
         <BaseButton variant="primary" icon="plus" hotkey="apikeys.create" @click="creating = true" :disabled="creating">Создать ключ</BaseButton>
       </div>
     </div>
@@ -19,11 +19,11 @@
       </div>
 
       <!-- Table -->
-      <div style="flex:1;overflow:auto;background:var(--bg-editor)">
+      <div ref="tableWrap" style="flex:1;min-height:0;overflow-x:auto;overflow-y:hidden;background:var(--bg-editor)">
         <EmptyState v-if="!store.keys.length"
           text="// ещё нет ключей"
           hint="Нажмите «Создать ключ», чтобы создать первый."/>
-        <table v-else style="width:100%;border-collapse:collapse;font-family:inherit;font-size:12px">
+        <table v-else :class="['az-fit', { 'az-full': fit.full(pageKeys.length) }]" :style="{ '--row-h': fit.rowH + 'px' }" style="width:100%;border-collapse:collapse;font-family:inherit;font-size:12px">
           <thead>
             <tr style="background:var(--bg-gutter);position:sticky;top:0;z-index:1">
               <th :style="{ ...thStyle, width: '32px', paddingRight: 0 }">
@@ -45,13 +45,13 @@
             <tr v-if="store.loading && !store.keys.length">
               <td colspan="7" style="padding:24px;text-align:center;color:var(--fg-muted);font-family:'JetBrains Mono',monospace">// загрузка...</td>
             </tr>
-            <tr v-for="k in store.keys" :key="k.id"
+            <tr v-for="k in pageKeys" :key="k.id"
               @mouseenter="hovered = k.id" @mouseleave="hovered = null"
               :style="{ background: selected.has(k.id) ? 'rgba(255,100,0,0.07)' : (hovered === k.id ? 'var(--row-hover)' : 'transparent') }">
               <td :style="{ ...tdStyle, width: '32px', paddingRight: 0 }">
                 <BaseCheckbox :checked="selected.has(k.id)" @click="toggleSel(k.id)"/>
               </td>
-              <td :style="tdStyle"><span style="font-weight:500;color:var(--fg)">{{ k.name }}</span></td>
+              <td class="az-flex" :style="tdStyle"><span style="font-weight:500;color:var(--fg)">{{ k.name }}</span></td>
               <td class="hide-mobile" :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '12px', color: 'var(--fg-muted)' }">{{ k.masked || 'sk_••••••••' }}</td>
               <td :style="tdStyle">
                 <span :style="{ display:'inline-flex', alignItems:'center', gap:'4px', fontSize:'11px', color: k.is_active ? 'var(--sem-success)' : 'var(--fg-disabled)', fontWeight:600 }">
@@ -72,8 +72,9 @@
             </tr>
           </tbody>
         </table>
-    
       </div>
+
+      <Pagination :page="safePage" :total-pages="totalPages" :total="store.keys.length" :page-size="fit.count" @page="page = $event"/>
     </div>
 
     <!-- Bulk actions -->
@@ -123,6 +124,8 @@ import BaseInput from '../components/ui/BaseInput.vue'
 import BaseCheckbox from '../components/ui/BaseCheckbox.vue'
 import BulkBar from '../components/ui/BulkBar.vue'
 import EmptyState from '../components/ui/EmptyState.vue'
+import Pagination from '../components/ui/Pagination.vue'
+import { useFitRows } from '../composables/useFitRows'
 import JbModal from '../components/ui/JbModal.vue'
 import JbConfirm from '../components/ui/JbConfirm.vue'
 import AppIcon from '../components/ui/AppIcon.vue'
@@ -136,6 +139,13 @@ const newName = ref('')
 const hovered = ref(null)
 const pendingDelete = ref(null)
 const selected = ref(new Set())
+
+const tableWrap = ref(null)
+const fit = useFitRows(tableWrap)
+const page = ref(1)
+const totalPages = computed(() => Math.max(1, Math.ceil(store.keys.length / fit.count)))
+const safePage = computed(() => Math.min(page.value, totalPages.value))
+const pageKeys = computed(() => store.keys.slice((safePage.value - 1) * fit.count, safePage.value * fit.count))
 
 function toggleSel(id) {
   const next = new Set(selected.value)
@@ -234,6 +244,11 @@ async function doDelete() {
     emitToast({ text: 'Failed to delete', kind: 'error' })
   }
   pendingDelete.value = null
+}
+
+async function refresh() {
+  await store.fetchKeys()
+  emitToast(store.error ? { text: 'Не удалось обновить список', kind: 'error' } : { text: 'Список обновлён' })
 }
 
 onMounted(() => store.fetchKeys())

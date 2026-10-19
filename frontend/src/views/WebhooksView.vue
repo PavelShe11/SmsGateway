@@ -7,7 +7,7 @@
         <span v-if="atLimit" style="font-size:12px;color:var(--fg-muted);display:inline-flex;align-items:center;gap:5px">
           <AppIcon name="info" :size="12" color="currentColor"/>Достигнут лимит {{ WEBHOOK_LIMIT }} вебхуков — удалите ненужный
         </span>
-        <BaseButton variant="secondary" icon="refresh" hotkey="webhooks.refresh" @click="store.fetchHooks()">Обновить</BaseButton>
+        <BaseButton variant="secondary" icon="refresh" hotkey="webhooks.refresh" @click="refresh">Обновить</BaseButton>
         <BaseButton variant="primary" icon="plus" hotkey="webhooks.create" :disabled="atLimit" @click="creating = true">Добавить вебхук</BaseButton>
       </div>
     </div>
@@ -159,6 +159,11 @@ function onCreated(hook) {
   store.hooks.unshift(hook)
   creating.value = false
   emitToast({ text: 'Вебхук создан' })
+}
+
+async function refresh() {
+  await store.fetchHooks()
+  emitToast(store.error ? { text: 'Не удалось обновить список', kind: 'error' } : { text: 'Список обновлён' })
 }
 
 onMounted(() => store.fetchHooks())

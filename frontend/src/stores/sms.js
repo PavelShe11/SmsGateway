@@ -17,7 +17,12 @@ export const useSmsStore = defineStore('sms', () => {
     direction: null, device: null, sort_desc: true,
   })
 
+  // SmsView шлёт запросы, не дожидаясь предыдущих (page_size меняется на ресайзе) —
+  // ответ, обогнанный более новым запросом, отбрасываем, иначе строк окажется больше, чем влезает.
+  let fetchSeq = 0
+
   async function fetchSms() {
+    const seq = ++fetchSeq
     loading.value = true
     error.value = null
     try {
@@ -33,13 +38,14 @@ export const useSmsStore = defineStore('sms', () => {
         ...(filters.device && { device: filters.device }),
       }
       const data = await getSms(params)
+      if (seq !== fetchSeq) return
       smsList.value = data.sms_list
       Object.assign(pagination, data.pagination)
       Object.assign(counters, data.counters)
     } catch (e) {
-      error.value = e.response?.data?.error || 'Failed to load SMS'
+      if (seq === fetchSeq) error.value = e.response?.data?.error || 'Failed to load SMS'
     } finally {
-      loading.value = false
+      if (seq === fetchSeq) loading.value = false
     }
   }
 

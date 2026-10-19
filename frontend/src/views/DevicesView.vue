@@ -6,19 +6,19 @@
     <div class="az-filter-row" style="padding:10px 16px;border-bottom:1px solid var(--border-sub);display:flex;gap:8px;align-items:center">
       <BaseInput v-model="q" icon="search" placeholder="Поиск по имени или ID..." :style="{ width: '280px' }"/>
       <span class="hide-mobile" style="flex:1"/>
-      <BaseButton variant="secondary" icon="refresh" hotkey="devices.refresh" @click="store.fetchDevices()">Обновить</BaseButton>
+      <BaseButton variant="secondary" icon="refresh" hotkey="devices.refresh" @click="refresh">Обновить</BaseButton>
       <BaseButton variant="primary" icon="plus" hotkey="devices.connect" @click="showModal = true">Подключить</BaseButton>
     </div>
 
     <TabStrip v-model="filter" :tabs="tabs"/>
 
     <!-- Table -->
-    <div style="flex:1;min-height:0;overflow:auto;background:var(--bg-editor)">
+    <div ref="tableWrap" style="flex:1;min-height:0;overflow-x:auto;overflow-y:hidden;background:var(--bg-editor)">
       <EmptyState v-if="filtered.length === 0"
         :has-data="store.devices.length > 0"
         text="// устройств не найдено"
         hint="Попробуйте другой фильтр или подключите новое устройство."/>
-      <table v-else style="min-width:100%;border-collapse:collapse;font-family:inherit;font-size:12px">
+      <table v-else :class="['az-fit', { 'az-full': fit.full(pageRows.length) }]" :style="{ '--row-h': fit.rowH + 'px' }" style="min-width:100%;border-collapse:collapse;font-family:inherit;font-size:12px">
         <thead>
           <tr style="background:var(--bg-gutter);position:sticky;top:0;z-index:1">
             <th :style="{ ...thStyle, width: '32px', paddingRight: 0 }">
@@ -43,14 +43,14 @@
           <tr v-if="store.loading && !store.devices.length">
             <td colspan="10" style="padding:24px;text-align:center;color:var(--fg-muted);font-family:'JetBrains Mono',monospace">// загрузка...</td>
           </tr>
-          <tr v-for="d in filtered" :key="d.device_id"
+          <tr v-for="d in pageRows" :key="d.device_id"
             @click="onRowClick(d)"
             @mouseenter="hovered = d.device_id" @mouseleave="hovered = null"
             :style="{ background: selected.has(d.device_id) ? 'rgba(255,100,0,0.07)' : (hovered === d.device_id ? 'var(--row-hover)' : 'transparent'), cursor: 'pointer' }">
             <td :style="{ ...tdStyle, width: '32px', paddingRight: 0 }">
               <BaseCheckbox :checked="selected.has(d.device_id)" @click="toggleSel(d.device_id)"/>
             </td>
-            <td :style="tdStyle"><span style="color:var(--fg);font-weight:500">{{ d.name }}</span></td>
+            <td class="az-flex" :style="tdStyle"><span style="color:var(--fg);font-weight:500">{{ d.name }}</span></td>
             <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px', color: 'var(--fg-muted)' }">{{ d.short_id }}</td>
             <td :style="tdStyle">
               <span :style="{ display:'inline-flex', alignItems:'center', gap:'4px', fontSize:'11px', color: d.is_online ? 'var(--sem-success)' : 'var(--fg-disabled)', fontWeight: 600 }">
@@ -93,6 +93,8 @@
         </tbody>
       </table>
     </div>
+
+    <Pagination :page="safePage" :total-pages="totalPages" :total="filtered.length" :page-size="fit.count" @page="page = $event"/>
     </div>
 
     <BulkBar
@@ -118,7 +120,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, reactive } from 'vue'
+import { ref, computed, watch, onMounted, reactive } from 'vue'
 import { useRouter } from 'vue-router'
 import { useDevicesStore } from '../stores/devices'
 import BindDeviceModal from '../components/devices/BindDeviceModal.vue'
@@ -127,6 +129,8 @@ import BaseInput from '../components/ui/BaseInput.vue'
 import BaseCheckbox from '../components/ui/BaseCheckbox.vue'
 import BulkBar from '../components/ui/BulkBar.vue'
 import TabStrip from '../components/ui/TabStrip.vue'
+import Pagination from '../components/ui/Pagination.vue'
+import { useFitRows } from '../composables/useFitRows'
 import EmptyState from '../components/ui/EmptyState.vue'
 import JbConfirm from '../components/ui/JbConfirm.vue'
 import AppIcon from '../components/ui/AppIcon.vue'
@@ -206,6 +210,14 @@ const filtered = computed(() => {
   return rows
 })
 
+const tableWrap = ref(null)
+const fit = useFitRows(tableWrap)
+const page = ref(1)
+const totalPages = computed(() => Math.max(1, Math.ceil(filtered.value.length / fit.count)))
+const safePage = computed(() => Math.min(page.value, totalPages.value))
+const pageRows = computed(() => filtered.value.slice((safePage.value - 1) * fit.count, safePage.value * fit.count))
+watch([q, filter], () => { page.value = 1 })
+
 const actionBtnStyle = {
   width: '22px',
   height: '22px',
@@ -270,6 +282,11 @@ async function doDelete() {
     emitToast({ text: 'Не удалось отвязать', kind: 'error' })
   }
   pendingDelete.value = null
+}
+
+async function refresh() {
+  await store.fetchDevices()
+  emitToast(store.error ? { text: 'Не удалось обновить список', kind: 'error' } : { text: 'Список обновлён' })
 }
 
 onMounted(() => {

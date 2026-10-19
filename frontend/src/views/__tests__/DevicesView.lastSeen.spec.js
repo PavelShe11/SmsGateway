@@ -36,6 +36,7 @@ describe('DevicesView — колонка «Было в сети»', () => {
     setActivePinia(createPinia())
     // Node 26 подменяет localStorage своим, без файла он нерабочий.
     vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   })
 
   it('online — «Сейчас», offline — дата и время', async () => {

@@ -1,6 +1,6 @@
 <template>
-  <div ref="wrapEl" style="flex:1;background:var(--bg-card);border:1px solid var(--border-sub);border-radius:10px;overflow:hidden">
-    <table v-if="recentSms.length" style="width:100%;border-collapse:collapse;font-family:inherit;font-size:12px">
+  <div ref="wrapEl" style="flex:1;min-height:220px;background:var(--bg-card);border:1px solid var(--border-sub);border-radius:10px;overflow-x:auto;overflow-y:hidden">
+    <table v-if="recentSms.length" :class="['az-fit', { 'az-full': fit.full(visibleSms.length) }]" :style="{ '--row-h': fit.rowH + 'px' }" style="width:100%;border-collapse:collapse;font-family:inherit;font-size:12px">
       <thead>
         <tr style="background:var(--bg-gutter)">
           <th :style="thStyle">time</th>
@@ -27,7 +27,7 @@
             </span>
           </td>
           <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '12px', color: 'var(--fg)', whiteSpace: 'nowrap' }">{{ r.correspondent_phone_number }}</td>
-          <td :style="{ ...tdStyle, color: 'var(--fg-muted)', maxWidth: '240px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }">{{ r.message }}</td>
+          <td class="az-flex" :style="{ ...tdStyle, color: 'var(--fg-muted)' }">{{ r.message }}</td>
         </tr>
       </tbody>
     </table>
@@ -36,7 +36,8 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
+import { ref, computed } from 'vue'
+import { useFitRows } from '../../composables/useFitRows'
 import { STATUS_META } from '../../tokens'
 import AppIcon from '../ui/AppIcon.vue'
 import EmptyState from '../ui/EmptyState.vue'
@@ -46,38 +47,9 @@ const props = defineProps({ recentSms: { type: Array, required: true } })
 
 const hovered = ref(null)
 
-// Строк не всегда хватает на всю высоту панели, а обрезанная по overflow:hidden
-// последняя строка выглядит ещё хуже — поэтому рендерим всё, замеряем реальное
-// переполнение (scrollHeight > clientHeight) и убираем по одной строке, пока
-// не перестанет переполняться. Эмпирически, а не по формуле — метрики шрифта
-// и border-collapse в разных колонках предсказать точнее не выйдет.
 const wrapEl = ref(null)
-const visibleCount = ref(props.recentSms.length)
-const visibleSms = computed(() => props.recentSms.slice(0, visibleCount.value))
-
-let ro
-let recalcScheduled = false
-async function recalc() {
-  if (recalcScheduled) return
-  recalcScheduled = true
-  const wrap = wrapEl.value
-  visibleCount.value = props.recentSms.length
-  await nextTick()
-  while (wrap && visibleCount.value > 0 && wrap.scrollHeight > wrap.clientHeight) {
-    visibleCount.value--
-    await nextTick()
-  }
-  recalcScheduled = false
-}
-
-onMounted(() => {
-  recalc()
-  ro = new ResizeObserver(recalc)
-  ro.observe(wrapEl.value)
-})
-onBeforeUnmount(() => ro?.disconnect())
-watch(() => props.recentSms, recalc)
-
+const fit = useFitRows(wrapEl)
+const visibleSms = computed(() => props.recentSms.slice(0, fit.count))
 
 function formatTime(ts) {
   if (!ts) return '—'

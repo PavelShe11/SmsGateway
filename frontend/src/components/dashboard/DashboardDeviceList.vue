@@ -1,12 +1,14 @@
 <template>
-  <div style="flex:1;background:var(--bg-card);border:1px solid var(--border-sub);border-radius:10px;overflow:auto">
-    <template v-if="devices.length">
-      <div v-for="d in devices" :key="d.device_id"
+  <div ref="wrapEl" style="flex:1;min-height:220px;background:var(--bg-card);border:1px solid var(--border-sub);border-radius:10px;overflow:hidden">
+    <div v-if="devices.length" style="height:100%;display:flex;flex-direction:column">
+      <div v-for="(d, i) in visible" :key="d.device_id"
         @click="$router.push(`/devices/${d.device_id}`)"
         @mouseenter="hovered = d.device_id" @mouseleave="hovered = null"
         :style="{
-          padding: '10px 14px',
-          borderBottom: '1px solid var(--border-sub)',
+          height: fit.rowH + 'px', padding: '0 14px', flexShrink: 0,
+          // заполненный список добирает остаток высоты поровну, как таблица с .az-full
+          flexGrow: fit.full(visible.length) ? 1 : 0,
+          borderBottom: fit.full(visible.length) && i === visible.length - 1 ? 'none' : '1px solid var(--border-sub)',
           background: hovered === d.device_id ? 'var(--row-hover)' : 'transparent',
           cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '10px',
           transition: 'background 80ms',
@@ -26,16 +28,21 @@
           {{ d.is_online && d.battery != null ? `${d.battery}%` : '—' }}
         </span>
       </div>
-    </template>
+    </div>
     <EmptyState v-else text="// no devices bound" hint="Connect a device from the Devices tab."/>
   </div>
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import EmptyState from '../ui/EmptyState.vue'
+import { useFitRows } from '../../composables/useFitRows'
 
-defineProps({ devices: { type: Array, required: true } })
+const props = defineProps({ devices: { type: Array, required: true } })
+
+const wrapEl = ref(null)
+const fit = useFitRows(wrapEl, { min: 52, max: 64 })
+const visible = computed(() => props.devices.slice(0, fit.count))
 
 const hovered = ref(null)
 

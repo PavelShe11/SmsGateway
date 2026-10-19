@@ -44,18 +44,18 @@
       <BaseSelect v-model="dirFilter" :options="dirOptions"/>
       <BaseSelect v-model="deviceFilter" :options="deviceFilterOptions"/>
       <span class="hide-mobile" style="flex:1"/>
-      <BaseButton variant="secondary" icon="refresh" hotkey="sms.refresh" @click="sms.fetchSms()">Обновить</BaseButton>
+      <BaseButton variant="secondary" icon="refresh" hotkey="sms.refresh" @click="refresh">Обновить</BaseButton>
     </div>
 
     <!-- Tabs -->
     <TabStrip v-model="statusTab" :tabs="statusTabs"/>
 
     <!-- Table -->
-    <div ref="tableContainer" style="flex:1;min-height:0;overflow:auto;background:var(--bg-editor)">
+    <div ref="tableContainer" style="flex:1;min-height:0;overflow-x:auto;overflow-y:hidden;background:var(--bg-editor)">
       <EmptyState v-if="!sms.smsList.length"
         text="// нет сообщений по этим фильтрам"
         hint="Попробуйте сбросить поиск или фильтр по статусу."/>
-      <table v-else style="min-width:100%;border-collapse:collapse;font-family:inherit;font-size:13px">
+      <table v-else :class="['az-fit', { 'az-full': fit.full(sms.smsList.length) }]" :style="{ '--row-h': fit.rowH + 'px' }" style="min-width:100%;border-collapse:collapse;font-family:inherit;font-size:13px">
         <thead>
           <tr style="background:var(--bg-gutter);position:sticky;top:0;z-index:1">
             <th :style="{ ...thStyle, width: '32px', paddingRight: 0 }">
@@ -95,7 +95,7 @@
               <StatusChip :status="r.status" size="sm"/>
             </td>
             <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '12px', color: 'var(--fg)', whiteSpace: 'nowrap' }">{{ r.correspondent_phone_number }}</td>
-            <td :style="{ ...tdStyle, color: 'var(--fg-muted)', maxWidth: '360px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }">{{ r.message }}</td>
+            <td class="az-flex" :style="{ ...tdStyle, color: 'var(--fg-muted)' }">{{ r.message }}</td>
             <td :style="tdStyle">
               <button v-if="deviceId(r)" :style="deviceLinkStyle" @click.stop="$router.push('/devices/' + deviceId(r))">{{ deviceName(r) || deviceId(r).slice(0, 8) }}</button>
             </td>
@@ -206,13 +206,14 @@
 </style>
 
 <script setup>
-import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useEscLayer } from '../composables/hotkeys'
 import KeyHint from '../components/hotkeys/KeyHint.vue'
 import { useSmsStore } from '../stores/sms'
 import { useDevicesStore } from '../stores/devices'
 import { useServerEvents } from '../composables/useServerEvents'
+import { useFitRows } from '../composables/useFitRows'
 import StatusChip from '../components/ui/StatusChip.vue'
 import BaseButton from '../components/ui/BaseButton.vue'
 import BaseInput from '../components/ui/BaseInput.vue'
@@ -232,51 +233,16 @@ const { on } = useServerEvents()
 let unsubscribe = []
 
 const tableContainer = ref(null)
-let ro = null
-let recalcInFlight = false
+const fit = useFitRows(tableContainer)
 
-// Формула по замеру шапки/строки — только грубая первая прикидка (нужна,
-// когда в DOM ещё нет ни одной реальной строки для замера, на самой первой
-// загрузке). border-collapse, иконки и моно-шрифт всё равно её собьют — после
-// каждого реального рендера проверяем факт (scrollHeight) и тянем/убираем
-// page_size на 1 запросом, пока не сойдётся: как на дашборде, только тут
-// строки постранично тянутся с сервера, а не режутся на клиенте, поэтому
-// сходимся циклом из реальных фетчей, а не за один клиентский проход.
-async function recalcPageSize() {
-  if (recalcInFlight || !tableContainer.value) return
-  recalcInFlight = true
-  try {
-    const el = tableContainer.value
-
-    if (sms.smsList.length === 0) {
-      const headEl = el.querySelector('thead tr')
-      const headH = headEl ? headEl.getBoundingClientRect().height : 30
-      sms.pagination.page_size = Math.max(5, Math.floor((el.getBoundingClientRect().height - headH) / 44))
-      sms.pagination.page = 1
-      await sms.fetchSms()
-      await nextTick()
-    }
-
-    for (let i = 0; i < 20; i++) {
-      if (el.scrollHeight > el.clientHeight && sms.pagination.page_size > 5) {
-        sms.pagination.page_size -= 1
-        await sms.fetchSms()
-        await nextTick()
-        continue
-      }
-      const rowH = el.querySelector('tbody tr')?.getBoundingClientRect().height
-      if (rowH && el.clientHeight - el.scrollHeight >= rowH) {
-        sms.pagination.page_size += 1
-        await sms.fetchSms()
-        await nextTick()
-        continue
-      }
-      break
-    }
-  } finally {
-    recalcInFlight = false
-  }
+// Страница — столько SMS, сколько влезает; при ресайзе первая строка страницы остаётся на экране.
+function fitPageSize(n) {
+  const p = sms.pagination
+  p.page = Math.floor((p.page - 1) * p.page_size / n) + 1
+  p.page_size = n
+  sms.fetchSms()
 }
+watch(() => fit.count, n => { if (n !== sms.pagination.page_size) fitPageSize(n) })
 
 const phoneNumber = ref('')
 const messageText = ref('')
@@ -336,6 +302,11 @@ const bulkActions = computed(() => {
   out.push({ label: 'Удалить', icon: 'trash', danger: true, onClick: () => bulkDelete() })
   return out
 })
+
+async function refresh() {
+  await sms.fetchSms()
+  emitToast(sms.error ? { text: 'Не удалось обновить список', kind: 'error' } : { text: 'Список обновлён' })
+}
 
 async function bulkCancel() {
   const ids = [...selected.value]
@@ -540,15 +511,12 @@ watch(deviceFilter, (val) => {
 
 onMounted(() => {
   if (!devicesStore.devices.length) devicesStore.fetchDevices()
-  ro = new ResizeObserver(recalcPageSize)
-  ro.observe(tableContainer.value)
-  recalcPageSize()
+  fitPageSize(fit.count)
 
   unsubscribe.push(on('sms', () => sms.fetchSms()))
 })
 
 onUnmounted(() => {
-  ro?.disconnect()
   unsubscribe.forEach(off => off())
   unsubscribe = []
 })

@@ -15,7 +15,7 @@
 
     <Teleport to="#az-topbar-extra">
       <template v-if="!actionsCompact">
-        <BaseButton variant="secondary" icon="refresh" hotkey="device.refresh" @click="load()">Обновить</BaseButton>
+        <BaseButton variant="secondary" icon="refresh" hotkey="device.refresh" @click="refresh">Обновить</BaseButton>
       </template>
       <template v-else>
         <div ref="overflowBtnEl" data-overflow-root style="display:inline-flex;flex-shrink:0">
@@ -28,7 +28,7 @@
         </div>
         <Teleport to="body">
           <div v-if="overflowOpen" data-overflow-root :style="overflowMenuStyle">
-            <div @click="load(); overflowOpen=false"
+            <div @click="refresh(); overflowOpen=false"
               style="height:36px;padding:0 14px;display:flex;align-items:center;gap:10px;cursor:pointer;font-size:13px;color:var(--fg);transition:background 80ms"
               @mouseenter="e=>e.currentTarget.style.background='var(--row-hover)'"
               @mouseleave="e=>e.currentTarget.style.background='transparent'">
@@ -376,7 +376,7 @@ defineExpose({ queueCapacity, onQueueCapInput, commitQueueCap, deviceWeight, onW
 const topbarW = inject('topbarW', ref(1000))
 const actionsCompact = computed(() => topbarW.value < 500)
 // В компактном режиме кнопки «Обновить» нет (она в меню «⋮») — клавиша работает и без неё.
-useHotkey('device.refresh', () => load(), { enabled: actionsCompact })
+useHotkey('device.refresh', () => refresh(), { enabled: actionsCompact })
 
 const overflowOpen  = ref(false)
 const overflowBtnEl = ref(null)
@@ -405,9 +405,15 @@ async function load() {
   try {
     d.value = await getDevice(deviceId.value)
     store.syncDevice(d.value)
+    return true
   } catch (e) {
     router.push('/devices')
   }
+}
+
+// При сбое load уводит на список устройств — тост нужен только об успехе.
+async function refresh() {
+  if (await load()) emitToast({ text: 'Данные обновлены' })
 }
 
 const simOptions = computed(() => {
