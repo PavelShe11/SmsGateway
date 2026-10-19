@@ -1,12 +1,12 @@
 <template>
-  <div style="flex:1;display:flex;flex-direction:column;background:#191919;color:#FFFFFF;min-height:0">
+  <div style="flex:1;display:flex;flex-direction:column;background:var(--bg-page);color:var(--fg);min-height:0">
     <div style="flex:1;overflow:auto;padding:20px;display:flex;flex-direction:column;gap:16px">
 
-      <div v-if="loading" style="font-size:13px;color:#666666">Загрузка...</div>
+      <div v-if="loading" style="font-size:13px;color:var(--fg-muted)">Загрузка...</div>
 
       <div v-else>
         <SectionHead italic="стратегия">Отвязка устройств и SIM</SectionHead>
-        <div style="font-size:13px;color:#666666;line-height:1.55;margin-bottom:14px">
+        <div style="font-size:13px;color:var(--fg-muted);line-height:1.55;margin-bottom:14px">
           Что делать с ещё не отправленными (pending) SMS, когда устройство отвязывается от аккаунта
           или SIM физически покидает его (переезжает на другое устройство/аккаунт). Одна стратегия
           применяется и к устройствам, и к SIM.
@@ -19,18 +19,18 @@
             @click="handleSelect(s.id)"
             :style="strategyCardStyle(strategy === s.id)"
           >
-            <AppIcon :name="s.icon" :size="18" :color="strategy === s.id ? '#FF6400' : '#666666'"/>
+            <AppIcon :name="s.icon" :size="18" :color="strategy === s.id ? '#FF6400' : 'var(--fg-muted)'"/>
             <div>
               <div :style="{ fontFamily: '\'JetBrains Mono\', monospace', fontSize:'13px', fontWeight:700, color: strategy === s.id ? '#FF6400' : '#FFFFFF', marginBottom:'5px' }">{{ s.label }}</div>
-              <div style="font-size:12px;color:#666666;line-height:1.55;text-align:left">{{ s.desc }}</div>
+              <div style="font-size:12px;color:var(--fg-muted);line-height:1.55;text-align:left">{{ s.desc }}</div>
             </div>
           </button>
         </div>
 
-        <div v-if="strategy === 'hold'" style="display:flex;align-items:flex-start;gap:12px;padding:14px 0;border-top:1px solid #242424;margin-top:14px;flex-wrap:wrap">
+        <div v-if="strategy === 'hold'" style="display:flex;align-items:flex-start;gap:12px;padding:14px 0;border-top:1px solid var(--border-sub);margin-top:14px;flex-wrap:wrap">
           <div style="flex:1 1 160px">
-            <div style="font-size:13px;font-weight:600;color:#FFFFFF">Деградировать до Reassign</div>
-            <div style="font-size:12px;color:#666666;margin-top:2px">Если устройство/SIM закрепится за другим аккаунтом — уйти через любое доступное вместо бессрочного ожидания.</div>
+            <div style="font-size:13px;font-weight:600;color:var(--fg)">Деградировать до Reassign</div>
+            <div style="font-size:12px;color:var(--fg-muted);margin-top:2px">Если устройство/SIM закрепится за другим аккаунтом — уйти через любое доступное вместо бессрочного ожидания.</div>
           </div>
           <BaseToggle :modelValue="holdDegrade" :disabled="savingHoldDegrade" @update:modelValue="handleHoldDegradeToggle"/>
         </div>
@@ -111,8 +111,8 @@ function strategyCardStyle(active) {
     cursor: 'pointer',
     textAlign: 'left',
     fontFamily: 'inherit',
-    background: active ? 'rgba(255,100,0,0.09)' : '#202020',
-    border: `1.5px solid ${active ? '#FF6400' : '#242424'}`,
+    background: active ? 'rgba(255,100,0,0.09)' : 'var(--bg-card)',
+    border: `1.5px solid ${active ? '#FF6400' : 'var(--row-hover)'}`,
     display: 'flex',
     flexDirection: 'column',
     gap: '10px',

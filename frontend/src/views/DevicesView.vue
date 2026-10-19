@@ -1,31 +1,26 @@
 <template>
-  <div style="flex:1;display:flex;flex-direction:column;background:#191919;color:#FFFFFF;min-height:0">
+  <div class="az-page" style="flex:1;display:flex;flex-direction:column;background:var(--bg-page);color:var(--fg);min-height:0">
 
-    <!-- Header -->
-    <div style="padding:10px 16px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #242424">
-      <div style="font-size:11px;font-weight:700;color:#666666;text-transform:uppercase;letter-spacing:0.06em">устройства</div>
-      <BaseButton variant="primary" icon="plus" @click="showModal = true">Подключить</BaseButton>
-    </div>
-
+    <div class="az-table-card">
     <!-- Toolbar -->
-    <div class="az-filter-row" style="padding:8px 16px;border-bottom:1px solid #242424;display:flex;gap:8px;align-items:center">
+    <div class="az-filter-row" style="padding:10px 16px;border-bottom:1px solid var(--border-sub);display:flex;gap:8px;align-items:center">
       <BaseInput v-model="q" icon="search" placeholder="Поиск по имени или ID..." :style="{ width: '280px' }"/>
       <span class="hide-mobile" style="flex:1"/>
-      <AutoRefreshControl v-if="degraded" storageKey="devices" @refresh="store.fetchDevices()"/>
-      <BaseButton variant="secondary" icon="refresh" @click="store.fetchDevices()">Обновить</BaseButton>
+      <BaseButton variant="secondary" icon="refresh" hotkey="devices.refresh" @click="store.fetchDevices()">Обновить</BaseButton>
+      <BaseButton variant="primary" icon="plus" hotkey="devices.connect" @click="showModal = true">Подключить</BaseButton>
     </div>
 
     <TabStrip v-model="filter" :tabs="tabs"/>
 
     <!-- Table -->
-    <div style="flex:1;min-height:0;overflow:auto;background:#161616">
+    <div style="flex:1;min-height:0;overflow:auto;background:var(--bg-editor)">
       <EmptyState v-if="filtered.length === 0"
         :has-data="store.devices.length > 0"
         text="// устройств не найдено"
         hint="Попробуйте другой фильтр или подключите новое устройство."/>
       <table v-else style="min-width:100%;border-collapse:collapse;font-family:inherit;font-size:12px">
         <thead>
-          <tr style="background:#141414;position:sticky;top:0;z-index:1">
+          <tr style="background:var(--bg-gutter);position:sticky;top:0;z-index:1">
             <th :style="{ ...thStyle, width: '32px', paddingRight: 0 }">
               <BaseCheckbox
                 :checked="selected.size === filtered.length && filtered.length > 0"
@@ -46,22 +41,22 @@
         </thead>
         <tbody>
           <tr v-if="store.loading && !store.devices.length">
-            <td colspan="10" style="padding:24px;text-align:center;color:#666666;font-family:'JetBrains Mono',monospace">// загрузка...</td>
+            <td colspan="10" style="padding:24px;text-align:center;color:var(--fg-muted);font-family:'JetBrains Mono',monospace">// загрузка...</td>
           </tr>
           <tr v-for="d in filtered" :key="d.device_id"
             @click="onRowClick(d)"
             @mouseenter="hovered = d.device_id" @mouseleave="hovered = null"
-            :style="{ background: selected.has(d.device_id) ? 'rgba(255,100,0,0.07)' : (hovered === d.device_id ? '#242424' : 'transparent'), cursor: 'pointer' }">
+            :style="{ background: selected.has(d.device_id) ? 'rgba(255,100,0,0.07)' : (hovered === d.device_id ? 'var(--row-hover)' : 'transparent'), cursor: 'pointer' }">
             <td :style="{ ...tdStyle, width: '32px', paddingRight: 0 }">
               <BaseCheckbox :checked="selected.has(d.device_id)" @click="toggleSel(d.device_id)"/>
             </td>
-            <td :style="tdStyle"><span style="color:#FFFFFF;font-weight:500">{{ d.name }}</span></td>
-            <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px', color: '#666666' }">{{ d.short_id }}</td>
+            <td :style="tdStyle"><span style="color:var(--fg);font-weight:500">{{ d.name }}</span></td>
+            <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px', color: 'var(--fg-muted)' }">{{ d.short_id }}</td>
             <td :style="tdStyle">
-              <span :style="{ display:'inline-flex', alignItems:'center', gap:'4px', fontSize:'11px', color: d.is_online ? '#3ECF6A' : '#3A3A3A', fontWeight: 600 }">
-                <span :style="{ width:'6px', height:'6px', borderRadius:'50%', background: d.is_online ? '#3ECF6A' : '#3A3A3A' }"/>
+              <span :style="{ display:'inline-flex', alignItems:'center', gap:'4px', fontSize:'11px', color: d.is_online ? 'var(--sem-success)' : 'var(--fg-disabled)', fontWeight: 600 }">
+                <span :style="{ width:'6px', height:'6px', borderRadius:'50%', background: d.is_online ? 'var(--sem-success)' : 'var(--fg-disabled)' }"/>
                 {{ d.is_online ? 'online' : 'offline' }}
-                <span v-if="!d.is_active" style="margin-left:6px;color:#F59E0B">· неакт.</span>
+                <span v-if="!d.is_active" style="margin-left:6px;color:var(--sem-warning)">· неакт.</span>
               </span>
             </td>
             <td :style="tdStyle">
@@ -71,25 +66,25 @@
                   {{ d.battery }}%
                 </span>
               </template>
-              <span v-else style="color:#3A3A3A">—</span>
+              <span v-else style="color:var(--fg-disabled)">—</span>
             </td>
-            <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '12px', color: d.is_online && d.queue > 0 ? '#FF6400' : '#666666' }">
+            <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '12px', color: d.is_online && d.queue > 0 ? '#FF6400' : 'var(--fg-muted)' }">
               {{ d.is_online ? d.queue : '—' }}
             </td>
             <td v-if="isWeightedRR" :style="tdStyle">
               <span style="display:inline-flex;align-items:center;gap:5px">
-                <AppIcon name="layers" :size="12" color="#666666"/>
-                <span style="font-family:'JetBrains Mono',monospace;font-size:12px;color:#FFFFFF">{{ weightOf(d) }}</span>
+                <AppIcon name="layers" :size="12" color="var(--fg-muted)"/>
+                <span style="font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--fg)">{{ weightOf(d) }}</span>
               </span>
             </td>
-            <td :style="{ ...tdStyle, fontSize: '12px', color: '#666666' }">{{ simListText(d) }}</td>
-            <td :style="{ ...tdStyle, fontSize: '11px', color: '#666666' }">{{ formatLastSeen(d.last_online_date, d.is_online) }}</td>
+            <td :style="{ ...tdStyle, fontSize: '12px', color: 'var(--fg-muted)' }">{{ simListText(d) }}</td>
+            <td :style="{ ...tdStyle, fontSize: '11px', color: 'var(--fg-muted)' }">{{ formatLastSeen(d.last_online_date, d.is_online) }}</td>
             <td :style="tdStyle">
               <div style="display:flex;gap:2px" :style="{ opacity: hovered === d.device_id ? 1 : 0, transition: 'opacity 80ms' }">
                 <button @click.stop="toggleActive(d)" :title="d.is_active ? 'Деактивировать' : 'Активировать'" :style="actionBtnStyle">
                   <AppIcon :name="d.is_active ? 'pause' : 'play'" :size="12" color="currentColor"/>
                 </button>
-                <button @click.stop="confirmRemove(d)" title="Отвязать" :style="{ ...actionBtnStyle, color: '#E84040' }">
+                <button @click.stop="confirmRemove(d)" title="Отвязать" :style="{ ...actionBtnStyle, color: 'var(--sem-error)' }">
                   <AppIcon name="unlink" :size="12" color="currentColor"/>
                 </button>
               </div>
@@ -97,6 +92,7 @@
           </tr>
         </tbody>
       </table>
+    </div>
     </div>
 
     <BulkBar
@@ -122,10 +118,9 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted, reactive } from 'vue'
+import { ref, computed, onMounted, reactive } from 'vue'
 import { useRouter } from 'vue-router'
 import { useDevicesStore } from '../stores/devices'
-import { useServerEvents } from '../composables/useServerEvents'
 import BindDeviceModal from '../components/devices/BindDeviceModal.vue'
 import BaseButton from '../components/ui/BaseButton.vue'
 import BaseInput from '../components/ui/BaseInput.vue'
@@ -135,14 +130,12 @@ import TabStrip from '../components/ui/TabStrip.vue'
 import EmptyState from '../components/ui/EmptyState.vue'
 import JbConfirm from '../components/ui/JbConfirm.vue'
 import AppIcon from '../components/ui/AppIcon.vue'
-import AutoRefreshControl from '../components/ui/AutoRefreshControl.vue'
 import { emitToast } from '../composables/useToast'
+import { thStyle, tdStyle } from '../components/ui/tableStyles'
 
 const store = useDevicesStore()
 const router = useRouter()
 const showModal = ref(false)
-const { on, degraded } = useServerEvents()
-let unsubscribe = []
 
 const balancerStrategy = ref(localStorage.getItem('balancer.strategy') || 'random')
 const balancerWeights  = ref({})
@@ -213,26 +206,6 @@ const filtered = computed(() => {
   return rows
 })
 
-const thStyle = {
-  textAlign: 'left',
-  padding: '6px 12px',
-  height: '26px',
-  fontSize: '10px',
-  fontWeight: 600,
-  color: '#666666',
-  textTransform: 'uppercase',
-  letterSpacing: '0.06em',
-  borderBottom: '1px solid #242424',
-  whiteSpace: 'nowrap',
-}
-
-const tdStyle = {
-  padding: '6px 12px',
-  borderBottom: '1px solid #242424',
-  color: '#FFFFFF',
-  height: '28px',
-}
-
 const actionBtnStyle = {
   width: '22px',
   height: '22px',
@@ -241,23 +214,23 @@ const actionBtnStyle = {
   border: 'none',
   background: 'transparent',
   cursor: 'pointer',
-  color: '#666666',
+  color: 'var(--fg-muted)',
   display: 'inline-flex',
   alignItems: 'center',
   justifyContent: 'center',
 }
 
 function stripColor(d) {
-  if (!d.is_online) return '#3A3A3A'
-  if (!d.is_active) return '#F59E0B'
-  return '#3ECF6A'
+  if (!d.is_online) return 'var(--fg-disabled)'
+  if (!d.is_active) return 'var(--sem-warning)'
+  return 'var(--sem-success)'
 }
 
 function batteryColor(b) {
-  if (b == null) return '#666666'
-  if (b <= 20) return '#E84040'
-  if (b <= 40) return '#F59E0B'
-  return '#3ECF6A'
+  if (b == null) return 'var(--fg-muted)'
+  if (b <= 20) return 'var(--sem-error)'
+  if (b <= 40) return 'var(--sem-warning)'
+  return 'var(--sem-success)'
 }
 
 function simListText(d) {
@@ -303,11 +276,5 @@ onMounted(() => {
   store.fetchDevices()
   try { balancerWeights.value = JSON.parse(localStorage.getItem('balancer.weights') || '{}') } catch {}
 
-  unsubscribe.push(on('device', () => store.fetchDevices()))
-})
-
-onUnmounted(() => {
-  unsubscribe.forEach(off => off())
-  unsubscribe = []
 })
 </script>

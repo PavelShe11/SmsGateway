@@ -120,11 +120,11 @@ describe('BalancingScreen — балансировка (API вместо localSt
     await flush()
 
     wrapper.vm.onWeightInput('dev-1', '500')
-    await wrapper.vm.commitWeight(devicesFixture[0])
+    await wrapper.vm.saveWeights()
     expect(updateDevice).toHaveBeenCalledWith('dev-1', { balancer_weight: 100 })
 
     wrapper.vm.onWeightInput('dev-1', '-5')
-    await wrapper.vm.commitWeight(devicesFixture[0])
+    await wrapper.vm.saveWeights()
     expect(updateDevice).toHaveBeenCalledWith('dev-1', { balancer_weight: 1 })
   })
 
@@ -137,7 +137,7 @@ describe('BalancingScreen — балансировка (API вместо localSt
     const wrapper = mountScreen()
     await flush()
     wrapper.vm.onWeightInput('dev-1', '7')
-    const pending = wrapper.vm.commitWeight(devicesFixture[0])
+    const pending = wrapper.vm.saveWeights()
 
     expect(wrapper.emitted('weights-changed')).toHaveLength(1)
     release()
@@ -151,7 +151,7 @@ describe('BalancingScreen — балансировка (API вместо localSt
     const wrapper = mountScreen()
     await flush()
     wrapper.vm.onWeightInput('dev-2', '9')
-    await wrapper.vm.commitWeight(devicesFixture[1])
+    await wrapper.vm.saveWeights()
 
     expect(wrapper.emitted('weights-changed')).toEqual([[], [false]])
   })
@@ -170,7 +170,7 @@ describe('BalancingScreen — балансировка (API вместо localSt
 
   // is_active/queue_capacity этот экран не редактирует, но обязан провезти их
   // нетронутыми — PATCH принимает слепок только целиком.
-  it('сохраняет вес по умолчанию по blur, не трогая остальной слепок', async () => {
+  it('сохраняет вес по умолчанию кнопкой, не трогая остальной слепок', async () => {
     getUserSettings.mockResolvedValueOnce({
       data: { balancer_strategy: 'least_loaded', device_defaults: { is_active: false, queue_capacity: 50, balancer_weight: 1 } },
     })
@@ -178,7 +178,7 @@ describe('BalancingScreen — балансировка (API вместо localSt
     await flush()
 
     wrapper.vm.onDefaultWeightInput('9')
-    await wrapper.vm.commitDefaultWeight()
+    await wrapper.vm.saveWeights()
 
     expect(updateDeviceDefaults).toHaveBeenCalledWith({ is_active: false, queue_capacity: 50, balancer_weight: 9 })
   })
@@ -188,12 +188,40 @@ describe('BalancingScreen — балансировка (API вместо localSt
     await flush()
 
     wrapper.vm.onDefaultWeightInput('500')
-    await wrapper.vm.commitDefaultWeight()
+    await wrapper.vm.saveWeights()
     expect(updateDeviceDefaults).toHaveBeenCalledWith(expect.objectContaining({ balancer_weight: 100 }))
 
     wrapper.vm.onDefaultWeightInput('-5')
-    await wrapper.vm.commitDefaultWeight()
+    await wrapper.vm.saveWeights()
     expect(updateDeviceDefaults).toHaveBeenCalledWith(expect.objectContaining({ balancer_weight: 1 }))
+  })
+
+  // Правка веса — только черновик: на сервер уходит по кнопке, а не по blur/вводу.
+  it('до нажатия «Сохранить веса» ничего не отправляется, кнопка заблокирована без правок', async () => {
+    const wrapper = mountScreen()
+    await flush()
+    expect(wrapper.vm.weightsDirty).toBe(false)
+
+    wrapper.vm.onWeightInput('dev-1', '9')
+    wrapper.vm.onDefaultWeightInput('4')
+    expect(wrapper.vm.weightsDirty).toBe(true)
+    expect(updateDevice).not.toHaveBeenCalled()
+    expect(updateDeviceDefaults).not.toHaveBeenCalled()
+
+    await wrapper.vm.saveWeights()
+    expect(updateDevice).toHaveBeenCalledTimes(1)
+    expect(updateDeviceDefaults).toHaveBeenCalledTimes(1)
+  })
+
+  it('отправляются только изменённые веса', async () => {
+    const wrapper = mountScreen()
+    await flush()
+    wrapper.vm.onWeightInput('dev-1', '5')   // как на сервере
+    wrapper.vm.onWeightInput('dev-2', '3')
+    await wrapper.vm.saveWeights()
+
+    expect(updateDevice).toHaveBeenCalledTimes(1)
+    expect(updateDevice).toHaveBeenCalledWith('dev-2', { balancer_weight: 3 })
   })
 
   it('откатывает вес по умолчанию, если PATCH упал', async () => {
@@ -202,7 +230,7 @@ describe('BalancingScreen — балансировка (API вместо localSt
     const wrapper = mountScreen()
     await flush()
     wrapper.vm.onDefaultWeightInput('42')
-    await wrapper.vm.commitDefaultWeight()
+    await wrapper.vm.saveWeights()
 
     expect(wrapper.vm.deviceDefaults.balancer_weight).toBe(1)
     expect(wrapper.emitted('defaults-changed')).toEqual([[], [false]])

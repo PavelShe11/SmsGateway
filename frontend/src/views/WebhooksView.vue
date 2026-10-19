@@ -1,65 +1,74 @@
 <template>
-  <div style="flex:1;display:flex;flex-direction:column;background:#191919;color:#FFFFFF;min-height:0">
+  <div class="az-page" style="flex:1;display:flex;flex-direction:column;background:var(--bg-page);color:var(--fg);min-height:0">
 
-    <!-- Header -->
-    <div style="padding:10px 16px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #242424">
-      <div>
-        <div style="font-size:11px;font-weight:700;color:#666666;text-transform:uppercase;letter-spacing:0.06em">вебхуки</div>
-        <div style="font-size:12px;color:#666666;margin-top:2px">Получайте события SMS Gateway на свой HTTP-эндпоинт.</div>
-      </div>
-      <div style="display:flex;align-items:center;gap:8px">
-        <BaseButton variant="secondary" icon="refresh" @click="store.fetchHooks()">Обновить</BaseButton>
-        <button v-if="!atLimit" @click="creating = true" style="height:30px;padding:0 12px;border-radius:8px;border:1px solid #FFFFFF;background:#FFFFFF;color:#111111;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer">Создать вебхук</button>
-        <span v-else style="font-size:12px;color:#666666">Достигнут лимит</span>
+    <div class="az-page-head">
+      <div style="font-size:13px;color:var(--fg-muted)">События в реальном времени на ваш сервер при изменениях SMS и устройств.</div>
+      <div style="display:flex;align-items:center;gap:10px;flex-shrink:0">
+        <span v-if="atLimit" style="font-size:12px;color:var(--fg-muted);display:inline-flex;align-items:center;gap:5px">
+          <AppIcon name="info" :size="12" color="currentColor"/>Достигнут лимит {{ WEBHOOK_LIMIT }} вебхуков — удалите ненужный
+        </span>
+        <BaseButton variant="secondary" icon="refresh" hotkey="webhooks.refresh" @click="store.fetchHooks()">Обновить</BaseButton>
+        <BaseButton variant="primary" icon="plus" hotkey="webhooks.create" :disabled="atLimit" @click="creating = true">Добавить вебхук</BaseButton>
       </div>
     </div>
 
-    <!-- Table -->
-    <div style="flex:1;overflow:auto;background:#161616">
-      <EmptyState v-if="!store.hooks.length"
-        text="// ещё нет вебхуков"
-        hint="Нажмите «Создать вебхук», чтобы подключить первый эндпоинт."/>
-      <table v-else style="width:100%;border-collapse:collapse;font-family:inherit;font-size:12px">
-        <thead>
-          <tr style="background:#141414;position:sticky;top:0;z-index:1">
-            <th :style="thStyle">URL</th>
-            <th :style="thStyle">СОБЫТИЯ</th>
-            <th :style="thStyle">СТАТУС</th>
-            <th class="hide-mobile" :style="thStyle">ПОСЛЕДНЯЯ ДОСТАВКА</th>
-            <th :style="{ ...thStyle, width: '110px' }"/>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-if="store.loading && !store.hooks.length">
-            <td colspan="5" style="padding:24px;text-align:center;color:#666666;font-family:'JetBrains Mono',monospace">// загрузка...</td>
-          </tr>
-          <tr v-for="w in store.hooks" :key="w.id"
-            @mouseenter="hovered = w.id" @mouseleave="hovered = null"
-            :style="{ background: hovered === w.id ? '#242424' : 'transparent' }">
-            <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '12px', wordBreak: 'break-all' }">{{ w.url }}</td>
-            <td :style="tdStyle">
-              <div style="display:flex;flex-wrap:wrap;gap:4px">
-                <span v-for="e in w.events" :key="e" :style="chipStyle">{{ eventLabel(e) }}</span>
-              </div>
-            </td>
-            <td :style="tdStyle">
-              <span :style="{ display:'inline-flex', alignItems:'center', gap:'4px', fontSize:'11px', color: w.is_active ? '#3ECF6A' : '#3A3A3A', fontWeight:600 }">
-                <span :style="{ width:'6px', height:'6px', borderRadius:'50%', background: w.is_active ? '#3ECF6A' : '#3A3A3A' }"/>
-                {{ w.is_active ? 'активен' : 'на паузе' }}
-              </span>
-            </td>
-            <td class="hide-mobile" :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px', color: '#666666' }">{{ w.last_status_code ?? '—' }} · {{ ago(w.last_attempt_at) }}</td>
-            <td :style="tdStyle">
-              <div style="display:flex;gap:4px">
-                <BaseButton variant="ghost" size="sm" :icon="w.is_active ? 'pause' : 'play'" @click="toggleHook(w)">
-                  {{ w.is_active ? 'Пауза' : 'Включить' }}
-                </BaseButton>
-                <BaseButton variant="ghost" size="sm" icon="trash" @click="pendingDelete = w"/>
-              </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+    <div style="flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:12px">
+      <WebhookHowItWorks/>
+
+      <div style="background:var(--bg-card);border:1px solid var(--border-sub);border-radius:10px;overflow:hidden;flex-shrink:0">
+        <div style="padding:12px 16px;display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--border-sub)">
+          <AppIcon name="webhook" :size="14" color="var(--fg-muted)"/>
+          <span style="font-size:14px;font-weight:800;color:var(--fg);letter-spacing:-0.01em">Ваши вебхуки</span>
+          <span v-if="store.hooks.length" :style="{ marginLeft: 'auto', fontFamily: '\'JetBrains Mono\',monospace', fontSize: '12px', color: atLimit ? 'var(--sem-warning)' : 'var(--fg-muted)' }">{{ store.hooks.length }} / {{ WEBHOOK_LIMIT }}</span>
+        </div>
+        <div style="overflow-x:auto">
+            <EmptyState v-if="!store.hooks.length"
+              text="// ещё нет вебхуков"
+              hint="Нажмите «Создать вебхук», чтобы подключить первый эндпоинт."/>
+            <table v-else style="width:100%;border-collapse:collapse;font-family:inherit;font-size:12px">
+              <thead>
+                <tr style="background:var(--bg-gutter);position:sticky;top:0;z-index:1">
+                  <th :style="thStyle">URL</th>
+                  <th :style="thStyle">СОБЫТИЯ</th>
+                  <th :style="thStyle">СТАТУС</th>
+                  <th class="hide-mobile" :style="thStyle">ПОСЛЕДНЯЯ ДОСТАВКА</th>
+                  <th :style="{ ...thStyle, width: '110px' }"/>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-if="store.loading && !store.hooks.length">
+                  <td colspan="5" style="padding:24px;text-align:center;color:var(--fg-muted);font-family:'JetBrains Mono',monospace">// загрузка...</td>
+                </tr>
+                <tr v-for="w in store.hooks" :key="w.id"
+                  @mouseenter="hovered = w.id" @mouseleave="hovered = null"
+                  :style="{ background: hovered === w.id ? 'var(--row-hover)' : 'transparent' }">
+                  <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '12px', wordBreak: 'break-all' }">{{ w.url }}</td>
+                  <td :style="tdStyle">
+                    <div style="display:flex;flex-wrap:wrap;gap:4px">
+                      <span v-for="e in w.events" :key="e" :style="chipStyle">{{ eventLabel(e) }}</span>
+                    </div>
+                  </td>
+                  <td :style="tdStyle">
+                    <span :style="{ display:'inline-flex', alignItems:'center', gap:'4px', fontSize:'11px', color: w.is_active ? 'var(--sem-success)' : 'var(--fg-disabled)', fontWeight:600 }">
+                      <span :style="{ width:'6px', height:'6px', borderRadius:'50%', background: w.is_active ? 'var(--sem-success)' : 'var(--fg-disabled)' }"/>
+                      {{ w.is_active ? 'активен' : 'на паузе' }}
+                    </span>
+                  </td>
+                  <td class="hide-mobile" :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px', color: 'var(--fg-muted)' }">{{ w.last_status_code ?? '—' }} · {{ ago(w.last_attempt_at) }}</td>
+                  <td :style="tdStyle">
+                    <div style="display:flex;gap:4px">
+                      <BaseButton variant="ghost" size="sm" :icon="w.is_active ? 'pause' : 'play'" @click="toggleHook(w)">
+                        {{ w.is_active ? 'Пауза' : 'Включить' }}
+                      </BaseButton>
+                      <BaseButton variant="ghost" size="sm" icon="trash" @click="pendingDelete = w"/>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+    
+        </div>
+      </div>
     </div>
 
     <JbConfirm
@@ -85,10 +94,13 @@
 import { ref, computed, onMounted } from 'vue'
 import { useWebhooksStore, WEBHOOK_LIMIT, WEBHOOK_EVENTS } from '../stores/webhooks'
 import BaseButton from '../components/ui/BaseButton.vue'
+import AppIcon from '../components/ui/AppIcon.vue'
 import EmptyState from '../components/ui/EmptyState.vue'
 import JbConfirm from '../components/ui/JbConfirm.vue'
+import WebhookHowItWorks from '../components/webhooks/WebhookHowItWorks.vue'
 import WebhookCreateModal from '../components/webhooks/WebhookCreateModal.vue'
 import { emitToast } from '../composables/useToast'
+import { thStyle, tdStyle } from '../components/ui/tableStyles'
 
 const store = useWebhooksStore()
 
@@ -99,33 +111,13 @@ const pendingDelete = ref(null)
 const atLimit = computed(() => store.hooks.length >= WEBHOOK_LIMIT)
 const eventLabel = id => WEBHOOK_EVENTS.find(e => e.id === id)?.label || id
 
-const thStyle = {
-  textAlign: 'left',
-  padding: '6px 12px',
-  height: '26px',
-  fontSize: '10px',
-  fontWeight: 600,
-  color: '#666666',
-  textTransform: 'uppercase',
-  letterSpacing: '0.06em',
-  borderBottom: '1px solid #242424',
-  whiteSpace: 'nowrap',
-}
-
-const tdStyle = {
-  padding: '6px 12px',
-  borderBottom: '1px solid #242424',
-  color: '#FFFFFF',
-  height: '28px',
-}
-
 const chipStyle = {
   display: 'inline-flex',
   alignItems: 'center',
   padding: '2px 8px',
   borderRadius: '999px',
-  background: '#242424',
-  color: '#DCDCDC',
+  background: 'var(--row-hover)',
+  color: 'var(--fg)',
   fontSize: '11px',
   whiteSpace: 'nowrap',
 }

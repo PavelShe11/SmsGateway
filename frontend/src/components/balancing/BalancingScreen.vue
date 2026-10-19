@@ -1,23 +1,28 @@
 <template>
-  <div style="flex:1;display:flex;flex-direction:column;background:#191919;color:#FFFFFF;min-height:0">
+  <div style="flex:1;display:flex;flex-direction:column;background:var(--bg-page);color:var(--fg);min-height:0">
     <div style="flex:1;overflow:auto;padding:20px;display:flex;flex-direction:column;gap:16px">
 
-      <div v-if="loading" style="font-size:13px;color:#666666">Загрузка...</div>
+      <div v-if="loading" style="font-size:13px;color:var(--fg-muted)">Загрузка...</div>
 
       <template v-else>
         <!-- Edge case banners -->
-        <div v-if="noDevs" style="padding:11px 16px;border-radius:10px;background:rgba(232,64,64,0.08);border:1px solid rgba(232,64,64,0.25);display:flex;align-items:center;gap:10px;font-size:13px;color:#E84040">
+        <div v-if="noDevs" style="padding:11px 16px;border-radius:10px;background:rgba(232,64,64,0.08);border:1px solid rgba(232,64,64,0.25);display:flex;align-items:center;gap:10px;font-size:13px;color:var(--sem-error)">
           <AppIcon name="alertTriangle" :size="14" color="currentColor"/>
           <span><strong>Нет онлайн-устройств.</strong> Балансировщик не сможет выбрать устройство для отправки.</span>
         </div>
-        <div v-else-if="singleDev" style="padding:11px 16px;border-radius:10px;background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.25);display:flex;align-items:center;gap:10px;font-size:13px;color:#F59E0B">
+        <div v-else-if="singleDev" style="padding:11px 16px;border-radius:10px;background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.25);display:flex;align-items:center;gap:10px;font-size:13px;color:var(--sem-warning)">
           <AppIcon name="info" :size="14" color="currentColor"/>
           <span>Только одно устройство онлайн — балансировка не имеет эффекта.</span>
         </div>
 
         <!-- Strategy cards -->
         <div>
-          <SectionHead italic="стратегия">Балансировка устройств</SectionHead>
+          <SectionHead italic="стратегия">
+            Балансировка устройств
+            <template #right>
+              <CycleKeys group="opt" :ids="STRATS.map(x => x.id)" :model-value="activeCard" @update:model-value="handleSelect"/>
+            </template>
+          </SectionHead>
           <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px">
             <button
               v-for="s in STRATS"
@@ -27,40 +32,40 @@
               :style="strategyCardStyle(activeCard === s.id)"
             >
               <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px">
-                <AppIcon :name="s.icon" :size="18" :color="activeCard === s.id ? '#FF6400' : '#666666'"/>
-                <span v-if="s.hasState" style="font-size:9px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;padding:2px 7px;border-radius:4px;background:#161616;color:#666666;flex-shrink:0">state</span>
+                <AppIcon :name="s.icon" :size="18" :color="activeCard === s.id ? '#FF6400' : 'var(--fg-muted)'"/>
+                <span v-if="s.hasState" style="font-size:9px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;padding:2px 7px;border-radius:4px;background:var(--bg-editor);color:var(--fg-muted);flex-shrink:0">state</span>
               </div>
               <div>
                 <div :style="{ fontFamily: '\'JetBrains Mono\', monospace', fontSize:'13px', fontWeight:700, color: activeCard === s.id ? '#FF6400' : '#FFFFFF', marginBottom:'5px' }">{{ s.label }}</div>
-                <div style="font-size:12px;color:#666666;line-height:1.55;text-align:left">{{ s.desc }}</div>
+                <div style="font-size:12px;color:var(--fg-muted);line-height:1.55;text-align:left">{{ s.desc }}</div>
               </div>
             </button>
           </div>
         </div>
 
         <!-- Weighted mode: доли одинаковы у обоих режимов, ровность — нет; выбор пользователя. -->
-        <div v-if="showModes" style="background:#202020;border:1px solid #242424;border-radius:10px;padding:16px">
+        <div v-if="showModes" style="background:var(--bg-card);border:1px solid var(--border-sub);border-radius:10px;padding:16px">
           <SectionHead>Режим Weighted RR</SectionHead>
           <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
             <PeriodSwitch :modelValue="weightedMode" :options="modeOptions" @update:modelValue="handleMode"/>
-            <span style="font-size:12px;color:#666666;font-family:'JetBrains Mono',monospace">{{ activeModeHint }}</span>
+            <span style="font-size:12px;color:var(--fg-muted);font-family:'JetBrains Mono',monospace">{{ activeModeHint }}</span>
           </div>
         </div>
 
         <!-- Device weights (Weighted RR only) -->
-        <div v-if="showWeights" style="background:#202020;border:1px solid #242424;border-radius:10px;padding:16px">
+        <div v-if="showWeights" style="background:var(--bg-card);border:1px solid var(--border-sub);border-radius:10px;padding:16px">
           <SectionHead>
             Веса устройств
             <template #right>
-              <span style="font-size:12px;color:#666666">Сумма: <span style="font-family:'JetBrains Mono',monospace;font-weight:700;color:#FFFFFF">{{ totalWeight }}</span></span>
+              <span style="font-size:12px;color:var(--fg-muted)">Сумма: <span style="font-family:'JetBrains Mono',monospace;font-weight:700;color:var(--fg)">{{ totalWeight }}</span></span>
             </template>
           </SectionHead>
-          <div style="font-size:13px;color:#666666;margin-bottom:12px">Вес = сколько SMS подряд уходит через устройство до перехода к следующему. Меняйте также в карточке устройства.</div>
+          <div style="font-size:13px;color:var(--fg-muted);margin-bottom:12px">Вес = сколько SMS подряд уходит через устройство до перехода к следующему. Изменения применяются кнопкой «Сохранить веса». Вес можно менять и в карточке устройства.</div>
 
-          <div style="display:flex;align-items:center;gap:12px;padding-bottom:14px;margin-bottom:12px;border-bottom:1px solid #242424">
+          <div style="display:flex;align-items:center;gap:12px;padding-bottom:14px;margin-bottom:12px;border-bottom:1px solid var(--border-sub)">
             <div style="flex:1">
               <div style="font-size:13px;font-weight:600">Вес по умолчанию для новых устройств</div>
-              <div style="font-size:12px;color:#666666;margin-top:2px">Применяется при первой привязке телефона к этому аккаунту.</div>
+              <div style="font-size:12px;color:var(--fg-muted);margin-top:2px">Применяется при первой привязке телефона к этому аккаунту.</div>
             </div>
             <BaseInput
               type="number"
@@ -69,16 +74,15 @@
               :max="100"
               :model-value="String(defaultWeightDraft ?? deviceDefaults.balancer_weight)"
               @update:modelValue="onDefaultWeightInput"
-              @blur="commitDefaultWeight"
               :style="{ width: '68px' }"
             />
           </div>
 
-          <div v-for="(d, i) in activeDevs" :key="d.device_id" :style="{ display:'flex', alignItems:'center', gap:'12px', padding:'10px 0', borderTop: i === 0 ? 'none' : '1px solid #242424' }">
+          <div v-for="(d, i) in activeDevs" :key="d.device_id" :style="{ display:'flex', alignItems:'center', gap:'12px', padding:'10px 0', borderTop: i === 0 ? 'none' : '1px solid var(--row-hover)' }">
             <div style="width:220px;flex-shrink:0;display:flex;align-items:center;gap:8px">
-              <span :style="{ width:'7px', height:'7px', borderRadius:'50%', background: d.is_online ? '#3ECF6A' : '#3A3A3A', flexShrink:0 }"/>
+              <span :style="{ width:'7px', height:'7px', borderRadius:'50%', background: d.is_online ? 'var(--sem-success)' : 'var(--fg-disabled)', flexShrink:0 }"/>
               <span style="font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ d.name }}</span>
-              <span v-if="!d.is_online" style="font-size:11px;color:#666666;flex-shrink:0">offline</span>
+              <span v-if="!d.is_online" style="font-size:11px;color:var(--fg-muted);flex-shrink:0">offline</span>
             </div>
             <BaseInput
               type="number"
@@ -87,15 +91,18 @@
               :max="100"
               :model-value="String(weightOf(d))"
               @update:modelValue="v => onWeightInput(d.device_id, v)"
-              @blur="commitWeight(d)"
               :style="{ width: '68px' }"
             />
             <div style="flex:1;display:flex;align-items:center;gap:10px">
-              <div style="flex:1;height:6px;background:#242424;border-radius:3px;overflow:hidden">
+              <div style="flex:1;height:6px;background:var(--row-hover);border-radius:3px;overflow:hidden">
                 <div :style="{ height:'100%', width: weightPct(d) + '%', background: '#FF6400', borderRadius:'3px', transition:'width 150ms' }"/>
               </div>
-              <span style="font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:700;color:#666666;width:36px;text-align:right;flex-shrink:0">{{ weightPct(d) }}%</span>
+              <span style="font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:700;color:var(--fg-muted);width:36px;text-align:right;flex-shrink:0">{{ weightPct(d) }}%</span>
             </div>
+          </div>
+
+          <div style="display:flex;justify-content:flex-end;margin-top:12px;padding-top:12px;border-top:1px solid var(--border-sub)">
+            <BaseButton variant="primary" hotkey="ctx.save" :disabled="!weightsDirty || savingWeights" @click="saveWeights">Сохранить веса</BaseButton>
           </div>
         </div>
       </template>
@@ -110,8 +117,10 @@ import { useDevicesStore } from '../../stores/devices'
 import { getUserSettings, updateBalancerStrategy, updateDeviceDefaults } from '../../api/user'
 import SectionHead from '../ui/SectionHead.vue'
 import BaseInput from '../ui/BaseInput.vue'
+import BaseButton from '../ui/BaseButton.vue'
 import PeriodSwitch from '../ui/PeriodSwitch.vue'
 import AppIcon from '../ui/AppIcon.vue'
+import CycleKeys from '../hotkeys/CycleKeys.vue'
 import { emitToast } from '../../composables/useToast'
 
 // weights-changed отделён от changed: стратегия и веса — два независимых изменения,
@@ -203,8 +212,16 @@ async function apply(value) {
 }
 
 // Вес читается прямо из устройства — второго источника (localStorage) больше нет.
-// Черновик живёт только пока пользователь печатает, до commitWeight на blur.
+// Правки (веса устройств и вес по умолчанию для новых) копятся черновиком до нажатия
+// «Сохранить веса»: сохраняются только изменённые значения.
+const WEIGHT_MIN = 1
+const WEIGHT_MAX = 100
+const clampWeight = n => Math.min(WEIGHT_MAX, Math.max(WEIGHT_MIN, n))
+
 const weightDrafts = ref({})
+const defaultWeightDraft = ref(null)
+const savingWeights = ref(false)
+
 function weightOf(d) {
   return weightDrafts.value[d.device_id] ?? d.balancer_weight ?? 1
 }
@@ -217,51 +234,61 @@ function onWeightInput(deviceId, val) {
   const n = parseInt(val)
   weightDrafts.value = { ...weightDrafts.value, [deviceId]: Number.isNaN(n) ? null : n }
 }
-
-const WEIGHT_MIN = 1
-const WEIGHT_MAX = 100
-async function commitWeight(d) {
-  const draft = weightDrafts.value[d.device_id]
-  weightDrafts.value = { ...weightDrafts.value, [d.device_id]: null }
-  if (draft == null) return
-  const n = Math.min(WEIGHT_MAX, Math.max(WEIGHT_MIN, draft))
-  if (n === (d.balancer_weight ?? 1)) return
-  // Эмит идёт ДО сетевого вызова: blur прилетает от того же клика, что закрывает
-  // модалку, и её сводка собирается через 140 мс (после анимации) — раньше, чем
-  // успевает вернуться PATCH. Дождись мы ответа, тост при «поправил вес и закрыл»
-  // не показывался бы вовсе.
-  emit('weights-changed')
-  try {
-    await devicesStore.updateDevice(d.device_id, { balancer_weight: n })
-  } catch {
-    emit('weights-changed', false)
-    emitToast({ text: 'Не удалось обновить вес', kind: 'error' })
-  }
-}
-
-// Тот же черновик-до-blur, что у весов конкретных устройств, но пишет в другой
-// эндпоинт (updateDeviceDefaults) и везёт is_active/queue_capacity неизменными —
-// этот экран правит только вес.
-const defaultWeightDraft = ref(null)
 function onDefaultWeightInput(val) {
   const n = parseInt(val)
   defaultWeightDraft.value = Number.isNaN(n) ? null : n
 }
-async function commitDefaultWeight() {
-  const draft = defaultWeightDraft.value
-  defaultWeightDraft.value = null
-  if (draft == null) return
-  const n = Math.min(WEIGHT_MAX, Math.max(WEIGHT_MIN, draft))
-  const prev = deviceDefaults.balancer_weight
-  if (n === prev) return
-  deviceDefaults.balancer_weight = n
-  emit('defaults-changed')
+
+const changedDevs = computed(() => activeDevs.value.filter(d => {
+  const draft = weightDrafts.value[d.device_id]
+  return draft != null && clampWeight(draft) !== (d.balancer_weight ?? 1)
+}))
+const defaultChanged = computed(() =>
+  defaultWeightDraft.value != null && clampWeight(defaultWeightDraft.value) !== deviceDefaults.balancer_weight)
+const weightsDirty = computed(() => changedDevs.value.length > 0 || defaultChanged.value)
+
+async function saveWeights() {
+  if (!weightsDirty.value || savingWeights.value) return
+  savingWeights.value = true
+  const devs = changedDevs.value
+  const defWeight = defaultChanged.value ? clampWeight(defaultWeightDraft.value) : null
+  // Эмит идёт ДО сетевого вызова: сводка модалки собирается при закрытии и не должна
+  // зависеть от того, успел ли вернуться PATCH.
+  if (devs.length) emit('weights-changed')
+  if (defWeight != null) emit('defaults-changed')
   try {
-    await updateDeviceDefaults({ ...deviceDefaults })
-  } catch {
-    deviceDefaults.balancer_weight = prev
-    emit('defaults-changed', false)
-    emitToast({ text: 'Не удалось сохранить вес по умолчанию', kind: 'error' })
+    const tasks = devs.map(async d => {
+      const n = clampWeight(weightDrafts.value[d.device_id])
+      try {
+        await devicesStore.updateDevice(d.device_id, { balancer_weight: n })
+        weightDrafts.value = { ...weightDrafts.value, [d.device_id]: null }
+        return true
+      } catch {
+        return false
+      }
+    })
+    if (defWeight != null) {
+      // PATCH принимает слепок только целиком; is_active/queue_capacity едут нетронутыми.
+      tasks.push((async () => {
+        try {
+          await updateDeviceDefaults({ ...deviceDefaults, balancer_weight: defWeight })
+          deviceDefaults.balancer_weight = defWeight
+          defaultWeightDraft.value = null
+          return true
+        } catch {
+          emit('defaults-changed', false)
+          emitToast({ text: 'Не удалось сохранить вес по умолчанию', kind: 'error' })
+          return true
+        }
+      })())
+    }
+    const results = await Promise.all(tasks)
+    if (devs.length && results.slice(0, devs.length).some(ok => !ok)) {
+      emit('weights-changed', false)
+      emitToast({ text: 'Не удалось обновить вес', kind: 'error' })
+    }
+  } finally {
+    savingWeights.value = false
   }
 }
 
@@ -272,8 +299,8 @@ function strategyCardStyle(active) {
     cursor: 'pointer',
     textAlign: 'left',
     fontFamily: 'inherit',
-    background: active ? 'rgba(255,100,0,0.09)' : '#202020',
-    border: `1.5px solid ${active ? '#FF6400' : '#242424'}`,
+    background: active ? 'rgba(255,100,0,0.09)' : 'var(--bg-card)',
+    border: `1.5px solid ${active ? '#FF6400' : 'var(--row-hover)'}`,
     display: 'flex',
     flexDirection: 'column',
     gap: '10px',
@@ -283,7 +310,7 @@ function strategyCardStyle(active) {
 
 defineExpose({
   strategy, weightedMode, activeCard, showModes, showWeights,
-  handleSelect, handleMode, onWeightInput, commitWeight, weightOf, totalWeight, weightPct,
-  deviceDefaults, onDefaultWeightInput, commitDefaultWeight,
+  handleSelect, handleMode, onWeightInput, saveWeights, weightsDirty, weightOf, totalWeight, weightPct,
+  deviceDefaults, onDefaultWeightInput,
 })
 </script>

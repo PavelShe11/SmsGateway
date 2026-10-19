@@ -19,9 +19,9 @@ import AppIcon from './AppIcon.vue'
 const { toasts, dismiss } = useToast()
 
 const COLORS = {
-  ok:    '#3ECF6A',
-  warn:  '#F59E0B',
-  error: '#E84040',
+  ok:    'var(--sem-success)',
+  warn:  'var(--sem-warning)',
+  error: 'var(--sem-error)',
 }
 
 function colorFor(kind) {
@@ -38,18 +38,18 @@ function getToastStyle(t) {
   return {
     minWidth: '240px',
     maxWidth: '360px',
-    padding: '8px 10px',
-    background: '#202020',
-    border: '1px solid #2E2E2E',
+    padding: '10px 14px',
+    background: 'var(--bg-card)',
+    border: '1px solid var(--border-str)',
     borderLeft: `3px solid ${colorFor(t.kind)}`,
-    borderRadius: '10px',
+    borderRadius: '4px',
     fontFamily: 'inherit',
-    fontSize: '12px',
-    color: '#FFFFFF',
+    fontSize: '13px',
+    color: 'var(--fg)',
     display: 'flex',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     gap: '8px',
-    boxShadow: '0 1px 0 rgba(0,0,0,0.4)',
+    boxShadow: '0 4px 20px rgba(0,0,0,0.5)',
     pointerEvents: 'auto',
   }
 }
@@ -65,7 +65,7 @@ function getToastStyle(t) {
   border: none;
   border-radius: 5px;
   background: transparent;
-  color: #666666;
+  color: var(--fg-muted);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -73,8 +73,8 @@ function getToastStyle(t) {
   transition: background 80ms, color 80ms;
 }
 .toast-close:hover {
-  background: #2E2E2E;
-  color: #FFFFFF;
+  background: var(--border-str);
+  color: var(--fg);
 }
 
 .toast-enter-active,

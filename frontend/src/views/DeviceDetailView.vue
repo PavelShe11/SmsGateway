@@ -1,28 +1,27 @@
 <template>
-  <div style="flex:1;display:flex;flex-direction:column;background:#191919;color:#FFFFFF;min-height:0">
+  <div style="flex:1;display:flex;flex-direction:column;background:var(--bg-page);color:var(--fg);min-height:0">
 
     <Teleport to="#az-topbar-title">
       <input v-if="nameEditing" ref="nameInputEl" v-model="nameDraft" maxlength="255"
-        style="width:100%;height:28px;box-sizing:border-box;background:#202020;border:1px solid #FF6400;border-radius:6px;padding:0 8px;font-size:16px;font-weight:900;color:#FFFFFF;letter-spacing:-0.02em;outline:none;font-family:inherit"
+        style="width:100%;height:28px;box-sizing:border-box;background:var(--bg-input);border:1px solid #FF6400;border-radius:6px;padding:0 8px;font-size:16px;font-weight:800;color:var(--fg);letter-spacing:-0.02em;outline:none;font-family:inherit"
         @blur="commitName" @keyup.enter="$event.target.blur()" @keyup.esc="cancelNameEdit"
       />
       <span v-else @click="startEditName" title="Нажмите, чтобы переименовать"
-        style="display:block;font-size:18px;font-weight:900;color:#FFFFFF;letter-spacing:-0.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;border-radius:6px;padding:2px 4px;margin:-2px -4px;transition:background 80ms"
-        @mouseenter="e=>e.currentTarget.style.background='#242424'"
+        style="display:block;font-size:16px;font-weight:800;color:var(--fg);letter-spacing:-0.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;border-radius:6px;padding:2px 4px;margin:-2px -4px;transition:background 80ms"
+        @mouseenter="e=>e.currentTarget.style.background='var(--row-hover)'"
         @mouseleave="e=>e.currentTarget.style.background='transparent'"
       >{{ displayName }}</span>
     </Teleport>
 
     <Teleport to="#az-topbar-extra">
       <template v-if="!actionsCompact">
-        <AutoRefreshControl v-if="degraded" storageKey="device-detail" @refresh="load()"/>
-        <BaseButton variant="secondary" icon="refresh" @click="load()">Обновить</BaseButton>
+        <BaseButton variant="secondary" icon="refresh" hotkey="device.refresh" @click="load()">Обновить</BaseButton>
       </template>
       <template v-else>
         <div ref="overflowBtnEl" data-overflow-root style="display:inline-flex;flex-shrink:0">
           <button data-overflow-root @click="overflowOpen = !overflowOpen"
-            style="width:30px;height:30px;border-radius:8px;border:1px solid #2E2E2E;background:transparent;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;color:#666666;transition:background 80ms"
-            @mouseenter="e=>e.currentTarget.style.background='#242424'"
+            style="width:30px;height:30px;border-radius:6px;border:1px solid var(--border-str);background:transparent;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;color:var(--fg-muted);transition:background 80ms"
+            @mouseenter="e=>e.currentTarget.style.background='var(--row-hover)'"
             @mouseleave="e=>e.currentTarget.style.background='transparent'">
             <AppIcon name="moreVertical" :size="16" color="currentColor"/>
           </button>
@@ -30,20 +29,19 @@
         <Teleport to="body">
           <div v-if="overflowOpen" data-overflow-root :style="overflowMenuStyle">
             <div @click="load(); overflowOpen=false"
-              style="height:36px;padding:0 14px;display:flex;align-items:center;gap:10px;cursor:pointer;font-size:13px;color:#FFFFFF;transition:background 80ms"
-              @mouseenter="e=>e.currentTarget.style.background='#242424'"
+              style="height:36px;padding:0 14px;display:flex;align-items:center;gap:10px;cursor:pointer;font-size:13px;color:var(--fg);transition:background 80ms"
+              @mouseenter="e=>e.currentTarget.style.background='var(--row-hover)'"
               @mouseleave="e=>e.currentTarget.style.background='transparent'">
-              <AppIcon name="refresh" :size="14" color="#666666"/>
-              Обновить
+              <AppIcon name="refresh" :size="14" color="var(--fg-muted)"/>
+              <span style="flex:1">Обновить</span>
+              <KeyHint id="device.refresh"/>
             </div>
-            <div style="height:1px;background:#2E2E2E;margin:2px 0"/>
-            <AutoRefreshControl v-if="degraded" storageKey="device-detail" menu @refresh="load()"/>
           </div>
         </Teleport>
       </template>
     </Teleport>
 
-    <div v-if="!d" style="flex:1;padding:24px;font-family:'JetBrains Mono',monospace;color:#666666">
+    <div v-if="!d" style="flex:1;padding:24px;font-family:'JetBrains Mono',monospace;color:var(--fg-muted)">
       // загрузка...
     </div>
 
@@ -73,23 +71,23 @@
 
       <!-- Settings + SIM cards -->
       <div class="az-grid-2">
-        <div style="background:#202020;border:1px solid #242424;border-radius:10px;padding:16px">
+        <div style="background:var(--bg-card);border:1px solid var(--border-sub);border-radius:10px;padding:16px">
           <SectionHead>Настройки</SectionHead>
 
           <div :style="settingRowStyle">
             <div style="flex:1 1 160px">
-              <div style="font-size:13px;font-weight:600;color:#FFFFFF">Активно</div>
-              <div style="font-size:12px;color:#666666;margin-top:2px">Отключить — перестанет отправлять.</div>
+              <div style="font-size:13px;font-weight:600;color:var(--fg)">Активно</div>
+              <div style="font-size:12px;color:var(--fg-muted);margin-top:2px">Отключить — перестанет отправлять.</div>
             </div>
             <BaseToggle :modelValue="d.is_active" :disabled="saving" @update:modelValue="setActive"/>
           </div>
 
           <div :style="settingRowStyle">
             <div style="flex:1 1 160px">
-              <div style="font-size:13px;font-weight:600;color:#FFFFFF">Ёмкость очереди</div>
-              <div style="font-size:12px;color:#666666;margin-top:2px">Макс. количество SMS, которые могут ожидать отправки на этом устройстве.</div>
+              <div style="font-size:13px;font-weight:600;color:var(--fg)">Ёмкость очереди</div>
+              <div style="font-size:12px;color:var(--fg-muted);margin-top:2px">Макс. количество SMS, которые могут ожидать отправки на этом устройстве.</div>
             </div>
-            <div style="display:inline-flex;align-items:center;gap:6px;font-family:'JetBrains Mono',monospace;font-size:12px;color:#666666;white-space:nowrap;flex-shrink:0">
+            <div style="display:inline-flex;align-items:center;gap:6px;font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--fg-muted);white-space:nowrap;flex-shrink:0">
               <span :title="d.backlog > 0 ? `${d.queue} назначено + ${d.backlog} ожидает свободного места` : null">{{ d.queue }}<template v-if="d.backlog > 0"> + <span style="color:#FF6400">{{ d.backlog }}</span></template> /</span>
               <BaseInput
                 type="number"
@@ -106,16 +104,16 @@
 
           <div :style="settingRowStyle">
             <div style="flex:1 1 160px">
-              <div style="font-size:13px;font-weight:600;color:#FFFFFF">SIM по умолчанию</div>
-              <div style="font-size:12px;color:#666666;margin-top:2px">Используется, если SIM не указана.</div>
+              <div style="font-size:13px;font-weight:600;color:var(--fg)">SIM по умолчанию</div>
+              <div style="font-size:12px;color:var(--fg-muted);margin-top:2px">Используется, если SIM не указана.</div>
             </div>
             <BaseSelect :modelValue="d.default_sim_id || ''" :options="simOptions" @update:modelValue="setDefaultSim"/>
           </div>
 
           <div v-if="isWeighted" :style="settingRowStyle">
             <div style="flex:1 1 160px">
-              <div style="font-size:13px;font-weight:600;color:#FFFFFF">Вес (Weighted RR)</div>
-              <div style="font-size:12px;color:#666666;margin-top:2px">SMS подряд через это устройство до перехода к следующему.</div>
+              <div style="font-size:13px;font-weight:600;color:var(--fg)">Вес (Weighted RR)</div>
+              <div style="font-size:12px;color:var(--fg-muted);margin-top:2px">SMS подряд через это устройство до перехода к следующему.</div>
             </div>
             <div style="display:flex;align-items:center;gap:10px">
               <BaseInput
@@ -128,59 +126,59 @@
                 @update:modelValue="onWeightInput"
                 @blur="commitWeight"
               />
-              <span style="font-family:'JetBrains Mono',monospace;font-size:12px;color:#666666;white-space:nowrap">{{ trafficPct }}% трафика</span>
+              <span style="font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--fg-muted);white-space:nowrap">{{ trafficPct }}% трафика</span>
             </div>
           </div>
 
-          <div v-if="isWeighted" style="margin-top:4px;padding:12px;background:#161616;border:1px solid #242424;border-radius:8px">
-            <div style="font-size:10px;font-weight:700;color:#666666;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:8px">Доля трафика</div>
+          <div v-if="isWeighted" style="margin-top:4px;padding:12px;background:var(--bg-editor);border:1px solid var(--border-sub);border-radius:8px">
+            <div style="font-size:10px;font-weight:700;color:var(--fg-muted);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:8px">Доля трафика</div>
             <div style="display:flex;align-items:center;gap:10px">
-              <div style="flex:1;height:4px;background:#242424;border-radius:2px;overflow:hidden">
+              <div style="flex:1;height:4px;background:var(--row-hover);border-radius:2px;overflow:hidden">
                 <div :style="{ height:'100%', width: trafficPct + '%', background: '#FF6400', borderRadius:'2px', transition:'width 150ms' }"/>
               </div>
               <span style="font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:700;color:#FF6400;flex-shrink:0">{{ trafficPct }}%</span>
-              <span style="font-size:12px;color:#666666;flex-shrink:0;white-space:nowrap">{{ deviceWeight }} из {{ totalWeight }} SMS</span>
+              <span style="font-size:12px;color:var(--fg-muted);flex-shrink:0;white-space:nowrap">{{ deviceWeight }} из {{ totalWeight }} SMS</span>
             </div>
           </div>
 
-          <div style="display:flex;gap:6px;margin-top:12px;justify-content:flex-end;border-top:1px solid #242424;padding-top:12px">
-            <BaseButton data-test="reconnect" variant="secondary" icon="rotateCcw" :disabled="!d.is_online || reconnecting" @click="confirmReconnect = true">Переподключить</BaseButton>
-            <BaseButton variant="destructive" icon="unlink" @click="confirmDelete = true">Отвязать</BaseButton>
+          <div style="display:flex;gap:6px;margin-top:12px;justify-content:flex-end;border-top:1px solid var(--border-sub);padding-top:12px">
+            <BaseButton data-test="reconnect" variant="secondary" icon="rotateCcw" hotkey="ctx.reconnect" :disabled="!d.is_online || reconnecting" @click="confirmReconnect = true">Переподключить</BaseButton>
+            <BaseButton variant="destructive" icon="unlink" hotkey="ctx.delete" @click="confirmDelete = true">Отвязать</BaseButton>
           </div>
         </div>
 
-        <div style="background:#202020;border:1px solid #242424;border-radius:10px;padding:16px">
+        <div style="background:var(--bg-card);border:1px solid var(--border-sub);border-radius:10px;padding:16px">
           <SectionHead>
             SIM карты
             <template v-if="!d.is_online && (d.sim_list || []).length" #right>
-              <span style="font-size:10px;color:#3A3A3A;font-family:'JetBrains Mono',monospace">last known</span>
+              <span style="font-size:10px;color:var(--fg-disabled);font-family:'JetBrains Mono',monospace">last known</span>
             </template>
           </SectionHead>
           <div :style="{ display:'flex', flexDirection:'column', gap:'8px', opacity: d.is_online ? 1 : 0.5 }">
             <div v-for="s in (d.sim_list || [])" :key="s.slot"
               :title="simTooltip(s)"
-              style="display:flex;align-items:center;gap:10px;padding:10px;background:#161616;border-radius:8px;border:1px solid #242424">
-              <div style="width:32px;height:32px;border-radius:8px;background:#202020;border:1px solid #2E2E2E;display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:14px;font-weight:700;color:#FF6400">
+              style="display:flex;align-items:center;gap:10px;padding:10px;background:var(--bg-editor);border-radius:8px;border:1px solid var(--border-sub)">
+              <div style="width:32px;height:32px;border-radius:8px;background:var(--bg-card);border:1px solid var(--border-str);display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:14px;font-weight:700;color:#FF6400">
                 {{ s.slot }}
               </div>
               <div style="flex:1">
-                <div style="font-size:13px;font-weight:600;color:#FFFFFF">Слот {{ s.slot }}</div>
-                <div style="font-size:11px;color:#666666">{{ s.operator || '—' }}</div>
-                <div v-if="s.phone_number" style="font-size:11px;color:#666666;font-family:'JetBrains Mono',monospace;margin-top:1px">{{ s.phone_number }}</div>
+                <div style="font-size:13px;font-weight:600;color:var(--fg)">Слот {{ s.slot }}</div>
+                <div style="font-size:11px;color:var(--fg-muted)">{{ s.operator || '—' }}</div>
+                <div v-if="s.phone_number" style="font-size:11px;color:var(--fg-muted);font-family:'JetBrains Mono',monospace;margin-top:1px">{{ s.phone_number }}</div>
               </div>
-              <span v-if="d.is_online" style="font-size:11px;color:#3ECF6A;font-weight:600">сигнал ок</span>
+              <span v-if="d.is_online" style="font-size:11px;color:var(--sem-success);font-weight:600">сигнал ок</span>
             </div>
-            <div v-if="!(d.sim_list || []).length" style="font-size:12px;color:#666666;padding:8px;font-family:'JetBrains Mono',monospace">// SIM не обнаружены</div>
+            <div v-if="!(d.sim_list || []).length" style="font-size:12px;color:var(--fg-muted);padding:8px;font-family:'JetBrains Mono',monospace">// SIM не обнаружены</div>
           </div>
         </div>
       </div>
 
       <!-- Recent activity -->
-      <div style="background:#202020;border:1px solid #242424;border-radius:10px;padding:16px">
+      <div style="background:var(--bg-card);border:1px solid var(--border-sub);border-radius:10px;padding:16px">
         <SectionHead>
           Последние сообщения
           <template #right>
-            <BaseButton variant="ghost" size="sm" iconRight="chevronRight" @click="$router.push('/sms')">Все</BaseButton>
+            <BaseButton variant="ghost" size="sm" iconRight="chevronRight" hotkey="ctx.open" @click="$router.push('/sms')">Все</BaseButton>
           </template>
         </SectionHead>
 
@@ -198,10 +196,10 @@
           </thead>
           <tbody>
             <tr v-for="r in recentSms" :key="r.id">
-              <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px', color: '#666666' }">{{ formatTime(r.created_at) }}</td>
+              <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px', color: 'var(--fg-muted)' }">{{ formatTime(r.created_at) }}</td>
               <td :style="tdStyle">
                 <AppIcon :name="r.direction === 'incoming' ? 'arrowDownLeft' : 'arrowUpRight'" :size="13"
-                  :color="r.direction === 'incoming' ? '#60A5FA' : '#666666'"/>
+                  :color="r.direction === 'incoming' ? 'var(--sem-info)' : 'var(--fg-muted)'"/>
               </td>
               <td :style="tdStyle">
                 <span v-if="STATUS_META[r.status]" :style="{ display: 'inline-flex', alignItems: 'center', gap: '5px', color: STATUS_META[r.status].color, fontSize: '11px', fontWeight: 600 }">
@@ -210,13 +208,13 @@
                 </span>
               </td>
               <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px' }">{{ r.correspondent_phone_number }}</td>
-              <td :style="{ ...tdStyle, color: '#666666', maxWidth: '360px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }">{{ r.message }}</td>
-              <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px', color: '#666666' }">{{ r.sim_took_slot != null ? `Слот ${r.sim_took_slot}` : '—' }}</td>
+              <td :style="{ ...tdStyle, color: 'var(--fg-muted)', maxWidth: '360px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }">{{ r.message }}</td>
+              <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px', color: 'var(--fg-muted)' }">{{ r.sim_took_slot != null ? `Слот ${r.sim_took_slot}` : '—' }}</td>
             </tr>
           </tbody>
         </table>
         </div>
-        <div v-if="!recentSms.length" style="font-size:13px;color:#666666;padding:8px 4px">Сообщений нет.</div>
+        <div v-if="!recentSms.length" style="font-size:13px;color:var(--fg-muted);padding:8px 4px">Сообщений нет.</div>
       </div>
     </div>
 
@@ -250,6 +248,8 @@ import { useSmsStore } from '../stores/sms'
 import { getDevice, reconnectDevice } from '../api/devices'
 import { getUserSettings } from '../api/user'
 import { useServerEvents } from '../composables/useServerEvents'
+import { useHotkey } from '../composables/hotkeys'
+import KeyHint from '../components/hotkeys/KeyHint.vue'
 import { STATUS_META } from '../tokens'
 import KpiTile from '../components/ui/KpiTile.vue'
 import SectionHead from '../components/ui/SectionHead.vue'
@@ -258,15 +258,15 @@ import BaseInput from '../components/ui/BaseInput.vue'
 import BaseSelect from '../components/ui/BaseSelect.vue'
 import BaseToggle from '../components/ui/BaseToggle.vue'
 import JbConfirm from '../components/ui/JbConfirm.vue'
-import AutoRefreshControl from '../components/ui/AutoRefreshControl.vue'
 import AppIcon from '../components/ui/AppIcon.vue'
 import { emitToast } from '../composables/useToast'
+import { thStyle, tdStyle } from '../components/ui/tableStyles'
 
 const route = useRoute()
 const router = useRouter()
 const store = useDevicesStore()
 const smsStore = useSmsStore()
-const { on, degraded } = useServerEvents()
+const { on } = useServerEvents()
 let unsubscribe = []
 
 const d = ref(null)
@@ -375,6 +375,8 @@ defineExpose({ queueCapacity, onQueueCapInput, commitQueueCap, deviceWeight, onW
 
 const topbarW = inject('topbarW', ref(1000))
 const actionsCompact = computed(() => topbarW.value < 500)
+// В компактном режиме кнопки «Обновить» нет (она в меню «⋮») — клавиша работает и без неё.
+useHotkey('device.refresh', () => load(), { enabled: actionsCompact })
 
 const overflowOpen  = ref(false)
 const overflowBtnEl = ref(null)
@@ -385,8 +387,8 @@ const overflowMenuStyle = computed(() => {
     position: 'fixed',
     top:      `${rect.bottom + 4}px`,
     right:    `${window.innerWidth - rect.right}px`,
-    background:   '#202020',
-    border:       '1px solid #2E2E2E',
+    background:   'var(--bg-card)',
+    border:       '1px solid var(--border-str)',
     borderRadius: '10px',
     zIndex:       9999,
     minWidth:     '190px',
@@ -440,28 +442,8 @@ const settingRowStyle = {
   alignItems: 'flex-start',
   gap: '12px',
   padding: '10px 0',
-  borderTop: '1px solid #242424',
+  borderTop: '1px solid var(--border-sub)',
   flexWrap: 'wrap',
-}
-
-const thStyle = {
-  textAlign: 'left',
-  padding: '6px 12px',
-  height: '26px',
-  fontSize: '10px',
-  fontWeight: 600,
-  color: '#666666',
-  textTransform: 'uppercase',
-  letterSpacing: '0.06em',
-  borderBottom: '1px solid #242424',
-  whiteSpace: 'nowrap',
-}
-
-const tdStyle = {
-  padding: '6px 12px',
-  borderBottom: '1px solid #242424',
-  color: '#FFFFFF',
-  height: '28px',
 }
 
 function formatTime(ts) {

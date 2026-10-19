@@ -2,18 +2,18 @@
   <!-- Шаг 1: URL -->
   <JbModal v-if="step === 1" :open="open" title="Подтверждение домена" :width="480" @close="$emit('close')">
     <div style="padding:18px;display:flex;flex-direction:column;gap:14px">
-      <div style="font-size:13px;color:#666666;line-height:1.55">Введите HTTPS URL вашего вебхука. Мы проверим, что вы контролируете этот домен.</div>
+      <div style="font-size:13px;color:var(--fg-muted);line-height:1.55">Введите HTTPS URL вашего вебхука. Мы проверим, что вы контролируете этот домен.</div>
       <div style="display:flex;flex-direction:column;gap:6px">
-        <div style="font-size:11px;font-weight:700;color:#666666;text-transform:uppercase;letter-spacing:0.06em">url вебхука</div>
+        <div style="font-size:11px;font-weight:700;color:var(--fg-muted);text-transform:uppercase;letter-spacing:0.06em">url вебхука</div>
         <BaseInput v-model="url" icon="externalLink" mono full placeholder="https://example.com/hook" @enter="submitUrl"/>
-        <div v-if="urlErr" style="font-size:12px;color:#E84040;display:inline-flex;align-items:center;gap:5px">
+        <div v-if="urlErr" style="font-size:12px;color:var(--sem-error);display:inline-flex;align-items:center;gap:5px">
           <AppIcon name="alertTriangle" :size="12" color="currentColor"/>{{ urlErr }}
         </div>
       </div>
     </div>
-    <div style="padding:12px 16px;border-top:1px solid #242424;display:flex;gap:8px;justify-content:flex-end">
-      <BaseButton variant="secondary" @click="$emit('close')">Отмена</BaseButton>
-      <BaseButton variant="primary" icon="check" @click="submitUrl">Подтвердить домен</BaseButton>
+    <div style="padding:12px 16px;border-top:1px solid var(--border-sub);display:flex;gap:8px;justify-content:flex-end">
+      <BaseButton variant="secondary" hotkey="esc" @click="$emit('close')">Отмена</BaseButton>
+      <BaseButton variant="primary" icon="check" hotkey="ctx.primary" @click="submitUrl">Подтвердить домен</BaseButton>
     </div>
   </JbModal>
 
@@ -22,7 +22,7 @@
     <div style="padding:18px;display:flex;flex-direction:column;gap:16px;max-height:70vh;overflow:auto">
       <div style="padding:12px;background:rgba(59,130,246,0.06);border:1px solid rgba(59,130,246,0.2);border-radius:8px;display:flex;gap:10px">
         <AppIcon name="info" :size="14" color="#3B82F6" style="margin-top:2px;flex-shrink:0"/>
-        <div style="font-size:12px;color:#FFFFFF;line-height:1.6;min-width:0">
+        <div style="font-size:12px;color:var(--fg);line-height:1.6;min-width:0">
           Настройте сервер так, чтобы <span style="font-family:'JetBrains Mono',monospace;color:#3B82F6;word-break:break-all">GET {{ url.trim() }}</span> возвращал токен ниже в теле ответа (HTTP 200). Первая проверка запустится сразу.
         </div>
       </div>
@@ -32,34 +32,34 @@
 
       <div :style="statusBoxStyle">
         <AppIcon :name="statusMeta.icon" :size="14" :color="statusMeta.color" style="flex-shrink:0"/>
-        <div style="flex:1;min-width:0;font-size:12px;line-height:1.5;white-space:pre-line" :style="{ color: check === 'idle' ? '#666666' : statusMeta.color }">{{ statusMeta.text }}</div>
-        <BaseButton v-if="!verified" variant="secondary" size="sm" icon="refresh" :disabled="check === 'checking' || cooldown > 0" @click="runCheck">
+        <div style="flex:1;min-width:0;font-size:12px;line-height:1.5;white-space:pre-line" :style="{ color: check === 'idle' ? 'var(--fg-muted)' : statusMeta.color }">{{ statusMeta.text }}</div>
+        <BaseButton v-if="!verified" variant="secondary" size="sm" icon="refresh" hotkey="ctx.retry" :disabled="check === 'checking' || cooldown > 0" @click="runCheck">
           {{ cooldown > 0 ? `Проверить снова · ${cooldown} с` : 'Проверить снова' }}
         </BaseButton>
       </div>
 
       <div style="display:flex;flex-direction:column;gap:8px">
         <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px">
-          <div style="font-size:11px;font-weight:700;color:#666666;text-transform:uppercase;letter-spacing:0.06em">выберите события</div>
-          <button v-if="verified" @click="toggleAll" style="border:none;background:transparent;color:#666666;font-family:inherit;font-size:12px;cursor:pointer;padding:0">
+          <div style="font-size:11px;font-weight:700;color:var(--fg-muted);text-transform:uppercase;letter-spacing:0.06em">выберите события</div>
+          <HkButton v-if="verified" hk="ctx.all" @click="toggleAll" style="border:none;background:transparent;color:var(--fg-muted);font-family:inherit;font-size:12px;cursor:pointer;padding:0">
             {{ events.size === WEBHOOK_EVENTS.length ? 'Снять все' : 'Выбрать все' }}
-          </button>
-          <span v-else style="font-size:12px;color:#666666">события доступны после подтверждения домена</span>
+          </HkButton>
+          <span v-else style="font-size:12px;color:var(--fg-muted)">события доступны после подтверждения домена</span>
         </div>
         <div :style="{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(220px,1fr))', gap: '6px', opacity: verified ? 1 : 0.4, pointerEvents: verified ? 'auto' : 'none' }">
           <div v-for="e in WEBHOOK_EVENTS" :key="e.id" @click="toggleEvent(e.id)"
-            :style="{ display: 'flex', alignItems: 'center', gap: '10px', padding: '8px 10px', borderRadius: '8px', border: `1px solid ${events.has(e.id) ? '#2E2E2E' : '#242424'}`, background: events.has(e.id) ? '#202020' : 'transparent', cursor: 'pointer' }">
+            :style="{ display: 'flex', alignItems: 'center', gap: '10px', padding: '8px 10px', borderRadius: '8px', border: `1px solid ${events.has(e.id) ? 'var(--border-str)' : 'var(--row-hover)'}`, background: events.has(e.id) ? 'var(--bg-card)' : 'transparent', cursor: 'pointer' }">
             <BaseCheckbox :checked="events.has(e.id)" @click="toggleEvent(e.id)"/>
-            <span style="font-size:13px;color:#FFFFFF;flex:1">{{ e.label }}</span>
+            <span style="font-size:13px;color:var(--fg);flex:1">{{ e.label }}</span>
           </div>
         </div>
       </div>
     </div>
-    <div style="padding:12px 16px;border-top:1px solid #242424;display:flex;gap:8px;align-items:center">
-      <BaseButton variant="ghost" icon="arrowLeft" @click="back">Назад</BaseButton>
+    <div style="padding:12px 16px;border-top:1px solid var(--border-sub);display:flex;gap:8px;align-items:center">
+      <BaseButton variant="ghost" icon="arrowLeft" hotkey="ctx.back" @click="back">Назад</BaseButton>
       <span style="flex:1"/>
-      <BaseButton variant="secondary" @click="$emit('close')">Отмена</BaseButton>
-      <BaseButton variant="primary" icon="webhook" :disabled="!verified || events.size === 0" @click="submit">Создать вебхук</BaseButton>
+      <BaseButton variant="secondary" hotkey="esc" @click="$emit('close')">Отмена</BaseButton>
+      <BaseButton variant="primary" icon="webhook" hotkey="ctx.primary" :disabled="!verified || events.size === 0" @click="submit">Создать вебхук</BaseButton>
     </div>
   </JbModal>
 </template>
@@ -71,6 +71,7 @@ import BaseButton from '../ui/BaseButton.vue'
 import BaseInput from '../ui/BaseInput.vue'
 import BaseCheckbox from '../ui/BaseCheckbox.vue'
 import AppIcon from '../ui/AppIcon.vue'
+import HkButton from '../hotkeys/HkButton.vue'
 import WebhookSecretField from './WebhookSecretField.vue'
 import { WEBHOOK_EVENTS } from '../../stores/webhooks'
 import { getWebhookCredentials, verifyWebhook, createWebhook } from '../../api/webhooks'
@@ -184,16 +185,16 @@ const statusMeta = computed(() => {
   return {
     checking: { color: '#3B82F6', icon: 'loader', text: `Проверяем GET ${u}…` },
     // Текст фиксированный — серверную причину отказа не показываем.
-    failed:   { color: '#F59E0B', icon: 'alertTriangle', text: `Домен не подтверждён. Проверьте: GET ${u} доступен снаружи, отвечает 200,\nа в теле ответа — токен и ничего лишнего.` },
-    ok:       { color: '#3ECF6A', icon: 'check', text: 'Домен подтверждён. Выберите события.' },
-    idle:     { color: '#666666', icon: 'info', text: 'Разместите токен на сервере и нажмите «Проверить снова»' },
+    failed:   { color: 'var(--sem-warning)', icon: 'alertTriangle', text: `Домен не подтверждён. Проверьте: GET ${u} доступен снаружи, отвечает 200,\nа в теле ответа — токен и ничего лишнего.` },
+    ok:       { color: 'var(--sem-success)', icon: 'check', text: 'Домен подтверждён. Выберите события.' },
+    idle:     { color: 'var(--fg-muted)', icon: 'info', text: 'Разместите токен на сервере и нажмите «Проверить снова»' },
   }[check.value]
 })
 
 const statusBoxStyle = computed(() => ({
   padding: '10px 12px',
-  background: '#141414',
-  border: `1px solid ${check.value === 'ok' ? 'rgba(62,207,106,0.35)' : check.value === 'failed' ? 'rgba(245,158,11,0.3)' : '#242424'}`,
+  background: 'var(--bg-gutter)',
+  border: `1px solid ${check.value === 'ok' ? 'rgba(62,207,106,0.35)' : check.value === 'failed' ? 'rgba(245,158,11,0.3)' : 'var(--row-hover)'}`,
   borderRadius: '8px',
   display: 'flex',
   alignItems: 'center',

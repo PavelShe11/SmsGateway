@@ -1,80 +1,79 @@
 <template>
-  <div style="flex:1;display:flex;flex-direction:column;background:#191919;color:#FFFFFF;min-height:0">
+  <div class="az-page" style="flex:1;display:flex;flex-direction:column;background:var(--bg-page);color:var(--fg);min-height:0">
 
-    <!-- Header -->
-    <div style="padding:10px 16px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #242424">
-      <div>
-        <div style="font-size:11px;font-weight:700;color:#666666;text-transform:uppercase;letter-spacing:0.06em">api ключи</div>
-        <div style="font-size:12px;color:#666666;margin-top:2px">Используйте для отправки SMS через HTTP API.</div>
-      </div>
+    <div class="az-page-head">
+      <div style="font-size:13px;color:var(--fg-muted)">Используйте для отправки SMS через HTTP API.</div>
       <div style="display:flex;align-items:center;gap:8px">
-        <BaseButton variant="secondary" icon="refresh" @click="store.fetchKeys()">Обновить</BaseButton>
-        <BaseButton variant="primary" icon="plus" @click="creating = true" :disabled="creating">Создать ключ</BaseButton>
+        <BaseButton variant="secondary" icon="refresh" hotkey="apikeys.refresh" @click="store.fetchKeys()">Обновить</BaseButton>
+        <BaseButton variant="primary" icon="plus" hotkey="apikeys.create" @click="creating = true" :disabled="creating">Создать ключ</BaseButton>
       </div>
     </div>
 
-    <!-- Inline create -->
-    <div v-if="creating" style="padding:10px 16px;border-bottom:1px solid #242424;background:rgba(255,100,0,0.04);display:flex;align-items:center;gap:8px">
-      <AppIcon name="key" :size="14" color="#FF6400"/>
-      <BaseInput v-model="newName" placeholder="Key name" :style="{ flex: 1, maxWidth: '400px' }" @enter="handleCreate"/>
-      <BaseButton variant="primary" :disabled="!newName" @click="handleCreate">Create</BaseButton>
-      <BaseButton variant="secondary" @click="cancelCreate">Cancel</BaseButton>
-    </div>
+    <div class="az-table-card">
+      <!-- Inline create -->
+      <div v-if="creating" style="padding:10px 16px;border-bottom:1px solid var(--border-sub);background:rgba(255,100,0,0.04);display:flex;align-items:center;gap:8px">
+        <AppIcon name="key" :size="14" color="#FF6400"/>
+        <BaseInput v-model="newName" placeholder="Название ключа" :style="{ flex: 1, maxWidth: '400px' }" @enter="handleCreate"/>
+        <BaseButton variant="primary" :disabled="!newName" @click="handleCreate">Создать</BaseButton>
+        <BaseButton variant="secondary" @click="cancelCreate">Отмена</BaseButton>
+      </div>
 
-    <!-- Table -->
-    <div style="flex:1;overflow:auto;background:#161616">
-      <EmptyState v-if="!store.keys.length"
-        text="// ещё нет ключей"
-        hint="Нажмите «Создать ключ», чтобы создать первый."/>
-      <table v-else style="width:100%;border-collapse:collapse;font-family:inherit;font-size:12px">
-        <thead>
-          <tr style="background:#141414;position:sticky;top:0;z-index:1">
-            <th :style="{ ...thStyle, width: '32px', paddingRight: 0 }">
-              <BaseCheckbox
-                :checked="selected.size === store.keys.length && store.keys.length > 0"
-                :indeterminate="selected.size > 0 && selected.size < store.keys.length"
-                @click="selected.size === store.keys.length ? clearSel() : selectAll()"
-              />
-            </th>
-            <th :style="thStyle">НАЗВАНИЕ</th>
-            <th class="hide-mobile" :style="thStyle">КЛЮЧ</th>
-            <th :style="thStyle">СТАТУС</th>
-            <th class="hide-mobile" :style="thStyle">СОЗДАН</th>
-            <th class="hide-mobile" :style="thStyle">ИСПОЛЬЗОВАН</th>
-            <th :style="{ ...thStyle, width: '100px' }"/>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-if="store.loading && !store.keys.length">
-            <td colspan="7" style="padding:24px;text-align:center;color:#666666;font-family:'JetBrains Mono',monospace">// загрузка...</td>
-          </tr>
-          <tr v-for="k in store.keys" :key="k.id"
-            @mouseenter="hovered = k.id" @mouseleave="hovered = null"
-            :style="{ background: selected.has(k.id) ? 'rgba(255,100,0,0.07)' : (hovered === k.id ? '#242424' : 'transparent') }">
-            <td :style="{ ...tdStyle, width: '32px', paddingRight: 0 }">
-              <BaseCheckbox :checked="selected.has(k.id)" @click="toggleSel(k.id)"/>
-            </td>
-            <td :style="tdStyle"><span style="font-weight:500;color:#FFFFFF">{{ k.name }}</span></td>
-            <td class="hide-mobile" :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '12px', color: '#666666' }">{{ k.masked || 'sk_••••••••' }}</td>
-            <td :style="tdStyle">
-              <span :style="{ display:'inline-flex', alignItems:'center', gap:'4px', fontSize:'11px', color: k.is_active ? '#3ECF6A' : '#3A3A3A', fontWeight:600 }">
-                <span :style="{ width:'6px', height:'6px', borderRadius:'50%', background: k.is_active ? '#3ECF6A' : '#3A3A3A' }"/>
-                {{ k.is_active ? 'активен' : 'отозван' }}
-              </span>
-            </td>
-            <td class="hide-mobile" :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px', color: '#666666' }">{{ formatDate(k.created_at) }}</td>
-            <td class="hide-mobile" :style="{ ...tdStyle, fontSize: '11px', color: '#666666' }">{{ formatLastUsed(k.last_used_at) }}</td>
-            <td :style="tdStyle">
-              <div style="display:flex;gap:4px">
-                <BaseButton variant="ghost" size="sm" :icon="k.is_active ? 'ban' : 'check'" @click="toggleKey(k)">
-                  {{ k.is_active ? 'Выключить' : 'Включить' }}
-                </BaseButton>
-                <BaseButton variant="ghost" size="sm" icon="trash" @click="pendingDelete = k"/>
-              </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+      <!-- Table -->
+      <div style="flex:1;overflow:auto;background:var(--bg-editor)">
+        <EmptyState v-if="!store.keys.length"
+          text="// ещё нет ключей"
+          hint="Нажмите «Создать ключ», чтобы создать первый."/>
+        <table v-else style="width:100%;border-collapse:collapse;font-family:inherit;font-size:12px">
+          <thead>
+            <tr style="background:var(--bg-gutter);position:sticky;top:0;z-index:1">
+              <th :style="{ ...thStyle, width: '32px', paddingRight: 0 }">
+                <BaseCheckbox
+                  :checked="selected.size === store.keys.length && store.keys.length > 0"
+                  :indeterminate="selected.size > 0 && selected.size < store.keys.length"
+                  @click="selected.size === store.keys.length ? clearSel() : selectAll()"
+                />
+              </th>
+              <th :style="thStyle">НАЗВАНИЕ</th>
+              <th class="hide-mobile" :style="thStyle">КЛЮЧ</th>
+              <th :style="thStyle">СТАТУС</th>
+              <th class="hide-mobile" :style="thStyle">СОЗДАН</th>
+              <th class="hide-mobile" :style="thStyle">ИСПОЛЬЗОВАН</th>
+              <th :style="{ ...thStyle, width: '100px' }"/>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-if="store.loading && !store.keys.length">
+              <td colspan="7" style="padding:24px;text-align:center;color:var(--fg-muted);font-family:'JetBrains Mono',monospace">// загрузка...</td>
+            </tr>
+            <tr v-for="k in store.keys" :key="k.id"
+              @mouseenter="hovered = k.id" @mouseleave="hovered = null"
+              :style="{ background: selected.has(k.id) ? 'rgba(255,100,0,0.07)' : (hovered === k.id ? 'var(--row-hover)' : 'transparent') }">
+              <td :style="{ ...tdStyle, width: '32px', paddingRight: 0 }">
+                <BaseCheckbox :checked="selected.has(k.id)" @click="toggleSel(k.id)"/>
+              </td>
+              <td :style="tdStyle"><span style="font-weight:500;color:var(--fg)">{{ k.name }}</span></td>
+              <td class="hide-mobile" :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '12px', color: 'var(--fg-muted)' }">{{ k.masked || 'sk_••••••••' }}</td>
+              <td :style="tdStyle">
+                <span :style="{ display:'inline-flex', alignItems:'center', gap:'4px', fontSize:'11px', color: k.is_active ? 'var(--sem-success)' : 'var(--fg-disabled)', fontWeight:600 }">
+                  <span :style="{ width:'6px', height:'6px', borderRadius:'50%', background: k.is_active ? 'var(--sem-success)' : 'var(--fg-disabled)' }"/>
+                  {{ k.is_active ? 'активен' : 'отозван' }}
+                </span>
+              </td>
+              <td class="hide-mobile" :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px', color: 'var(--fg-muted)' }">{{ formatDate(k.created_at) }}</td>
+              <td class="hide-mobile" :style="{ ...tdStyle, fontSize: '11px', color: 'var(--fg-muted)' }">{{ formatLastUsed(k.last_used_at) }}</td>
+              <td :style="tdStyle">
+                <div style="display:flex;gap:4px">
+                  <BaseButton variant="ghost" size="sm" :icon="k.is_active ? 'ban' : 'check'" @click="toggleKey(k)">
+                    {{ k.is_active ? 'Выключить' : 'Включить' }}
+                  </BaseButton>
+                  <BaseButton variant="ghost" size="sm" icon="trash" @click="pendingDelete = k"/>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+    
+      </div>
     </div>
 
     <!-- Bulk actions -->
@@ -89,18 +88,18 @@
     <!-- One-time reveal -->
     <JbModal :open="!!store.newKeyValue" title="Новый API ключ" :width="520" @close="closeReveal">
       <div style="padding:18px">
-        <div style="padding:10px;background:rgba(255,184,108,0.08);border:1px solid #F59E0B55;border-radius:10px;margin-bottom:14px">
-          <div style="font-size:12px;color:#F59E0B;font-weight:600;display:inline-flex;align-items:center;gap:5px;margin-bottom:4px">
+        <div style="padding:10px;background:rgba(255,184,108,0.08);border:1px solid color-mix(in srgb, var(--sem-warning) 33%, transparent);border-radius:10px;margin-bottom:14px">
+          <div style="font-size:12px;color:var(--sem-warning);font-weight:600;display:inline-flex;align-items:center;gap:5px;margin-bottom:4px">
             <AppIcon name="alertTriangle" :size="12" color="currentColor"/> Сохраните ключ сейчас
           </div>
-          <div style="font-size:12px;color:#FFFFFF;line-height:1.5">Ключ показывается только один раз. Сохраните его в безопасном месте — восстановить его потом будет невозможно.</div>
+          <div style="font-size:12px;color:var(--fg);line-height:1.5">Ключ показывается только один раз. Сохраните его в безопасном месте — восстановить его потом будет невозможно.</div>
         </div>
-        <div style="font-size:11px;color:#666666;text-transform:uppercase;letter-spacing:0.06em;font-weight:600;margin-bottom:6px">Ключ:</div>
-        <div style="padding:12px;background:#161616;border:1px solid #2E2E2E;border-radius:10px;font-family:'JetBrains Mono',monospace;font-size:13px;color:#FF6400;word-break:break-all;line-height:1.6">{{ store.newKeyValue }}</div>
+        <div style="font-size:11px;color:var(--fg-muted);text-transform:uppercase;letter-spacing:0.06em;font-weight:600;margin-bottom:6px">Ключ:</div>
+        <div style="padding:12px;background:var(--bg-editor);border:1px solid var(--border-str);border-radius:10px;font-family:'JetBrains Mono',monospace;font-size:13px;color:#FF6400;word-break:break-all;line-height:1.6">{{ store.newKeyValue }}</div>
       </div>
-      <div style="padding:10px 14px;border-top:1px solid #242424;display:flex;gap:8px;justify-content:flex-end">
-        <BaseButton variant="secondary" icon="copy" @click="copyKey">Копировать</BaseButton>
-        <BaseButton variant="primary" @click="closeReveal">Сохранил</BaseButton>
+      <div style="padding:10px 14px;border-top:1px solid var(--border-sub);display:flex;gap:8px;justify-content:flex-end">
+        <BaseButton variant="secondary" icon="copy" hotkey="ctx.copy" @click="copyKey">Копировать</BaseButton>
+        <BaseButton variant="primary" hotkey="ctx.primary" @click="closeReveal">Сохранил</BaseButton>
       </div>
     </JbModal>
 
@@ -128,6 +127,7 @@ import JbModal from '../components/ui/JbModal.vue'
 import JbConfirm from '../components/ui/JbConfirm.vue'
 import AppIcon from '../components/ui/AppIcon.vue'
 import { emitToast } from '../composables/useToast'
+import { thStyle, tdStyle } from '../components/ui/tableStyles'
 
 const store = useApiKeysStore()
 
@@ -176,26 +176,6 @@ const bulkActions = computed(() => [
     clearSel()
   }},
 ])
-
-const thStyle = {
-  textAlign: 'left',
-  padding: '6px 12px',
-  height: '26px',
-  fontSize: '10px',
-  fontWeight: 600,
-  color: '#666666',
-  textTransform: 'uppercase',
-  letterSpacing: '0.06em',
-  borderBottom: '1px solid #242424',
-  whiteSpace: 'nowrap',
-}
-
-const tdStyle = {
-  padding: '6px 12px',
-  borderBottom: '1px solid #242424',
-  color: '#FFFFFF',
-  height: '28px',
-}
 
 function formatDate(ts) {
   if (!ts) return '—'

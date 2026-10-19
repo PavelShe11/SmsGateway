@@ -24,7 +24,7 @@ const paths = {
   devices:         '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
   smartphone:      '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
   key:             '<circle cx="8" cy="15" r="4"/><path d="M10.85 12.15L19 4M18 5l3 3M15 8l3 3"/>',
-  webhook:         '<circle cx="17" cy="7" r="3"/><path d="M14.8 8.8L7.6 16a3 3 0 103 3l7.2-7.2"/>',
+  webhook:         '<circle cx="15" cy="4.5" r="2.25"/><path d="M15 6.75V15a5 5 0 01-10 0v-3"/><path d="M2.75 14.25L5 11.5l2.25 2.75"/>',
 
   // chrome
   search:          '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',

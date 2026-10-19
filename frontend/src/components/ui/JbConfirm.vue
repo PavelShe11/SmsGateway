@@ -1,11 +1,11 @@
 <template>
   <JbModal :open="open" :title="title" :width="420" @close="$emit('cancel')">
-    <div style="padding:14px;font-size:13px;line-height:1.5">
+    <div style="padding:14px 18px;font-size:13px;color:var(--fg-muted);line-height:1.6">
       <slot>{{ body }}</slot>
     </div>
-    <div style="padding:10px 14px;border-top:1px solid #242424;display:flex;gap:8px;justify-content:flex-end">
-      <BaseButton variant="secondary" @click="$emit('cancel')">{{ cancelLabel }}</BaseButton>
-      <BaseButton :variant="destructive ? 'destructiveSolid' : 'primary'" @click="$emit('confirm')">{{ confirmLabel }}</BaseButton>
+    <div style="padding:12px 18px;border-top:1px solid var(--border-sub);display:flex;gap:8px;justify-content:flex-end">
+      <BaseButton variant="secondary" hotkey="esc" @click="$emit('cancel')">{{ cancelLabel }}</BaseButton>
+      <BaseButton :variant="destructive ? 'destructiveSolid' : 'primary'" hotkey="ctx.primary" @click="$emit('confirm')">{{ confirmLabel }}</BaseButton>
     </div>
   </JbModal>
 </template>
@@ -18,8 +18,8 @@ defineProps({
   open:         { type: Boolean, default: false },
   title:        { type: String, default: 'Confirm' },
   body:         { type: String, default: '' },
-  confirmLabel: { type: String, default: 'Confirm' },
-  cancelLabel:  { type: String, default: 'Cancel' },
+  confirmLabel: { type: String, default: 'Подтвердить' },
+  cancelLabel:  { type: String, default: 'Отмена' },
   destructive:  { type: Boolean, default: false },
 })
 

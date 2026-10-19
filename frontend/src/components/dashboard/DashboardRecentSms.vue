@@ -1,24 +1,24 @@
 <template>
-  <div ref="wrapEl" style="flex:1;background:#202020;border:1px solid #242424;border-radius:10px;overflow:hidden">
+  <div ref="wrapEl" style="flex:1;background:var(--bg-card);border:1px solid var(--border-sub);border-radius:10px;overflow:hidden">
     <table v-if="recentSms.length" style="width:100%;border-collapse:collapse;font-family:inherit;font-size:12px">
       <thead>
-        <tr style="background:#141414">
-          <th :style="thStyle">TIME</th>
-          <th :style="thStyle">DIR</th>
-          <th :style="thStyle">STATUS</th>
-          <th :style="thStyle">PHONE</th>
-          <th :style="thStyle">TEXT</th>
+        <tr style="background:var(--bg-gutter)">
+          <th :style="thStyle">time</th>
+          <th :style="thStyle">dir</th>
+          <th :style="thStyle">status</th>
+          <th :style="thStyle">phone</th>
+          <th :style="thStyle">text</th>
         </tr>
       </thead>
       <tbody>
         <tr v-for="r in visibleSms" :key="r.id"
           @mouseenter="hovered = r.id" @mouseleave="hovered = null"
           @click="$router.push('/sms')"
-          :style="{ background: hovered === r.id ? '#242424' : 'transparent', cursor: 'pointer' }">
-          <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px', color: '#666666', whiteSpace: 'nowrap' }">{{ formatTime(r.created_at) }}</td>
+          :style="{ background: hovered === r.id ? 'var(--row-hover)' : 'transparent', cursor: 'pointer' }">
+          <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px', color: 'var(--fg-muted)', whiteSpace: 'nowrap' }">{{ formatTime(r.created_at) }}</td>
           <td :style="tdStyle">
             <AppIcon :name="r.direction === 'incoming' ? 'arrowDownLeft' : 'arrowUpRight'" :size="13"
-              :color="r.direction === 'incoming' ? '#60A5FA' : '#666666'"/>
+              :color="r.direction === 'incoming' ? 'var(--sem-info)' : 'var(--fg-muted)'"/>
           </td>
           <td :style="tdStyle">
             <span v-if="STATUS_META[r.status]" :style="{ display: 'inline-flex', alignItems: 'center', gap: '5px', color: STATUS_META[r.status].color, fontSize: '11px', fontWeight: 600 }">
@@ -26,8 +26,8 @@
               {{ STATUS_META[r.status].label }}
             </span>
           </td>
-          <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '12px', color: '#FFFFFF', whiteSpace: 'nowrap' }">{{ r.correspondent_phone_number }}</td>
-          <td :style="{ ...tdStyle, color: '#666666', maxWidth: '240px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }">{{ r.message }}</td>
+          <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '12px', color: 'var(--fg)', whiteSpace: 'nowrap' }">{{ r.correspondent_phone_number }}</td>
+          <td :style="{ ...tdStyle, color: 'var(--fg-muted)', maxWidth: '240px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }">{{ r.message }}</td>
         </tr>
       </tbody>
     </table>
@@ -40,6 +40,7 @@ import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
 import { STATUS_META } from '../../tokens'
 import AppIcon from '../ui/AppIcon.vue'
 import EmptyState from '../ui/EmptyState.vue'
+import { thStyle, tdStyle } from '../ui/tableStyles'
 
 const props = defineProps({ recentSms: { type: Array, required: true } })
 
@@ -77,12 +78,6 @@ onMounted(() => {
 onBeforeUnmount(() => ro?.disconnect())
 watch(() => props.recentSms, recalc)
 
-const thStyle = {
-  textAlign: 'left', padding: '6px 12px', fontSize: '10px', fontWeight: 600,
-  color: '#666666', textTransform: 'uppercase', letterSpacing: '0.06em',
-  borderBottom: '1px solid #242424',
-}
-const tdStyle = { padding: '6px 12px', borderTop: '1px solid #242424' }
 
 function formatTime(ts) {
   if (!ts) return '—'

@@ -2,23 +2,25 @@
 
 export const JB = {
   // surfaces
-  bgPage:      '#191919',
-  bgTool:      '#0C0C0C',
-  bgEditor:    '#161616',
-  bgCard:      '#202020',
-  bgGutter:    '#141414',
-  bgStatusbar: '#0A0A0A',
-  bgRowHover:  '#242424',
+  bgBase:      '#181B1F',
+  bgPage:      '#0F1014',
+  bgTool:      '#181B1F',
+  bgEditor:    '#111317',
+  bgCard:      '#181B1F',
+  bgGutter:    '#20232A',
+  bgStatusbar: '#181B1F',
+  bgRowHover:  '#23262D',
   bgRowSelect: '#FF640020',
+  bgInput:     '#111317',
 
   // borders
-  borderSubtle: '#242424',
-  borderStrong: '#2E2E2E',
+  borderSubtle: '#2C3038',
+  borderStrong: '#3D424C',
 
   // text
-  fg:         '#FFFFFF',
-  fgMuted:    '#666666',
-  fgDisabled: '#3A3A3A',
+  fg:         '#E6E7EB',
+  fgMuted:    '#A0A4AF',
+  fgDisabled: '#5E636E',
 
   // accents
   accent:    '#FF6400',
@@ -26,10 +28,10 @@ export const JB = {
 
   // semantic
   semSuccess: '#3ECF6A',
-  semWarning: '#F59E0B',
-  semError:   '#E84040',
-  semInfo:    '#60A5FA',
-  semTrace:   '#A78BFA',
+  semWarning: '#F5B83B',
+  semError:   '#F2495C',
+  semInfo:    '#5794F2',
+  semTrace:   '#B877D9',
 
   font:     "'Manrope', system-ui, sans-serif",
   fontMono: "'JetBrains Mono', monospace",

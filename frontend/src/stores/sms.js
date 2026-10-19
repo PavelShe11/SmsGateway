@@ -58,16 +58,24 @@ export const useSmsStore = defineStore('sms', () => {
     await fetchSms()
   }
 
-  async function remove(id) {
+  // Локальная правка даёт мгновенный отклик, а следом список перечитывается: так
+  // обновляются счётчики вкладок, нумерация страницы и сайдбар. Массовые операции
+  // передают refresh=false и перечитывают список один раз после цикла.
+  async function remove(id, refresh = true) {
     await deleteSms(id)
     smsList.value = smsList.value.filter(s => s.id !== id)
+    recentList.value = recentList.value.filter(s => s.id !== id)
     pagination.total--
+    if (refresh) await fetchSms()
   }
 
-  async function cancel(id) {
+  async function cancel(id, refresh = true) {
     await cancelSms(id)
-    const s = smsList.value.find(s => s.id === id)
-    if (s) s.status = 'canceled'
+    for (const list of [smsList.value, recentList.value]) {
+      const s = list.find(s => s.id === id)
+      if (s) s.status = 'canceled'
+    }
+    if (refresh) await fetchSms()
   }
 
   function reset() {

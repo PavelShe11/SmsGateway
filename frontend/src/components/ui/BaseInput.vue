@@ -1,7 +1,8 @@
 <template>
   <div :style="wrapStyle">
-    <AppIcon v-if="icon" :name="icon" :size="14" color="#666666"/>
+    <AppIcon v-if="icon" :name="icon" :size="14" color="var(--fg-muted)"/>
     <input
+      ref="inputEl"
       :value="modelValue"
       :type="type"
       :placeholder="placeholder"
@@ -15,6 +16,7 @@
       @blur="focused = false; $emit('blur', $event)"
       @keyup.enter="$emit('enter')"
     />
+    <KeyHint v-if="hotkey && !focused && !modelValue && !disabled" :id="hotkey"/>
     <slot name="suffix"/>
   </div>
 </template>
@@ -22,6 +24,8 @@
 <script setup>
 import { ref, computed } from 'vue'
 import AppIcon from './AppIcon.vue'
+import KeyHint from '../hotkeys/KeyHint.vue'
+import { useHotkey } from '../../composables/hotkeys'
 
 const props = defineProps({
   modelValue:  { type: [String, Number], default: '' },
@@ -34,23 +38,26 @@ const props = defineProps({
   maxlength:   { type: Number, default: undefined },
   min:         { type: Number, default: undefined },
   max:         { type: Number, default: undefined },
+  hotkey:      { type: String, default: null },
 })
 
 defineEmits(['update:modelValue', 'enter', 'blur'])
 
 const focused = ref(false)
+const inputEl = ref(null)
+useHotkey(() => props.hotkey, () => inputEl.value?.focus(), { enabled: () => !props.disabled, el: inputEl })
 
 const wrapStyle = computed(() => ({
   height: '30px',
   display: 'inline-flex',
   alignItems: 'center',
-  gap: '6px',
-  padding: '0 8px',
-  borderRadius: '8px',
-  background: props.disabled ? 'transparent' : '#202020',
-  border: `1px solid ${focused.value ? '#FF6400' : '#2E2E2E'}`,
+  gap: '7px',
+  padding: '0 10px',
+  borderRadius: '6px',
+  background: props.disabled ? 'transparent' : 'var(--bg-input)',
+  border: `1px solid ${focused.value ? 'var(--accent)' : 'var(--border-str)'}`,
   width: props.full ? '100%' : undefined,
-  transition: 'border-color 80ms',
+  transition: 'border-color 100ms',
   boxSizing: 'border-box',
 }))
 
@@ -61,7 +68,7 @@ const inputStyle = computed(() => ({
   border: 'none',
   outline: 'none',
   background: 'transparent',
-  color: '#FFFFFF',
+  color: 'var(--fg)',
   fontFamily: props.mono ? "'JetBrains Mono', monospace" : 'inherit',
   fontSize: '13px',
   letterSpacing: props.mono ? 0 : '-0.005em',

@@ -1,11 +1,11 @@
 <template>
-  <div style="flex:1;display:flex;flex-direction:column;background:#191919;color:#FFFFFF;min-height:0;position:relative">
+  <div class="az-page" style="flex:1;display:flex;flex-direction:column;background:var(--bg-page);color:var(--fg);min-height:0;position:relative">
 
     <!-- Send form -->
-    <div style="padding:12px;background:#191919;border-bottom:1px solid #242424;display:flex;flex-direction:column;gap:8px;flex-shrink:0">
-      <SectionHead>Отправить сообщение</SectionHead>
+    <div style="padding:14px 16px;background:var(--bg-card);border:1px solid var(--border-sub);border-radius:10px;flex-shrink:0;display:flex;flex-direction:column;gap:8px">
+      <div style="font-size:11px;font-weight:700;color:var(--fg-muted);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:4px">Отправить сообщение</div>
       <div class="az-send-grid">
-        <BaseInput v-model="phoneNumber" placeholder="+7 921 555 0142" icon="smartphone" mono full/>
+        <BaseInput v-model="phoneNumber" placeholder="+7 921 555 0142" icon="smartphone" mono full hotkey="sms.phone"/>
         <div>
           <textarea
             v-model="messageText"
@@ -15,7 +15,7 @@
           />
           <div :style="{
             fontSize:'11px', fontFamily:'\'JetBrains Mono\',monospace', marginTop:'2px',
-            color: overLimit ? '#E84040' : (messageText.length > 240 ? '#F59E0B' : '#666666'),
+            color: overLimit ? 'var(--sem-error)' : (messageText.length > 240 ? 'var(--sem-warning)' : 'var(--fg-muted)'),
             display:'flex', alignItems:'center', justifyContent:'flex-end'
           }">
             <span>{{ messageText.length }}/300</span>
@@ -23,41 +23,41 @@
         </div>
         <BaseSelect v-model="selectedDevice" :options="deviceOptions" full :disabled="noDevices"/>
         <BaseSelect v-model="selectedSim" :options="simOptions" full/>
-        <BaseButton variant="primary" icon="send" :disabled="!canSend" @click="handleSend">
+        <BaseButton variant="primary" icon="send" hotkey="sms.send" :disabled="!canSend" @click="handleSend">
           Отправить
         </BaseButton>
       </div>
-      <div v-if="noDevices" style="font-size:11px;color:#F59E0B;font-family:'JetBrains Mono',monospace;display:flex;align-items:center;gap:5px">
+      <div v-if="noDevices" style="font-size:11px;color:var(--sem-warning);font-family:'JetBrains Mono',monospace;display:flex;align-items:center;gap:5px">
         <AppIcon name="alertTriangle" :size="11" color="currentColor"/>
         Нет онлайн-устройств — подключите устройство, чтобы отправить.
       </div>
-      <div v-else-if="hasInactiveOnly" style="font-size:11px;color:#F59E0B;font-family:'JetBrains Mono',monospace;display:flex;align-items:center;gap:5px">
+      <div v-else-if="hasInactiveOnly" style="font-size:11px;color:var(--sem-warning);font-family:'JetBrains Mono',monospace;display:flex;align-items:center;gap:5px">
         <AppIcon name="alertTriangle" :size="11" color="currentColor"/>
         Все устройства деактивированы — включите устройство в настройках.
       </div>
     </div>
 
+    <div class="az-table-card">
     <!-- Filter row -->
-    <div class="az-filter-row" style="display:flex;align-items:center;gap:8px;padding:8px 16px;border-bottom:1px solid #242424;background:#191919;flex-shrink:0">
-      <BaseInput v-model="searchQuery" icon="search" placeholder="Поиск по номеру или тексту..." :style="{ width: '240px' }"/>
+    <div class="az-filter-row" style="display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--border-sub)">
+      <BaseInput v-model="searchQuery" icon="search" placeholder="Поиск по номеру или тексту..." :style="{ width: '240px' }" hotkey="sms.search"/>
       <BaseSelect v-model="dirFilter" :options="dirOptions"/>
       <BaseSelect v-model="deviceFilter" :options="deviceFilterOptions"/>
       <span class="hide-mobile" style="flex:1"/>
-      <AutoRefreshControl v-if="degraded" storageKey="sms" @refresh="sms.fetchSms()"/>
-      <BaseButton variant="secondary" icon="refresh" @click="sms.fetchSms()">Обновить</BaseButton>
+      <BaseButton variant="secondary" icon="refresh" hotkey="sms.refresh" @click="sms.fetchSms()">Обновить</BaseButton>
     </div>
 
     <!-- Tabs -->
     <TabStrip v-model="statusTab" :tabs="statusTabs"/>
 
     <!-- Table -->
-    <div ref="tableContainer" style="flex:1;min-height:0;overflow:auto;background:#161616">
+    <div ref="tableContainer" style="flex:1;min-height:0;overflow:auto;background:var(--bg-editor)">
       <EmptyState v-if="!sms.smsList.length"
         text="// нет сообщений по этим фильтрам"
         hint="Попробуйте сбросить поиск или фильтр по статусу."/>
-      <table v-else style="min-width:100%;border-collapse:collapse;font-family:inherit;font-size:12px">
+      <table v-else style="min-width:100%;border-collapse:collapse;font-family:inherit;font-size:13px">
         <thead>
-          <tr style="background:#141414;position:sticky;top:0;z-index:1">
+          <tr style="background:var(--bg-gutter);position:sticky;top:0;z-index:1">
             <th :style="{ ...thStyle, width: '32px', paddingRight: 0 }">
               <BaseCheckbox
                 :checked="selected.size === sms.smsList.length && sms.smsList.length > 0"
@@ -77,39 +77,38 @@
         </thead>
         <tbody>
           <tr v-if="sms.loading && !sms.smsList.length">
-            <td colspan="9" style="padding:24px;text-align:center;color:#666666;font-family:'JetBrains Mono',monospace">// загрузка...</td>
+            <td colspan="9" style="padding:24px;text-align:center;color:var(--fg-muted);font-family:'JetBrains Mono',monospace">// загрузка...</td>
           </tr>
           <tr v-for="r in sms.smsList" :key="r.id"
             @click="onRowClick(r)"
             @mouseenter="hovered = r.id" @mouseleave="hovered = null"
-            :style="{ background: selected.has(r.id) ? 'rgba(255,100,0,0.07)' : (hovered === r.id ? '#242424' : 'transparent'), cursor: 'pointer' }">
+            :style="{ background: selected.has(r.id) ? 'rgba(255,100,0,0.07)' : (hovered === r.id ? 'var(--row-hover)' : 'transparent'), cursor: 'pointer' }">
             <td :style="{ ...tdStyle, width: '32px', paddingRight: 0 }">
               <BaseCheckbox :checked="selected.has(r.id)" @click="toggleSel(r.id)"/>
             </td>
-            <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px', color: '#666666', whiteSpace: 'nowrap' }">{{ formatTime(r.created_at) }}</td>
+            <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '12px', color: 'var(--fg-muted)', whiteSpace: 'nowrap' }">{{ formatTime(r.created_at) }}</td>
             <td :style="tdStyle">
-              <AppIcon :name="r.direction === 'incoming' ? 'arrowDownLeft' : 'arrowUpRight'" :size="13"
-                :color="r.direction === 'incoming' ? '#60A5FA' : '#666666'"/>
+              <AppIcon :name="r.direction === 'incoming' ? 'arrowDownLeft' : 'arrowUpRight'" :size="14"
+                :color="r.direction === 'incoming' ? 'var(--sem-info)' : 'var(--fg-muted)'"/>
             </td>
             <td :style="tdStyle">
-              <span v-if="STATUS_META[r.status]" :style="{ display:'inline-flex', alignItems:'center', gap:'5px', color: STATUS_META[r.status].color, fontSize:'11px', fontWeight:600 }">
-                <AppIcon :name="STATUS_META[r.status].icon" :size="12" color="currentColor"/>
-                {{ STATUS_META[r.status].label }}
-              </span>
+              <StatusChip :status="r.status" size="sm"/>
             </td>
-            <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '12px', color: '#FFFFFF', whiteSpace: 'nowrap' }">{{ r.correspondent_phone_number }}</td>
-            <td :style="{ ...tdStyle, color: '#666666', maxWidth: '360px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }">{{ r.message }}</td>
-            <td :style="{ ...tdStyle, fontSize: '11px', color: '#666666', whiteSpace: 'nowrap' }">{{ deviceName(r) }}</td>
-            <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px', color: '#666666' }">{{ simSlot(r) }}</td>
+            <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '12px', color: 'var(--fg)', whiteSpace: 'nowrap' }">{{ r.correspondent_phone_number }}</td>
+            <td :style="{ ...tdStyle, color: 'var(--fg-muted)', maxWidth: '360px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }">{{ r.message }}</td>
             <td :style="tdStyle">
-              <div :style="{ display: 'flex', gap: '2px', opacity: hovered === r.id ? 1 : 0, transition: 'opacity 80ms' }">
-                <button v-if="r.status === 'pending'" @click.stop="cancel(r)" title="Отменить" :style="actionBtnStyle">
+              <button v-if="deviceId(r)" :style="deviceLinkStyle" @click.stop="$router.push('/devices/' + deviceId(r))">{{ deviceName(r) || deviceId(r).slice(0, 8) }}</button>
+            </td>
+            <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '12px', color: 'var(--fg-muted)' }">{{ simSlot(r) }}</td>
+            <td :style="tdStyle">
+              <div style="display:flex;gap:2px;justify-content:flex-end">
+                <button v-if="r.status === 'pending'" @click.stop="cancel(r)" title="Отменить" :style="actionBtnStyle" @mouseenter="e => e.currentTarget.style.background = 'var(--border-str)'" @mouseleave="e => e.currentTarget.style.background = 'transparent'">
                   <AppIcon name="ban" :size="12" color="currentColor"/>
                 </button>
-                <button @click.stop="copyText(r)" title="Копировать" :style="actionBtnStyle">
+                <button @click.stop="copyText(r)" title="Копировать" :style="actionBtnStyle" @mouseenter="e => e.currentTarget.style.background = 'var(--border-str)'" @mouseleave="e => e.currentTarget.style.background = 'transparent'">
                   <AppIcon name="copy" :size="12" color="currentColor"/>
                 </button>
-                <button @click.stop="remove(r)" title="Удалить" :style="{ ...actionBtnStyle, color: '#E84040' }">
+                <button @click.stop="remove(r)" title="Удалить" :style="{ ...actionBtnStyle, color: 'var(--sem-error)' }" @mouseenter="e => e.currentTarget.style.background = 'var(--border-str)'" @mouseleave="e => e.currentTarget.style.background = 'transparent'">
                   <AppIcon name="trash" :size="12" color="currentColor"/>
                 </button>
               </div>
@@ -127,6 +126,7 @@
       :page-size="sms.pagination.page_size"
       @page="goToPage"
     />
+    </div>
 
     <!-- Bulk actions -->
     <BulkBar
@@ -140,45 +140,45 @@
     <!-- Detail drawer -->
     <Transition name="sms-drawer">
       <div v-if="detail" @click="detail = null" style="position:absolute;inset:0;background:rgba(0,0,0,0.4);z-index:60;display:flex;justify-content:flex-end" class="sms-drawer-overlay">
-        <div @click.stop :style="drawerStyle" class="sms-drawer-panel">
-        <div style="padding:10px 14px;border-bottom:1px solid #242424;display:flex;align-items:center;justify-content:space-between">
-          <div style="font-family:'JetBrains Mono',monospace;font-size:12px;color:#666666">SMS #{{ detail.id }}</div>
-          <button @click="detail = null" style="background:transparent;border:none;color:#666666;cursor:pointer;padding:4px;display:inline-flex">
-            <AppIcon name="x" :size="14" color="currentColor"/>
-          </button>
+        <div @click.stop :style="drawerStyle" class="sms-drawer-panel" data-hk-layer="drawer">
+        <div style="padding:10px 14px;border-bottom:1px solid var(--border-sub);display:flex;align-items:center;justify-content:space-between">
+          <div style="font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--fg-muted)">SMS #{{ detail.id }}</div>
+          <span style="display:inline-flex;align-items:center;gap:6px">
+            <KeyHint id="esc"/>
+            <button @click="detail = null" title="Закрыть (Esc)" style="background:transparent;border:none;color:var(--fg-muted);cursor:pointer;padding:4px;display:inline-flex">
+              <AppIcon name="x" :size="14" color="currentColor"/>
+            </button>
+          </span>
         </div>
         <div style="padding:14px;flex:1;overflow:auto;display:flex;flex-direction:column;gap:14px">
-          <div :style="{ display:'inline-flex', alignItems:'center', gap:'6px', color: STATUS_META[detail.status]?.color, fontSize:'13px', fontWeight:600 }">
-            <AppIcon :name="STATUS_META[detail.status]?.icon" :size="14" color="currentColor"/>
-            {{ STATUS_META[detail.status]?.label }}
+          <StatusChip :status="detail.status"/>
+          <div>
+            <div style="font-size:11px;color:var(--fg-muted);text-transform:uppercase;letter-spacing:0.06em;font-weight:600">Телефон</div>
+            <div style="font-family:'JetBrains Mono',monospace;color:var(--fg);font-size:13px;margin-top:2px">{{ detail.correspondent_phone_number }}</div>
           </div>
           <div>
-            <div style="font-size:10px;color:#666666;text-transform:uppercase;letter-spacing:0.06em;font-weight:600">Телефон</div>
-            <div style="font-family:'JetBrains Mono',monospace;color:#FFFFFF;font-size:13px;margin-top:2px">{{ detail.correspondent_phone_number }}</div>
-          </div>
-          <div>
-            <div style="font-size:10px;color:#666666;text-transform:uppercase;letter-spacing:0.06em;font-weight:600">Текст</div>
-            <div style="font-size:13px;color:#FFFFFF;margin-top:4px;padding:8px;background:#161616;border:1px solid #242424;border-radius:4px;line-height:1.5;white-space:pre-wrap">{{ detail.message }}</div>
+            <div style="font-size:11px;color:var(--fg-muted);text-transform:uppercase;letter-spacing:0.06em;font-weight:600">Текст</div>
+            <div style="font-size:13px;color:var(--fg);margin-top:4px;padding:8px;background:var(--bg-editor);border:1px solid var(--border-sub);border-radius:4px;line-height:1.5;white-space:pre-wrap">{{ detail.message }}</div>
           </div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
             <div>
-              <div style="font-size:10px;color:#666666;text-transform:uppercase;letter-spacing:0.06em;font-weight:600">Устройство</div>
-              <div style="font-size:12px;color:#FFFFFF;margin-top:2px">{{ deviceName(detail) || '—' }}</div>
+              <div style="font-size:11px;color:var(--fg-muted);text-transform:uppercase;letter-spacing:0.06em;font-weight:600">Устройство</div>
+              <div style="font-size:12px;color:var(--fg);margin-top:2px">{{ deviceName(detail) || '—' }}</div>
             </div>
             <div>
-              <div style="font-size:10px;color:#666666;text-transform:uppercase;letter-spacing:0.06em;font-weight:600">SIM</div>
-              <div style="font-family:'JetBrains Mono',monospace;font-size:12px;color:#FFFFFF;margin-top:2px">{{ simSlot(detail) }}</div>
+              <div style="font-size:11px;color:var(--fg-muted);text-transform:uppercase;letter-spacing:0.06em;font-weight:600">SIM</div>
+              <div style="font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--fg);margin-top:2px">{{ simSlot(detail) }}</div>
             </div>
           </div>
-          <div v-if="detail.error" style="padding:8px;background:rgba(232,64,64,0.08);border:1px solid #E8404055;border-radius:4px">
-            <div style="font-size:10px;color:#E84040;text-transform:uppercase;letter-spacing:0.06em;font-weight:600">Ошибка</div>
-            <div style="font-size:12px;color:#FFFFFF;margin-top:2px;font-family:'JetBrains Mono',monospace">{{ detail.error }}</div>
+          <div v-if="detail.error" style="padding:8px;background:rgba(232,64,64,0.08);border:1px solid color-mix(in srgb, var(--sem-error) 33%, transparent);border-radius:4px">
+            <div style="font-size:11px;color:var(--sem-error);text-transform:uppercase;letter-spacing:0.06em;font-weight:600">Ошибка</div>
+            <div style="font-size:12px;color:var(--fg);margin-top:2px;font-family:'JetBrains Mono',monospace">{{ detail.error }}</div>
           </div>
         </div>
-        <div style="padding:10px;border-top:1px solid #242424;display:flex;gap:6px;justify-content:flex-end">
-          <BaseButton v-if="detail.status === 'pending'" variant="destructive" icon="ban" @click="cancel(detail); detail = null">Отменить</BaseButton>
-          <BaseButton variant="secondary" icon="copy" @click="copyText(detail)">Копировать</BaseButton>
-          <BaseButton variant="destructive" icon="trash" @click="remove(detail); detail = null">Удалить</BaseButton>
+        <div style="padding:10px;border-top:1px solid var(--border-sub);display:flex;gap:6px;justify-content:flex-end">
+          <BaseButton v-if="detail.status === 'pending'" variant="destructive" icon="ban" hotkey="ctx.pause" @click="cancel(detail); detail = null">Отменить</BaseButton>
+          <BaseButton variant="secondary" icon="copy" hotkey="ctx.copy" @click="copyText(detail)">Копировать</BaseButton>
+          <BaseButton variant="destructive" icon="trash" hotkey="ctx.delete" @click="remove(detail); detail = null">Удалить</BaseButton>
         </div>
         </div>
       </div>
@@ -207,10 +207,13 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
+import { useRoute } from 'vue-router'
+import { useEscLayer } from '../composables/hotkeys'
+import KeyHint from '../components/hotkeys/KeyHint.vue'
 import { useSmsStore } from '../stores/sms'
 import { useDevicesStore } from '../stores/devices'
 import { useServerEvents } from '../composables/useServerEvents'
-import { STATUS_META } from '../tokens'
+import StatusChip from '../components/ui/StatusChip.vue'
 import BaseButton from '../components/ui/BaseButton.vue'
 import BaseInput from '../components/ui/BaseInput.vue'
 import BaseSelect from '../components/ui/BaseSelect.vue'
@@ -218,15 +221,14 @@ import BaseCheckbox from '../components/ui/BaseCheckbox.vue'
 import BulkBar from '../components/ui/BulkBar.vue'
 import Pagination from '../components/ui/Pagination.vue'
 import TabStrip from '../components/ui/TabStrip.vue'
-import SectionHead from '../components/ui/SectionHead.vue'
 import EmptyState from '../components/ui/EmptyState.vue'
 import AppIcon from '../components/ui/AppIcon.vue'
-import AutoRefreshControl from '../components/ui/AutoRefreshControl.vue'
 import { emitToast } from '../composables/useToast'
+import { thStyle, tdStyle } from '../components/ui/tableStyles'
 
 const sms = useSmsStore()
 const devicesStore = useDevicesStore()
-const { on, degraded } = useServerEvents()
+const { on } = useServerEvents()
 let unsubscribe = []
 
 const tableContainer = ref(null)
@@ -286,6 +288,11 @@ const dirFilter = ref('all')
 const deviceFilter = ref('')
 const hovered = ref(null)
 const detail = ref(null)
+
+const route = useRoute()
+useEscLayer(() => !!detail.value, () => { detail.value = null })
+// поиск из палитры (⌘K → «Искать … в сообщениях»): /sms?q=…
+watch(() => route.query.q, q => { if (q != null) searchQuery.value = String(q) }, { immediate: true })
 const selected = ref(new Set())
 
 function toggleSel(id) {
@@ -333,8 +340,9 @@ const bulkActions = computed(() => {
 async function bulkCancel() {
   const ids = [...selected.value]
   for (const id of ids) {
-    try { await sms.cancel(id) } catch {}
+    try { await sms.cancel(id, false) } catch {}
   }
+  await sms.fetchSms()
   emitToast({ text: `Отменено ${ids.length}` })
   clearSel()
 }
@@ -345,8 +353,9 @@ async function bulkRetry() {
 async function bulkDelete() {
   const ids = [...selected.value]
   for (const id of ids) {
-    try { await sms.remove(id) } catch {}
+    try { await sms.remove(id, false) } catch {}
   }
+  await sms.fetchSms()
   emitToast({ text: `Удалено ${ids.length}` })
   clearSel()
 }
@@ -397,35 +406,20 @@ const statusTabs = computed(() => [
   { id: 'errors',     label: 'Errors',     count: sms.counters.send_error + sms.counters.delivery_error },
 ])
 
-const thStyle = {
-  textAlign: 'left',
-  padding: '6px 12px',
-  height: '26px',
-  fontSize: '10px',
-  fontWeight: 600,
-  color: '#666666',
-  textTransform: 'uppercase',
-  letterSpacing: '0.06em',
-  borderBottom: '1px solid #242424',
-  whiteSpace: 'nowrap',
-}
-
-const tdStyle = {
-  padding: '6px 12px',
-  borderBottom: '1px solid #242424',
-  color: '#FFFFFF',
-  height: '28px',
+const deviceLinkStyle = {
+  background: 'transparent', border: 'none', padding: 0, cursor: 'pointer',
+  color: 'var(--accent)', fontSize: '12px', fontFamily: 'inherit', whiteSpace: 'nowrap',
 }
 
 const actionBtnStyle = {
-  width: '22px',
-  height: '22px',
+  width: '24px',
+  height: '24px',
   padding: 0,
-  borderRadius: '3px',
+  borderRadius: '6px',
   border: 'none',
   background: 'transparent',
   cursor: 'pointer',
-  color: '#666666',
+  color: 'var(--fg-muted)',
   display: 'inline-flex',
   alignItems: 'center',
   justifyContent: 'center',
@@ -437,9 +431,9 @@ const textareaStyle = computed(() => ({
   height: '28px',
   padding: '6px 8px',
   borderRadius: '4px',
-  background: '#202020',
-  border: `1px solid ${overLimit.value ? '#E84040' : '#2E2E2E'}`,
-  color: '#FFFFFF',
+  background: 'var(--bg-card)',
+  border: `1px solid ${overLimit.value ? 'var(--sem-error)' : 'var(--border-str)'}`,
+  color: 'var(--fg)',
   fontFamily: 'inherit',
   fontSize: '13px',
   resize: 'vertical',
@@ -448,10 +442,10 @@ const textareaStyle = computed(() => ({
 }))
 
 const drawerStyle = {
-  width: '420px',
+  width: '400px',
   height: '100%',
-  background: '#202020',
-  borderLeft: '1px solid #2E2E2E',
+  background: 'var(--bg-card)',
+  borderLeft: '1px solid var(--border-str)',
   display: 'flex',
   flexDirection: 'column',
 }
@@ -461,6 +455,8 @@ function formatTime(ts) {
   const d = new Date(typeof ts === 'number' ? ts * 1000 : ts)
   return d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 }
+
+const deviceId = r => r.device_took_id || r.requested_device_id || ''
 
 function deviceName(r) {
   return r.device_took_name || (() => {

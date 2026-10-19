@@ -27,14 +27,15 @@
       <!-- Link row -->
       <div class="cdm-link-row">
         <span class="cdm-link-text">{{ connectUrl }}</span>
-        <button
+        <HkButton
+          hk="ctx.copy"
           :class="['cdm-copy-btn', { copied }]"
           :disabled="expired || !connectUrl"
           @click="copyLink"
         >
           <AppIcon :name="copied ? 'checkCheck' : 'copy'" :size="12" color="currentColor" />
           {{ copied ? 'Скопировано' : 'Копировать' }}
-        </button>
+        </HkButton>
       </div>
 
       <!-- Hint -->
@@ -62,11 +63,12 @@
     </div>
 
     <div class="cdm-footer">
-      <BaseButton variant="secondary" @click="$emit('close')">Закрыть</BaseButton>
+      <BaseButton variant="secondary" hotkey="esc" @click="$emit('close')">Закрыть</BaseButton>
       <BaseButton
         v-if="expired"
         variant="primary"
         icon="rotateCcw"
+        hotkey="ctx.retry"
         :disabled="loading"
         @click="generate"
       >Новая ссылка</BaseButton>
@@ -80,6 +82,7 @@ import QRCode from 'qrcode'
 import { createConnectLink, getDevice } from '../../api/devices'
 import AppIcon from '../ui/AppIcon.vue'
 import BaseButton from '../ui/BaseButton.vue'
+import HkButton from '../hotkeys/HkButton.vue'
 import JbModal from '../ui/JbModal.vue'
 import { emitToast } from '../../composables/useToast'
 import { useServerEvents } from '../../composables/useServerEvents'
@@ -118,8 +121,8 @@ async function renderQR() {
     width: 180,
     margin: 2,
     color: {
-      dark:  expired.value ? '#3A3A3A' : '#FFFFFF',
-      light: '#161616',
+      dark:  expired.value ? 'var(--fg-disabled)' : '#FFFFFF',
+      light: 'var(--bg-editor)',
     },
   })
 }
@@ -207,8 +210,8 @@ onUnmounted(() => {
 /* QR wrap */
 .cdm-qr-wrap {
   padding: 14px;
-  background: #161616;
-  border: 1px solid #2E2E2E;
+  background: var(--bg-editor);
+  border: 1px solid var(--border-str);
   border-radius: 12px;
   display: inline-flex;
   align-items: center;
@@ -238,7 +241,7 @@ onUnmounted(() => {
 .cdm-generating {
   font-family: 'JetBrains Mono', monospace;
   font-size: 12px;
-  color: #666666;
+  color: var(--fg-muted);
 }
 
 /* Expired overlay */
@@ -252,14 +255,14 @@ onUnmounted(() => {
   backdrop-filter: blur(2px);
 }
 .cdm-expired-badge {
-  background: #202020;
+  background: var(--bg-card);
   border: 1px solid rgba(232, 64, 64, 0.35);
   border-radius: 8px;
   padding: 6px 12px;
   font-family: 'JetBrains Mono', monospace;
   font-size: 12px;
   font-weight: 600;
-  color: #E84040;
+  color: var(--sem-error);
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -271,8 +274,8 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 6px;
-  background: #161616;
-  border: 1px solid #2E2E2E;
+  background: var(--bg-editor);
+  border: 1px solid var(--border-str);
   border-radius: 8px;
   padding: 6px 6px 6px 12px;
 }
@@ -281,7 +284,7 @@ onUnmounted(() => {
   min-width: 0;
   font-family: 'JetBrains Mono', monospace;
   font-size: 11px;
-  color: #666666;
+  color: var(--fg-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -291,8 +294,8 @@ onUnmounted(() => {
   border: none;
   border-radius: 6px;
   cursor: pointer;
-  background: #202020;
-  color: #FFFFFF;
+  background: var(--bg-card);
+  color: var(--fg);
   padding: 6px 10px;
   display: inline-flex;
   align-items: center;
@@ -304,11 +307,11 @@ onUnmounted(() => {
   white-space: nowrap;
 }
 .cdm-copy-btn:hover:not(:disabled) {
-  background: #242424;
+  background: var(--row-hover);
 }
 .cdm-copy-btn.copied {
   background: rgba(62, 207, 106, 0.12);
-  color: #3ECF6A;
+  color: var(--sem-success);
 }
 .cdm-copy-btn:disabled {
   cursor: not-allowed;
@@ -320,7 +323,7 @@ onUnmounted(() => {
   width: 100%;
   margin: 0;
   font-size: 13px;
-  color: #666666;
+  color: var(--fg-muted);
   line-height: 1.55;
 }
 
@@ -339,9 +342,9 @@ onUnmounted(() => {
   align-items: center;
   gap: 6px;
 }
-.cdm-status--waiting { color: #666666; }
+.cdm-status--waiting { color: var(--fg-muted); }
 .cdm-status--expired {
-  color: #E84040;
+  color: var(--sem-error);
   font-weight: 600;
   gap: 5px;
 }
@@ -361,16 +364,16 @@ onUnmounted(() => {
 
 /* Timer */
 .cdm-timer {
-  color: #666666;
+  color: var(--fg-muted);
   transition: color 400ms;
 }
-.cdm-timer.low     { color: #F59E0B; }
-.cdm-timer.expired { color: #E84040; }
+.cdm-timer.low     { color: var(--sem-warning); }
+.cdm-timer.expired { color: var(--sem-error); }
 
 /* Footer */
 .cdm-footer {
   padding: 12px 16px;
-  border-top: 1px solid #242424;
+  border-top: 1px solid var(--border-sub);
   display: flex;
   gap: 8px;
   justify-content: flex-end;

@@ -21,27 +21,28 @@ const props = defineProps({
 defineEmits(['update:modelValue'])
 
 const btnStyle = computed(() => ({
-  width: '24px',
-  height: '14px',
-  borderRadius: '7px',
+  width: '36px',
+  height: '20px',
+  borderRadius: '10px',
   padding: 0,
-  background: props.modelValue ? '#38BDF8' : '#3C4250',
+  background: props.modelValue ? 'var(--accent)' : 'var(--border-str)',
   border: 'none',
   cursor: props.disabled ? 'not-allowed' : 'pointer',
   position: 'relative',
   flexShrink: 0,
-  transition: 'background 80ms',
-  opacity: props.disabled ? 0.5 : 1,
+  transition: 'background 120ms',
+  opacity: props.disabled ? 0.45 : 1,
 }))
 
 const dotStyle = computed(() => ({
   position: 'absolute',
-  top: '2px',
-  left: props.modelValue ? '12px' : '2px',
-  width: '10px',
-  height: '10px',
+  top: '3px',
+  left: props.modelValue ? '19px' : '3px',
+  width: '14px',
+  height: '14px',
   borderRadius: '50%',
-  background: '#0B1120',
-  transition: 'left 100ms',
+  background: '#FFFFFF',
+  boxShadow: '0 1px 3px rgba(0,0,0,0.3)',
+  transition: 'left 120ms',
 }))
 </script>

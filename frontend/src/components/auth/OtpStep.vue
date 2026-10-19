@@ -16,26 +16,26 @@
         />
       </div>
 
-      <p v-if="error" style="color:#E84040;font-size:11px;font-family:'JetBrains Mono',monospace;display:flex;align-items:center;gap:5px;margin:0">
+      <p v-if="error" style="color:var(--sem-error);font-size:11px;font-family:'JetBrains Mono',monospace;display:flex;align-items:center;gap:5px;margin:0">
         <AppIcon name="alertTriangle" :size="11" color="currentColor"/> {{ error }}
       </p>
 
-    <div style="display:flex;align-items:center;justify-content:space-between;font-size:12px;color:#666666;font-family:'JetBrains Mono',monospace">
+    <div style="display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--fg-muted);font-family:'JetBrains Mono',monospace">
       <span>{{ resendCooldown > 0 ? formatCd(resendCooldown) : 'Код истёк' }}</span>
-      <button :disabled="resendCooldown > 90 || loading" @click="emit('resend')" :style="{
+      <HkButton hk="ctx.retry" :disabled="resendCooldown > 90 || loading" @click="emit('resend')" :style="{
         background:'transparent',border:'none',cursor: resendCooldown > 90 ? 'not-allowed' : 'pointer',
-        color: resendCooldown > 90 ? '#3A3A3A' : '#FF6400',
+        color: resendCooldown > 90 ? 'var(--fg-disabled)' : 'var(--accent)',
         fontFamily:'\'Manrope\',system-ui,sans-serif',fontSize:'12px',fontWeight:600,padding:0
-      }">Выслать снова</button>
+      }">Выслать снова</HkButton>
     </div>
 
-    <BaseButton variant="primary" size="lg" full :disabled="!isFull || loading" @click="submit">
+    <BaseButton variant="primary" size="lg" full hotkey="ctx.primary" :disabled="!isFull || loading" @click="submit">
       {{ loading ? 'Проверка...' : 'Войти' }}
     </BaseButton>
 
-    <button @click="emit('back')" style="background:transparent;border:none;cursor:pointer;color:#666666;font-size:12px;font-family:inherit;padding:4px 0;text-align:center">
+    <HkButton hk="ctx.back" @click="emit('back')" style="background:transparent;border:none;cursor:pointer;color:var(--fg-muted);font-size:12px;font-family:inherit;padding:4px 0;text-align:center">
       ← Другой email
-    </button>
+    </HkButton>
   </div>
 </template>
 
@@ -43,6 +43,7 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import BaseButton from '../ui/BaseButton.vue'
 import AppIcon from '../ui/AppIcon.vue'
+import HkButton from '../hotkeys/HkButton.vue'
 
 const props = defineProps({
   email: String,
@@ -86,10 +87,10 @@ function getInputStyle(i) {
     minWidth: 0,
     height: '52px',
     textAlign: 'center',
-    background: '#161616',
-    border: `1px solid ${props.error ? '#E84040' : (digits.value[i] ? '#2E2E2E' : '#242424')}`,
-    borderRadius: '10px',
-    color: '#FFFFFF',
+    background: 'var(--bg-editor)',
+    border: `1px solid ${props.error ? 'var(--sem-error)' : (digits.value[i] ? 'var(--border-str)' : 'var(--border-sub)')}`,
+    borderRadius: '4px',
+    color: 'var(--fg)',
     fontFamily: "'JetBrains Mono', monospace",
     fontSize: '22px',
     fontWeight: 700,

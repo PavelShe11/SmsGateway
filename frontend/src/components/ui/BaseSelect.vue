@@ -2,7 +2,7 @@
   <div :style="wrapStyle" ref="container">
     <button type="button" :disabled="disabled" :style="btnStyle" @click="toggleOpen">
       <span :style="labelStyle">{{ currentLabel }}</span>
-      <AppIcon name="chevronDown" :size="12" color="#666666" :style="{ marginLeft: '6px', flexShrink: 0, transition: 'transform 120ms', transform: open ? 'rotate(180deg)' : 'none' }"/>
+      <AppIcon name="chevronDown" :size="12" color="var(--fg-muted)" :style="{ marginLeft: '6px', flexShrink: 0, transition: 'transform 120ms', transform: open ? 'rotate(180deg)' : 'none' }"/>
     </button>
 
     <Teleport to="body">
@@ -20,7 +20,7 @@
               v-if="String(modelValue) === String(opt.value)"
               name="check"
               :size="13"
-              color="#FF6400"
+              color="var(--accent)"
             />
           </span>
           <span style="flex:1;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ opt.label }}</span>
@@ -78,10 +78,10 @@ const btnStyle = computed(() => ({
   width:           '100%',
   height:          '100%',
   padding:         '0 8px',
-  borderRadius:    '8px',
-  background:      '#202020',
-  border:          `1px solid ${open.value ? '#FF6400' : '#2E2E2E'}`,
-  color:           '#FFFFFF',
+  borderRadius:    '6px',
+  background:      'var(--bg-input)',
+  border:          `1px solid ${open.value ? 'var(--accent)' : 'var(--border-str)'}`,
+  color:           'var(--fg)',
   fontFamily:      'inherit',
   fontSize:        '13px',
   fontWeight:      500,
@@ -108,9 +108,9 @@ const dropdownStyle = computed(() => ({
   top:           `${dropdownPos.value.top}px`,
   left:          `${dropdownPos.value.left}px`,
   minWidth:      `${dropdownPos.value.width}px`,
-  background:    '#202020',
-  border:        '1px solid #2E2E2E',
-  borderRadius:  '10px',
+  background:    'var(--bg-card)',
+  border:        '1px solid var(--border-str)',
+  borderRadius:  '4px',
   padding:       '4px 0',
   zIndex:        9999,
   boxShadow:     '0 8px 28px rgba(0,0,0,0.5)',
@@ -133,8 +133,8 @@ function optStyle(value) {
     cursor:       'pointer',
     fontFamily:   "'Manrope', system-ui, sans-serif",
     fontSize:     '13px',
-    color:        isSelected ? '#FF6400' : '#FFFFFF',
-    background:   isHovered ? '#242424' : 'transparent',
+    color:        isSelected ? 'var(--accent)' : 'var(--fg)',
+    background:   isHovered ? 'var(--row-hover)' : 'transparent',
     fontWeight:   isSelected ? 700 : 400,
   }
 }

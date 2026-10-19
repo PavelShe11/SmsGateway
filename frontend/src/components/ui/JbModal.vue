@@ -1,11 +1,14 @@
 <template>
   <div v-if="open" :style="overlayStyle" @click.self="$emit('close')">
-    <div :style="modalStyle" @click.stop>
-      <div v-if="title" style="padding:10px 14px;border-bottom:1px solid #242424;display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:600;color:#FFFFFF">
+    <div :style="modalStyle" data-hk-layer="modal" @click.stop>
+      <div v-if="title" style="padding:14px 18px;border-bottom:1px solid var(--border-sub);display:flex;align-items:center;justify-content:space-between;font-size:14px;font-weight:700;color:var(--fg)">
         <span>{{ title }}</span>
-        <button @click="$emit('close')" style="border:none;background:transparent;color:#8A9199;cursor:pointer;padding:4px;border-radius:3px;display:inline-flex">
-          <AppIcon name="x" :size="14" color="currentColor"/>
-        </button>
+        <span style="display:inline-flex;align-items:center;gap:6px">
+          <KeyHint id="esc"/>
+          <button title="Закрыть (Esc)" @click="$emit('close')" style="border:none;background:transparent;color:var(--fg-muted);cursor:pointer;padding:4px;border-radius:6px;display:inline-flex">
+            <AppIcon name="x" :size="16" color="currentColor"/>
+          </button>
+        </span>
       </div>
       <slot/>
     </div>
@@ -13,8 +16,10 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, toRef } from 'vue'
 import AppIcon from './AppIcon.vue'
+import KeyHint from '../hotkeys/KeyHint.vue'
+import { useEscLayer } from '../../composables/hotkeys'
 
 const props = defineProps({
   open:  { type: Boolean, default: false },
@@ -22,12 +27,13 @@ const props = defineProps({
   width: { type: [Number, String], default: 480 },
 })
 
-defineEmits(['close'])
+const emit = defineEmits(['close'])
+useEscLayer(toRef(props, 'open'), () => emit('close'), { modal: true })
 
 const overlayStyle = {
   position: 'fixed',
   inset: 0,
-  background: 'rgba(0,0,0,0.6)',
+  background: 'rgba(0,0,0,0.7)',
   zIndex: 80,
   display: 'flex',
   alignItems: 'center',
@@ -37,9 +43,11 @@ const overlayStyle = {
 const modalStyle = computed(() => ({
   width: typeof props.width === 'number' ? props.width + 'px' : props.width,
   maxWidth: '90vw',
-  background: '#202020',
-  border: '1px solid #2E2E2E',
-  borderRadius: '14px',
-  boxShadow: '0 10px 40px rgba(0,0,0,0.5)',
+  background: 'var(--bg-card)',
+  border: '1px solid var(--border-str)',
+  borderRadius: '12px',
+  boxShadow: '0 20px 60px rgba(0,0,0,0.6)',
+  overflow: 'hidden',
+  animation: 'az-pop 140ms ease',
 }))
 </script>
