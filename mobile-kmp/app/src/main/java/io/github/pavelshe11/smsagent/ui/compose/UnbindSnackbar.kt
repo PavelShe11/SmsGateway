@@ -19,8 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,21 +34,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.pavelshe11.smsagent.store.UnbindPhase
-import io.github.pavelshe11.smsagent.ui.theme.*
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
-
-private val SnackbarShape = RoundedCornerShape(18.dp)
 
 /**
  * Снекбар отвязки. Живёт на двух экранах, потому что отвязка бывает двух родов и
@@ -78,23 +75,24 @@ fun UnbindSnackbarHost(phase: UnbindPhase, visible: Boolean, modifier: Modifier 
 
 @Composable
 private fun UnbindSnackbar(phase: UnbindPhase) {
+    val colors = MaterialTheme.colorScheme
     // Отвязку из панели ждать не надо — она уже случилась, так что крутилки в этой фазе нет
     // и снекбар сразу открывается разрывом цепи.
     val isBroken = phase != UnbindPhase.IN_PROGRESS
     Snackbar(
         modifier = Modifier
             .padding(horizontal = 14.dp, vertical = 10.dp)
-            .border(1.dp, Border, SnackbarShape),
-        shape = SnackbarShape,
-        containerColor = SurfaceHi,
-        contentColor = TextPrimary,
+            .border(1.dp, colors.outlineVariant, MaterialTheme.shapes.large),
+        shape = MaterialTheme.shapes.large,
+        containerColor = colors.surfaceContainerHighest,
+        contentColor = colors.onSurface,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 // Подложка намеренно статична и нейтральна: анимировать её вместе с цепью
                 // значит дублировать тайминги разрыва, а переключать быстрее — она сереет
                 // раньше, чем цепь порвалась.
-                modifier = Modifier.size(30.dp).clip(CircleShape).background(TextSecondary.copy(alpha = 0.12f)),
+                modifier = Modifier.size(30.dp).clip(CircleShape).background(colors.onSurfaceVariant.copy(alpha = 0.12f)),
                 contentAlignment = Alignment.Center,
             ) {
                 AnimatedContent(
@@ -107,7 +105,7 @@ private fun UnbindSnackbar(phase: UnbindPhase) {
                     if (broken) {
                         ChainBreakIcon(size = 20.dp)
                     } else {
-                        CircularProgressIndicator(Modifier.size(15.dp), color = Accent, strokeWidth = 2.dp)
+                        CircularProgressIndicator(Modifier.size(15.dp), strokeWidth = 2.dp)
                     }
                 }
             }
@@ -118,8 +116,7 @@ private fun UnbindSnackbar(phase: UnbindPhase) {
                     UnbindPhase.DETACHED -> "Устройство отвязано из панели"
                     else -> "Устройство отвязано"
                 },
-                fontSize = 14.sp,
-                fontWeight = FontWeight.W600,
+                style = MaterialTheme.typography.bodyLarge,
             )
         }
     }
@@ -127,13 +124,32 @@ private fun UnbindSnackbar(phase: UnbindPhase) {
 
 /**
  * Разрыв цепи: два полузвена стягиваются, щёлкают и расходятся с искрами.
- *
- * Прогресс ведёт [Animatable] с keyframes, а не animateFloatAsState: нужен именно щелчок —
- * сначала натяжение внутрь (отрицательный прогресс), потом рывок наружу с перелётом.
- * Отсюда же и цвет: живой Accent гаснет в инертный серый ровно по ходу расхождения.
+ * Прогресс ведёт и расхождение, и цвет: живой акцент гаснет в инертный серый ровно по ходу расхождения.
  */
 @Composable
 private fun ChainBreakIcon(size: Dp) {
+    val p = rememberChainBreakProgress()
+    val accent = MaterialTheme.colorScheme.primary
+    // Отвязка — не успех и не авария: цепь гаснет из живого акцента в инертный серый.
+    val linkColor = lerp(accent, MaterialTheme.colorScheme.onSurfaceVariant, p.coerceIn(0f, 1f))
+    // Искры живут только вокруг щелчка: вспыхивают на разрыве и гаснут к концу разлёта.
+    val sparkAlpha = if (p <= 0.05f) 0f else (1f - (p - 0.1f) / 0.85f).coerceIn(0f, 1f)
+
+    Canvas(modifier = Modifier.size(size)) {
+        val s = this.size.minDimension / 20f
+        drawChainLinks(p, linkColor, s)
+        // Искры остаются акцентом: последняя вспышка живого цвета на щелчке,
+        // дальше всё оседает в серый.
+        if (sparkAlpha > 0f) drawSparks(p, accent.copy(alpha = sparkAlpha), s)
+    }
+}
+
+/**
+ * Прогресс разрыва 0 → 1. Ведёт [Animatable] с keyframes, а не animateFloatAsState: нужен именно
+ * щелчок — сначала натяжение внутрь (отрицательный прогресс), потом рывок наружу с перелётом.
+ */
+@Composable
+private fun rememberChainBreakProgress(): Float {
     val progress = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         progress.animateTo(
@@ -148,59 +164,56 @@ private fun ChainBreakIcon(size: Dp) {
             },
         )
     }
-    val p = progress.value
-    // Отвязка — не успех и не авария: цепь гаснет из живого Accent в инертный серый.
-    val linkColor = lerp(Accent, TextSecondary, p.coerceIn(0f, 1f))
+    return progress.value
+}
+
+/** Два полузвена; [s] — единица сетки 20×20, в которой нарисована иконка. */
+private fun DrawScope.drawChainLinks(p: Float, color: Color, s: Float) {
+    val cx = size.width / 2f
+    val cy = size.height / 2f
+    val r = 4.2f * s
+    // Множитель подобран так, чтобы на перелёте (p = 1.12) внешний край звена вместе
+    // с половиной штриха оставался внутри круга-подложки и не срезался его клипом.
+    val half = (2.8f + 2.8f * p) * s
+    val tilt = 12f * p                    // расходясь, звенья ещё и доворачиваются
+    val stroke = Stroke(width = 2.2f * s, cap = StrokeCap.Round)
     // Размыкание идёт строго за разрывом: до щелчка это два замкнутых кольца, которые
     // перекрываются и читаются как цепь, и только расходясь они обзаводятся разрывами.
     val openness = p.coerceIn(0f, 1f)
-    // Искры живут только вокруг щелчка: вспыхивают на разрыве и гаснут к концу разлёта.
-    val sparkAlpha = if (p <= 0.05f) 0f else (1f - (p - 0.1f) / 0.85f).coerceIn(0f, 1f)
 
-    Canvas(modifier = Modifier.size(size)) {
-        val s = this.size.minDimension / 20f
-        val cx = this.size.width / 2f
-        val cy = this.size.height / 2f
-        val r = 4.2f * s
-        // Множитель подобран так, чтобы на перелёте (p = 1.12) внешний край звена вместе
-        // с половиной штриха оставался внутри круга-подложки и не срезался его клипом.
-        val half = (2.8f + 2.8f * p) * s
-        val tilt = 12f * p                    // расходясь, звенья ещё и доворачиваются
-        val stroke = Stroke(width = 2.2f * s, cap = StrokeCap.Round)
+    // Разрыв каждого кольца смотрит в сторону соседа: у левого вправо, у правого влево.
+    val sweep = 360f - 84f * openness
+    val mouth = (360f - sweep) / 2f
+    rotate(-tilt, pivot = Offset(cx - half, cy)) {
+        drawArc(
+            color = color, startAngle = mouth, sweepAngle = sweep, useCenter = false,
+            topLeft = Offset(cx - half - r, cy - r), size = Size(r * 2, r * 2), style = stroke,
+        )
+    }
+    rotate(tilt, pivot = Offset(cx + half, cy)) {
+        drawArc(
+            color = color, startAngle = 180f + mouth, sweepAngle = sweep, useCenter = false,
+            topLeft = Offset(cx + half - r, cy - r), size = Size(r * 2, r * 2), style = stroke,
+        )
+    }
+}
 
-        // Разрыв каждого кольца смотрит в сторону соседа: у левого вправо, у правого влево.
-        val sweep = 360f - 84f * openness
-        val mouth = (360f - sweep) / 2f
-        rotate(-tilt, pivot = Offset(cx - half, cy)) {
-            drawArc(
-                color = linkColor, startAngle = mouth, sweepAngle = sweep, useCenter = false,
-                topLeft = Offset(cx - half - r, cy - r), size = Size(r * 2, r * 2), style = stroke,
-            )
-        }
-        rotate(tilt, pivot = Offset(cx + half, cy)) {
-            drawArc(
-                color = linkColor, startAngle = 180f + mouth, sweepAngle = sweep, useCenter = false,
-                topLeft = Offset(cx + half - r, cy - r), size = Size(r * 2, r * 2), style = stroke,
-            )
-        }
-
-        if (sparkAlpha > 0f) {
-            val inner = 2.2f * s
-            val len = (1.6f + 2.6f * p) * s
-            listOf(-115f, -65f, 90f).forEach { deg ->
-                val a = deg * PI.toFloat() / 180f
-                val dx = cos(a)
-                val dy = sin(a)
-                drawLine(
-                    // Искры остаются Accent: последняя вспышка живого цвета на щелчке,
-                    // дальше всё оседает в серый.
-                    color = Accent.copy(alpha = sparkAlpha),
-                    start = Offset(cx + dx * inner, cy + dy * inner),
-                    end = Offset(cx + dx * (inner + len), cy + dy * (inner + len)),
-                    strokeWidth = 1.6f * s,
-                    cap = StrokeCap.Round,
-                )
-            }
-        }
+/** Искры щелчка: лучи от центра, удлиняются по ходу разлёта; [s] — как в [drawChainLinks]. */
+private fun DrawScope.drawSparks(p: Float, color: Color, s: Float) {
+    val cx = size.width / 2f
+    val cy = size.height / 2f
+    val inner = 2.2f * s
+    val len = (1.6f + 2.6f * p) * s
+    listOf(-115f, -65f, 90f).forEach { deg ->
+        val a = deg * PI.toFloat() / 180f
+        val dx = cos(a)
+        val dy = sin(a)
+        drawLine(
+            color = color,
+            start = Offset(cx + dx * inner, cy + dy * inner),
+            end = Offset(cx + dx * (inner + len), cy + dy * (inner + len)),
+            strokeWidth = 1.6f * s,
+            cap = StrokeCap.Round,
+        )
     }
 }

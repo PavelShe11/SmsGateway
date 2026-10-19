@@ -3,25 +3,29 @@ package io.github.pavelshe11.smsagent.screens.permissions
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import io.github.pavelshe11.smsagent.ui.compose.rememberOnResumeState
-import io.github.pavelshe11.smsagent.ui.theme.TextSecondary
 
 @Composable
 internal fun PermissionScreen(
     component: PermissionComponent,
     permissions: Array<String>,
-    icon: @Composable () -> Unit,
+    icon: ImageVector,
     tag: String?,
     title: String,
     description: String,
@@ -58,7 +62,7 @@ internal fun PermissionScreen(
     ) {}
 
     PermPage(icon = icon, tag = tag, title = title) {
-        Text(description, fontSize = 13.5.sp, fontWeight = FontWeight.W500, color = TextSecondary, lineHeight = 21.sp)
+        Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         if (headerExtra != null) {
             Spacer(Modifier.height(14.dp))

@@ -11,6 +11,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.getValue
@@ -50,7 +51,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            // Приложение только тёмное: без этого 3-кнопочная панель на светлой системе — белая плашка.
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+        )
 
         var isReady by mutableStateOf(false)
         splashScreen.setKeepOnScreenCondition { !isReady }
@@ -94,6 +99,7 @@ class MainActivity : ComponentActivity() {
                     ModalBottomSheet(
                         onDismissRequest = permComponent::finish,
                         sheetState = sheetState,
+                        containerColor = MaterialTheme.colorScheme.background,
                         dragHandle = null,
                     ) {
                         PermissionsScreen(permComponent)

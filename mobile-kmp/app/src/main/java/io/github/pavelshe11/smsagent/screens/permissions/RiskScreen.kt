@@ -1,101 +1,89 @@
 package io.github.pavelshe11.smsagent.screens.permissions
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import io.github.pavelshe11.smsagent.screens.settings.CheckIcon
-import io.github.pavelshe11.smsagent.ui.theme.*
 
 @Composable
 internal fun RiskScreen(component: RiskComponent) {
+    val colors = MaterialTheme.colorScheme
     val state by component.state.collectAsState()
 
     PermPage(
-        icon = { Text("🛡", fontSize = 22.sp) },
+        icon = Icons.Outlined.Shield,
         tag = "Прежде чем продолжить",
         title = "Риск и доверие",
     ) {
         Text(
             "Приложение получает доступ к чтению и отправке SMS. Уровень риска равен уровню доверия к тому, кто управляет этим аккаунтом.",
-            fontSize = 13.5.sp,
-            fontWeight = FontWeight.W500,
-            color = TextSecondary,
-            lineHeight = 21.sp,
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.onSurfaceVariant,
         )
 
         Spacer(Modifier.height(16.dp))
 
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(Surface)
-                .border(1.dp, Border, RoundedCornerShape(10.dp))
-                .padding(13.dp),
-            verticalArrangement = Arrangement.spacedBy(9.dp),
-        ) {
-            listOf(
-                "Не привязывайте устройство к чужому или непроверенному аккаунту",
-                "Проверяйте журнал активности в личном кабинете",
-                "При подозрении — сразу отключайте устройство",
-            ).forEach { text ->
-                Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .size(4.dp)
-                            .clip(CircleShape)
-                            .background(Accent)
-                            .padding(top = 7.dp)
-                    )
-                    Text(text, fontSize = 12.5.sp, fontWeight = FontWeight.W500, color = TextSecondary, lineHeight = 18.sp)
+        OutlinedCard {
+            Column(modifier = Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                listOf(
+                    "Не привязывайте устройство к чужому или непроверенному аккаунту",
+                    "Проверяйте журнал активности в личном кабинете",
+                    "При подозрении — сразу отключайте устройство",
+                ).forEach { text ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                        Box(Modifier.padding(top = 7.dp).size(4.dp).background(colors.primary, CircleShape))
+                        Text(text, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    }
                 }
             }
         }
 
         Spacer(Modifier.height(18.dp))
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(if (state.riskAccepted) Accent.copy(alpha = 0.07f) else Surface)
-                .border(1.dp, if (state.riskAccepted) Accent else Border, RoundedCornerShape(12.dp))
-                .clickable(onClick = component::acceptRisk)
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        Surface(
+            onClick = component::acceptRisk,
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.medium,
+            color = if (state.riskAccepted) colors.primary.copy(alpha = 0.07f) else colors.surface,
+            border = BorderStroke(1.dp, if (state.riskAccepted) colors.primary else colors.outlineVariant),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(24.dp)
-                    .clip(RoundedCornerShape(7.dp))
-                    .background(if (state.riskAccepted) Accent else Background)
-                    .border(2.dp, if (state.riskAccepted) Accent else TextMuted, RoundedCornerShape(7.dp)),
-                contentAlignment = Alignment.Center,
+            Row(
+                modifier = Modifier.padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (state.riskAccepted) CheckIcon(size = 14.dp, color = Background)
+                // onCheckedChange = null: нажатие обрабатывает вся карточка, а не сам чекбокс.
+                Checkbox(checked = state.riskAccepted, onCheckedChange = null)
+                Text(
+                    "Я понимаю риски и осознанно привязываю устройство",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.W700,
+                    modifier = Modifier.weight(1f),
+                )
             }
-            Text(
-                "Я понимаю риски и осознанно привязываю устройство",
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.W700,
-                color = TextPrimary,
-                lineHeight = 18.sp,
-                modifier = Modifier.weight(1f),
-            )
         }
     }
 }

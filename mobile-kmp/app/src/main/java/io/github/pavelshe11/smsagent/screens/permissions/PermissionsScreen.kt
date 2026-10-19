@@ -2,34 +2,55 @@ package io.github.pavelshe11.smsagent.screens.permissions
 
 import android.Manifest
 import android.os.Build
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Phone
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Sms
+import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.arkivanov.decompose.extensions.compose.subscribeAsState
 import io.github.pavelshe11.smsagent.appGraph
+import io.github.pavelshe11.smsagent.ui.compose.CtaButton
+import io.github.pavelshe11.smsagent.ui.compose.ToneCallout
 import io.github.pavelshe11.smsagent.ui.compose.rememberOnResumeState
-import io.github.pavelshe11.smsagent.ui.theme.*
+import io.github.pavelshe11.smsagent.ui.theme.muted
 
 @Composable
 fun PermissionsScreen(component: PermissionsComponent) {
@@ -63,7 +84,7 @@ fun PermissionsScreen(component: PermissionsComponent) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Background)
+            .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -103,28 +124,19 @@ private fun PageContent(child: PermissionsComponent.Child, canFinish: Boolean) {
         is PermissionsComponent.Child.Sms -> PermissionScreen(
             component = child.component,
             permissions = arrayOf(Manifest.permission.SEND_SMS, Manifest.permission.RECEIVE_SMS),
-            icon = { Text("💬", fontSize = 22.sp) },
+            icon = Icons.Outlined.Sms,
             tag = "Обязательное условие",
             title = "Доступ к SMS",
             description = "Без этого разрешения приложение неработоспособно — оно не сможет читать входящие и отправлять исходящие сообщения.",
             actionLabel = "Разрешить доступ к SMS",
             headerExtra = {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Accent.copy(alpha = 0.06f))
-                        .border(1.dp, Accent.copy(alpha = 0.25f), RoundedCornerShape(10.dp))
-                        .padding(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(9.dp),
-                ) {
-                    Text("⚠", fontSize = 13.sp, color = Accent)
+                val accent = MaterialTheme.colorScheme.primary
+                ToneCallout(tone = accent) {
+                    Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = accent, modifier = Modifier.size(15.dp))
                     Text(
                         "Это не опция, а необходимое условие для завершения настройки.",
-                        fontSize = 12.5.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.W600,
-                        color = TextPrimary,
-                        lineHeight = 18.sp,
                     )
                 }
             },
@@ -135,7 +147,7 @@ private fun PageContent(child: PermissionsComponent.Child, canFinish: Boolean) {
                 arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_PHONE_NUMBERS)
             else
                 arrayOf(Manifest.permission.READ_PHONE_STATE),
-            icon = { Text("📞", fontSize = 22.sp) },
+            icon = Icons.Outlined.Phone,
             tag = "Опционально",
             title = "Телефон",
             description = "Нужно для определения количества SIM-карт, их номеров и выбора конкретной SIM для отправки сообщений.",
@@ -146,7 +158,7 @@ private fun PageContent(child: PermissionsComponent.Child, canFinish: Boolean) {
             component = child.component,
             permissions = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
                 arrayOf(Manifest.permission.POST_NOTIFICATIONS) else emptyArray(),
-            icon = { Text("🔔", fontSize = 22.sp) },
+            icon = Icons.Outlined.Notifications,
             tag = "Опционально",
             title = "Уведомления",
             description = "Статус фоновой работы будет отображаться в шторке уведомлений без необходимости открывать приложение.",
@@ -158,6 +170,8 @@ private fun PageContent(child: PermissionsComponent.Child, canFinish: Boolean) {
     }
 }
 
+/** Счётчик «2/6», шесть шагов-вкладок с переходом на любой и крестик «Закрыть» на каждой странице. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PermissionsNavBar(
     configs: List<PermissionsComponent.Config>,
@@ -165,65 +179,60 @@ private fun PermissionsNavBar(
     onClose: () -> Unit,
     onJump: (Int) -> Unit,
 ) {
+    val colors = MaterialTheme.colorScheme
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 18.dp, vertical = 12.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .background(Surface)
-                .border(1.dp, Border, CircleShape)
-                .clickable(onClick = onClose),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("×", fontSize = 18.sp, color = TextSecondary, fontWeight = FontWeight.W300)
-        }
+        // Ширина 48dp — как у IconButton справа: вкладки остаются по центру между краями.
+        Text(
+            "${selectedIndex + 1}/${configs.size}",
+            style = MaterialTheme.typography.labelMedium,
+            color = colors.muted,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.width(48.dp),
+        )
 
-        Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            configs.forEachIndexed { idx, config ->
-                val isCurrent = idx == selectedIndex
-                val isDone = idx < selectedIndex
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(34.dp)
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(if (isCurrent) Accent.copy(alpha = 0.1f) else Background)
-                        .border(1.dp, if (isCurrent) Accent.copy(alpha = 0.5f) else Border, RoundedCornerShape(9.dp))
-                        .clickable { onJump(idx) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    val label = when (config) {
-                        PermissionsComponent.Config.Risk -> "🛡"
-                        PermissionsComponent.Config.Sms -> "💬"
-                        PermissionsComponent.Config.Phone -> "📞"
-                        PermissionsComponent.Config.Notifications -> "🔔"
-                        PermissionsComponent.Config.Default -> "★"
-                        PermissionsComponent.Config.Review -> "✓"
-                    }
-                    Text(
-                        label,
-                        fontSize = 14.sp,
-                        color = if (isCurrent) Accent else if (isDone) TextSecondary else TextMuted,
-                    )
-                }
+        PrimaryTabRow(
+            selectedTabIndex = selectedIndex,
+            modifier = Modifier.weight(1f),
+            containerColor = Color.Transparent,
+            divider = {},
+        ) {
+            configs.forEachIndexed { index, config ->
+                Tab(
+                    selected = index == selectedIndex,
+                    onClick = { onJump(index) },
+                    icon = { Icon(config.icon(), contentDescription = config.label(), modifier = Modifier.size(20.dp)) },
+                    selectedContentColor = colors.primary,
+                    unselectedContentColor = if (index < selectedIndex) colors.onSurfaceVariant else colors.muted,
+                )
             }
         }
 
-        Text(
-            "${selectedIndex + 1}/${configs.size}",
-            fontSize = 11.sp,
-            fontWeight = FontWeight.W800,
-            color = TextMuted,
-            modifier = Modifier.width(34.dp),
-            textAlign = TextAlign.End,
-        )
+        IconButton(onClick = onClose) {
+            Icon(imageVector = Icons.Rounded.Close, contentDescription = "Закрыть")
+        }
     }
+}
+
+private fun PermissionsComponent.Config.icon(): ImageVector = when (this) {
+    PermissionsComponent.Config.Risk -> Icons.Outlined.Shield
+    PermissionsComponent.Config.Sms -> Icons.Outlined.Sms
+    PermissionsComponent.Config.Phone -> Icons.Outlined.Phone
+    PermissionsComponent.Config.Notifications -> Icons.Outlined.Notifications
+    PermissionsComponent.Config.Default -> Icons.Outlined.StarBorder
+    PermissionsComponent.Config.Review -> Icons.Rounded.Check
+}
+
+private fun PermissionsComponent.Config.label(): String = when (this) {
+    PermissionsComponent.Config.Risk -> "Риск"
+    PermissionsComponent.Config.Sms -> "SMS"
+    PermissionsComponent.Config.Phone -> "Телефон"
+    PermissionsComponent.Config.Notifications -> "Уведомления"
+    PermissionsComponent.Config.Default -> "По умолчанию"
+    PermissionsComponent.Config.Review -> "Обзор"
 }
 
 @Composable
@@ -234,48 +243,19 @@ private fun PermissionsFooter(
     onNext: () -> Unit,
     onFinish: () -> Unit,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.98f else 1f, tween(50), label = "btn")
-
     Box(modifier = Modifier.padding(horizontal = 22.dp, vertical = 20.dp)) {
         if (config is PermissionsComponent.Config.Review) {
-            Button(
-                onClick = { if (canFinish) onFinish() },
-                enabled = canFinish,
-                interactionSource = interactionSource,
-                modifier = Modifier.fillMaxWidth().height(52.dp).graphicsLayer(scaleX = scale, scaleY = scale),
-                shape = RoundedCornerShape(10.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = TextPrimary,
-                    contentColor = Background,
-                    disabledContainerColor = TextPrimary.copy(alpha = 0.35f),
-                    disabledContentColor = Background.copy(alpha = 0.35f),
-                ),
-            ) {
-                Text("Готово", fontSize = 15.sp, fontWeight = FontWeight.W700, letterSpacing = (-0.15).sp)
+            CtaButton(onClick = onFinish, enabled = canFinish, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Готово")
             }
         } else {
-            val disabled = config is PermissionsComponent.Config.Risk && !riskAccepted
-            Button(
-                onClick = { if (!disabled) onNext() },
-                enabled = !disabled,
-                interactionSource = interactionSource,
-                modifier = Modifier.fillMaxWidth().height(52.dp).graphicsLayer(scaleX = scale, scaleY = scale),
-                shape = RoundedCornerShape(10.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = TextPrimary,
-                    contentColor = Background,
-                    disabledContainerColor = TextPrimary.copy(alpha = 0.35f),
-                    disabledContentColor = Background.copy(alpha = 0.35f),
-                ),
-            ) {
-                Text(
-                    if (config is PermissionsComponent.Config.Risk) "Принять и продолжить" else "Далее",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.W700,
-                    letterSpacing = (-0.15).sp,
-                )
+            val isRisk = config is PermissionsComponent.Config.Risk
+            CtaButton(onClick = onNext, enabled = !(isRisk && !riskAccepted), modifier = Modifier.fillMaxWidth()) {
+                Text(if (isRisk) "Принять и продолжить" else "Далее")
+                Spacer(Modifier.width(8.dp))
+                Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
             }
         }
     }

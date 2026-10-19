@@ -1,59 +1,82 @@
 package io.github.pavelshe11.smsagent.screens.home
 
-import android.annotation.SuppressLint
 import android.content.Intent
-import io.github.pavelshe11.smsagent.appGraph
-import io.github.pavelshe11.smsagent.data.PendingIncomingSms
-import io.github.pavelshe11.smsagent.screens.queue.IncomingIcon
-import io.github.pavelshe11.smsagent.screens.queue.OutgoingIcon
-import io.github.pavelshe11.smsagent.ui.compose.rememberOnResumeState
-import androidx.compose.animation.core.*
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.outlined.Sms
+import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.OutlinedIconButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import io.github.pavelshe11.smsagent.store.GatewayStore
-import io.github.pavelshe11.smsagent.store.GatewayState
-import io.github.pavelshe11.smsagent.store.GatewayIntent
-import io.github.pavelshe11.smsagent.ui.theme.*
 import androidx.core.net.toUri
+import io.github.pavelshe11.smsagent.appGraph
+import io.github.pavelshe11.smsagent.data.PendingIncomingSms
+import io.github.pavelshe11.smsagent.store.GatewayState
+import io.github.pavelshe11.smsagent.ui.compose.AgentScreen
+import io.github.pavelshe11.smsagent.ui.compose.GhostButton
+import io.github.pavelshe11.smsagent.ui.compose.IconTile
+import io.github.pavelshe11.smsagent.ui.compose.ToneOutlinedButton
+import io.github.pavelshe11.smsagent.ui.compose.rememberOnResumeState
+import io.github.pavelshe11.smsagent.ui.theme.SmsAgentTheme
+import io.github.pavelshe11.smsagent.ui.theme.extendedColors
+import io.github.pavelshe11.smsagent.ui.theme.muted
 
 @Composable
 fun HomeScreen(component: HomeComponent) {
@@ -94,72 +117,32 @@ internal fun HomeScreenContent(
     onOpenOutgoingQueue: () -> Unit = {},
     onOpenIncomingQueue: () -> Unit = {},
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Background)
-            .statusBarsPadding()
-            .verticalScroll(rememberScrollState()),
-    ) {
-        ScreenHeader(superText = "агент", title = "Главная")
-        Column(
-            modifier = Modifier.padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+    AgentScreen(eyebrow = "агент", title = "Главная") {
+        ConnectionCard(
+            isConnected = state.isConnected,
+            connectionRequested = state.connectionRequested,
+            serverUrl = state.serverUrl,
+            onToggleConnection = onToggleConnection,
+            mandatoryGranted = mandatoryGranted,
+            allGranted = allGranted,
+            onShowPermissions = onShowPermissions,
+        )
+        SendingCard(isSendingEnabled = state.isSendingEnabled)
+        QueueCard(
+            outgoingCount = state.queueCount,
+            incomingCount = state.incomingQueue.size,
+            onOpenOutgoing = onOpenOutgoingQueue,
+            onOpenIncoming = onOpenIncomingQueue,
+        )
+        GhostButton(
+            onClick = onOpenControlPanel,
+            enabled = state.panelUrl.isNotEmpty(),
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
         ) {
-            ConnectionCard(
-                isConnected = state.isConnected,
-                connectionRequested = state.connectionRequested,
-                serverUrl = state.serverUrl,
-                onToggleConnection = onToggleConnection,
-                mandatoryGranted = mandatoryGranted,
-                allGranted = allGranted,
-                onShowPermissions = onShowPermissions,
-            )
-            SendingCard(isSendingEnabled = state.isSendingEnabled)
-            QueueCard(
-                outgoingCount = state.queueCount,
-                incomingCount = state.incomingQueue.size,
-                onOpenOutgoing = onOpenOutgoingQueue,
-                onOpenIncoming = onOpenIncomingQueue,
-            )
-            Spacer(Modifier.height(1.dp))
-            val panelBtnSource = remember { MutableInteractionSource() }
-            val panelBtnPressed by panelBtnSource.collectIsPressedAsState()
-            val panelBtnScale by animateFloatAsState(
-                targetValue = if (panelBtnPressed) 0.98f else 1f,
-                animationSpec = tween(50),
-                label = "btn_scale",
-            )
-            Button(
-                onClick = onOpenControlPanel,
-                enabled = state.panelUrl.isNotEmpty(),
-                interactionSource = panelBtnSource,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .graphicsLayer(scaleX = panelBtnScale, scaleY = panelBtnScale),
-                shape = RoundedCornerShape(10.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Surface,
-                    contentColor = TextPrimary,
-                    disabledContainerColor = Surface,
-                    disabledContentColor = TextMuted,
-                ),
-                border = BorderStroke(1.dp, Border),
-            ) {
-                Text(
-                    "Открыть панель управления",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.W700,
-                    letterSpacing = (-0.15).sp,
-                )
-                Spacer(Modifier.width(8.dp))
-                ExternalLinkIcon(size = 18.dp, color = if (state.panelUrl.isNotEmpty()) TextPrimary else TextMuted)
-            }
-            Spacer(Modifier.height(16.dp))
+            Text("Открыть панель управления")
+            Spacer(Modifier.width(8.dp))
+            Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
         }
-        Spacer(Modifier.height(64.dp))
-        Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
     }
 }
 
@@ -169,134 +152,31 @@ private fun ConnectionCard(
     connectionRequested: Boolean,
     serverUrl: String?,
     onToggleConnection: () -> Unit,
-    mandatoryGranted: Boolean = true,
-    allGranted: Boolean = true,
-    onShowPermissions: () -> Unit = {},
+    mandatoryGranted: Boolean,
+    allGranted: Boolean,
+    onShowPermissions: () -> Unit,
 ) {
     val isConnecting = connectionRequested && !isConnected
-    val cornerDp = 12.dp
-
-    // rememberInfiniteTransition тикает на каждый vsync-фрейм, пока жив — гейтим condition'ом,
-    // чтобы не крутить анимацию (и не гонять рекомпозицию) когда она не видна (§ANR CPU).
-    val angle = if (isConnecting) {
-        val a by rememberInfiniteTransition(label = "gradient").animateFloat(
-            initialValue = 0f,
-            targetValue = 360f,
-            animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing)),
-            label = "angle",
-        )
-        a
-    } else 0f
-
-    val statusText = when {
-        isConnected -> "Online"
-        isConnecting -> "Подключение"
-        else -> "Offline"
-    }
-    val dotColor = when {
-        isConnected -> Success
-        isConnecting -> Accent
-        else -> Offline
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(cornerDp))
-            .background(Border)
-    ) {
-        if (isConnecting) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .drawBehind {
-                        val r = maxOf(size.width, size.height)
-                        val gradient = Brush.sweepGradient(
-                            0.00f to Color.Transparent,
-                            0.25f to Accent,
-                            0.50f to Color.Transparent,
-                            1.00f to Color.Transparent,
-                        )
-                        rotate(angle, pivot = center) {
-                            drawCircle(brush = gradient, radius = r)
-                        }
-                        rotate(angle + 180f, pivot = center) {
-                            drawCircle(brush = gradient, radius = r)
-                        }
-                    }
+    ConnectionFrame(isConnecting = isConnecting) {
+        Column {
+            Text(
+                "СОЕДИНЕНИЕ",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             )
-        }
-
-        Column(
-            modifier = Modifier
-                .padding(1.dp)
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(cornerDp - 1.5.dp))
-                .background(Surface)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
-            ) {
-                Text(
-                    "СОЕДИНЕНИЕ",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.W700,
-                    letterSpacing = 0.06.sp,
-                    color = TextSecondary,
-                )
-            }
-            HorizontalDivider(color = Border, thickness = 1.dp)
+            HorizontalDivider()
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(11.dp),
-                    ) {
-                        val dotAlpha = if (isConnecting) {
-                            val a by rememberInfiniteTransition(label = "dot").animateFloat(
-                                initialValue = 1f,
-                                targetValue = 0.2f,
-                                animationSpec = infiniteRepeatable(tween(1000, easing = LinearEasing), RepeatMode.Reverse),
-                                label = "dot_alpha",
-                            )
-                            a
-                        } else 1f
-                        Box(
-                            modifier = Modifier
-                                .size(10.dp)
-                                .clip(CircleShape)
-                                .background(dotColor.copy(alpha = dotAlpha))
-                        )
-                        Text(
-                            statusText,
-                            fontSize = 28.sp,
-                            fontWeight = FontWeight.W900,
-                            letterSpacing = (-0.84).sp,
-                            color = if (isConnected) TextPrimary else TextSecondary,
-                        )
-                    }
-                    if (!serverUrl.isNullOrEmpty()) {
-                        Text(
-                            serverUrl,
-                            fontSize = 12.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.W600,
-                            color = TextMuted,
-                            letterSpacing = 0.01.sp,
-                            modifier = Modifier.padding(top = 11.dp),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
+                ConnectionStatus(
+                    isConnected = isConnected,
+                    isConnecting = isConnecting,
+                    serverUrl = serverUrl,
+                    modifier = Modifier.weight(1f),
+                )
                 PowerButton(
                     isOnline = isConnected,
                     isConnecting = isConnecting,
@@ -304,157 +184,214 @@ private fun ConnectionCard(
                     enabled = mandatoryGranted,
                 )
             }
-            if (!mandatoryGranted) {
-                HorizontalDivider(color = Border, thickness = 1.dp)
-                Column(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(9.dp),
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        Text("⚠", fontSize = 13.sp, color = Error, modifier = Modifier.padding(top = 1.dp))
-                        Text(
-                            buildAnnotatedString {
-                                withStyle(androidx.compose.ui.text.SpanStyle(color = Error, fontWeight = FontWeight.W800)) {
-                                    append("Нет обязательных разрешений. ")
-                                }
-                                withStyle(androidx.compose.ui.text.SpanStyle(color = TextSecondary)) {
-                                    append("Необходимо подтвердить риски и выдать доступ к SMS.")
-                                }
-                            },
-                            fontSize = 12.5.sp,
-                            lineHeight = 18.sp,
-                            fontWeight = FontWeight.W600,
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = onShowPermissions,
-                        modifier = Modifier.fillMaxWidth().height(42.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, Error),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Error),
-                    ) {
-                        Text("Дать разрешения", fontSize = 13.sp, fontWeight = FontWeight.W700)
-                    }
-                }
-            } else if (!allGranted) {
-                HorizontalDivider(color = Border, thickness = 1.dp)
-                Column(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(9.dp),
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        Text("⚠", fontSize = 13.sp, color = Warning, modifier = Modifier.padding(top = 1.dp))
-                        Text(
-                            buildAnnotatedString {
-                                withStyle(androidx.compose.ui.text.SpanStyle(color = Warning, fontWeight = FontWeight.W800)) {
-                                    append("Не все разрешения выданы. ")
-                                }
-                                withStyle(androidx.compose.ui.text.SpanStyle(color = TextSecondary)) {
-                                    append("Некоторые функции могут быть ограничены.")
-                                }
-                            },
-                            fontSize = 12.5.sp,
-                            lineHeight = 18.sp,
-                            fontWeight = FontWeight.W600,
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = onShowPermissions,
-                        modifier = Modifier.fillMaxWidth().height(42.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, Warning),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Warning),
-                    ) {
-                        Text("Дать разрешения", fontSize = 13.sp, fontWeight = FontWeight.W700)
-                    }
-                }
+            if (!allGranted) {
+                HorizontalDivider()
+                PermissionWarning(mandatoryGranted = mandatoryGranted, onShowPermissions = onShowPermissions)
             }
         }
     }
 }
 
+/** Рамка — подложка на 1dp шире содержимого: пока идёт подключение, по ней бежит градиент. */
 @Composable
-private fun PowerButton(isOnline: Boolean, isConnecting: Boolean, onClick: () -> Unit, enabled: Boolean = true) {
-    val iconColor = if (!enabled) TextMuted else if (isOnline) TextSecondary else TextPrimary
-    val borderColor = when {
-        !enabled -> Border
-        isOnline -> Border
-        isConnecting -> Accent.copy(alpha = 0.32f)
-        else -> TextPrimary
-    }
-    val showStop = isOnline || isConnecting
+private fun ConnectionFrame(isConnecting: Boolean, content: @Composable () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .background(colors.outlineVariant),
+    ) {
+        if (isConnecting) {
+            // rememberInfiniteTransition тикает на каждый vsync-фрейм, пока жив — гейтим condition'ом,
+            // чтобы не крутить анимацию (и не гонять рекомпозицию) когда она не видна (§ANR CPU).
+            val angle by rememberInfiniteTransition(label = "gradient").animateFloat(
+                initialValue = 0f,
+                targetValue = 360f,
+                animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing)),
+                label = "angle",
+            )
+            val accent = colors.primary
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .drawBehind {
+                        val r = maxOf(size.width, size.height)
+                        val gradient = Brush.sweepGradient(
+                            0.00f to Color.Transparent,
+                            0.25f to accent,
+                            0.50f to Color.Transparent,
+                            1.00f to Color.Transparent,
+                        )
+                        rotate(angle, pivot = center) { drawCircle(brush = gradient, radius = r) }
+                        rotate(angle + 180f, pivot = center) { drawCircle(brush = gradient, radius = r) }
+                    },
+            )
+        }
 
-    OutlinedButton(
+        Surface(
+            modifier = Modifier.padding(1.dp).fillMaxWidth(),
+            shape = RoundedCornerShape(11.dp),
+            color = colors.surface,
+            content = content,
+        )
+    }
+}
+
+@Composable
+private fun ConnectionStatus(
+    isConnected: Boolean,
+    isConnecting: Boolean,
+    serverUrl: String?,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val statusText = when {
+        isConnected -> "Online"
+        isConnecting -> "Подключение"
+        else -> "Offline"
+    }
+    val dotColor = when {
+        isConnected -> MaterialTheme.extendedColors.success
+        isConnecting -> colors.primary
+        else -> MaterialTheme.extendedColors.offline
+    }
+    Column(modifier = modifier) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(11.dp),
+        ) {
+            val dotAlpha = if (isConnecting) {
+                val a by rememberInfiniteTransition(label = "dot").animateFloat(
+                    initialValue = 1f,
+                    targetValue = 0.2f,
+                    animationSpec = infiniteRepeatable(tween(1000, easing = LinearEasing), RepeatMode.Reverse),
+                    label = "dot_alpha",
+                )
+                a
+            } else 1f
+            Box(Modifier.size(10.dp).background(dotColor.copy(alpha = dotAlpha), CircleShape))
+            Text(
+                statusText,
+                style = MaterialTheme.typography.displaySmall,
+                color = if (isConnected) colors.onSurface else colors.onSurfaceVariant,
+            )
+        }
+        if (!serverUrl.isNullOrEmpty()) {
+            Text(
+                serverUrl,
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.W600,
+                color = colors.muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 11.dp),
+            )
+        }
+    }
+}
+
+/** Нет обязательных разрешений — красным, не хватает необязательных — жёлтым. */
+@Composable
+private fun PermissionWarning(mandatoryGranted: Boolean, onShowPermissions: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val tone = if (mandatoryGranted) MaterialTheme.extendedColors.warning else colors.error
+    Column(
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.Top) {
+            Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = tone, modifier = Modifier.size(16.dp))
+            Text(
+                buildAnnotatedString {
+                    withStyle(SpanStyle(color = tone, fontWeight = FontWeight.W800)) {
+                        append(if (mandatoryGranted) "Не все разрешения выданы. " else "Нет обязательных разрешений. ")
+                    }
+                    withStyle(SpanStyle(color = colors.onSurfaceVariant)) {
+                        append(
+                            if (mandatoryGranted) "Некоторые функции могут быть ограничены."
+                            else "Необходимо подтвердить риски и выдать доступ к SMS."
+                        )
+                    }
+                },
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.W600,
+            )
+        }
+        ToneOutlinedButton(
+            onClick = onShowPermissions,
+            tone = tone,
+            compact = true,
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Дать разрешения") }
+    }
+}
+
+@Composable
+private fun PowerButton(isOnline: Boolean, isConnecting: Boolean, onClick: () -> Unit, enabled: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val showStop = isOnline || isConnecting
+    val borderColor = when {
+        !enabled || isOnline -> colors.outlineVariant
+        isConnecting -> colors.primary.copy(alpha = 0.32f)
+        else -> colors.onSurface
+    }
+    OutlinedIconButton(
         onClick = onClick,
         enabled = enabled,
         modifier = Modifier.size(62.dp),
-        shape = CircleShape,
         border = BorderStroke(1.dp, borderColor),
-        colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = Color.Transparent,
-            contentColor = iconColor,
-            disabledContentColor = TextMuted,
-            disabledContainerColor = Color.Transparent,
+        colors = IconButtonDefaults.outlinedIconButtonColors(
+            contentColor = if (isOnline) colors.onSurfaceVariant else colors.onSurface,
         ),
-        contentPadding = PaddingValues(0.dp),
     ) {
-        if (showStop) {
-            StopIcon(size = 28.dp, color = iconColor)
-        } else {
-            PlayIcon(size = 28.dp, color = iconColor)
-        }
+        Icon(
+            imageVector = if (showStop) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+            contentDescription = if (showStop) "Остановить агента" else "Запустить агента",
+            modifier = Modifier.size(28.dp),
+        )
     }
 }
 
 @Composable
 private fun SendingCard(isSendingEnabled: Boolean) {
-    StatusCard {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(SurfaceHi),
-                contentAlignment = Alignment.Center,
-            ) {
-                PulseIcon(size = 18.dp, color = if (isSendingEnabled) Accent else TextMuted)
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    "ОТПРАВКА SMS",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.W700,
-                    letterSpacing = 0.7.sp,
-                    color = TextSecondary,
-                )
+    val colors = MaterialTheme.colorScheme
+    OutlinedCard {
+        ListItem(
+            leadingContent = {
+                IconTile(Icons.Outlined.Sms, tint = if (isSendingEnabled) colors.primary else colors.muted)
+            },
+            overlineContent = { Text("ОТПРАВКА SMS", style = MaterialTheme.typography.labelSmall) },
+            headlineContent = {
                 Text(
                     if (isSendingEnabled) "Включена" else "Отключена",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.W800,
-                    letterSpacing = (-0.3).sp,
-                    color = TextPrimary,
+                    style = MaterialTheme.typography.titleMedium,
                 )
-            }
-            Switch(checked = isSendingEnabled, onCheckedChange = null, enabled = false)
-        }
-        HorizontalDivider(color = Border, thickness = 1.dp)
+            },
+            trailingContent = {
+                // onCheckedChange = null — переключатель только показывает состояние (управляет панель),
+                // но не выглядит выключенным, как с enabled = false.
+                Switch(
+                    checked = isSendingEnabled,
+                    onCheckedChange = null,
+                    thumbContent = if (isSendingEnabled) {
+                        { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(SwitchDefaults.IconSize)) }
+                    } else null,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = colors.onSurface,
+                        checkedIconColor = colors.primary,
+                        uncheckedThumbColor = colors.muted,
+                        uncheckedBorderColor = colors.muted,
+                    ),
+                )
+            },
+        )
+        HorizontalDivider()
         Text(
             "Управляется из веб-панели",
-            fontSize = 12.sp,
-            fontWeight = FontWeight.W500,
-            color = TextMuted,
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.muted,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
         )
     }
@@ -467,6 +404,7 @@ private fun QueueCard(
     onOpenOutgoing: () -> Unit,
     onOpenIncoming: () -> Unit,
 ) {
+    val colors = MaterialTheme.colorScheme
     val showProcessing = outgoingCount > 0 || incomingCount > 0
     // Гейтим infinite transition условием: пустая очередь не должна крутить анимацию впустую.
     val dotAlpha = if (showProcessing) {
@@ -477,13 +415,11 @@ private fun QueueCard(
         )
         a
     } else 1f
-    StatusCard {
+    OutlinedCard {
         Text(
             "В ОЧЕРЕДИ",
-            fontSize = 11.sp,
-            fontWeight = FontWeight.W700,
-            letterSpacing = 0.7.sp,
-            color = TextSecondary,
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.onSurfaceVariant,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 13.dp, bottom = 12.dp),
         )
         // Два направления рядом, разделённые вертикальной линией (grid 1fr 1px 1fr в макете).
@@ -491,45 +427,38 @@ private fun QueueCard(
             QueueTile(
                 label = "Исходящие",
                 count = outgoingCount,
-                tint = Accent,
-                icon = { size, color -> OutgoingIcon(size, color) },
+                tint = colors.primary,
+                icon = Icons.Rounded.ArrowUpward,
                 onClick = onOpenOutgoing,
                 modifier = Modifier.weight(1f),
             )
-            Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(Border))
+            VerticalDivider()
             QueueTile(
                 label = "Входящие",
                 count = incomingCount,
-                tint = Incoming,
-                icon = { size, color -> IncomingIcon(size, color) },
+                tint = colors.tertiary,
+                icon = Icons.Rounded.ArrowDownward,
                 onClick = onOpenIncoming,
                 modifier = Modifier.weight(1f),
             )
         }
         if (showProcessing) {
-            HorizontalDivider(color = Border, thickness = 1.dp)
+            HorizontalDivider()
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 11.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(Accent.copy(alpha = dotAlpha))
-                )
+                Box(Modifier.size(6.dp).background(colors.primary.copy(alpha = dotAlpha), CircleShape))
                 Text(
                     when {
                         outgoingCount > 0 && incomingCount > 0 -> "Отправка и передача на сервер..."
                         outgoingCount > 0                      -> "Отправка сообщений..."
                         else                                   -> "Передача на сервер..."
                     },
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.W600,
-                    color = TextSecondary,
+                    color = colors.onSurfaceVariant,
                 )
             }
         }
@@ -541,10 +470,11 @@ private fun QueueTile(
     label: String,
     count: Int,
     tint: Color,
-    icon: @Composable (Dp, Color) -> Unit,
+    icon: ImageVector,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = MaterialTheme.colorScheme
     Column(
         modifier = modifier
             .clickable(onClick = onClick)
@@ -556,171 +486,30 @@ private fun QueueTile(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                icon(13.dp, if (count > 0) tint else TextMuted)
-                Text(
-                    label,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.W700,
-                    letterSpacing = (-0.115).sp,
-                    color = TextSecondary,
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = if (count > 0) tint else colors.muted,
+                    modifier = Modifier.size(14.dp),
                 )
+                Text(label, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
             }
-            ChevronRightIcon(size = 13.dp, color = TextMuted)
+            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = colors.muted, modifier = Modifier.size(16.dp))
         }
-        Row(
-            verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
                 count.toString(),
-                fontSize = 44.sp,
-                fontWeight = FontWeight.W900,
-                letterSpacing = (-1.98).sp,
-                lineHeight = 40.5.sp,
-                color = if (count > 0) tint else TextSecondary,
+                style = MaterialTheme.typography.displayLarge,
+                color = if (count > 0) tint else colors.onSurfaceVariant,
             )
             Text(
                 "SMS",
-                fontSize = 13.sp,
-                fontWeight = FontWeight.W700,
-                color = TextSecondary,
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 3.dp),
             )
         }
-    }
-}
-
-@Composable
-internal fun StatusCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(Surface)
-            .border(1.dp, Border, RoundedCornerShape(12.dp))
-            .then(modifier),
-        content = content,
-    )
-}
-
-@Composable
-internal fun ScreenHeader(superText: String, title: String) {
-    Column(modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 14.dp)) {
-        Text(
-            text = superText,
-            fontSize = 11.sp,
-            fontStyle = FontStyle.Italic,
-            fontWeight = FontWeight.W500,
-            letterSpacing = 0.04.sp,
-            color = TextMuted,
-            modifier = Modifier.padding(bottom = 3.dp),
-        )
-        Text(
-            text = title,
-            fontSize = 26.sp,
-            fontWeight = FontWeight.W900,
-            letterSpacing = (-0.78).sp,
-            lineHeight = 28.6.sp,
-            color = TextPrimary,
-        )
-    }
-}
-
-@Composable
-internal fun StopIcon(size: Dp, color: Color) {
-    Canvas(modifier = Modifier.size(size)) {
-        val s = size.toPx() / 24f
-        drawRoundRect(
-            color = color,
-            topLeft = Offset(7f * s, 7f * s),
-            size = Size(10f * s, 10f * s),
-            cornerRadius = CornerRadius(2.5f * s),
-        )
-    }
-}
-
-@Composable
-internal fun PlayIcon(size: Dp, color: Color) {
-    Canvas(modifier = Modifier.size(size)) {
-        val s = size.toPx() / 24f
-        val path = Path().apply {
-            moveTo(8f * s, 5.5f * s)
-            lineTo(8f * s, 18.5f * s)
-            lineTo(19f * s, 12f * s)
-            close()
-        }
-        drawPath(path, color = color)
-    }
-}
-
-@Composable
-internal fun PulseIcon(size: Dp, color: Color) {
-    Canvas(modifier = Modifier.size(size)) {
-        val s = size.toPx() / 24f
-        val p = Path().apply {
-            moveTo(3f * s, 12f * s); lineTo(7f * s, 12f * s); lineTo(10f * s, 3f * s)
-            lineTo(14f * s, 21f * s); lineTo(17f * s, 12f * s); lineTo(21f * s, 12f * s)
-        }
-        drawPath(
-            p,
-            color = color,
-            style = Stroke(width = 2f * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        )
-    }
-}
-
-@Composable
-internal fun ExternalLinkIcon(size: Dp, color: Color) {
-    Canvas(modifier = Modifier.size(size)) {
-        val s = size.toPx() / 24f
-        val arrow = Path().apply {
-            moveTo(14f * s, 4f * s); lineTo(20f * s, 4f * s); lineTo(
-            20f * s,
-            10f * s
-        )
-        }
-        drawPath(
-            arrow,
-            color = color,
-            style = Stroke(width = 1.8f * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        )
-        val line = Path().apply { moveTo(20f * s, 4f * s); lineTo(11f * s, 13f * s) }
-        drawPath(line, color = color, style = Stroke(width = 1.8f * s, cap = StrokeCap.Round))
-        val box = Path().apply {
-            moveTo(19f * s, 13f * s); lineTo(19f * s, 19f * s)
-            cubicTo(19f * s, 19.6f * s, 18.6f * s, 20f * s, 18f * s, 20f * s)
-            lineTo(6f * s, 20f * s)
-            cubicTo(5.4f * s, 20f * s, 5f * s, 19.6f * s, 5f * s, 19f * s)
-            lineTo(5f * s, 7f * s)
-            cubicTo(5f * s, 6.4f * s, 5.4f * s, 6f * s, 6f * s, 6f * s)
-            lineTo(11f * s, 6f * s)
-        }
-        drawPath(
-            box,
-            color = color,
-            style = Stroke(width = 1.8f * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        )
-    }
-}
-
-@Composable
-internal fun ChevronRightIcon(size: Dp, color: Color) {
-    Canvas(modifier = Modifier.size(size)) {
-        val s = size.toPx() / 24f
-        val path = Path().apply {
-            moveTo(9f * s, 18f * s)
-            lineTo(15f * s, 12f * s)
-            lineTo(9f * s, 6f * s)
-        }
-        drawPath(
-            path,
-            color = color,
-            style = Stroke(width = 2.2f * s, cap = StrokeCap.Round, join = StrokeJoin.Round),
-        )
     }
 }
 

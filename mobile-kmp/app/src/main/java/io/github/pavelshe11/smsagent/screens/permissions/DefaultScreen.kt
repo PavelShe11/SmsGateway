@@ -4,24 +4,25 @@ import android.app.role.RoleManager
 import android.content.Intent
 import android.os.Build
 import android.provider.Telephony
-import io.github.pavelshe11.smsagent.appGraph
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import io.github.pavelshe11.smsagent.screens.settings.CheckIcon
+import io.github.pavelshe11.smsagent.appGraph
+import io.github.pavelshe11.smsagent.ui.compose.ToneCallout
 import io.github.pavelshe11.smsagent.ui.compose.rememberOnResumeState
-import io.github.pavelshe11.smsagent.ui.theme.*
+import io.github.pavelshe11.smsagent.ui.theme.extendedColors
 
 @Composable
 internal fun DefaultScreen(component: DefaultComponent) {
@@ -38,16 +39,14 @@ internal fun DefaultScreen(component: DefaultComponent) {
     ) {}
 
     PermPage(
-        icon = { Text("★", fontSize = 22.sp) },
+        icon = Icons.Outlined.StarBorder,
         tag = "Опционально · апгрейд",
         title = "SMS-приложение\nпо умолчанию",
     ) {
         Text(
             "Это не условие работы, а расширение возможностей: снимаются ограничения на фоновую работу и повышается стабильность доставки.",
-            fontSize = 13.5.sp,
-            fontWeight = FontWeight.W500,
-            color = TextSecondary,
-            lineHeight = 21.sp,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(18.dp))
         PermActionRow(
@@ -67,22 +66,13 @@ internal fun DefaultScreen(component: DefaultComponent) {
 
         if (isDefault) {
             Spacer(Modifier.height(14.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Success.copy(alpha = 0.06f))
-                    .border(1.dp, Success.copy(alpha = 0.21f), RoundedCornerShape(10.dp))
-                    .padding(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(9.dp),
-            ) {
-                CheckIcon(size = 15.dp, color = Success)
+            val success = MaterialTheme.extendedColors.success
+            ToneCallout(tone = success) {
+                Icon(Icons.Rounded.Check, contentDescription = null, tint = success, modifier = Modifier.size(15.dp))
                 Text(
                     "SMS-доступ удерживается ролью — шаг «Доступ к SMS» больше не нужен как отдельное разрешение.",
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.W500,
-                    color = TextSecondary,
-                    lineHeight = 18.sp,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }

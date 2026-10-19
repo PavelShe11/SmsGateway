@@ -6,36 +6,57 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import io.github.pavelshe11.smsagent.screens.settings.CheckIcon
-import io.github.pavelshe11.smsagent.ui.theme.*
+import androidx.compose.ui.unit.em
+import io.github.pavelshe11.smsagent.ui.compose.CtaButton
+import io.github.pavelshe11.smsagent.ui.compose.IconTile
+import io.github.pavelshe11.smsagent.ui.compose.StatusPill
+import io.github.pavelshe11.smsagent.ui.compose.ToneOutlinedButton
+import io.github.pavelshe11.smsagent.ui.theme.extendedColors
+import io.github.pavelshe11.smsagent.ui.theme.muted
 
 enum class PermissionStatus { Idle, Granted, Denied, Blocked }
 
+/** Каркас страницы мастера: плитка с иконкой, капс-метка, заголовок и содержимое. */
 @Composable
 internal fun PermPage(
-    icon: @Composable () -> Unit,
+    icon: ImageVector,
     tag: String?,
     title: String,
+    tone: Color = MaterialTheme.colorScheme.primary,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
@@ -44,35 +65,23 @@ internal fun PermPage(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 22.dp, vertical = 4.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .size(54.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(Surface)
-                .border(1.dp, Border, RoundedCornerShape(16.dp)),
-            contentAlignment = Alignment.Center,
-        ) { icon() }
+        IconTile(icon, tint = tone, large = true)
 
         Spacer(Modifier.height(18.dp))
 
         if (tag != null) {
             Text(
                 tag.uppercase(),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.W800,
-                letterSpacing = 0.9.sp,
-                color = Accent,
+                style = MaterialTheme.typography.labelSmall,
+                letterSpacing = 0.09.em,
+                color = tone,
                 modifier = Modifier.padding(bottom = 7.dp),
             )
         }
 
         Text(
             title,
-            fontSize = 25.sp,
-            fontWeight = FontWeight.W900,
-            letterSpacing = (-0.75).sp,
-            lineHeight = 27.5.sp,
-            color = TextPrimary,
+            style = MaterialTheme.typography.headlineSmall,
             modifier = Modifier.padding(bottom = 14.dp),
         )
 
@@ -81,6 +90,7 @@ internal fun PermPage(
     }
 }
 
+/** Карточка «Статус»: плашка текущего состояния и кнопка, которая это состояние меняет. */
 @Composable
 internal fun PermActionRow(
     status: PermissionStatus,
@@ -88,91 +98,58 @@ internal fun PermActionRow(
     onRequest: () -> Unit,
     onOpenSettings: () -> Unit = {},
 ) {
+    val colors = MaterialTheme.colorScheme
+    val success = MaterialTheme.extendedColors.success
     val granted = status == PermissionStatus.Granted
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(Surface)
-            .border(
-                1.dp,
-                if (granted) Success.copy(alpha = 0.27f) else Border,
-                RoundedCornerShape(12.dp),
-            ),
+    OutlinedCard(
+        border = BorderStroke(1.dp, if (granted) success.copy(alpha = 0.27f) else colors.outlineVariant),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 15.dp, vertical = 13.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 13.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("СТАТУС", fontSize = 11.sp, fontWeight = FontWeight.W700, letterSpacing = 0.6.sp, color = TextSecondary)
+            Text("СТАТУС", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             StatusBadge(status)
         }
-        HorizontalDivider(color = Border, thickness = 1.dp)
-        Box(
-            modifier = Modifier
-                .padding(horizontal = 15.dp, vertical = 12.dp)
-                .fillMaxWidth()
-        ) {
+        HorizontalDivider()
+        Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 12.dp)) {
             when (status) {
-                PermissionStatus.Granted -> {
-                    Row(
+                PermissionStatus.Granted -> Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Rounded.Check, contentDescription = null, tint = success, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Разрешено", style = MaterialTheme.typography.labelLarge, color = success)
+                }
+                PermissionStatus.Blocked -> Column {
+                    ToneOutlinedButton(
+                        onClick = onOpenSettings,
+                        tone = colors.primary,
+                        compact = true,
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        CheckIcon(size = 17.dp, color = Success)
-                        Spacer(Modifier.width(6.dp))
-                        Text("Разрешено", fontSize = 14.sp, fontWeight = FontWeight.W800, color = Success)
-                    }
+                    ) { Text("Открыть настройки") }
+                    Text(
+                        "Android заблокировал повторный запрос — включите разрешение вручную.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.muted,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    )
                 }
-                PermissionStatus.Blocked -> {
-                    Column {
-                        OutlinedButton(
-                            onClick = onOpenSettings,
-                            modifier = Modifier.fillMaxWidth().height(42.dp),
-                            shape = RoundedCornerShape(10.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, Accent),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Accent),
-                        ) {
-                            Text("Открыть настройки", fontSize = 13.sp, fontWeight = FontWeight.W700)
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            "Android заблокировал повторный запрос — включите разрешение вручную.",
-                            fontSize = 11.5.sp,
-                            color = TextMuted,
-                            textAlign = TextAlign.Center,
-                            lineHeight = 16.sp,
-                        )
-                    }
-                }
-                PermissionStatus.Denied -> {
-                    OutlinedButton(
-                        onClick = onRequest,
-                        modifier = Modifier.fillMaxWidth().height(42.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Accent),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Accent),
-                    ) {
-                        Text("Запросить снова", fontSize = 13.sp, fontWeight = FontWeight.W700)
-                    }
-                }
-                PermissionStatus.Idle -> {
-                    Button(
-                        onClick = onRequest,
-                        modifier = Modifier.fillMaxWidth().height(42.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = TextPrimary,
-                            contentColor = Background,
-                        ),
-                    ) {
-                        Text(actionLabel, fontSize = 13.sp, fontWeight = FontWeight.W700)
-                    }
-                }
+                PermissionStatus.Denied -> ToneOutlinedButton(
+                    onClick = onRequest,
+                    tone = colors.primary,
+                    compact = true,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Запросить снова") }
+                PermissionStatus.Idle -> CtaButton(
+                    onClick = onRequest,
+                    compact = true,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(actionLabel) }
             }
         }
     }
@@ -180,48 +157,36 @@ internal fun PermActionRow(
 
 @Composable
 internal fun StatusBadge(status: PermissionStatus) {
-    val (label, color) = when (status) {
-        PermissionStatus.Idle -> "Не запрошено" to TextSecondary
-        PermissionStatus.Granted -> "Разрешено" to Success
-        PermissionStatus.Denied, PermissionStatus.Blocked -> "Отклонено" to Error
+    val (label, tone) = when (status) {
+        PermissionStatus.Idle -> "Не запрошено" to MaterialTheme.colorScheme.onSurfaceVariant
+        PermissionStatus.Granted -> "Разрешено" to MaterialTheme.extendedColors.success
+        PermissionStatus.Denied, PermissionStatus.Blocked -> "Отклонено" to MaterialTheme.colorScheme.error
     }
-    val bg = when (status) {
-        PermissionStatus.Granted -> Success.copy(alpha = 0.1f)
-        PermissionStatus.Denied, PermissionStatus.Blocked -> Error.copy(alpha = 0.1f)
-        else -> SurfaceHi
-    }
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(100.dp))
-            .background(bg)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(color))
-        Text(label, fontSize = 11.sp, fontWeight = FontWeight.W800, letterSpacing = 0.02.sp, color = color)
-    }
+    StatusPill(label = label, tone = tone, uppercase = false)
 }
 
 @Composable
 internal fun Consequence(text: String) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(Surface)
-            .border(1.dp, Border, RoundedCornerShape(10.dp))
-            .padding(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Text("⚠", fontSize = 14.sp, color = androidx.compose.ui.graphics.Color(0xFFF59E0B))
-        Text(
-            "Если отказать: $text",
-            fontSize = 12.5.sp,
-            fontWeight = FontWeight.W500,
-            color = TextSecondary,
-            lineHeight = 18.sp,
-        )
+    val colors = MaterialTheme.colorScheme
+    OutlinedCard {
+        Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(
+                Icons.Outlined.WarningAmber,
+                contentDescription = null,
+                tint = MaterialTheme.extendedColors.warning,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                buildAnnotatedString {
+                    withStyle(SpanStyle(color = colors.onSurface, fontWeight = FontWeight.W700)) {
+                        append("Если отказать: ")
+                    }
+                    append(text)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
+        }
     }
 }
 
