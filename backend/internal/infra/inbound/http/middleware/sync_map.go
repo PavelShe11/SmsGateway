@@ -45,3 +45,13 @@ func (s *typedSyncMap[K, V]) LoadOrStore(key K, value V) (actual V, loaded bool)
 	a, loaded := s.m.LoadOrStore(key, value)
 	return a.(V), loaded
 }
+
+// Delete удаляет ключ.
+func (s *typedSyncMap[K, V]) Delete(key K) {
+	s.m.Delete(key)
+}
+
+// Range вызывает f для каждой записи, пока f возвращает true.
+func (s *typedSyncMap[K, V]) Range(f func(key K, value V) bool) {
+	s.m.Range(func(k, v any) bool { return f(k.(K), v.(V)) })
+}

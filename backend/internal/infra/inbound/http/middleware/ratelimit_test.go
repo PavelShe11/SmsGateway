@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -93,5 +94,25 @@ func TestUserRateLimit_PassesThroughWithoutUserID(t *testing.T) {
 
 	if w.Code != http.StatusOK {
 		t.Fatalf("got %d, want 200 (нет user_id => лимит не применяется)", w.Code)
+	}
+}
+
+func TestKeyedLimiter_EvictsIdleKeys(t *testing.T) {
+	kl := newKeyedLimiter(1, 1)
+	now := time.Now()
+	kl.now = func() time.Time { return now }
+
+	kl.allow("idle")
+	now = now.Add(kl.ttl + time.Second)
+	kl.allow("fresh") // новый ключ запускает вычистку
+
+	if _, ok := kl.limiters.Load("idle"); ok {
+		t.Fatal("idle key must be evicted after ttl")
+	}
+	if _, ok := kl.limiters.Load("fresh"); !ok {
+		t.Fatal("active key must stay")
+	}
+	if !kl.allow("idle") {
+		t.Fatal("evicted key starts with a full bucket")
 	}
 }
