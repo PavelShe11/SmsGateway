@@ -86,6 +86,7 @@ import HkButton from '../hotkeys/HkButton.vue'
 import JbModal from '../ui/JbModal.vue'
 import { emitToast } from '../../composables/useToast'
 import { useServerEvents } from '../../composables/useServerEvents'
+import { JB } from '../../tokens'
 
 const emit = defineEmits(['close'])
 
@@ -120,9 +121,10 @@ async function renderQR() {
   qrDataUrl.value = await QRCode.toDataURL(connectUrl.value, {
     width: 180,
     margin: 2,
+    // hex из JB, а не var(): qrcode рисует на canvas и понимает только hex
     color: {
-      dark:  expired.value ? 'var(--fg-disabled)' : '#FFFFFF',
-      light: 'var(--bg-editor)',
+      dark:  expired.value ? JB.fgDisabled : '#FFFFFF',
+      light: JB.bgEditor,
     },
   })
 }

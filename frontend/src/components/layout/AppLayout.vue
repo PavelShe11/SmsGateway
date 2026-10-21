@@ -11,8 +11,8 @@
       <!-- Mobile drawer -->
       <div class="az-sidebar-mobile" :style="{
         position:'fixed', top:0, bottom:0, left:0,
-        width:'260px', zIndex:91, display:'flex',
-        transform: drawerOpen ? 'translateX(0)' : 'translateX(-260px)',
+        width:'220px', zIndex:91, display:'flex',
+        transform: drawerOpen ? 'translateX(0)' : 'translateX(-220px)',
         transition:'transform 0.28s cubic-bezier(0.4,0,0.2,1)',
       }">
         <AppSidebar :counts="sidebarCounts" @open-settings="onSettingsFromDrawer"/>
@@ -21,7 +21,7 @@
       <!-- Content wrapper (panel + statusbar) -->
       <div :style="{
         flex:1, minWidth:0, display:'flex', flexDirection:'column',
-        transform: drawerOpen ? 'translateX(260px)' : 'translateX(0)',
+        transform: drawerOpen ? 'translateX(220px)' : 'translateX(0)',
         transition:'transform 0.28s cubic-bezier(0.4,0,0.2,1)',
       }">
         <!-- Content panel (flat) -->
