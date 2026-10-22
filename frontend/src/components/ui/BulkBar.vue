@@ -1,5 +1,8 @@
 <template>
-  <div v-if="count > 0" style="display:flex;align-items:center;gap:8px;padding:8px 16px;background:var(--bg-card);border-top:2px solid #FF6400;flex-shrink:0">
+  <!-- Встаёт в карточку таблицы на место пагинации (в макете v9 — под карточкой): высоты равны, поэтому
+       таблица не меняет размер и useFitRows не перезапрашивает страницу. Рамка толще пагинационной
+       на 1px — на столько же меньше паддинг сверху. -->
+  <div v-if="count > 0" style="display:flex;align-items:center;gap:8px;padding:7px 16px 8px;background:var(--bg-card);border-top:2px solid #FF6400;flex-shrink:0">
     <span :title="hotkeyTitle(count === total ? 'Снять все' : 'Выбрать все', 'ctx.all')" style="display:inline-flex;align-items:center;gap:6px">
       <BaseCheckbox
         :checked="count === total"
@@ -8,10 +11,11 @@
       />
       <KeyHint id="ctx.all"/>
     </span>
-    <span style="font-size:13px;font-weight:700;color:var(--fg);margin-left:4px">
+    <span style="font-size:13px;font-weight:700;color:var(--fg);margin-left:4px;white-space:nowrap">
       {{ count }} <span style="color:var(--fg-muted);font-weight:500">из {{ total }}</span>
     </span>
     <span style="flex:1"/>
+    <!-- на телефоне — одни иконки: с подписями три действия не влезают в строку -->
     <BaseButton
       v-for="(a, i) in actions"
       :key="i"
@@ -19,9 +23,10 @@
       size="sm"
       :icon="a.icon"
       :hotkey="BULK_HK[a.icon]"
+      :aria-label="a.label"
       @click="a.onClick"
     >
-      {{ a.label }}
+      <span class="hide-mobile">{{ a.label }}</span>
     </BaseButton>
     <BaseButton variant="ghost" size="sm" hotkey="esc" @click="$emit('clear')">Снять</BaseButton>
   </div>

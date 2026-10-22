@@ -194,8 +194,8 @@
               <th :style="thStyle">SIM</th>
             </tr>
           </thead>
-          <tbody>
-            <tr v-for="r in recentSms" :key="r.id">
+          <TransitionGroup tag="tbody" v-bind="rowMotion">
+            <tr v-for="r in recentSms" :key="r.id" v-flash>
               <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px', color: 'var(--fg-muted)' }">{{ formatTime(r.created_at) }}</td>
               <td :style="tdStyle">
                 <AppIcon :name="r.direction === 'incoming' ? 'arrowDownLeft' : 'arrowUpRight'" :size="13"
@@ -211,7 +211,7 @@
               <td :style="{ ...tdStyle, color: 'var(--fg-muted)', maxWidth: '360px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }">{{ r.message }}</td>
               <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px', color: 'var(--fg-muted)' }">{{ r.sim_took_slot != null ? `Слот ${r.sim_took_slot}` : '—' }}</td>
             </tr>
-          </tbody>
+          </TransitionGroup>
         </table>
         </div>
         <div v-if="!recentSms.length" style="font-size:13px;color:var(--fg-muted);padding:8px 4px">Сообщений нет.</div>
@@ -260,6 +260,7 @@ import BaseToggle from '../components/ui/BaseToggle.vue'
 import JbConfirm from '../components/ui/JbConfirm.vue'
 import AppIcon from '../components/ui/AppIcon.vue'
 import { emitToast } from '../composables/useToast'
+import { useRowMotion, vFlash } from '../composables/rowMotion'
 import { thStyle, tdStyle } from '../components/ui/tableStyles'
 
 const route = useRoute()
@@ -442,6 +443,7 @@ function simTooltip(s) {
 const recentSms = computed(() =>
   smsStore.recentList.filter(r => r.requested_device_id === deviceId.value || r.device_took_id === deviceId.value).slice(0, 10)
 )
+const rowMotion = useRowMotion(() => recentSms.value.map(r => r.id))
 
 const settingRowStyle = {
   display: 'flex',

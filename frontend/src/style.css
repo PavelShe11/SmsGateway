@@ -41,7 +41,7 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
 button { cursor: pointer; }
 input:focus, textarea:focus, select:focus { outline: none; }
 a { color: inherit; text-decoration: none; }
-table { border-collapse: collapse; width: 100%; }
+table { border-collapse: collapse; width: 100%; position: relative; } /* относительно неё встаёт уходящая строка, см. .az-row-leave-active */
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: #3D424C; border-radius: 4px; border: 2px solid #0F1014; }
@@ -138,6 +138,34 @@ table { border-collapse: collapse; width: 100%; }
 @keyframes az-fade { from { opacity: 0 } to { opacity: 1 } }
 @keyframes az-pop { from { opacity: 0; transform: scale(.975) translateY(4px) } to { opacity: 1; transform: none } }
 @keyframes az-tab-in { from { opacity: 0; transform: translateY(5px) } to { opacity: 1; transform: none } }
+
+/* ── Строки таблиц: появление, уход, смена (composables/rowMotion.js) ───────────────
+   Уходящую строку pinRow фиксирует и выводит из потока: соседи смыкаются сами (move), она гаснет на месте. */
+.az-row-enter-active { animation: az-row-in 900ms cubic-bezier(.2, .7, .3, 1) 60ms backwards; }
+.az-row-move { transition: transform 260ms cubic-bezier(.2, .7, .3, 1); }
+/* Ниже .az-row-move: у уходящей строки есть оба класса, и её transition должен перебить сдвиг. */
+.az-row-leave-active { position: absolute; left: 0; width: 100%; display: table; table-layout: fixed; pointer-events: none; transition: opacity 120ms ease-out, transform 120ms ease-out; }
+/* Влево, не вправо: сдвиг за правый край дал бы контейнеру с overflow-x горизонтальный скролл, а он меняет clientHeight и сбивает useFitRows. */
+.az-row-leave-to { opacity: 0; transform: translateX(-8px); }
+/* Строки под уходящей ждут, пока та погаснет; новые в хвосте — пока сомкнётся щель.
+   Сами уходящие не ждут: move-класс на них тоже есть, и вторая из двух гасла бы на 80мс позже первой. */
+.az-row-leave-active ~ .az-row-move:not(.az-row-leave-active) { transition-delay: 80ms; }
+.az-row-leave-active ~ .az-row-enter-active { animation-delay: 200ms; }
+/* Ширины ячеек закреплены inline (кроме последней), а max-width:0 и width:100% из .az-fit td.az-flex схлопнули бы колонку текста или раздули строку. */
+.az-fit .az-row-leave-active td.az-flex { max-width: none !important; width: auto; }
+/* Без цветового выделения: новая строка выезжает и проявляется, сменившаяся проявляется заново.
+   Смена анимирует ячейки, не <tr>: класс остаётся на строке и после анимации, а TransitionGroup решает,
+   сдвигать ли соседей, по стилю первой строки — анимация на ней длиннее сдвига выключала сдвиг всей таблицы. */
+.az-flash > td { animation: az-flash 500ms ease-out; }
+@keyframes az-row-in {
+  0%   { opacity: 0; transform: translateY(-6px); }
+  30%  { opacity: 1; transform: none; }
+}
+@keyframes az-flash { 0% { opacity: .6; } }
+@media (prefers-reduced-motion: reduce) {
+  .az-row-enter-active, .az-flash > td { animation: none; }
+  .az-row-leave-active, .az-row-move { transition: none; }
+}
 
 /* ── Горячие клавиши ─────────────────────────────────────────── */
 .az-rk { opacity: 0; transition: opacity 120ms; }

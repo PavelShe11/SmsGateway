@@ -10,8 +10,8 @@
           <th :style="thStyle">text</th>
         </tr>
       </thead>
-      <tbody>
-        <tr v-for="r in visibleSms" :key="r.id"
+      <TransitionGroup tag="tbody" v-bind="rowMotion">
+        <tr v-for="r in visibleSms" :key="r.id" v-flash
           @mouseenter="hovered = r.id" @mouseleave="hovered = null"
           @click="$router.push('/sms')"
           :style="{ background: hovered === r.id ? 'var(--row-hover)' : 'transparent', cursor: 'pointer' }">
@@ -29,7 +29,7 @@
           <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '12px', color: 'var(--fg)', whiteSpace: 'nowrap' }">{{ r.correspondent_phone_number }}</td>
           <td class="az-flex" :style="{ ...tdStyle, color: 'var(--fg-muted)' }">{{ r.message }}</td>
         </tr>
-      </tbody>
+      </TransitionGroup>
     </table>
     <EmptyState v-else text="// no recent messages" hint="Send your first SMS from the SMS tab."/>
   </div>
@@ -38,6 +38,7 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { useFitRows } from '../../composables/useFitRows'
+import { useRowMotion, vFlash } from '../../composables/rowMotion'
 import { STATUS_META } from '../../tokens'
 import AppIcon from '../ui/AppIcon.vue'
 import EmptyState from '../ui/EmptyState.vue'
@@ -50,6 +51,7 @@ const hovered = ref(null)
 const wrapEl = ref(null)
 const fit = useFitRows(wrapEl)
 const visibleSms = computed(() => props.recentSms.slice(0, fit.count))
+const rowMotion = useRowMotion(() => visibleSms.value.map(r => r.id))
 
 function formatTime(ts) {
   if (!ts) return '—'

@@ -1,7 +1,9 @@
 <template>
-  <div v-if="totalPages > 1" style="display:flex;align-items:center;gap:6px;padding:8px 16px;border-top:1px solid var(--border-sub);background:var(--bg-card);flex-shrink:0">
+  <!-- Видна и на единственной странице (в макете v9 пряталась): иначе при смене фильтра таблица
+       меняет высоту, useFitRows пересчитывает число строк, и страница запрашивается второй раз. -->
+  <div style="display:flex;align-items:center;gap:6px;padding:8px 16px;border-top:1px solid var(--border-sub);background:var(--bg-card);flex-shrink:0">
     <span style="font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--fg-muted)">
-      {{ from }}–{{ to }} <span style="color:var(--fg-disabled)">из</span> {{ total }}
+      {{ total ? `${from}–${to}` : 0 }} <span style="color:var(--fg-disabled)">из</span> {{ total }}
     </span>
     <span style="flex:1"/>
     <div style="display:inline-flex;gap:2px">

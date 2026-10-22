@@ -39,11 +39,11 @@
             <th :style="thStyle"/>
           </tr>
         </thead>
-        <tbody>
-          <tr v-if="store.loading && !store.devices.length">
+        <TransitionGroup tag="tbody" v-bind="rowMotion">
+          <tr v-if="store.loading && !store.devices.length" key="loading">
             <td colspan="10" style="padding:24px;text-align:center;color:var(--fg-muted);font-family:'JetBrains Mono',monospace">// загрузка...</td>
           </tr>
-          <tr v-for="d in pageRows" :key="d.device_id"
+          <tr v-for="d in pageRows" :key="d.device_id" v-flash
             @click="onRowClick(d)"
             @mouseenter="hovered = d.device_id" @mouseleave="hovered = null"
             :style="{ background: selected.has(d.device_id) ? 'rgba(255,100,0,0.07)' : (hovered === d.device_id ? 'var(--row-hover)' : 'transparent'), cursor: 'pointer' }">
@@ -90,13 +90,12 @@
               </div>
             </td>
           </tr>
-        </tbody>
+        </TransitionGroup>
       </table>
     </div>
 
-    <Pagination :page="safePage" :total-pages="totalPages" :total="filtered.length" :page-size="fit.count" @page="page = $event"/>
-    </div>
-
+    <!-- пока что-то выделено, на месте пагинации — действия над выделенным -->
+    <Pagination v-if="!selected.size" :page="safePage" :total-pages="totalPages" :total="filtered.length" :page-size="fit.count" @page="page = $event"/>
     <BulkBar
       :count="selected.size"
       :total="filtered.length"
@@ -104,6 +103,7 @@
       @select-all="selectAll"
       @clear="clearSel"
     />
+    </div>
 
     <BindDeviceModal v-if="showModal" @close="showModal = false"/>
 
@@ -131,6 +131,8 @@ import BulkBar from '../components/ui/BulkBar.vue'
 import TabStrip from '../components/ui/TabStrip.vue'
 import Pagination from '../components/ui/Pagination.vue'
 import { useFitRows } from '../composables/useFitRows'
+import { useRowMotion, vFlash } from '../composables/rowMotion'
+import { useSelection } from '../composables/useSelection'
 import EmptyState from '../components/ui/EmptyState.vue'
 import JbConfirm from '../components/ui/JbConfirm.vue'
 import AppIcon from '../components/ui/AppIcon.vue'
@@ -151,20 +153,7 @@ const filter = ref('all')
 const q = ref('')
 const hovered = ref(null)
 const pendingDelete = ref(null)
-const selected = ref(new Set())
 
-function toggleSel(id) {
-  const next = new Set(selected.value)
-  if (next.has(id)) next.delete(id)
-  else next.add(id)
-  selected.value = next
-}
-function selectAll() {
-  selected.value = new Set(filtered.value.map(d => d.device_id))
-}
-function clearSel() {
-  selected.value = new Set()
-}
 function onRowClick(d) {
   if (selected.value.size > 0) { toggleSel(d.device_id); return }
   router.push(`/devices/${d.device_id}`)
@@ -209,6 +198,7 @@ const filtered = computed(() => {
   }
   return rows
 })
+const { selected, toggleSel, selectAll, clearSel } = useSelection(() => filtered.value.map(d => d.device_id))
 
 const tableWrap = ref(null)
 const fit = useFitRows(tableWrap)
@@ -216,6 +206,7 @@ const page = ref(1)
 const totalPages = computed(() => Math.max(1, Math.ceil(filtered.value.length / fit.count)))
 const safePage = computed(() => Math.min(page.value, totalPages.value))
 const pageRows = computed(() => filtered.value.slice((safePage.value - 1) * fit.count, safePage.value * fit.count))
+const rowMotion = useRowMotion(() => pageRows.value.map(d => d.device_id))
 watch([q, filter], () => { page.value = 1 })
 
 const actionBtnStyle = {

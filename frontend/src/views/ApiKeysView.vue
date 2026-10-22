@@ -41,11 +41,11 @@
               <th :style="{ ...thStyle, width: '100px' }"/>
             </tr>
           </thead>
-          <tbody>
-            <tr v-if="store.loading && !store.keys.length">
+          <TransitionGroup tag="tbody" v-bind="rowMotion">
+            <tr v-if="store.loading && !store.keys.length" key="loading">
               <td colspan="7" style="padding:24px;text-align:center;color:var(--fg-muted);font-family:'JetBrains Mono',monospace">// загрузка...</td>
             </tr>
-            <tr v-for="k in pageKeys" :key="k.id"
+            <tr v-for="k in pageKeys" :key="k.id" v-flash
               @mouseenter="hovered = k.id" @mouseleave="hovered = null"
               :style="{ background: selected.has(k.id) ? 'rgba(255,100,0,0.07)' : (hovered === k.id ? 'var(--row-hover)' : 'transparent') }">
               <td :style="{ ...tdStyle, width: '32px', paddingRight: 0 }">
@@ -70,21 +70,20 @@
                 </div>
               </td>
             </tr>
-          </tbody>
+          </TransitionGroup>
         </table>
       </div>
 
-      <Pagination :page="safePage" :total-pages="totalPages" :total="store.keys.length" :page-size="fit.count" @page="page = $event"/>
+      <!-- пока что-то выделено, на месте пагинации — действия над выделенным -->
+      <Pagination v-if="!selected.size" :page="safePage" :total-pages="totalPages" :total="store.keys.length" :page-size="fit.count" @page="page = $event"/>
+      <BulkBar
+        :count="selected.size"
+        :total="store.keys.length"
+        :actions="bulkActions"
+        @select-all="selectAll"
+        @clear="clearSel"
+      />
     </div>
-
-    <!-- Bulk actions -->
-    <BulkBar
-      :count="selected.size"
-      :total="store.keys.length"
-      :actions="bulkActions"
-      @select-all="selectAll"
-      @clear="clearSel"
-    />
 
     <!-- One-time reveal -->
     <JbModal :open="!!store.newKeyValue" title="Новый API ключ" :width="520" @close="closeReveal">
@@ -126,6 +125,8 @@ import BulkBar from '../components/ui/BulkBar.vue'
 import EmptyState from '../components/ui/EmptyState.vue'
 import Pagination from '../components/ui/Pagination.vue'
 import { useFitRows } from '../composables/useFitRows'
+import { useRowMotion, vFlash } from '../composables/rowMotion'
+import { useSelection } from '../composables/useSelection'
 import JbModal from '../components/ui/JbModal.vue'
 import JbConfirm from '../components/ui/JbConfirm.vue'
 import AppIcon from '../components/ui/AppIcon.vue'
@@ -138,7 +139,7 @@ const creating = ref(false)
 const newName = ref('')
 const hovered = ref(null)
 const pendingDelete = ref(null)
-const selected = ref(new Set())
+const { selected, toggleSel, selectAll, clearSel } = useSelection(() => store.keys.map(k => k.id))
 
 const tableWrap = ref(null)
 const fit = useFitRows(tableWrap)
@@ -146,19 +147,7 @@ const page = ref(1)
 const totalPages = computed(() => Math.max(1, Math.ceil(store.keys.length / fit.count)))
 const safePage = computed(() => Math.min(page.value, totalPages.value))
 const pageKeys = computed(() => store.keys.slice((safePage.value - 1) * fit.count, safePage.value * fit.count))
-
-function toggleSel(id) {
-  const next = new Set(selected.value)
-  if (next.has(id)) next.delete(id)
-  else next.add(id)
-  selected.value = next
-}
-function selectAll() {
-  selected.value = new Set(store.keys.map(k => k.id))
-}
-function clearSel() {
-  selected.value = new Set()
-}
+const rowMotion = useRowMotion(() => pageKeys.value.map(k => k.id))
 
 const bulkActions = computed(() => [
   { label: 'Деактив.', icon: 'pause', onClick: async () => {

@@ -75,11 +75,11 @@
             <th :style="{ ...thStyle, width: '60px' }"/>
           </tr>
         </thead>
-        <tbody>
-          <tr v-if="sms.loading && !sms.smsList.length">
+        <TransitionGroup tag="tbody" v-bind="rowMotion">
+          <tr v-if="sms.loading && !sms.smsList.length" key="loading">
             <td colspan="9" style="padding:24px;text-align:center;color:var(--fg-muted);font-family:'JetBrains Mono',monospace">// загрузка...</td>
           </tr>
-          <tr v-for="r in sms.smsList" :key="r.id"
+          <tr v-for="r in sms.smsList" :key="r.id" v-flash
             @click="onRowClick(r)"
             @mouseenter="hovered = r.id" @mouseleave="hovered = null"
             :style="{ background: selected.has(r.id) ? 'rgba(255,100,0,0.07)' : (hovered === r.id ? 'var(--row-hover)' : 'transparent'), cursor: 'pointer' }">
@@ -114,21 +114,19 @@
               </div>
             </td>
           </tr>
-        </tbody>
+        </TransitionGroup>
       </table>
     </div>
 
-    <!-- Pagination -->
+    <!-- Pagination; пока что-то выделено, на её месте — действия над выделенным -->
     <Pagination
+      v-if="!selected.size"
       :page="sms.pagination.page"
       :total-pages="totalPages"
       :total="sms.pagination.total"
       :page-size="sms.pagination.page_size"
       @page="goToPage"
     />
-    </div>
-
-    <!-- Bulk actions -->
     <BulkBar
       :count="selected.size"
       :total="sms.smsList.length"
@@ -136,6 +134,7 @@
       @select-all="selectAll"
       @clear="clearSel"
     />
+    </div>
 
     <!-- Detail drawer -->
     <Transition name="sms-drawer">
@@ -214,6 +213,8 @@ import { useSmsStore } from '../stores/sms'
 import { useDevicesStore } from '../stores/devices'
 import { useServerEvents } from '../composables/useServerEvents'
 import { useFitRows } from '../composables/useFitRows'
+import { useRowMotion, vFlash } from '../composables/rowMotion'
+import { useSelection } from '../composables/useSelection'
 import StatusChip from '../components/ui/StatusChip.vue'
 import BaseButton from '../components/ui/BaseButton.vue'
 import BaseInput from '../components/ui/BaseInput.vue'
@@ -234,6 +235,7 @@ let unsubscribe = []
 
 const tableContainer = ref(null)
 const fit = useFitRows(tableContainer)
+const rowMotion = useRowMotion(() => sms.smsList.map(r => r.id))
 
 // Страница — столько SMS, сколько влезает; при ресайзе первая строка страницы остаётся на экране.
 function fitPageSize(n) {
@@ -248,10 +250,12 @@ const phoneNumber = ref('')
 const messageText = ref('')
 const selectedDevice = ref('')
 const selectedSim = ref('-2')
-const searchQuery = ref('')
-const statusTab = ref('all')
-const dirFilter = ref('all')
-const deviceFilter = ref('')
+// Фильтры живут в сторе и переживают уход со страницы: контролы стартуют с них, иначе после возврата
+// показывали бы «Все», а список оставался отфильтрованным прежним фильтром.
+const searchQuery = ref(sms.filters.search)
+const statusTab = ref(sms.filters.status.length > 1 ? 'errors' : sms.filters.status[0] ?? 'all')
+const dirFilter = ref(sms.filters.direction ?? 'all')
+const deviceFilter = ref(sms.filters.device ?? '')
 const hovered = ref(null)
 const detail = ref(null)
 
@@ -259,20 +263,8 @@ const route = useRoute()
 useEscLayer(() => !!detail.value, () => { detail.value = null })
 // поиск из палитры (⌘K → «Искать … в сообщениях»): /sms?q=…
 watch(() => route.query.q, q => { if (q != null) searchQuery.value = String(q) }, { immediate: true })
-const selected = ref(new Set())
+const { selected, toggleSel, selectAll, clearSel } = useSelection(() => sms.smsList.map(r => r.id))
 
-function toggleSel(id) {
-  const next = new Set(selected.value)
-  if (next.has(id)) next.delete(id)
-  else next.add(id)
-  selected.value = next
-}
-function selectAll() {
-  selected.value = new Set(sms.smsList.map(r => r.id))
-}
-function clearSel() {
-  selected.value = new Set()
-}
 function onRowClick(r) {
   if (selected.value.size > 0) { toggleSel(r.id); return }
   detail.value = r
@@ -286,7 +278,6 @@ const totalPages = computed(() => {
 
 function goToPage(p) {
   sms.pagination.page = p
-  clearSel()
   sms.fetchSms()
 }
 

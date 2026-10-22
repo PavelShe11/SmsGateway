@@ -21,7 +21,7 @@
           <span style="font-size:14px;font-weight:800;color:var(--fg);letter-spacing:-0.01em">Ваши вебхуки</span>
           <span v-if="store.hooks.length" :style="{ marginLeft: 'auto', fontFamily: '\'JetBrains Mono\',monospace', fontSize: '12px', color: atLimit ? 'var(--sem-warning)' : 'var(--fg-muted)' }">{{ store.hooks.length }} / {{ WEBHOOK_LIMIT }}</span>
         </div>
-        <div style="overflow-x:auto">
+        <div style="overflow-x:auto;overflow-y:hidden">
             <EmptyState v-if="!store.hooks.length"
               text="// ещё нет вебхуков"
               hint="Нажмите «Создать вебхук», чтобы подключить первый эндпоинт."/>
@@ -35,11 +35,11 @@
                   <th :style="{ ...thStyle, width: '110px' }"/>
                 </tr>
               </thead>
-              <tbody>
-                <tr v-if="store.loading && !store.hooks.length">
+              <TransitionGroup tag="tbody" v-bind="rowMotion">
+                <tr v-if="store.loading && !store.hooks.length" key="loading">
                   <td colspan="5" style="padding:24px;text-align:center;color:var(--fg-muted);font-family:'JetBrains Mono',monospace">// загрузка...</td>
                 </tr>
-                <tr v-for="w in store.hooks" :key="w.id"
+                <tr v-for="w in store.hooks" :key="w.id" v-flash="JSON.stringify(w)"
                   @mouseenter="hovered = w.id" @mouseleave="hovered = null"
                   :style="{ background: hovered === w.id ? 'var(--row-hover)' : 'transparent' }">
                   <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '12px', wordBreak: 'break-all' }">{{ w.url }}</td>
@@ -64,7 +64,7 @@
                     </div>
                   </td>
                 </tr>
-              </tbody>
+              </TransitionGroup>
             </table>
     
         </div>
@@ -100,6 +100,7 @@ import JbConfirm from '../components/ui/JbConfirm.vue'
 import WebhookHowItWorks from '../components/webhooks/WebhookHowItWorks.vue'
 import WebhookCreateModal from '../components/webhooks/WebhookCreateModal.vue'
 import { emitToast } from '../composables/useToast'
+import { useRowMotion, vFlash } from '../composables/rowMotion'
 import { thStyle, tdStyle } from '../components/ui/tableStyles'
 
 const store = useWebhooksStore()
@@ -107,6 +108,7 @@ const store = useWebhooksStore()
 const creating = ref(false)
 const hovered = ref(null)
 const pendingDelete = ref(null)
+const rowMotion = useRowMotion(() => store.hooks.map(w => w.id))
 
 const atLimit = computed(() => store.hooks.length >= WEBHOOK_LIMIT)
 const eventLabel = id => WEBHOOK_EVENTS.find(e => e.id === id)?.label || id
