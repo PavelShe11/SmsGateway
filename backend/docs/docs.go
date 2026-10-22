@@ -892,6 +892,63 @@ const docTemplate = `{
                 }
             }
         },
+        "/sms/statuses": {
+            "post": {
+                "security": [
+                    {
+                        "deviceToken": []
+                    }
+                ],
+                "description": "Устройство досылает накопленные статусы одним запросом. Каждый элемент применяется отдельно, как в PATCH /sms/{sms_id}; в results — исход по каждому: applied — применён, conflict — переход по дереву уже недопустим, already_handed — SMS выдана другому устройству, rejected — не принят, устройство повторит позже.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "sms"
+                ],
+                "summary": "Обновить статусы SMS пакетом",
+                "parameters": [
+                    {
+                        "description": "Пакет статусов",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_infra_inbound_http_handler.updateSmsStatusesRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_infra_inbound_http_handler.updateSmsStatusesResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/sms/{sms_id}": {
             "get": {
                 "security": [
@@ -2200,6 +2257,47 @@ const docTemplate = `{
                 }
             }
         },
+        "internal_infra_inbound_http_handler.smsStatusItem": {
+            "type": "object",
+            "required": [
+                "sms_id",
+                "status"
+            ],
+            "properties": {
+                "error": {
+                    "type": "string"
+                },
+                "sim_id": {
+                    "type": "string"
+                },
+                "sim_slot": {
+                    "type": "integer"
+                },
+                "sms_id": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_infra_inbound_http_handler.smsStatusResult": {
+            "type": "object",
+            "properties": {
+                "result": {
+                    "type": "string",
+                    "enum": [
+                        "applied",
+                        "conflict",
+                        "already_handed",
+                        "rejected"
+                    ]
+                },
+                "sms_id": {
+                    "type": "string"
+                }
+            }
+        },
         "internal_infra_inbound_http_handler.statsResponse": {
             "type": "object",
             "properties": {
@@ -2271,6 +2369,34 @@ const docTemplate = `{
                 },
                 "status": {
                     "type": "string"
+                }
+            }
+        },
+        "internal_infra_inbound_http_handler.updateSmsStatusesRequest": {
+            "type": "object",
+            "required": [
+                "items"
+            ],
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "maxItems": 500,
+                    "minItems": 1,
+                    "items": {
+                        "$ref": "#/definitions/internal_infra_inbound_http_handler.smsStatusItem"
+                    }
+                }
+            }
+        },
+        "internal_infra_inbound_http_handler.updateSmsStatusesResponse": {
+            "type": "object",
+            "properties": {
+                "results": {
+                    "description": "Results — исход по каждому элементу в порядке запроса. Досылать повторно нужно только\nrejected; conflict и already_handed — то, что у PATCH было 409.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_infra_inbound_http_handler.smsStatusResult"
+                    }
                 }
             }
         },

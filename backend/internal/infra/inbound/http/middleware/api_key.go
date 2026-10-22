@@ -43,6 +43,7 @@ func ApiKeyAuth(svc ApiKeyValidator, log *zap.Logger) gin.HandlerFunc {
 			return
 		}
 		c.Set("user_id", key.UserID)
+		c.Set(limitKeyCtx, "apikey:"+key.UserID.String())
 		c.Next()
 	}
 }

@@ -331,6 +331,34 @@ definitions:
       updated_at:
         type: string
     type: object
+  internal_infra_inbound_http_handler.smsStatusItem:
+    properties:
+      error:
+        type: string
+      sim_id:
+        type: string
+      sim_slot:
+        type: integer
+      sms_id:
+        type: string
+      status:
+        type: string
+    required:
+    - sms_id
+    - status
+    type: object
+  internal_infra_inbound_http_handler.smsStatusResult:
+    properties:
+      result:
+        enum:
+        - applied
+        - conflict
+        - already_handed
+        - rejected
+        type: string
+      sms_id:
+        type: string
+    type: object
   internal_infra_inbound_http_handler.statsResponse:
     properties:
       devices:
@@ -377,6 +405,27 @@ definitions:
         type: string
     required:
     - status
+    type: object
+  internal_infra_inbound_http_handler.updateSmsStatusesRequest:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.smsStatusItem'
+        maxItems: 500
+        minItems: 1
+        type: array
+    required:
+    - items
+    type: object
+  internal_infra_inbound_http_handler.updateSmsStatusesResponse:
+    properties:
+      results:
+        description: |-
+          Results — исход по каждому элементу в порядке запроса. Досылать повторно нужно только
+          rejected; conflict и already_handed — то, что у PATCH было 409.
+        items:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.smsStatusResult'
+        type: array
     type: object
   internal_infra_inbound_http_handler.updateUnbindStrategyRequest:
     properties:
@@ -1120,6 +1169,46 @@ paths:
       - sessionAuth: []
       - apiKeyAuth: []
       summary: Отправить SMS
+      tags:
+      - sms
+  /sms/statuses:
+    post:
+      consumes:
+      - application/json
+      description: 'Устройство досылает накопленные статусы одним запросом. Каждый
+        элемент применяется отдельно, как в PATCH /sms/{sms_id}; в results — исход
+        по каждому: applied — применён, conflict — переход по дереву уже недопустим,
+        already_handed — SMS выдана другому устройству, rejected — не принят, устройство
+        повторит позже.'
+      parameters:
+      - description: Пакет статусов
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.updateSmsStatusesRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_infra_inbound_http_handler.updateSmsStatusesResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - deviceToken: []
+      summary: Обновить статусы SMS пакетом
       tags:
       - sms
   /stats:

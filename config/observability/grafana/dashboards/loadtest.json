@@ -133,7 +133,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "max by (name) (k6_http_req_duration_p95{testid=~\"$testid\", name=~\"sms_send|sms_patch|sms_list|sms_receive\"})",
+     "expr": "max by (name) (k6_http_req_duration_p95{testid=~\"$testid\", name=~\"sms_send|sms_statuses|sms_list|sms_receive\"})",
      "legendFormat": "{{name}}"
     }
    ]

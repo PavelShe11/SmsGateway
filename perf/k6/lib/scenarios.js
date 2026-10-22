@@ -112,7 +112,7 @@ export const scenarios = Object.fromEntries(Object.entries(all).filter(([k]) => 
 const slo = {
   'sms_e2e_ms{stage:plateau}': ['p(95)<1000', 'p(99)<3000'],
   'http_req_duration{name:sms_send}': ['p(95)<200'],
-  'http_req_duration{name:sms_patch}': ['p(95)<200'],
+  'http_req_duration{name:sms_statuses}': ['p(95)<200'],
   'http_req_duration{name:sms_list}': ['p(95)<500'],
   http_req_failed: ['rate<0.001'],
   ws_connect_failed: ['count==0'],

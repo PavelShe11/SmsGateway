@@ -5,15 +5,18 @@ import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.header
-import io.ktor.client.request.patch
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.URLBuilder
 import io.ktor.http.isSuccess
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.io.IOException
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 @Serializable
 data class BindResponse(
@@ -30,6 +33,14 @@ data class BindResponse(
  */
 class UnauthorizedException : IOException("HTTP 401")
 
+/** Сервер ответил 429: повторить не раньше, чем через [retryAfter]. */
+class RateLimitedException(val retryAfter: Duration) : Exception("HTTP 429")
+
+private fun HttpResponse.throwIfRateLimited() {
+    if (status != HttpStatusCode.TooManyRequests) return
+    throw RateLimitedException((headers[HttpHeaders.RetryAfter]?.toLongOrNull() ?: 1).seconds)
+}
+
 @Serializable
 private data class ErrorResponse(val error: String? = null)
 
@@ -40,11 +51,21 @@ private data class BindRequest(
 )
 
 @Serializable
-private data class SmsStatusRequest(
+private data class SmsStatusItem(
+    @SerialName("sms_id") val smsId: String,
     val status: String,
     val error: String? = null,
     @SerialName("sim_slot") val simSlot: Int? = null,
 )
+
+@Serializable
+private data class SmsStatusesRequest(val items: List<SmsStatusItem>)
+
+@Serializable
+private data class SmsStatusResult(@SerialName("sms_id") val smsId: String, val result: String)
+
+@Serializable
+private data class SmsStatusesResponse(val results: List<SmsStatusResult>)
 
 @Serializable
 private data class ReceiveSmsItem(
@@ -86,20 +107,24 @@ class GatewayApiClient(private val http: HttpClient) {
         check(response.status.isSuccess()) { "HTTP ${response.status.value}" }
     }
 
-    suspend fun updateSmsStatus(
-        smsId: String,
-        status: SmsStatus,
-        error: String? = null,
-        simSlot: Int? = null,
+    /**
+     * @return id SMS, которые досылать больше не нужно: всё, кроме rejected. conflict и
+     * already_handed — как 409 у PATCH: сервер уже в более позднем состоянии.
+     */
+    suspend fun updateSmsStatuses(
+        items: List<PendingSmsStatus>,
         token: String,
         baseUrl: String,
-    ): Result<Unit> = runCatching {
-        val response = http.patch {
-            forAccount(baseUrl, token, "sms", smsId)
-            setBody(SmsStatusRequest(status.value, error, simSlot))
+    ): Result<Set<String>> = runCatching {
+        val response = http.post {
+            forAccount(baseUrl, token, "sms", "statuses")
+            setBody(SmsStatusesRequest(items.map { SmsStatusItem(it.smsId, it.status.value, it.error, it.simSlot) }))
         }
-        if (response.status == HttpStatusCode.Conflict) return@runCatching
+        response.throwIfRateLimited()
         check(response.status.isSuccess()) { "HTTP ${response.status.value}" }
+        response.body<SmsStatusesResponse>().results
+            .filter { it.result != "rejected" }
+            .mapTo(mutableSetOf()) { it.smsId }
     }
 
     suspend fun sendSmsAll(
@@ -111,6 +136,7 @@ class GatewayApiClient(private val http: HttpClient) {
             forAccount(baseUrl, token, "sms", "receive")
             setBody(ReceiveSmsRequest(items.map { ReceiveSmsItem(it.message, it.correspondentPhoneNumber, it.sim) }))
         }
+        response.throwIfRateLimited()
         check(response.status.isSuccess()) { "HTTP ${response.status.value}" }
     }
 }

@@ -598,10 +598,15 @@ func (d *diContainer) Router() *http.Router {
 		}
 		r := http.NewRouter(
 			d.Config().HTTP.AllowedOrigins,
+			d.Config().HTTP.TrustedProxies,
 			accessLog,
 			middleware.IPRateLimit(
 				d.Config().RateLimit.IPRPS,
 				d.Config().RateLimit.IPBurst,
+			),
+			middleware.IPRateLimit(
+				d.Config().RateLimit.AuthRPS,
+				d.Config().RateLimit.AuthBurst,
 			),
 			middleware.UserRateLimit(
 				d.Config().RateLimit.UserRPS,

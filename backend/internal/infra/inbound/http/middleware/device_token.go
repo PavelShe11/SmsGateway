@@ -51,6 +51,9 @@ func DeviceTokenAuth(svc DeviceFinder, log *zap.Logger) gin.HandlerFunc {
 		// WHY: авторизация PATCH всегда идёт по фиксированному user_id сессии, не по текущему
 		// (возможно, уже другому или nil) владельцу устройства.
 		c.Set("user_id", session.UserID)
+		// Корзина по device_id, а не по user_id: у аккаунта устройств много, и они не должны
+		// делить лимит.
+		c.Set(limitKeyCtx, "device:"+device.ID.String())
 		c.Next()
 	}
 }

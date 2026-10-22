@@ -11,3 +11,11 @@ LIMIT 1;
 
 -- name: DeleteOtpSessionsByUserID :exec
 DELETE FROM otp_sessions WHERE user_id = $1;
+
+-- name: ConsumeOtpAttempt :one
+UPDATE otp_sessions SET attempts = attempts + 1
+WHERE id = $1 AND attempts < $2
+RETURNING attempts;
+
+-- name: DeleteOtpSessionByID :exec
+DELETE FROM otp_sessions WHERE id = $1;

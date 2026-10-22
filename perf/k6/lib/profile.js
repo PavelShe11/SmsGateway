@@ -48,6 +48,7 @@ export const P = {
   syncRetrySec: 15,
   drainRetrySec: 5,
   deviceHttpTimeout: '10s',
+  statusBatchSize: 100, // STATUS_BATCH_SIZE агента
   simsPerPhone: num('SIMS_PER_PHONE', 1),
   incomingShare: 0.1,
   panelPollSec: 0.5,

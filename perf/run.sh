@@ -10,7 +10,7 @@ export INSTANCES=${2:-2}
 TEST=${NAME%%-*} # stress-prod → stress
 
 export LT_USER_RPS=100000 LT_USER_BURST=100000
-[ "$NAME" = stress-prod ] && { LT_USER_RPS=5; LT_USER_BURST=10; }
+[ "$NAME" = stress-prod ] && { LT_USER_RPS=20; LT_USER_BURST=40; }
 export LT_TRACE_RATIO=${LT_TRACE_RATIO:-0.01}
 
 case "$TEST" in

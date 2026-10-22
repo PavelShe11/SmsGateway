@@ -11,6 +11,8 @@ services:
       # Весь k6 для backend — один IP; лимит по IP в прогонах не предмет проверки.
       RATE_LIMIT_IP_RPS: "100000"
       RATE_LIMIT_IP_BURST: "100000"
+      RATE_LIMIT_AUTH_RPS: "100000"
+      RATE_LIMIT_AUTH_BURST: "100000"
       # Лимит на пользователя боевой только в stress-prod (perf/run.sh задаёт LT_USER_*).
       RATE_LIMIT_USER_RPS: ${LT_USER_RPS:-100000}
       RATE_LIMIT_USER_BURST: ${LT_USER_BURST:-100000}

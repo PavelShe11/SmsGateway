@@ -42,16 +42,20 @@ export function sendSms(a, body, tags) {
   return trace(r, 'sms_send');
 }
 
-// 409 ждём: устройство, не взявшее SMS, получает его же ответом на чужой PATCH — их считает phone.js.
-export function patchStatus(token, id, status, error, simSlot) {
-  const r = http.patch(`${API}/sms/${id}`, JSON.stringify({ status, error, sim_slot: simSlot }), {
+// Как GatewayApiClient.updateSmsStatuses: пакет статусов, исход по каждому элементу — в results.
+export function postStatuses(token, items) {
+  const body = items.map(({ id, status, error, simSlot }) => ({ sms_id: id, status, error, sim_slot: simSlot }));
+  const r = http.post(`${API}/sms/statuses`, JSON.stringify({ items: body }), {
     headers: dev(token),
-    tags: { name: 'sms_patch' },
+    tags: { name: 'sms_statuses' },
     timeout: P.deviceHttpTimeout,
-    responseCallback: http.expectedStatuses(204, 409, 429),
+    responseCallback: http.expectedStatuses(200, 429),
   });
-  return trace(r, 'sms_patch');
+  return trace(r, 'sms_statuses');
 }
+
+// Как RateLimitedException агента: Retry-After в секундах, без заголовка — 1 с.
+export const retryAfterMs = (r) => (parseInt(r.headers['Retry-After'], 10) || 1) * 1000;
 
 export function receiveSms(token, items) {
   const r = http.post(`${API}/sms/receive`, JSON.stringify({ items }), {

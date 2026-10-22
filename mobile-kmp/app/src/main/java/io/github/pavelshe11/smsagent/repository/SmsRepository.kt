@@ -9,16 +9,31 @@ import io.github.pavelshe11.smsagent.data.GatewayApiClient
 import io.github.pavelshe11.smsagent.data.GatewayWsClient
 import io.github.pavelshe11.smsagent.data.PendingIncomingSms
 import io.github.pavelshe11.smsagent.data.PendingSmsStatus
+import io.github.pavelshe11.smsagent.data.RateLimitedException
 import io.github.pavelshe11.smsagent.data.SmsQueueStorage
 import io.github.pavelshe11.smsagent.data.SmsStatus
 import io.github.pavelshe11.smsagent.data.UnauthorizedException
 import io.github.pavelshe11.smsagent.di.AppGraph
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+
+/** Не больше серверного max=500; сотня статусов — один короткий запрос. */
+private const val STATUS_BATCH_SIZE = 100
+
+// ponytail: без предела повторов — на 429 темп задаёт сервер, а сеть и 401 выходят из
+// цикла сразу. Лок аккаунта на паузе держится: ждёт только тот же sync-воркер.
+internal suspend fun <T> retryOnRateLimit(call: suspend () -> Result<T>): Result<T> {
+    while (true) {
+        val result = call()
+        val limited = result.exceptionOrNull() as? RateLimitedException ?: return result
+        delay(limited.retryAfter)
+    }
+}
 
 @Inject
 @SingleIn(AppGraph::class)
@@ -129,7 +144,7 @@ class SmsRepository(
         val incoming = queue.incoming.first()
         if (incoming.isEmpty()) return@withLock Result.success(Unit)
         val account = settingsStorage.forAccount(userId).data.first()
-        apiClient.sendSmsAll(incoming, token = account.deviceToken, baseUrl = account.serverUrl)
+        retryOnRateLimit { apiClient.sendSmsAll(incoming, token = account.deviceToken, baseUrl = account.serverUrl) }
             .onSuccess { queue.dropIncoming(incoming.size) }
     }
 
@@ -144,16 +159,15 @@ class SmsRepository(
         val queue = queueStorage.forAccount(userId)
         // Очередь читается уже под локом: тот, кто ждал на нём, увидит результат чужого прогона
         // и второй раз ту же запись не пошлёт.
-        queue.outgoing.first().filterNot { it.synced }.forEach { item ->
-            val result = apiClient.updateSmsStatus(
-                item.smsId,
-                item.status,
-                item.error,
-                item.simSlot,
-                token = account.deviceToken,
-                baseUrl = account.serverUrl,
-            ).onSuccess { queue.confirmSynced(item.smsId, item.status) }
-            if (result.exceptionOrNull() is UnauthorizedException) return result
+        val pending = queue.outgoing.first().filterNot { it.synced }
+        for (chunk in pending.chunked(STATUS_BATCH_SIZE)) {
+            val confirmed = retryOnRateLimit {
+                apiClient.updateSmsStatuses(chunk, token = account.deviceToken, baseUrl = account.serverUrl)
+            }.getOrElse { e ->
+                // Сеть или сбой сервера — следующие пачки упадут так же; повторит sync-воркер.
+                return if (e is UnauthorizedException) Result.failure(e) else Result.success(Unit)
+            }
+            chunk.filter { it.smsId in confirmed }.forEach { queue.confirmSynced(it.smsId, it.status) }
         }
         return Result.success(Unit)
     }

@@ -51,13 +51,20 @@ type HTTPConfig struct {
 	ApiURL         string
 	PanelURL       string
 	AllowedOrigins []string
+	// TrustedProxies — сети (CIDR) или адреса прокси, чьему X-Forwarded-For верит gin при
+	// определении IP клиента. От остальных заголовок игнорируется: иначе IP-лимит обходится
+	// подделкой заголовка.
+	TrustedProxies []string
 }
 
-// RateLimitConfig — пороги token-bucket лимитеров. IPRPS/IPBurst — лимит по
-// IP клиента, UserRPS/UserBurst — лимит на авторизованного пользователя.
+// RateLimitConfig — пороги token-bucket лимитеров. IPRPS/IPBurst — общий лимит по IP
+// клиента, AuthRPS/AuthBurst — строгий лимит по IP на неаутентифицированные маршруты,
+// UserRPS/UserBurst — лимит авторизованного клиента (своя корзина у устройства, сессии и API-ключа).
 type RateLimitConfig struct {
 	IPRPS     float64
 	IPBurst   int
+	AuthRPS   float64
+	AuthBurst int
 	UserRPS   float64
 	UserBurst int
 }
@@ -104,7 +111,24 @@ func loadHTTPConfig() HTTPConfig {
 		ApiURL:         apiURL,
 		PanelURL:       panelURL,
 		AllowedOrigins: buildAllowedOrigins(panelURL, getEnv("ALLOWED_ORIGINS", "")),
+		TrustedProxies: splitList(getEnv("TRUSTED_PROXIES", defaultTrustedProxies)),
 	}
+}
+
+// defaultTrustedProxies — частные сети и loopback: backend наружу не открыт, Traefik стоит
+// перед ним во внутренней сети Docker. Если между клиентом и backend появится прокси с
+// публичным адресом — добавить его в TRUSTED_PROXIES.
+const defaultTrustedProxies = "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8,::1/128"
+
+// splitList разбирает список через запятую: пробелы по краям и пустые элементы отбрасываются.
+func splitList(raw string) []string {
+	var out []string
+	for _, p := range strings.Split(raw, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // buildAllowedOrigins формирует список доверенных Origin для CORS. Для PANEL_URL добавляются оба
@@ -206,14 +230,17 @@ func getEnv(key, fallback string) string {
 	return fallback
 }
 
-// loadRateLimitConfig читает пороги из env, при отсутствии — дефолты,
-// подобранные с запасом над обычной нагрузкой панели/API одного пользователя.
+// loadRateLimitConfig читает пороги из env, при отсутствии — дефолты. IP-лимит — грубая
+// защита от флуда: за одним IP (CGNAT оператора, офисный NAT) сидят клиенты разных
+// аккаунтов, поэтому порог в разы выше лимита одного клиента.
 func loadRateLimitConfig() RateLimitConfig {
 	return RateLimitConfig{
-		IPRPS:     getEnvFloat("RATE_LIMIT_IP_RPS", 20),
-		IPBurst:   getEnvInt("RATE_LIMIT_IP_BURST", 40),
-		UserRPS:   getEnvFloat("RATE_LIMIT_USER_RPS", 5),
-		UserBurst: getEnvInt("RATE_LIMIT_USER_BURST", 10),
+		IPRPS:     getEnvFloat("RATE_LIMIT_IP_RPS", 200),
+		IPBurst:   getEnvInt("RATE_LIMIT_IP_BURST", 400),
+		AuthRPS:   getEnvFloat("RATE_LIMIT_AUTH_RPS", 1),
+		AuthBurst: getEnvInt("RATE_LIMIT_AUTH_BURST", 5),
+		UserRPS:   getEnvFloat("RATE_LIMIT_USER_RPS", 20),
+		UserBurst: getEnvInt("RATE_LIMIT_USER_BURST", 40),
 	}
 }
 

@@ -47,3 +47,20 @@ func (r *OtpRepo) FindLatestByUserID(ctx context.Context, userID uuid.UUID) (*en
 func (r *OtpRepo) DeleteByUserID(ctx context.Context, userID uuid.UUID) error {
 	return postgres.WrapUnavailable(r.q.DeleteOtpSessionsByUserID(ctx, userID))
 }
+
+// ConsumeAttempt списывает попытку ввода кода и возвращает её номер.
+// ErrNotFound — попытки исчерпаны или OTP уже удалён.
+func (r *OtpRepo) ConsumeAttempt(ctx context.Context, id uuid.UUID, max int) (int, error) {
+	n, err := r.q.ConsumeOtpAttempt(ctx, sqlcdb.ConsumeOtpAttemptParams{ID: id, Attempts: int32(max)})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return 0, apperr.ErrNotFound
+		}
+		return 0, postgres.WrapUnavailable(err)
+	}
+	return int(n), nil
+}
+
+func (r *OtpRepo) DeleteByID(ctx context.Context, id uuid.UUID) error {
+	return postgres.WrapUnavailable(r.q.DeleteOtpSessionByID(ctx, id))
+}

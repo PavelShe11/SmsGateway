@@ -35,6 +35,8 @@ func RespondUnexpectedError(c *gin.Context, err error) {
 	RespondInternalError(c)
 }
 
-func RespondTooManyRequests(c *gin.Context) {
+// RespondTooManyRequests — 429 с Retry-After в секундах: без него клиент повторяет наугад.
+func RespondTooManyRequests(c *gin.Context, retryAfter string) {
+	c.Header("Retry-After", retryAfter)
 	c.JSON(http.StatusTooManyRequests, gin.H{"error": "too many requests"})
 }

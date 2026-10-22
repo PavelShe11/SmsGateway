@@ -30,6 +30,7 @@ type SmsServiceInterface interface {
 	GetByID(ctx context.Context, id, userID uuid.UUID) (*entity.Sms, error)
 	UpdateStatus(ctx context.Context, id, userID uuid.UUID, status entity.SmsStatus, errMsg *string) error
 	UpdateDeviceTook(ctx context.Context, params service.UpdateDeviceTookParams) error
+	UpdateDeviceTookBatch(ctx context.Context, userID, deviceID uuid.UUID, reports []service.DeviceReport) ([]error, error)
 	CreateIncoming(ctx context.Context, userID, deviceID uuid.UUID, simID *uuid.UUID, phone, message string) (*entity.Sms, error)
 	CreateIncomingBatch(ctx context.Context, userID, deviceID uuid.UUID, items []service.IncomingItem) error
 	Delete(ctx context.Context, id, userID uuid.UUID) error
@@ -71,6 +72,29 @@ type updateSmsStatusRequest struct {
 	Error   *string `json:"error"`
 	SimID   *string `json:"sim_id"`
 	SimSlot *int32  `json:"sim_slot"`
+}
+
+type smsStatusItem struct {
+	SmsID   string  `json:"sms_id" binding:"required"`
+	Status  string  `json:"status" binding:"required"`
+	Error   *string `json:"error"`
+	SimID   *string `json:"sim_id"`
+	SimSlot *int32  `json:"sim_slot"`
+}
+
+type updateSmsStatusesRequest struct {
+	Items []smsStatusItem `json:"items" binding:"required,min=1,max=500,dive"`
+}
+
+type smsStatusResult struct {
+	SmsID  string `json:"sms_id"`
+	Result string `json:"result" enums:"applied,conflict,already_handed,rejected"`
+}
+
+type updateSmsStatusesResponse struct {
+	// Results — исход по каждому элементу в порядке запроса. Досылать повторно нужно только
+	// rejected; conflict и already_handed — то, что у PATCH было 409.
+	Results []smsStatusResult `json:"results"`
 }
 
 // simSnapshotRequest — полный доступный на момент получения SMS снимок принявшей её SIM
@@ -461,6 +485,86 @@ func (h *SmsHandler) UpdateStatus(c *gin.Context) {
 	}
 
 	c.Status(http.StatusNoContent)
+}
+
+// UpdateStatuses godoc
+//
+//	@Summary		Обновить статусы SMS пакетом
+//	@Description	Устройство досылает накопленные статусы одним запросом. Каждый элемент применяется отдельно, как в PATCH /sms/{sms_id}; в results — исход по каждому: applied — применён, conflict — переход по дереву уже недопустим, already_handed — SMS выдана другому устройству, rejected — не принят, устройство повторит позже.
+//	@Tags			sms
+//	@Accept			json
+//	@Produce		json
+//	@Param			request	body		updateSmsStatusesRequest	true	"Пакет статусов"
+//	@Success		200		{object}	updateSmsStatusesResponse
+//	@Failure		400		{object}	common.ErrorResponse
+//	@Failure		401		{object}	common.ErrorResponse
+//	@Failure		503		{object}	common.ErrorResponse
+//	@Security		deviceToken
+//	@Router			/sms/statuses [post]
+func (h *SmsHandler) UpdateStatuses(c *gin.Context) {
+	sessionVal, ok := c.Get("device_session")
+	if !ok {
+		common.RespondUnauthorized(c)
+		return
+	}
+	session := sessionVal.(*entity.DeviceSession)
+	device := c.MustGet("device").(*entity.Device)
+
+	var req updateSmsStatusesRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		common.RespondInvalidRequest(c, err.Error())
+		return
+	}
+
+	// Нечитаемый sms_id — rejected, как 400 у PATCH; в сервис уходят только разобранные отчёты.
+	results := make([]smsStatusResult, len(req.Items))
+	reports := make([]service.DeviceReport, 0, len(req.Items))
+	resultOf := make([]int, 0, len(req.Items)) // индекс в results для каждого отчёта
+	for i, item := range req.Items {
+		results[i] = smsStatusResult{SmsID: item.SmsID, Result: "rejected"}
+		id, err := uuid.Parse(item.SmsID)
+		if err != nil {
+			continue
+		}
+		reports = append(reports, service.DeviceReport{
+			SmsID:   id,
+			SimSlot: item.SimSlot,
+			SimID:   item.SimID,
+			Status:  entity.SmsStatus(item.Status),
+			Error:   item.Error,
+		})
+		resultOf = append(resultOf, i)
+	}
+
+	// Пользователь — владелец сессии, как в UpdateStatus.
+	errs, err := h.svc.UpdateDeviceTookBatch(c.Request.Context(), session.UserID, device.ID, reports)
+	if err != nil {
+		common.RespondUnexpectedError(c, err)
+		return
+	}
+	for j, err := range errs {
+		i := resultOf[j]
+		switch {
+		case err == nil:
+			results[i].Result = "applied"
+		case errors.Is(err, apperr.ErrInvalidSmsStatus):
+			results[i].Result = "conflict"
+		case errors.Is(err, apperr.ErrSmsAlreadyHanded):
+			results[i].Result = "already_handed"
+		case errors.Is(err, apperr.ErrInvalidSimID):
+			// как 400 у PATCH: rejected, устройство повторит
+		case errors.Is(err, apperr.ErrDBUnavailable):
+			// Отчёт упал на повторе по одному: остальные упадут так же.
+			common.RespondUnexpectedError(c, err)
+			return
+		default:
+			// Как 500 у PATCH, но только для этого элемента: один битый статус не должен
+			// навсегда застопорить всю очередь агента.
+			logger.Ctx(c.Request.Context(), h.log).Error("update sms status in batch failed",
+				zap.String("sms_id", req.Items[i].SmsID), zap.Error(err))
+		}
+	}
+	c.JSON(http.StatusOK, updateSmsStatusesResponse{Results: results})
 }
 
 // Delete godoc

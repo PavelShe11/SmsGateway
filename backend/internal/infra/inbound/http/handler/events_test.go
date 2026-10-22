@@ -17,7 +17,8 @@ import (
 func readFrame(t *testing.T, r *bufio.Reader) string {
 	t.Helper()
 	var lines []string
-	deadline := time.Now().Add(2 * time.Second)
+	// Кадр события приходит только через coalesceWindow — запас поверх него.
+	deadline := time.Now().Add(coalesceWindow + 2*time.Second)
 	for time.Now().Before(deadline) {
 		line, err := r.ReadString('\n')
 		if err != nil {

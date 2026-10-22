@@ -151,6 +151,7 @@ type OtpSession struct {
 	CodeHash  string    `json:"code_hash"`
 	ExpiresAt time.Time `json:"expires_at"`
 	CreatedAt time.Time `json:"created_at"`
+	Attempts  int32     `json:"attempts"`
 }
 
 type Session struct {

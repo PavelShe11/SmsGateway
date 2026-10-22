@@ -28,6 +28,8 @@ type UserRepository interface {
 type OtpRepository interface {
 	Create(ctx context.Context, userID uuid.UUID, codeHash string, expiresAt time.Time) (*entity.OtpSession, error)
 	FindLatestByUserID(ctx context.Context, userID uuid.UUID) (*entity.OtpSession, error)
+	ConsumeAttempt(ctx context.Context, id uuid.UUID, max int) (int, error)
+	DeleteByID(ctx context.Context, id uuid.UUID) error
 	DeleteByUserID(ctx context.Context, userID uuid.UUID) error
 }
 
@@ -71,6 +73,7 @@ func NewAuthService(
 const (
 	sessionTTL          = 30 * 24 * time.Hour
 	sessionRefreshEvery = time.Hour
+	otpMaxAttempts      = 5
 )
 
 func (s *AuthService) SendCode(ctx context.Context, email string) (time.Time, error) {
@@ -127,36 +130,74 @@ func (s *AuthService) SendCode(ctx context.Context, email string) (time.Time, er
 func (s *AuthService) VerifyCode(ctx context.Context, email, code string) (string, error) {
 	logger.Ctx(ctx, s.log).Info("verifying OTP code", zap.String("email", email))
 
+	user, otp, err := s.findActiveOtp(ctx, email)
+	if err != nil {
+		return "", err
+	}
+	if err := s.checkOtpCode(ctx, email, otp, code); err != nil {
+		return "", err
+	}
+
+	_ = s.otpRepo.DeleteByUserID(ctx, user.ID)
+
+	return s.createSession(ctx, email, user)
+}
+
+// findActiveOtp находит пользователя и его последний неистёкший код. Неизвестный email и
+// отсутствие кода отдаются как ErrOTPInvalid: по ответу нельзя узнать, есть ли аккаунт.
+func (s *AuthService) findActiveOtp(ctx context.Context, email string) (*entity.User, *entity.OtpSession, error) {
 	user, err := s.userRepo.FindByEmail(ctx, email)
 	if errors.Is(err, apperr.ErrNotFound) {
 		logger.Ctx(ctx, s.log).Warn("verify failed: user not found", zap.String("email", email))
-		return "", apperr.ErrOTPInvalid
+		return nil, nil, apperr.ErrOTPInvalid
 	}
 	if err != nil {
-		return "", err
+		return nil, nil, err
 	}
 
 	otp, err := s.otpRepo.FindLatestByUserID(ctx, user.ID)
 	if errors.Is(err, apperr.ErrNotFound) {
 		logger.Ctx(ctx, s.log).Warn("verify failed: no OTP found", zap.String("email", email))
-		return "", apperr.ErrOTPInvalid
+		return nil, nil, apperr.ErrOTPInvalid
 	}
 	if err != nil {
-		return "", err
+		return nil, nil, err
 	}
 
 	if time.Now().After(otp.ExpiresAt) {
 		logger.Ctx(ctx, s.log).Warn("verify failed: OTP expired", zap.String("email", email))
-		return "", apperr.ErrOTPExpired
+		return nil, nil, apperr.ErrOTPExpired
+	}
+	return user, otp, nil
+}
+
+// checkOtpCode списывает попытку и сверяет код. Попытка списывается до bcrypt атомарным
+// UPDATE: параллельные запросы не проскочат предел.
+func (s *AuthService) checkOtpCode(ctx context.Context, email string, otp *entity.OtpSession, code string) error {
+	attempt, err := s.otpRepo.ConsumeAttempt(ctx, otp.ID, otpMaxAttempts)
+	if errors.Is(err, apperr.ErrNotFound) {
+		logger.Ctx(ctx, s.log).Warn("verify failed: OTP attempts exhausted", zap.String("email", email))
+		return apperr.ErrOTPInvalid
+	}
+	if err != nil {
+		return err
 	}
 
 	if err := bcrypt.CompareHashAndPassword([]byte(otp.CodeHash), []byte(code)); err != nil {
 		logger.Ctx(ctx, s.log).Warn("verify failed: invalid OTP code", zap.String("email", email))
-		return "", apperr.ErrOTPInvalid
+		// Исчерпанный код удаляется: иначе SendCode увидит неистёкший OTP и до конца срока
+		// не выдаст новый. По id, а не по user_id — код, запрошенный тем временем, не трогаем.
+		if attempt >= otpMaxAttempts {
+			if err := s.otpRepo.DeleteByID(ctx, otp.ID); err != nil {
+				return err
+			}
+		}
+		return apperr.ErrOTPInvalid
 	}
+	return nil
+}
 
-	_ = s.otpRepo.DeleteByUserID(ctx, user.ID)
-
+func (s *AuthService) createSession(ctx context.Context, email string, user *entity.User) (string, error) {
 	token, err := generateToken()
 	if err != nil {
 		return "", fmt.Errorf("generate token: %w", err)

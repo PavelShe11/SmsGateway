@@ -2,6 +2,7 @@ package http
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -22,8 +23,13 @@ type Router struct {
 
 func NewRouter(
 	allowedOrigins []string,
+	// trustedProxies — прокси, чьему X-Forwarded-For верим при определении IP клиента.
+	trustedProxies []string,
 	accessLog gin.HandlerFunc,
 	ipRateLimitMiddleware gin.HandlerFunc,
+	// authRateLimitMiddleware — строгий IP-лимит на маршруты без учётных данных. Один
+	// экземпляр на все три: корзина IP общая для отправки кода, проверки и привязки.
+	authRateLimitMiddleware gin.HandlerFunc,
 	userRateLimitMiddleware gin.HandlerFunc,
 	apiKeyAuthMiddleware gin.HandlerFunc,
 	sessionAuthMiddleware gin.HandlerFunc,
@@ -42,6 +48,9 @@ func NewRouter(
 ) *Router {
 	// gin.New вместо gin.Default: строку доступа выбирает di (accessLog), Recovery — тот же.
 	g := gin.New()
+	if err := g.SetTrustedProxies(trustedProxies); err != nil {
+		panic(fmt.Errorf("TRUSTED_PROXIES: %w", err)) // опечатка в env: падаем на старте, а не молча теряем IP-лимит
+	}
 	// otelgin — первым: спан запроса накрывает всё остальное, а строка доступа уже видит его trace_id.
 	g.Use(
 		otelgin.Middleware("sms-gateway-service", otelgin.WithGinFilter(traced)),
@@ -87,8 +96,8 @@ func NewRouter(
 
 	auth := g.Group("/auth")
 	{
-		auth.POST("/send-code", authHandler.SendCode)
-		auth.POST("/verify-code", authHandler.VerifyCode)
+		auth.POST("/send-code", authRateLimitMiddleware, authHandler.SendCode)
+		auth.POST("/verify-code", authRateLimitMiddleware, authHandler.VerifyCode)
 		auth.POST("/logout", sessionAuthMiddleware, userRateLimitMiddleware, authHandler.Logout)
 	}
 
@@ -104,6 +113,8 @@ func NewRouter(
 	g.PATCH("/sms/:sms_id", deviceTokenMiddleware, apiKeyAuthMiddleware, sessionAuthMiddleware, userRateLimitMiddleware, smsHandler.UpdateStatus)
 
 	g.POST("/sms/receive", deviceTokenMiddleware, smsHandler.Receive)
+
+	g.POST("/sms/statuses", deviceTokenMiddleware, userRateLimitMiddleware, smsHandler.UpdateStatuses)
 
 	apiKeysGroup := g.Group("/api-keys")
 	apiKeysGroup.Use(sessionAuthMiddleware, userRateLimitMiddleware)
@@ -162,7 +173,7 @@ func NewRouter(
 	// deviceToken/apiKey не нужны: EventSource умеет отправлять только cookie.
 	g.GET("/events", sessionAuthMiddleware, eventsHandler.Stream)
 
-	g.POST("/connect/:id", connectHandler.Handle)
+	g.POST("/connect/:id", authRateLimitMiddleware, connectHandler.Handle)
 
 	g.GET("/ws", deviceTokenMiddleware, wsHandler.ServeWS)
 

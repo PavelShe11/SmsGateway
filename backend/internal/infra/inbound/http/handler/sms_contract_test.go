@@ -42,6 +42,10 @@ func (f *fakeSmsService) UpdateDeviceTook(ctx context.Context, params service.Up
 	return nil
 }
 
+func (f *fakeSmsService) UpdateDeviceTookBatch(ctx context.Context, userID, deviceID uuid.UUID, reports []service.DeviceReport) ([]error, error) {
+	return make([]error, len(reports)), nil
+}
+
 func (f *fakeSmsService) CreateIncoming(ctx context.Context, userID, deviceID uuid.UUID, simID *uuid.UUID, phone, message string) (*entity.Sms, error) {
 	return nil, nil
 }

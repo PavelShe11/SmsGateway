@@ -58,6 +58,8 @@ func TestIPRateLimit_BlocksAfterBurstBySameIP(t *testing.T) {
 	}
 }
 
+// user_id без limitKeyCtx — способ входа забыл положить ключ: запрос не остаётся без лимита,
+// а попадает в общую корзину аккаунта.
 func TestUserRateLimit_BlocksAfterBurstBySameUser(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	userID := uuid.New()
@@ -80,6 +82,36 @@ func TestUserRateLimit_BlocksAfterBurstBySameUser(t *testing.T) {
 	}
 	if code := do(); code != http.StatusTooManyRequests {
 		t.Fatalf("second request: got %d, want 429", code)
+	}
+}
+
+// Корзину задаёт limitKeyCtx, а не user_id: лимитер не знает ни одного способа входа.
+func TestUserRateLimit_BucketComesFromLimitKey(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	userID := uuid.New()
+	g := gin.New()
+	g.Use(func(c *gin.Context) {
+		c.Set("user_id", userID)
+		c.Set(limitKeyCtx, c.Query("key"))
+		c.Next()
+	})
+	g.Use(UserRateLimit(1, 1))
+	g.GET("/ping", func(c *gin.Context) { c.Status(http.StatusOK) })
+
+	do := func(key string) int {
+		w := httptest.NewRecorder()
+		g.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/ping?key="+key, nil))
+		return w.Code
+	}
+
+	// burst=1: аккаунт один, но каждый ключ укладывается в свою корзину.
+	for _, key := range []string{"a", "b", "c"} {
+		if code := do(key); code != http.StatusOK {
+			t.Fatalf("key %s: got %d, want 200", key, code)
+		}
+	}
+	if code := do("a"); code != http.StatusTooManyRequests {
+		t.Fatalf("repeat in the same bucket: got %d, want 429", code)
 	}
 }
 
@@ -114,5 +146,29 @@ func TestKeyedLimiter_EvictsIdleKeys(t *testing.T) {
 	}
 	if !kl.allow("idle") {
 		t.Fatal("evicted key starts with a full bucket")
+	}
+}
+
+func TestRateLimit_429CarriesRetryAfter(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	g := gin.New()
+	g.Use(IPRateLimit(1, 1))
+	g.GET("/ping", func(c *gin.Context) { c.Status(http.StatusOK) })
+
+	var w *httptest.ResponseRecorder
+	for i := 0; i < 2; i++ {
+		w = httptest.NewRecorder()
+		g.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/ping", nil))
+	}
+
+	if w.Code != http.StatusTooManyRequests || w.Header().Get("Retry-After") != "1" {
+		t.Fatalf("got %d, Retry-After=%q; want 429 and 1", w.Code, w.Header().Get("Retry-After"))
+	}
+}
+
+// Токен раз в 5 с — обещать клиенту секунду нельзя.
+func TestKeyedLimiter_RetryAfterRoundsUpSlowRates(t *testing.T) {
+	if got := newKeyedLimiter(0.2, 1).retryAfter; got != "5" {
+		t.Fatalf("retryAfter = %q, want 5", got)
 	}
 }

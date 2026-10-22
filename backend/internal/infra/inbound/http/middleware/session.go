@@ -48,6 +48,7 @@ func SessionAuth(svc SessionValidator, log *zap.Logger) gin.HandlerFunc {
 		}
 
 		c.Set("user_id", sess.UserID)
+		c.Set(limitKeyCtx, "session:"+sess.UserID.String())
 		c.Set("session_id", sess.ID)
 		c.Next()
 	}

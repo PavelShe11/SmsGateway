@@ -12,10 +12,28 @@ import (
 	"github.com/google/uuid"
 )
 
+const consumeOtpAttempt = `-- name: ConsumeOtpAttempt :one
+UPDATE otp_sessions SET attempts = attempts + 1
+WHERE id = $1 AND attempts < $2
+RETURNING attempts
+`
+
+type ConsumeOtpAttemptParams struct {
+	ID       uuid.UUID `json:"id"`
+	Attempts int32     `json:"attempts"`
+}
+
+func (q *Queries) ConsumeOtpAttempt(ctx context.Context, arg ConsumeOtpAttemptParams) (int32, error) {
+	row := q.db.QueryRowContext(ctx, consumeOtpAttempt, arg.ID, arg.Attempts)
+	var attempts int32
+	err := row.Scan(&attempts)
+	return attempts, err
+}
+
 const createOtpSession = `-- name: CreateOtpSession :one
 INSERT INTO otp_sessions (user_id, code_hash, expires_at)
 VALUES ($1, $2, $3)
-RETURNING id, user_id, code_hash, expires_at, created_at
+RETURNING id, user_id, code_hash, expires_at, created_at, attempts
 `
 
 type CreateOtpSessionParams struct {
@@ -33,8 +51,18 @@ func (q *Queries) CreateOtpSession(ctx context.Context, arg CreateOtpSessionPara
 		&i.CodeHash,
 		&i.ExpiresAt,
 		&i.CreatedAt,
+		&i.Attempts,
 	)
 	return i, err
+}
+
+const deleteOtpSessionByID = `-- name: DeleteOtpSessionByID :exec
+DELETE FROM otp_sessions WHERE id = $1
+`
+
+func (q *Queries) DeleteOtpSessionByID(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.ExecContext(ctx, deleteOtpSessionByID, id)
+	return err
 }
 
 const deleteOtpSessionsByUserID = `-- name: DeleteOtpSessionsByUserID :exec
@@ -47,7 +75,7 @@ func (q *Queries) DeleteOtpSessionsByUserID(ctx context.Context, userID uuid.UUI
 }
 
 const findLatestOtpSessionByUserID = `-- name: FindLatestOtpSessionByUserID :one
-SELECT id, user_id, code_hash, expires_at, created_at FROM otp_sessions
+SELECT id, user_id, code_hash, expires_at, created_at, attempts FROM otp_sessions
 WHERE user_id = $1
 ORDER BY created_at DESC
 LIMIT 1
@@ -62,6 +90,7 @@ func (q *Queries) FindLatestOtpSessionByUserID(ctx context.Context, userID uuid.
 		&i.CodeHash,
 		&i.ExpiresAt,
 		&i.CreatedAt,
+		&i.Attempts,
 	)
 	return i, err
 }

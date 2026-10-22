@@ -1,6 +1,8 @@
 package middleware
 
 import (
+	"math"
+	"strconv"
 	"sync/atomic"
 	"time"
 
@@ -28,12 +30,13 @@ type limiterEntry struct {
 // заново созданный лимитер неотличим от удалённого. Вычистка идёт попутно при
 // создании нового ключа — отдельной горутины нет.
 type keyedLimiter struct {
-	limiters typedSyncMap[string, *limiterEntry]
-	rps      rate.Limit
-	burst    int
-	ttl      time.Duration
-	sweptAt  atomic.Int64
-	now      func() time.Time
+	limiters   typedSyncMap[string, *limiterEntry]
+	rps        rate.Limit
+	burst      int
+	ttl        time.Duration
+	retryAfter string // значение Retry-After для 429, целые секунды
+	sweptAt    atomic.Int64
+	now        func() time.Time
 }
 
 func newKeyedLimiter(rps float64, burst int) *keyedLimiter {
@@ -41,7 +44,12 @@ func newKeyedLimiter(rps float64, burst int) *keyedLimiter {
 	if refill := time.Duration(float64(burst) / rps * 2 * float64(time.Second)); refill > ttl {
 		ttl = refill
 	}
-	kl := &keyedLimiter{rps: rate.Limit(rps), burst: burst, ttl: ttl, now: time.Now}
+	// Через сколько появится следующий токен. Retry-After — целые секунды, поэтому не меньше 1.
+	retryAfter := "1"
+	if rps > 0 && rps < 1 {
+		retryAfter = strconv.Itoa(int(math.Ceil(1 / rps)))
+	}
+	kl := &keyedLimiter{rps: rate.Limit(rps), burst: burst, ttl: ttl, retryAfter: retryAfter, now: time.Now}
 	kl.sweptAt.Store(kl.now().UnixNano())
 	return kl
 }
@@ -70,22 +78,23 @@ func (kl *keyedLimiter) sweep(now int64) {
 		return
 	}
 	kl.limiters.Range(func(key string, e *limiterEntry) bool {
-		if now - e.seen.Load() > int64(kl.ttl) {
+		if now-e.seen.Load() > int64(kl.ttl) {
 			kl.limiters.Delete(key)
 		}
 		return true
 	})
 }
 
-// IPRateLimit ограничивает запросы по IP клиента. Стоит первым в цепочке,
-// до auth-middleware — режет неаутентифицированный флуд до того, как сервер
-// потратит CPU на bcrypt/разбор сессии. c.ClientIP() (а не r.RemoteAddr)
+// IPRateLimit ограничивает запросы по IP клиента. Общий экземпляр стоит первым в цепочке,
+// до auth-middleware, и с высоким порогом — это защита от флуда, а не лимит клиента: за
+// одним IP сидят агенты и сотрудники разных аккаунтов. Строгий экземпляр с низким порогом
+// стоит на неаутентифицированных маршрутах (см. router.go). c.ClientIP() (а не r.RemoteAddr)
 // учитывает доверенные прокси Gin — за Traefik в RemoteAddr был бы IP прокси.
 func IPRateLimit(rps float64, burst int) gin.HandlerFunc {
 	kl := newKeyedLimiter(rps, burst)
 	return func(c *gin.Context) {
 		if !kl.allow(c.ClientIP()) {
-			common.RespondTooManyRequests(c)
+			common.RespondTooManyRequests(c, kl.retryAfter)
 			c.Abort()
 			return
 		}
@@ -93,23 +102,39 @@ func IPRateLimit(rps float64, burst int) gin.HandlerFunc {
 	}
 }
 
-// UserRateLimit ограничивает запросы по user_id. Должен стоять в цепочке
-// ПОСЛЕ auth-middleware (ApiKeyAuth/SessionAuth), которые кладут user_id в
-// контекст — без него лимитировать нечего, запрос пропускается без проверки.
+// UserRateLimit ограничивает запросы авторизованного клиента. Должен стоять в цепочке
+// ПОСЛЕ auth-middleware: без клиента в контексте лимитировать нечего, запрос пропускается.
+// Корзину задаёт auth-middleware ключом limitKeyCtx: способов входа лимитер не знает.
 func UserRateLimit(rps float64, burst int) gin.HandlerFunc {
 	kl := newKeyedLimiter(rps, burst)
 	return func(c *gin.Context) {
-		userIDVal, exists := c.Get("user_id")
-		if !exists {
+		key, ok := userLimitKey(c)
+		if !ok {
 			c.Next()
 			return
 		}
-		userID := userIDVal.(uuid.UUID)
-		if !kl.allow(userID.String()) {
-			common.RespondTooManyRequests(c)
+		if !kl.allow(key) {
+			common.RespondTooManyRequests(c, kl.retryAfter)
 			c.Abort()
 			return
 		}
 		c.Next()
 	}
+}
+
+// limitKeyCtx — ключ gin-контекста с корзиной UserRateLimit. Её кладёт auth-middleware рядом
+// с user_id, у каждого способа входа она своя: общая на аккаунт делала бы каждое новое
+// устройство минусом к пропускной способности API, а открытую панель — к интеграции.
+const limitKeyCtx = "limit_key"
+
+// userLimitKey — ключ корзины клиента. user_id без limitKeyCtx значит, что способ входа забыл
+// его положить: такой запрос не пропускаем без лимита, а кладём в общую корзину аккаунта.
+func userLimitKey(c *gin.Context) (string, bool) {
+	if key := c.GetString(limitKeyCtx); key != "" {
+		return key, true
+	}
+	if userID, ok := c.Get("user_id"); ok {
+		return "user:" + userID.(uuid.UUID).String(), true
+	}
+	return "", false
 }

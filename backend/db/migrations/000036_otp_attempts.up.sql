@@ -1,0 +1,1 @@
+ALTER TABLE otp_sessions ADD COLUMN attempts INT NOT NULL DEFAULT 0;

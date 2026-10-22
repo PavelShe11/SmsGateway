@@ -1,10 +1,12 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"github.com/PavelShe11/SmsGateway/backend/utils/logger"
+	"slices"
 	"time"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
@@ -425,40 +427,13 @@ func (s *SmsService) CountByStatus(ctx context.Context, params ListSmsParams) (m
 }
 
 func (s *SmsService) UpdateDeviceTook(ctx context.Context, params UpdateDeviceTookParams) error {
-	simTookID, err := s.resolveSimTookID(ctx, params.DeviceID, params.SimSlot, params.SimID)
-	if err != nil {
+	simTookID, skip, err := s.checkDeviceReport(ctx, params)
+	if err != nil || skip {
 		return err
 	}
-
-	currentSms, err := s.smsRepo.FindByID(ctx, params.SmsID, params.UserID)
-	if err != nil {
-		logger.Ctx(ctx, s.log).Error("failed to get sms for status check", zap.Error(err))
-		return err
-	}
-	if currentSms.Status == params.Status {
-		return nil
-	}
-	if !entity.CanTransition(currentSms.Status, params.Status) {
-		return apperr.ErrInvalidSmsStatus
-	}
-	// Триггер 2 (§5): место освобождает только отчёт об окончании работы телефона над
-	// SMS. processing места не освобождает — и pending, и processing входят в занятые
-	// (§2), отчёт лишь подтверждает, что задача дошла. delivered/delivery_error тоже:
-	// место сервер освободил раньше, на sent, а ответ оператора мест не прибавляет.
-	//
-	// Область — весь парк, а не отчитавшееся устройство. Изменение локально, но широкий
-	// проход здесь самое дешёвое самолечение: он срабатывает всякий раз, когда работа
-	// вообще идёт, и разбирает состояние «у соседа есть места, а работа стоит» (§5).
-	//
-	// Владелец читается до транзакции: это чтение, и держать ради него транзакцию незачем.
 	var owner *uuid.UUID
-	if params.Status == entity.SmsStatusSent || params.Status == entity.SmsStatusSendError {
-		owner, err = s.deviceLookup.FindUserIDByDeviceID(ctx, params.DeviceID)
-		if err != nil || owner == nil {
-			logger.Ctx(ctx, s.log).Warn("device owner lookup failed, skipping dispatch",
-				zap.String("device_id", params.DeviceID.String()), zap.Error(err))
-			owner = nil
-		}
+	if freesSeat(params.Status) {
+		owner = s.deviceOwner(ctx, params.DeviceID)
 	}
 
 	applied := false
@@ -486,6 +461,174 @@ func (s *SmsService) UpdateDeviceTook(ctx context.Context, params UpdateDeviceTo
 	}
 	s.notifyUser(ctx, params.UserID)
 	return nil
+}
+
+// DeviceReport — отчёт устройства о статусе одной SMS в пачке. Пользователь и устройство
+// общие на всю пачку и передаются в UpdateDeviceTookBatch отдельно.
+type DeviceReport struct {
+	SmsID   uuid.UUID
+	SimSlot *int32
+	SimID   *string
+	Status  entity.SmsStatus
+	Error   *string
+}
+
+// UpdateDeviceTookBatch применяет пачку отчётов одного устройства одной транзакцией: один
+// коммит, одна задача на проход, одно пробуждение воркера и одно уведомление панели вместо
+// них на каждую SMS. Вебхуки по-прежнему по одному на SMS — вебхук везёт сущность.
+//
+// errs[i] — исход i-го отчёта: nil — применён (или писать нечего), иначе то, что вернул бы
+// UpdateDeviceTook. Доменный отказ одного отчёта (недопустимый переход, чужой sim) пачку не
+// валит. Недоступная БД — отказ всей пачки, err != nil: ничего не записано, повтор безопасен.
+//
+// Непредвиденная ошибка записи откатывает пачку целиком, и тогда отчёты повторяются по
+// одному: иначе отравленный отчёт навсегда застопорил бы очередь агента, повторяющего ту же
+// пачку.
+func (s *SmsService) UpdateDeviceTookBatch(ctx context.Context, userID, deviceID uuid.UUID, reports []DeviceReport) ([]error, error) {
+	errs := make([]error, len(reports))
+	todo, err := s.checkDeviceReportBatch(ctx, userID, deviceID, reports, errs)
+	if err != nil {
+		return nil, err
+	}
+	if len(todo) == 0 {
+		return errs, nil
+	}
+
+	var owner *uuid.UUID
+	if slices.ContainsFunc(todo, func(it deviceReportItem) bool { return freesSeat(it.params.Status) }) {
+		owner = s.deviceOwner(ctx, deviceID)
+	}
+	applied, enqueue, err := s.writeDeviceReportBatch(ctx, userID, deviceID, todo, owner)
+	if errors.Is(err, apperr.ErrDBUnavailable) || (err != nil && ctx.Err() != nil) {
+		// БД недоступна или клиент ушёл: повтор по одному не поможет, упал бы на каждом отчёте.
+		return nil, err
+	}
+	if err != nil {
+		s.retryDeviceReportBatchOneByOne(ctx, deviceID, todo, errs, err)
+		return errs, nil
+	}
+	// После коммита — по той же причине, что и в Send.
+	if enqueue {
+		s.wakeDispatch()
+	}
+	if applied > 0 {
+		s.notifyUser(ctx, userID)
+	}
+	return errs, nil
+}
+
+// deviceReportItem — отчёт, прошедший чтения до транзакции и ждущий записи.
+type deviceReportItem struct {
+	idx       int // позиция в исходной пачке: туда ляжет исход
+	params    UpdateDeviceTookParams
+	simTookID *uuid.UUID
+}
+
+// checkDeviceReportBatch — чтения до транзакции по каждому отчёту пачки. Доменный отказ и
+// «писать нечего» кладутся в errs[i], в todo попадают только отчёты к записи. err — отказ всей
+// пачки: БД недоступна или клиент ушёл (таймаут, обрыв), читать и писать дальше некому.
+func (s *SmsService) checkDeviceReportBatch(ctx context.Context, userID, deviceID uuid.UUID, reports []DeviceReport, errs []error) (todo []deviceReportItem, err error) {
+	for i, r := range reports {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		p := UpdateDeviceTookParams{SmsID: r.SmsID, UserID: userID, DeviceID: deviceID, SimSlot: r.SimSlot, SimID: r.SimID, Status: r.Status, Error: r.Error}
+		simTookID, skip, err := s.checkDeviceReport(ctx, p)
+		if errors.Is(err, apperr.ErrDBUnavailable) {
+			return nil, err
+		}
+		if err != nil || skip {
+			errs[i] = err
+			continue
+		}
+		todo = append(todo, deviceReportItem{i, p, simTookID})
+	}
+	return todo, nil
+}
+
+// writeDeviceReportBatch пишет отчёты одной транзакцией. applied — сколько строк изменено,
+// enqueue — поставлена ли задача на проход, то есть будить ли воркер после коммита. При err
+// оба значения не имеют смысла: транзакция откатилась.
+func (s *SmsService) writeDeviceReportBatch(ctx context.Context, userID, deviceID uuid.UUID, todo []deviceReportItem, owner *uuid.UUID) (applied int, enqueue bool, err error) {
+	// Строки блокируются в одном порядке: параллельная пачка или отмена из панели не сцепятся.
+	slices.SortFunc(todo, func(a, b deviceReportItem) int { return bytes.Compare(a.params.SmsID[:], b.params.SmsID[:]) })
+	err = s.tx.Do(ctx, func(ctx context.Context) error {
+		for _, it := range todo {
+			updated, err := s.smsRepo.UpdateDeviceTook(ctx, it.params.SmsID, deviceID, it.simTookID, it.params.Status, it.params.Error)
+			if err != nil {
+				return err
+			}
+			if updated == nil {
+				continue // SMS этому устройству не выдана: писать и оповещать нечего
+			}
+			applied++
+			enqueue = enqueue || (owner != nil && freesSeat(it.params.Status))
+			if err := s.enqueueWebhook(ctx, userID, WebhookEventSmsStatus, updated); err != nil {
+				return err
+			}
+		}
+		if enqueue {
+			return s.enqueueTask(ctx, *owner)
+		}
+		return nil
+	})
+	return applied, enqueue, err
+}
+
+// retryDeviceReportBatchOneByOne: непредвиденная ошибка записи откатила пачку целиком.
+// Отчёты повторяются по одному, каждый в своей транзакции: ошибка достаётся только
+// отравленному, а не всей очереди агента, которая иначе повторяла бы ту же пачку вечно.
+func (s *SmsService) retryDeviceReportBatchOneByOne(ctx context.Context, deviceID uuid.UUID, todo []deviceReportItem, errs []error, cause error) {
+	logger.Ctx(ctx, s.log).Error("device report batch rolled back, retrying one by one",
+		zap.String("device_id", deviceID.String()), zap.Int("reports", len(todo)), zap.Error(cause))
+	for _, it := range todo {
+		errs[it.idx] = s.UpdateDeviceTook(ctx, it.params)
+	}
+}
+
+// checkDeviceReport — чтения до транзакции: сим, текущий статус и допустимость перехода.
+// skip — статус уже такой, писать нечего.
+func (s *SmsService) checkDeviceReport(ctx context.Context, p UpdateDeviceTookParams) (simTookID *uuid.UUID, skip bool, err error) {
+	simTookID, err = s.resolveSimTookID(ctx, p.DeviceID, p.SimSlot, p.SimID)
+	if err != nil {
+		return nil, false, err
+	}
+	currentSms, err := s.smsRepo.FindByID(ctx, p.SmsID, p.UserID)
+	if err != nil {
+		logger.Ctx(ctx, s.log).Error("failed to get sms for status check", zap.Error(err))
+		return nil, false, err
+	}
+	if currentSms.Status == p.Status {
+		return nil, true, nil
+	}
+	if !entity.CanTransition(currentSms.Status, p.Status) {
+		return nil, false, apperr.ErrInvalidSmsStatus
+	}
+	return simTookID, false, nil
+}
+
+// freesSeat — отчёт освобождает место у устройства и потому будит проход (триггер 2, §5):
+// место освобождает только отчёт об окончании работы телефона над SMS. processing места не
+// освобождает — и pending, и processing входят в занятые (§2), отчёт лишь подтверждает, что
+// задача дошла. delivered/delivery_error тоже: место сервер освободил раньше, на sent, а
+// ответ оператора мест не прибавляет.
+func freesSeat(status entity.SmsStatus) bool {
+	return status == entity.SmsStatusSent || status == entity.SmsStatusSendError
+}
+
+// deviceOwner — владелец устройства, которому ставится задача на проход. Область прохода —
+// весь парк, а не отчитавшееся устройство: изменение локально, но широкий проход здесь самое
+// дешёвое самолечение, он разбирает состояние «у соседа есть места, а работа стоит» (§5).
+// nil — владельца не нашли, проход пропускается. Читается до транзакции: это чтение, и
+// держать ради него транзакцию незачем.
+func (s *SmsService) deviceOwner(ctx context.Context, deviceID uuid.UUID) *uuid.UUID {
+	owner, err := s.deviceLookup.FindUserIDByDeviceID(ctx, deviceID)
+	if err != nil || owner == nil {
+		logger.Ctx(ctx, s.log).Warn("device owner lookup failed, skipping dispatch",
+			zap.String("device_id", deviceID.String()), zap.Error(err))
+		return nil
+	}
+	return owner
 }
 
 func (s *SmsService) resolveSimTookID(ctx context.Context, deviceID uuid.UUID, simSlot *int32, simID *string) (*uuid.UUID, error) {
