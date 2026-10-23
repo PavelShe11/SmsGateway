@@ -15,10 +15,10 @@ export LT_TRACE_RATIO=${LT_TRACE_RATIO:-0.01}
 
 case "$TEST" in
   smoke) BIND_SEC=40; ACCOUNTS=11,12 ;;
-  *)     BIND_SEC=240; ACCOUNTS= ;;
+  *)     BIND_SEC=120; ACCOUNTS= ;;
 esac
-BURST_AT=$((BIND_SEC + 600))
-KILL_AT=$((BIND_SEC + 1200))
+BURST_AT=$((BIND_SEC + 360))
+KILL_AT=$((BIND_SEC + 660))
 
 ID="$NAME-i$INSTANCES-$(date +%Y%m%d-%H%M%S)"
 OUT=perf/results/$ID

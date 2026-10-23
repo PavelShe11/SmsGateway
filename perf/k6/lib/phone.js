@@ -22,6 +22,9 @@ const rateLimited = new Counter('device_rate_limited');
 const phoneDetached = new Counter('phone_detached');
 // Задача по SMS, которую телефон уже отправил и забыл: настоящий телефон отправит её второй раз.
 const duplicateSend = new Counter('duplicate_send');
+// Исключение в обработчике сокета — ошибка самого эмулятора, а не связи: k6 рвёт сокет, и без
+// счётчика это выглядело бы как обрыв.
+const handlerError = new Counter('ws_handler_error');
 
 const nowStage = () => stageAt(exec.instance.currentTestRunDuration / 1000);
 
@@ -203,6 +206,7 @@ export function phone() {
     let opened = false;
     let openedAt = 0;
     let closedByUs = false;
+    let handlerFailed = false;
     let res;
     try {
       res = ws.connect(WS_URL, { headers: { 'X-Device-Token': token } }, (socket) => {
@@ -239,7 +243,9 @@ export function phone() {
             runSync();
           }, P.syncDebounceMs);
         };
-        const wake = (at) => socket.setTimeout(requestSync, Math.max(at - Date.now(), 0));
+        // k6 не принимает нулевую задержку (бросает исключение), а отчёт радио к моменту подключения
+        // уже может быть просрочен — тогда досылка через 1 мс.
+        const wake = (at) => socket.setTimeout(requestSync, Math.max(at - Date.now(), 1));
 
         socket.on('open', () => {
           opened = true;
@@ -277,8 +283,14 @@ export function phone() {
           requestSync();
         });
       });
-    } catch (_) {
-      // как в приложении: сбой подключения — обычная ветка «подождать и повторить»
+    } catch (e) {
+      // До open — сбой подключения: как в приложении, обычная ветка «подождать и повторить».
+      // После open исключение может прийти только из обработчика эмулятора.
+      if (opened) {
+        handlerFailed = true;
+        handlerError.add(1);
+        console.warn(`ws handler error: ${e}`);
+      }
     }
     if (res && res.status === 401) {
       detached = true;
@@ -287,7 +299,7 @@ export function phone() {
     if (detached || closedByUs || Date.now() >= deadline) break;
     // Сюда попали, если сокет закрыли не мы.
     if (!droppedAt) droppedAt = Date.now();
-    opened ? wsDrops.add(1) : wsConnectFailed.add(1);
+    if (!handlerFailed) opened ? wsDrops.add(1) : wsConnectFailed.add(1);
     if (opened && Date.now() - openedAt >= P.stableSec * 1000) attempt = 0;
     sleep(P.reconnectMs[Math.min(attempt, P.reconnectMs.length - 1)] / 1000);
     attempt++;

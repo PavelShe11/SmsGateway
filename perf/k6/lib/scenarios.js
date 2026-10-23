@@ -4,13 +4,14 @@ export const TEST = envStr('TEST', 'smoke'); // smoke | load | soak | spike | st
 const RATE = P.smsPerMin;
 
 // Привязка устройств; с этой секунды идёт отправка.
-export const BIND_SEC = num('BIND_SEC', 240);
+export const BIND_SEC = num('BIND_SEC', 120);
 if (PHONES.length * P.bindGapSec > BIND_SEC - 10) {
   throw new Error(`BIND_SEC=${BIND_SEC} мало для привязки ${PHONES.length} устройств`);
 }
 
 const loadSteps = (plateau) => [
-  { name: 'ramp', dur: 300, rate: RATE, ramp: true },
+  // Сокеты открыты ещё при привязке, разгон поднимает только темп SMS — минуты хватает.
+  { name: 'ramp', dur: 60, rate: RATE, ramp: true },
   { name: 'plateau', dur: plateau, rate: RATE },
 ];
 
@@ -18,7 +19,8 @@ const loadSteps = (plateau) => [
 function stressSteps(recover) {
   const out = [];
   let rate = num('STRESS_START', 500);
-  for (let k = 0; k < num('STRESS_STEPS', 8); k++, rate *= 1.5) {
+  // 6 ступеней — до 3797 SMS/мин: выше k6 не успевает создать и половины SMS (упирается в maxVUs).
+  for (let k = 0; k < num('STRESS_STEPS', 6); k++, rate *= 1.5) {
     out.push({ name: `step-${Math.round(rate)}`, dur: 300, rate: Math.round(rate) });
   }
   if (recover) out.push({ name: 'recover', dur: 300, rate: RATE });
@@ -27,9 +29,9 @@ function stressSteps(recover) {
 
 const STEPS = {
   smoke: [{ name: 'plateau', dur: 120, rate: 10 }],
-  load: loadSteps(1800),
+  load: loadSteps(600),
   soak: loadSteps(4 * 3600),
-  spike: loadSteps(1800),
+  spike: loadSteps(1200),
   stress: stressSteps(true),
   scalability: stressSteps(false),
 }[TEST];
@@ -39,8 +41,9 @@ const TOTAL = STEPS.reduce((s, x) => s + x.dur, 0);
 export const HOLD_SEC = BIND_SEC + TOTAL + P.drainSec;
 
 // Метки времени от старта теста: имя ступени попадает в теги метрик.
-export const BURST_AT = num('SPIKE_BURST_AT', BIND_SEC + 600);
-export const KILL_AT = num('SPIKE_KILL_AT', BIND_SEC + 1200);
+// Всплеск — на 5-й минуте плато, kill — на 10-й; дальше 10 минут на восстановление.
+export const BURST_AT = num('SPIKE_BURST_AT', BIND_SEC + 360);
+export const KILL_AT = num('SPIKE_KILL_AT', BIND_SEC + 660);
 const STAGES = [];
 let at = BIND_SEC;
 for (const s of STEPS) {
@@ -123,5 +126,6 @@ export const thresholds = {
   handout_conflict: ['count==0'],
   duplicate_send: ['count==0'],
   phone_detached: ['count==0'],
+  ws_handler_error: ['count==0'],
   ...(TEST === 'stress' || TEST === 'scalability' ? {} : slo),
 };

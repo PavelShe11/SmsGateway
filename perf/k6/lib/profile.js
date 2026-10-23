@@ -52,7 +52,8 @@ export const P = {
   simsPerPhone: num('SIMS_PER_PHONE', 1),
   incomingShare: 0.1,
   panelPollSec: 0.5,
-  bindGapSec: num('BIND_GAP_SEC', 0.2),
+  // Хвост аккаунта 0 — 70 привязок подряд одной сессией: 10 в секунду при боевом лимите 20 rps.
+  bindGapSec: num('BIND_GAP_SEC', 0.1),
   drainSec: num('DRAIN_SEC', 60),
   deviceListTtlSec: 60,
 };
