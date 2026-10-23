@@ -71,15 +71,8 @@
     <!-- Spacer -->
     <div style="flex:1"/>
 
-    <!-- Secondary links -->
-    <div style="padding:6px 10px;border-top:1px solid var(--border-sub);display:flex;flex-direction:column">
-      <button style="background:transparent;border:none;cursor:pointer;padding:6px 8px;display:flex;align-items:center;justify-content:space-between;color:var(--fg-muted);font-family:inherit;font-size:12px;font-weight:500;text-align:left;transition:color 80ms"
-        @mouseenter="e => e.currentTarget.style.color = 'var(--fg)'"
-        @mouseleave="e => e.currentTarget.style.color = 'var(--fg-muted)'">
-        <span>документация</span>
-        <AppIcon name="externalLink" :size="11" color="currentColor"/>
-      </button>
-    </div>
+    <!-- Подпись -->
+    <div style="height:26px;margin-bottom:8px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;letter-spacing:0.08em;color:var(--fg-disabled)">by PavelShe11</div>
 
     <JbConfirm
       :open="confirmLogout"
@@ -98,6 +91,7 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../../stores/auth'
+import { API_BASE } from '../../api/client'
 import AppIcon from '../ui/AppIcon.vue'
 import AppLogo from '../ui/AppLogo.vue'
 import JbConfirm from '../ui/JbConfirm.vue'
@@ -141,6 +135,7 @@ useEscLayer(popupOpen, () => { popupOpen.value = false })
 
 const popupItems = [
   { label: 'Настройки', hk: 'settings', icon: 'settings', action: () => { popupOpen.value = false; emit('open-settings') } },
+  { label: 'Документация', icon: 'externalLink', action: () => { popupOpen.value = false; window.open(`${API_BASE}/swagger/all/index.html`, '_blank', 'noopener') } },
 ]
 
 const isActive = (path) => route.path === path || route.path.startsWith(path + '/')

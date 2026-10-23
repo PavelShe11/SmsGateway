@@ -14,31 +14,7 @@
     </Teleport>
 
     <Teleport to="#az-topbar-extra">
-      <template v-if="!actionsCompact">
-        <BaseButton variant="secondary" icon="refresh" hotkey="device.refresh" @click="refresh">Обновить</BaseButton>
-      </template>
-      <template v-else>
-        <div ref="overflowBtnEl" data-overflow-root style="display:inline-flex;flex-shrink:0">
-          <button data-overflow-root @click="overflowOpen = !overflowOpen"
-            style="width:30px;height:30px;border-radius:6px;border:1px solid var(--border-str);background:transparent;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;color:var(--fg-muted);transition:background 80ms"
-            @mouseenter="e=>e.currentTarget.style.background='var(--row-hover)'"
-            @mouseleave="e=>e.currentTarget.style.background='transparent'">
-            <AppIcon name="moreVertical" :size="16" color="currentColor"/>
-          </button>
-        </div>
-        <Teleport to="body">
-          <div v-if="overflowOpen" data-overflow-root :style="overflowMenuStyle">
-            <div @click="refresh(); overflowOpen=false"
-              style="height:36px;padding:0 14px;display:flex;align-items:center;gap:10px;cursor:pointer;font-size:13px;color:var(--fg);transition:background 80ms"
-              @mouseenter="e=>e.currentTarget.style.background='var(--row-hover)'"
-              @mouseleave="e=>e.currentTarget.style.background='transparent'">
-              <AppIcon name="refresh" :size="14" color="var(--fg-muted)"/>
-              <span style="flex:1">Обновить</span>
-              <KeyHint id="device.refresh"/>
-            </div>
-          </div>
-        </Teleport>
-      </template>
+      <BaseButton variant="secondary" icon="refresh" hotkey="device.refresh" @click="refresh">Обновить</BaseButton>
     </Teleport>
 
     <div v-if="!d" style="flex:1;padding:24px;font-family:'JetBrains Mono',monospace;color:var(--fg-muted)">
@@ -241,15 +217,13 @@
 </template>
 
 <script setup>
-import { ref, computed, nextTick, onMounted, onBeforeUnmount, watch, inject } from 'vue'
+import { ref, computed, nextTick, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useDevicesStore } from '../stores/devices'
 import { useSmsStore } from '../stores/sms'
 import { getDevice, reconnectDevice } from '../api/devices'
 import { getUserSettings } from '../api/user'
 import { useServerEvents } from '../composables/useServerEvents'
-import { useHotkey } from '../composables/hotkeys'
-import KeyHint from '../components/hotkeys/KeyHint.vue'
 import { STATUS_META } from '../tokens'
 import KpiTile from '../components/ui/KpiTile.vue'
 import SectionHead from '../components/ui/SectionHead.vue'
@@ -374,34 +348,6 @@ async function commitName() {
 
 defineExpose({ queueCapacity, onQueueCapInput, commitQueueCap, deviceWeight, onWeightInput, commitWeight, balancerStrategy, isWeighted, nameEditing, nameDraft, startEditName, cancelNameEdit, commitName })
 
-const topbarW = inject('topbarW', ref(1000))
-const actionsCompact = computed(() => topbarW.value < 500)
-// В компактном режиме кнопки «Обновить» нет (она в меню «⋮») — клавиша работает и без неё.
-useHotkey('device.refresh', () => refresh(), { enabled: actionsCompact })
-
-const overflowOpen  = ref(false)
-const overflowBtnEl = ref(null)
-const overflowMenuStyle = computed(() => {
-  const rect = overflowBtnEl.value?.getBoundingClientRect()
-  if (!rect) return { display: 'none' }
-  return {
-    position: 'fixed',
-    top:      `${rect.bottom + 4}px`,
-    right:    `${window.innerWidth - rect.right}px`,
-    background:   'var(--bg-card)',
-    border:       '1px solid var(--border-str)',
-    borderRadius: '10px',
-    zIndex:       9999,
-    minWidth:     '190px',
-    boxShadow:    '0 8px 28px rgba(0,0,0,0.5)',
-    padding:      '4px 0',
-  }
-})
-function onDocClickOverflow(e) {
-  if (!overflowOpen.value) return
-  if (!e.target.closest('[data-overflow-root]')) overflowOpen.value = false
-}
-
 async function load() {
   try {
     d.value = await getDevice(deviceId.value)
@@ -518,14 +464,12 @@ onMounted(() => {
   load()
   getUserSettings().then(({ data }) => { balancerStrategy.value = data.balancer_strategy }).catch(() => {})
   smsStore.fetchRecent()
-  document.addEventListener('click', onDocClickOverflow, { capture: true })
 
   unsubscribe.push(on('sms', () => load()))
   unsubscribe.push(on('device', () => load()))
 })
 
 onBeforeUnmount(() => {
-  document.removeEventListener('click', onDocClickOverflow, { capture: true })
   unsubscribe.forEach(off => off())
   unsubscribe = []
 })

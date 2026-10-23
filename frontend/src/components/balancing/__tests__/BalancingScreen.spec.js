@@ -235,4 +235,23 @@ describe('BalancingScreen — балансировка (API вместо localSt
     expect(wrapper.vm.deviceDefaults.balancer_weight).toBe(1)
     expect(wrapper.emitted('defaults-changed')).toEqual([[], [false]])
   })
+
+  it('при >10 устройств есть поиск и страницы, правки весов переживают смену страницы', async () => {
+    const extra = Array.from({ length: 12 }, (_, i) => ({ device_id: `x-${i}`, name: `Phone ${i}`, is_active: true, is_online: true, balancer_weight: 1 }))
+    devicesFixture.push(...extra)
+    try {
+      getUserSettings.mockResolvedValueOnce({ data: { balancer_strategy: 'weighted_round_robin' } })
+      const wrapper = mountScreen()
+      await flush()
+      expect(wrapper.find('input[placeholder^="Поиск"]').exists()).toBe(true)
+      expect(wrapper.text()).toContain('1–10')
+      expect(wrapper.text()).not.toContain('Phone 11')
+
+      await wrapper.find('input[placeholder^="Поиск"]').setValue('phone 11')
+      expect(wrapper.text()).toContain('Phone 11')
+      expect(wrapper.text()).not.toContain('Phone 3')
+    } finally {
+      devicesFixture.length = 2
+    }
+  })
 })

@@ -8,7 +8,6 @@ const HOLD_MS = 450
 // then: вторая клавиша последовательности (⌘G, затем буква).
 // scope/group: раздел палитры; команды без них — только подсказки и обработчики.
 export const COMMANDS = [
-  { id: 'palette',         label: 'Команды и поиск', keys: ['Mod', 'K'] },
   { id: 'hints',           label: 'Метки на всех элементах экрана', keys: ['Mod', '.'], group: 'tool', icon: 'zap', kw: 'клик нажать кнопка выбрать элемент' },
   { id: 'nav.dashboard',   label: 'Дашборд',    keys: ['Mod', 'G'], then: 'D', group: 'nav', icon: 'layoutDashboard', kw: 'dashboard обзор главная' },
   { id: 'nav.sms',         label: 'Сообщения',  keys: ['Mod', 'G'], then: 'S', group: 'nav', icon: 'messageSquare', kw: 'sms смс' },
@@ -29,7 +28,6 @@ export const COMMANDS = [
   { id: 'device.refresh', label: 'Обновить данные', keys: ['Mod', 'R'], scope: 'device', icon: 'refresh' },
   { id: 'apikeys.create',  label: 'Создать API-ключ', keys: ['Mod', 'B'], scope: 'apikeys', icon: 'plus', kw: 'новый ключ' },
   { id: 'webhooks.create', label: 'Создать вебхук', keys: ['Mod', 'B'], scope: 'webhooks', icon: 'plus', kw: 'новый webhook' },
-  { id: 'sms.find',        hidden: true },
   // контекстные: один аккорд, смысл определяет верхний слой (модалка › drawer › экран)
   { id: 'ctx.primary',  keys: ['Mod', 'Enter'] },
   { id: 'ctx.retry',    keys: ['Mod', 'R'] },
@@ -61,7 +59,7 @@ export const hotkeyTitle = (label, id) => hotkeyText(id) ? `${label} (${hotkeyTe
 
 // ── состояние ──
 // shallowReactive: в hints лежат DOM-элементы, глубокий proxy им не нужен
-export const hkState = shallowReactive({ pending: false, reveal: false, palette: false, hints: null, typed: '' })
+export const hkState = shallowReactive({ pending: false, reveal: false, hints: null, typed: '' })
 const handlers = {}
 const layers = []
 
@@ -70,8 +68,6 @@ function hkSet(p) {
   document.body.classList.toggle('az-gpending', hkState.pending)
   document.body.classList.toggle('az-reveal', hkState.reveal)
 }
-export const openPalette = () => hkSet({ palette: true })
-export const closePalette = () => hkSet({ palette: false })
 
 const topLayer = () => { const l = document.querySelectorAll('[data-hk-layer]'); return l[l.length - 1] || null }
 
@@ -141,7 +137,6 @@ function onKeyDown(e) {
   clearTimeout(holdTimer)
   const t = e.target
   const typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)
-  if (hkState.palette && e.key !== 'Escape' && !(e.code === 'KeyK' && (IS_MAC ? e.metaKey : e.ctrlKey))) return
   if (e.key === 'Escape') {
     endSeq()
     const top = layers[layers.length - 1]
@@ -158,7 +153,6 @@ function onKeyDown(e) {
   }
   const mod = IS_MAC ? e.metaKey : e.ctrlKey
   if (!mod || e.altKey || e.shiftKey || (IS_MAC ? e.ctrlKey : e.metaKey)) return
-  if (hkState.palette && e.code === 'KeyK') { e.preventDefault(); hkSet({ palette: false }); return }
   const hits = COMMANDS.filter(h => h.keys?.[0] === 'Mod' && CODES(h.keys[1]).includes(e.code) && !(h.noType && typing))
   if (!hits.length) return
   if (hits.some(h => h.then)) {
@@ -203,11 +197,6 @@ export function collectTargets() {
   return out
 }
 
-const ownText = el => { let t = el.innerText || ''; el.querySelectorAll('.az-kh').forEach(k => { if (k.innerText) t = t.replace(k.innerText, '') }); return t }
-export const targetLabel = el => (el.getAttribute('aria-label') || el.getAttribute('title') || el.placeholder || ownText(el) || el.value || '')
-  .replace(/\s*\((⌘|Ctrl)[^)]*\)\s*$/, '').replace(/\s+/g, ' ').trim().slice(0, 60)
-export const isEditable = el => el.matches(EDITABLE)
-
 export function activate(el) {
   if (!el.isConnected) return
   if (el.matches(EDITABLE)) {
@@ -227,7 +216,7 @@ export function startHints() {
   const ch = HINT_CH.length
   const hints = t.map((o, i) => ({ ...o, code: one ? HINT_CH[i] : HINT_CH[(i / ch | 0) % ch] + HINT_CH[i % ch] }))
   endSeq()
-  hkSet({ hints, typed: '', palette: false })
+  hkSet({ hints, typed: '' })
 }
 const endHints = () => hkSet({ hints: null, typed: '' })
 

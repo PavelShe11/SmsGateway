@@ -78,7 +78,16 @@
             />
           </div>
 
-          <div v-for="(d, i) in activeDevs" :key="d.device_id" :style="{ display:'flex', alignItems:'center', gap:'12px', padding:'10px 0', borderTop: i === 0 ? 'none' : '1px solid var(--row-hover)' }">
+          <BaseInput
+            v-if="needPaging"
+            v-model="weightQuery"
+            icon="search"
+            placeholder="Поиск по имени или ID..."
+            full
+            style="margin-bottom:8px"
+          />
+          <div v-if="!pagedDevs.length" style="font-size:13px;color:var(--fg-muted);padding:10px 0">Ничего не найдено.</div>
+          <div v-for="(d, i) in pagedDevs" :key="d.device_id" :style="{ display:'flex', alignItems:'center', gap:'12px', padding:'10px 0', borderTop: i === 0 ? 'none' : '1px solid var(--row-hover)' }">
             <div style="width:220px;flex-shrink:0;display:flex;align-items:center;gap:8px">
               <span :style="{ width:'7px', height:'7px', borderRadius:'50%', background: d.is_online ? 'var(--sem-success)' : 'var(--fg-disabled)', flexShrink:0 }"/>
               <span style="font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ d.name }}</span>
@@ -101,6 +110,13 @@
             </div>
           </div>
 
+          <Pagination
+            v-if="needPaging"
+            :page="safePage" :total-pages="totalPages" :total="filteredDevs.length" :page-size="WEIGHTS_PAGE_SIZE"
+            style="border:1px solid var(--border-sub);border-radius:8px;margin-top:8px"
+            @page="weightPage = $event"
+          />
+
           <div style="display:flex;justify-content:flex-end;margin-top:12px;padding-top:12px;border-top:1px solid var(--border-sub)">
             <BaseButton variant="primary" hotkey="ctx.save" :disabled="!weightsDirty || savingWeights" @click="saveWeights">Сохранить веса</BaseButton>
           </div>
@@ -112,12 +128,13 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted } from 'vue'
 import { useDevicesStore } from '../../stores/devices'
 import { getUserSettings, updateBalancerStrategy, updateDeviceDefaults } from '../../api/user'
 import SectionHead from '../ui/SectionHead.vue'
 import BaseInput from '../ui/BaseInput.vue'
 import BaseButton from '../ui/BaseButton.vue'
+import Pagination from '../ui/Pagination.vue'
 import PeriodSwitch from '../ui/PeriodSwitch.vue'
 import AppIcon from '../ui/AppIcon.vue'
 import CycleKeys from '../hotkeys/CycleKeys.vue'
@@ -165,6 +182,24 @@ const activeModeHint = computed(() => WEIGHTED_MODES.find(m => m.id === weighted
 
 const onlineDevs = computed(() => devicesStore.devices.filter(d => d.is_online && d.is_active))
 const activeDevs = computed(() => devicesStore.devices.filter(d => d.is_active))
+// Поиск и страницы нужны, только когда устройства не умещаются на одной странице.
+// Правки весов лежат в weightDrafts по device_id, поэтому переживают смену страницы и поиска.
+const WEIGHTS_PAGE_SIZE = 10
+const weightQuery = ref('')
+const weightPage = ref(1)
+const needPaging = computed(() => activeDevs.value.length > WEIGHTS_PAGE_SIZE)
+const filteredDevs = computed(() => {
+  const q = weightQuery.value.trim().toLowerCase()
+  if (!q) return activeDevs.value
+  return activeDevs.value.filter(d => d.name?.toLowerCase().includes(q) || d.device_id.toLowerCase().includes(q))
+})
+const totalPages = computed(() => Math.max(1, Math.ceil(filteredDevs.value.length / WEIGHTS_PAGE_SIZE)))
+const safePage = computed(() => Math.min(weightPage.value, totalPages.value))
+const pagedDevs = computed(() => needPaging.value
+  ? filteredDevs.value.slice((safePage.value - 1) * WEIGHTS_PAGE_SIZE, safePage.value * WEIGHTS_PAGE_SIZE)
+  : activeDevs.value)
+watch(weightQuery, () => { weightPage.value = 1 })
+
 const noDevs     = computed(() => onlineDevs.value.length === 0)
 const singleDev  = computed(() => onlineDevs.value.length === 1)
 

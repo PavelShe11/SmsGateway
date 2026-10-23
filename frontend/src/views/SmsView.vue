@@ -99,7 +99,10 @@
             <td :style="tdStyle">
               <button v-if="deviceId(r)" :style="deviceLinkStyle" @click.stop="$router.push('/devices/' + deviceId(r))">{{ deviceName(r) || deviceId(r).slice(0, 8) }}</button>
             </td>
-            <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '12px', color: 'var(--fg-muted)' }">{{ simSlot(r) }}</td>
+            <td :style="{ ...tdStyle, fontSize: '12px', color: 'var(--fg-muted)' }">
+              <div>{{ simSlot(r) }}</div>
+              <div v-if="simPhone(r)" style="font-family:'JetBrains Mono',monospace;font-size:11px;margin-top:1px">{{ simPhone(r) }}</div>
+            </td>
             <td :style="tdStyle">
               <div style="display:flex;gap:2px;justify-content:flex-end">
                 <button v-if="r.status === 'pending'" @click.stop="cancel(r)" title="Отменить" :style="actionBtnStyle" @mouseenter="e => e.currentTarget.style.background = 'var(--border-str)'" @mouseleave="e => e.currentTarget.style.background = 'transparent'">
@@ -166,7 +169,8 @@
             </div>
             <div>
               <div style="font-size:11px;color:var(--fg-muted);text-transform:uppercase;letter-spacing:0.06em;font-weight:600">SIM</div>
-              <div style="font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--fg);margin-top:2px">{{ simSlot(detail) }}</div>
+              <div style="font-size:12px;color:var(--fg);margin-top:2px">{{ simSlot(detail) }}</div>
+              <div v-if="simPhone(detail)" style="font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--fg-muted);margin-top:1px">{{ simPhone(detail) }}</div>
             </div>
           </div>
           <div v-if="detail.error" style="padding:8px;background:rgba(232,64,64,0.08);border:1px solid color-mix(in srgb, var(--sem-error) 33%, transparent);border-radius:4px">
@@ -261,7 +265,7 @@ const detail = ref(null)
 
 const route = useRoute()
 useEscLayer(() => !!detail.value, () => { detail.value = null })
-// поиск из палитры (⌘K → «Искать … в сообщениях»): /sms?q=…
+// поиск по ссылке: /sms?q=…
 watch(() => route.query.q, q => { if (q != null) searchQuery.value = String(q) }, { immediate: true })
 const { selected, toggleSel, selectAll, clearSel } = useSelection(() => sms.smsList.map(r => r.id))
 
@@ -427,9 +431,20 @@ function deviceName(r) {
   })()
 }
 
+function tookSim(r) {
+  if (!r.sim_took_id) return null
+  const dev = devicesStore.devices.find(d => d.device_id === r.device_took_id)
+  return dev?.sim_list?.find(s => s.id === r.sim_took_id) || null
+}
+
 function simSlot(r) {
-  if (r.sim_took_slot != null) return `Slot ${r.sim_took_slot}`
-  return '—'
+  if (r.sim_took_slot == null) return '—'
+  const operator = tookSim(r)?.operator
+  return `Слот ${r.sim_took_slot}${operator ? ` · ${operator}` : ''}`
+}
+
+function simPhone(r) {
+  return tookSim(r)?.phone_number || ''
 }
 
 async function handleSend() {

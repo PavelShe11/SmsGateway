@@ -56,7 +56,6 @@
 
             <!-- portal for page-level topbar actions -->
             <div id="az-topbar-extra" style="display:contents"/>
-            <PaletteTrigger class="az-topbar-right"/>
           </div>
 
           <!-- Page content -->
@@ -101,7 +100,6 @@ import { useRoute, useRouter } from 'vue-router'
 import { useDevicesStore } from '../../stores/devices'
 import AppSidebar from './AppSidebar.vue'
 import AppIcon from '../ui/AppIcon.vue'
-import PaletteTrigger from '../hotkeys/PaletteTrigger.vue'
 import HkButton from '../hotkeys/HkButton.vue'
 import KeyHint from '../hotkeys/KeyHint.vue'
 import { useHotkey } from '../../composables/hotkeys'
@@ -125,7 +123,6 @@ const NAV = { dashboard: '/dashboard', sms: '/sms', devices: '/devices', apikeys
 Object.entries(NAV).forEach(([id, path]) =>
   useHotkey('nav.' + id, () => router.push(path), { enabled: () => route.path !== path })
 )
-useHotkey('sms.find', q => router.push({ path: '/sms', query: { q } }))
 useHotkey('settings', () => { settingsOpen.value = true })
 
 watch(() => route.fullPath, () => { drawerOpen.value = false })
