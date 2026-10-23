@@ -56,7 +56,8 @@
       </div>
 
       <div style="display:flex;flex-direction:column;min-height:0">
-        <SectionHead>Устройства</SectionHead>
+        <!-- высота как у заголовка Recent SMS: кнопка 26px + отступ 8px -->
+        <SectionHead style="min-height:34px">Устройства</SectionHead>
         <DashboardDeviceList :devices="devicesStore.devices"/>
       </div>
     </div>
