@@ -58,8 +58,8 @@ func (f *fakeSmsService) Delete(ctx context.Context, id, userID uuid.UUID) error
 	return nil
 }
 
-func (f *fakeSmsService) List(ctx context.Context, params service.ListSmsParams) ([]*entity.Sms, int64, error) {
-	return nil, 0, nil
+func (f *fakeSmsService) List(ctx context.Context, params service.ListSmsParams) ([]*entity.Sms, error) {
+	return nil, nil
 }
 
 func (f *fakeSmsService) CountByStatus(ctx context.Context, params service.ListSmsParams) (map[string]int64, error) {
@@ -120,16 +120,16 @@ func TestSendSms_OldDeviceIDIgnored(t *testing.T) {
 	}
 }
 
-func TestList_PassesFiltersToCounters(t *testing.T) {
+func TestCounters_PassesFilters(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	h := NewSmsHandler(svc, nil, zap.NewNop())
 
 	rec := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rec)
-	c.Request = httptest.NewRequest(http.MethodGet, "/sms?page=1&page_size=20&search=111&direction=outgoing", nil)
+	c.Request = httptest.NewRequest(http.MethodGet, "/sms/counters?search=111&direction=outgoing", nil)
 	c.Set("user_id", uuid.New())
 
-	h.List(c)
+	h.Counters(c)
 	c.Writer.WriteHeaderNow()
 
 	if rec.Code != http.StatusOK {

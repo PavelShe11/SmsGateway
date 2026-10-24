@@ -4,7 +4,8 @@ import { createPinia, setActivePinia } from 'pinia'
 
 vi.mock('vue-router', () => ({ useRoute: () => ({ query: {} }), useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('../../api/sms', () => ({
-  getSms: vi.fn(() => Promise.resolve({ sms_list: [], pagination: { total: 0, page: 1, page_size: 10 }, counters: {} })),
+  getSms: vi.fn(() => Promise.resolve({ sms_list: [], pagination: { page: 1, page_size: 10 } })),
+  getSmsCounters: vi.fn(() => Promise.resolve({})),
   sendSms: vi.fn(), deleteSms: vi.fn(), cancelSms: vi.fn(),
 }))
 vi.mock('../../api/devices', () => ({ getDevices: vi.fn(() => Promise.resolve([])) }))

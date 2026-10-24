@@ -1,15 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 
-vi.mock('../../api/sms', () => ({ getSms: vi.fn() }))
+vi.mock('../../api/sms', () => ({ getSms: vi.fn(), getSmsCounters: vi.fn() }))
 
-import { getSms } from '../../api/sms'
+import { getSms, getSmsCounters } from '../../api/sms'
 import { useSmsStore } from '../sms'
 
 const page = (size) => ({
   sms_list: Array.from({ length: size }, (_, i) => ({ id: `${size}-${i}` })),
-  pagination: { total: 100, page: 1, page_size: size },
-  counters: {},
+  pagination: { page: 1, page_size: size },
 })
 
 describe('sms store — fetchSms', () => {
@@ -30,5 +29,36 @@ describe('sms store — fetchSms', () => {
     expect(sms.smsList).toHaveLength(10)
     expect(sms.pagination.page_size).toBe(10)
     expect(sms.loading).toBe(false)
+  })
+
+  it('смена страницы и вкладки статуса счётчики не перечитывает, а размер выборки берёт из них', async () => {
+    getSms.mockResolvedValue(page(10))
+    getSmsCounters.mockClear()
+    getSmsCounters.mockResolvedValueOnce({ total: 90, sent: 60, send_error: 20, delivery_error: 10 })
+    const sms = useSmsStore()
+
+    await sms.reload()
+    expect(sms.pagination.total).toBe(90)
+
+    sms.pagination.page = 2
+    sms.filters.status = ['send_error', 'delivery_error']
+    await sms.fetchSms()
+
+    expect(getSmsCounters).toHaveBeenCalledTimes(1)
+    expect(sms.pagination.total).toBe(30)
+  })
+
+  it('новый запрос списка и счётчиков отменяет предыдущий', async () => {
+    getSms.mockReset().mockResolvedValue(page(10))
+    getSmsCounters.mockReset().mockResolvedValue({})
+    const sms = useSmsStore()
+
+    sms.fetchSms(); sms.fetchSms()
+    sms.fetchCounters(); sms.fetchCounters()
+
+    expect(getSms.mock.calls[0][1].aborted).toBe(true)
+    expect(getSms.mock.calls[1][1].aborted).toBe(false)
+    expect(getSmsCounters.mock.calls[0][1].aborted).toBe(true)
+    expect(getSmsCounters.mock.calls[1][1].aborted).toBe(false)
   })
 })

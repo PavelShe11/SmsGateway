@@ -35,6 +35,8 @@ client.interceptors.response.use(
     return r
   },
   (e) => {
+    // Отменённый запрос — не сбой сервера (его отменяет сама панель, см. stores/sms.js).
+    if (axios.isCancel(e)) return Promise.reject(e)
     serverUnreachable.value = isUnreachable(e)
     return Promise.reject(e)
   },

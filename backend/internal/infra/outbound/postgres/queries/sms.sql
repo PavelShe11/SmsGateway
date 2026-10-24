@@ -168,20 +168,6 @@ ORDER BY
     s.created_at ASC
 LIMIT @page_size OFFSET @page_offset;
 
--- name: CountSms :one
-SELECT COUNT(*)
-FROM sms s
-WHERE s.user_id = @user_id
-  AND (@search::text = '' OR s.message ILIKE '%' || @search || '%' OR s.correspondent_phone_number ILIKE '%' || @search || '%')
-  AND (@filter_status::text = '' OR s.status = ANY(string_to_array(@filter_status, ',')))
-  AND (@filter_direction::text = '' OR s.direction::text = @filter_direction)
-  AND (@filter_correspondent_phone::text = '' OR s.correspondent_phone_number ILIKE '%' || @filter_correspondent_phone || '%')
-  AND (@filter_device::text = '' OR s.requested_device_id::text = @filter_device
-       OR s.assigned_device_id::text = @filter_device
-       OR s.device_took_id::text = @filter_device)
-  AND (@date_from::timestamp = '0001-01-01' OR s.created_at >= @date_from)
-  AND (@date_to::timestamp = '0001-01-01' OR s.created_at <= @date_to);
-
 -- name: CountSmsByStatus :many
 -- Те же фильтры, что у ListSms, кроме статуса: счётчик таба = размер выборки, которую
 -- даст этот таб при текущих остальных фильтрах.

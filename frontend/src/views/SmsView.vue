@@ -52,7 +52,7 @@
 
     <!-- Table -->
     <div ref="tableContainer" style="flex:1;min-height:0;overflow-x:auto;overflow-y:hidden;background:var(--bg-editor)">
-      <EmptyState v-if="!sms.smsList.length"
+      <EmptyState v-if="!sms.smsList.length && !sms.loading"
         text="// нет сообщений по этим фильтрам"
         hint="Попробуйте сбросить поиск или фильтр по статусу."/>
       <table v-else :class="['az-fit', { 'az-full': fit.full(sms.smsList.length) }]" :style="{ '--row-h': fit.rowH + 'px' }" style="min-width:100%;border-collapse:collapse;font-family:inherit;font-size:13px">
@@ -75,10 +75,20 @@
             <th :style="{ ...thStyle, width: '60px' }"/>
           </tr>
         </thead>
-        <TransitionGroup tag="tbody" v-bind="rowMotion">
-          <tr v-if="sms.loading && !sms.smsList.length" key="loading">
-            <td colspan="9" style="padding:24px;text-align:center;color:var(--fg-muted);font-family:'JetBrains Mono',monospace">// загрузка...</td>
+        <tbody v-if="sms.skeleton" aria-busy="true">
+          <tr v-for="i in fit.count" :key="i">
+            <td :style="{ ...tdStyle, width: '32px', paddingRight: 0 }"><span class="az-skel" style="width:14px;height:14px"/></td>
+            <td :style="tdStyle"><span class="az-skel" style="width:78px"/></td>
+            <td :style="tdStyle"><span class="az-skel" style="width:14px"/></td>
+            <td :style="tdStyle"><span class="az-skel" style="width:76px;height:18px"/></td>
+            <td :style="tdStyle"><span class="az-skel" style="width:112px"/></td>
+            <td class="az-flex" :style="tdStyle"><span class="az-skel" :style="{ width: 40 + (i * 37) % 45 + '%' }"/></td>
+            <td :style="tdStyle"><span class="az-skel" style="width:84px"/></td>
+            <td :style="tdStyle"><span class="az-skel" style="width:48px"/></td>
+            <td :style="tdStyle"/>
           </tr>
+        </tbody>
+        <TransitionGroup v-else tag="tbody" v-bind="rowMotion">
           <tr v-for="r in sms.smsList" :key="r.id" v-flash
             @click="onRowClick(r)"
             @mouseenter="hovered = r.id" @mouseleave="hovered = null"
@@ -246,7 +256,7 @@ function fitPageSize(n) {
   const p = sms.pagination
   p.page = Math.floor((p.page - 1) * p.page_size / n) + 1
   p.page_size = n
-  sms.fetchSms()
+  sms.fetchSms({ withSkeleton: !sms.smsList.length })
 }
 watch(() => fit.count, n => { if (n !== sms.pagination.page_size) fitPageSize(n) })
 
@@ -282,7 +292,7 @@ const totalPages = computed(() => {
 
 function goToPage(p) {
   sms.pagination.page = p
-  sms.fetchSms()
+  sms.fetchSms({ withSkeleton: true })
 }
 
 const bulkActions = computed(() => {
@@ -299,7 +309,7 @@ const bulkActions = computed(() => {
 })
 
 async function refresh() {
-  await sms.fetchSms()
+  await sms.reload({ withSkeleton: true })
   emitToast(sms.error ? { text: 'Не удалось обновить список', kind: 'error' } : { text: 'Список обновлён' })
 }
 
@@ -308,7 +318,7 @@ async function bulkCancel() {
   for (const id of ids) {
     try { await sms.cancel(id, false) } catch {}
   }
-  await sms.fetchSms()
+  await sms.reload()
   emitToast({ text: `Отменено ${ids.length}` })
   clearSel()
 }
@@ -321,7 +331,7 @@ async function bulkDelete() {
   for (const id of ids) {
     try { await sms.remove(id, false) } catch {}
   }
-  await sms.fetchSms()
+  await sms.reload()
   emitToast({ text: `Удалено ${ids.length}` })
   clearSel()
 }
@@ -491,7 +501,7 @@ watch(searchQuery, (val) => {
   searchTimer = setTimeout(() => {
     sms.filters.search = val
     sms.pagination.page = 1
-    sms.fetchSms()
+    sms.reload({ withSkeleton: true })
   }, 300)
 })
 
@@ -500,26 +510,27 @@ watch(statusTab, (val) => {
   else if (val === 'errors') sms.filters.status = ['send_error', 'delivery_error']
   else                       sms.filters.status = [val]
   sms.pagination.page = 1
-  sms.fetchSms()
+  sms.fetchSms({ withSkeleton: true })
 })
 
 watch(dirFilter, (val) => {
   sms.filters.direction = val === 'all' ? null : val
   sms.pagination.page = 1
-  sms.fetchSms()
+  sms.reload({ withSkeleton: true })
 })
 
 watch(deviceFilter, (val) => {
   sms.filters.device = val || null
   sms.pagination.page = 1
-  sms.fetchSms()
+  sms.reload({ withSkeleton: true })
 })
 
 onMounted(() => {
   if (!devicesStore.devices.length) devicesStore.fetchDevices()
+  sms.fetchCounters()
   fitPageSize(fit.count)
 
-  unsubscribe.push(on('sms', () => sms.fetchSms()))
+  unsubscribe.push(on('sms', () => sms.reload()))
 })
 
 onUnmounted(() => {

@@ -66,7 +66,7 @@ func (r *handRepo) UpdateStatus(context.Context, uuid.UUID, uuid.UUID, entity.Sm
 	panic("not used")
 }
 func (r *handRepo) Delete(context.Context, uuid.UUID, uuid.UUID) error { panic("not used") }
-func (r *handRepo) List(context.Context, ListSmsParams) ([]*entity.Sms, int64, error) {
+func (r *handRepo) List(context.Context, ListSmsParams) ([]*entity.Sms, error) {
 	panic("not used")
 }
 func (r *handRepo) CountByStatus(context.Context, ListSmsParams) (map[string]int64, error) {

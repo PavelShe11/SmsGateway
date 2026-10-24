@@ -161,9 +161,14 @@ table { border-collapse: collapse; width: 100%; position: relative; } /* отн�
   0%   { opacity: 0; transform: translateY(-6px); }
   30%  { opacity: 1; transform: none; }
 }
+/* Скелетон строк таблицы: серые плашки по ширинам колонок, мерцание — сдвигом градиента. */
+.az-skel { display: inline-block; height: 10px; max-width: 100%; vertical-align: middle; border-radius: 3px;
+  background: linear-gradient(90deg, var(--border-sub) 25%, var(--border-str) 50%, var(--border-sub) 75%) 0 0 / 200% 100%;
+  animation: az-skel 1.2s linear infinite; }
+@keyframes az-skel { to { background-position: -200% 0; } }
 @keyframes az-flash { 0% { opacity: .6; } }
 @media (prefers-reduced-motion: reduce) {
-  .az-row-enter-active, .az-flash > td { animation: none; }
+  .az-row-enter-active, .az-flash > td, .az-skel { animation: none; }
   .az-row-leave-active, .az-row-move { transition: none; }
 }
 

@@ -81,7 +81,7 @@ type SmsRepository interface {
 	// результата записи, без повторного чтения.
 	UpdateStatus(ctx context.Context, id, userID uuid.UUID, status entity.SmsStatus, errMsg *string) (*entity.Sms, error)
 	Delete(ctx context.Context, id, userID uuid.UUID) error
-	List(ctx context.Context, params ListSmsParams) ([]*entity.Sms, int64, error)
+	List(ctx context.Context, params ListSmsParams) ([]*entity.Sms, error)
 	// CountByStatus считает SMS по статусам с теми же фильтрами, что List, кроме
 	// FilterStatus и пагинации.
 	CountByStatus(ctx context.Context, params ListSmsParams) (map[string]int64, error)
@@ -410,8 +410,9 @@ func (s *SmsService) Delete(ctx context.Context, id, userID uuid.UUID) error {
 	return nil
 }
 
-// List возвращает список SMS с пагинацией.
-func (s *SmsService) List(ctx context.Context, params ListSmsParams) ([]*entity.Sms, int64, error) {
+// List возвращает страницу SMS. Общее число записей выборки берётся из CountByStatus: отдельный COUNT(*)
+// повторял бы его полный проход по SMS пользователя.
+func (s *SmsService) List(ctx context.Context, params ListSmsParams) ([]*entity.Sms, error) {
 	if params.Page < 1 {
 		params.Page = 1
 	}

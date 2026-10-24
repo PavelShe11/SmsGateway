@@ -153,7 +153,7 @@ func (r *SmsRepo) Delete(ctx context.Context, id, userID uuid.UUID) error {
 	}))
 }
 
-func (r *SmsRepo) List(ctx context.Context, params service.ListSmsParams) ([]*entity.Sms, int64, error) {
+func (r *SmsRepo) List(ctx context.Context, params service.ListSmsParams) ([]*entity.Sms, error) {
 	var dateFrom, dateTo time.Time
 	if params.DateFrom != nil {
 		dateFrom = *params.DateFrom
@@ -179,21 +179,7 @@ func (r *SmsRepo) List(ctx context.Context, params service.ListSmsParams) ([]*en
 		PageSize:                 params.PageSize,
 	})
 	if err != nil {
-		return nil, 0, postgres.WrapUnavailable(err)
-	}
-
-	count, err := r.q.CountSms(ctx, sqlcdb.CountSmsParams{
-		UserID:                   params.UserID,
-		Search:                   params.Search,
-		FilterStatus:             filterStatus,
-		FilterDirection:          params.FilterDirection,
-		FilterCorrespondentPhone: params.FilterCorrespondentPhone,
-		FilterDevice:             params.FilterDevice,
-		DateFrom:                 dateFrom,
-		DateTo:                   dateTo,
-	})
-	if err != nil {
-		return nil, 0, postgres.WrapUnavailable(err)
+		return nil, postgres.WrapUnavailable(err)
 	}
 
 	result := make([]*entity.Sms, 0, len(rows))
@@ -218,7 +204,7 @@ func (r *SmsRepo) List(ctx context.Context, params service.ListSmsParams) ([]*en
 		})
 	}
 
-	return result, count, nil
+	return result, nil
 }
 
 func (r *SmsRepo) CountByStatus(ctx context.Context, params service.ListSmsParams) (map[string]int64, error) {

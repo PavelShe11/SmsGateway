@@ -107,6 +107,7 @@ func NewRouter(
 		smsGroup.POST("/send", smsHandler.Send)
 		smsGroup.GET("/:sms_id", smsHandler.Get)
 		smsGroup.GET("", smsHandler.List)
+		smsGroup.GET("/counters", smsHandler.Counters)
 		smsGroup.DELETE("/:sms_id", smsHandler.Delete)
 	}
 

@@ -1,8 +1,12 @@
 import client from './client'
 
 /** GET /sms — список SMS с пагинацией и фильтрами */
-export const getSms = (params) =>
-  client.get('/sms', { params }).then(r => r.data)
+export const getSms = (params, signal) =>
+  client.get('/sms', { params, signal }).then(r => r.data)
+
+/** GET /sms/counters — счётчики по статусам при тех же фильтрах, кроме статуса и пагинации */
+export const getSmsCounters = (params, signal) =>
+  client.get('/sms/counters', { params, signal }).then(r => r.data)
 
 /** GET /sms/{sms_id} — информация об SMS */
 export const getSmsById = (sms_id) =>

@@ -724,7 +724,7 @@ const docTemplate = `{
                         "apiKeyAuth": []
                     }
                 ],
-                "description": "Счётчики (counters) считаются по тем же фильтрам, что и список, кроме status; от пагинации не зависят.",
+                "description": "Только страница записей. Общее число и счётчики по статусам — отдельный запрос GET /sms/counters: он читает все SMS пользователя, и пересчитывать его при каждой смене страницы незачем.",
                 "produces": [
                     "application/json"
                 ],
@@ -759,6 +759,54 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/internal_infra_inbound_http_handler.listSmsResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/sms/counters": {
+            "get": {
+                "security": [
+                    {
+                        "sessionAuth": []
+                    },
+                    {
+                        "apiKeyAuth": []
+                    }
+                ],
+                "description": "Считаются по тем же фильтрам, что и список, кроме status, page и page_size. Размер выборки для статуса или группы статусов — сумма их счётчиков.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "sms"
+                ],
+                "summary": "Счётчики SMS по статусам",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Поиск по тексту и номеру",
+                        "name": "search",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_infra_inbound_http_handler.smsCountersResponse"
                         }
                     },
                     "401": {
@@ -2004,9 +2052,6 @@ const docTemplate = `{
         "internal_infra_inbound_http_handler.listSmsResponse": {
             "type": "object",
             "properties": {
-                "counters": {
-                    "$ref": "#/definitions/internal_infra_inbound_http_handler.smsCountersResponse"
-                },
                 "pagination": {
                     "$ref": "#/definitions/internal_infra_inbound_http_handler.paginationResponse"
                 },
@@ -2065,9 +2110,6 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "page_size": {
-                    "type": "integer"
-                },
-                "total": {
                     "type": "integer"
                 }
             }

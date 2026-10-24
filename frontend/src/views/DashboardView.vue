@@ -3,10 +3,11 @@
 
     <!-- Page-level period bar -->
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 12px;background:var(--bg-card);border:1px solid var(--border-str);border-radius:12px">
-      <span style="font-size:13px;font-weight:700;color:var(--fg)">Период для всей страницы</span>
-      <PeriodSwitch :modelValue="stats.period" :options="periodOptions" @update:modelValue="stats.setPeriod($event)"/>
-      <span style="font-family:'JetBrains Mono',monospace;font-size:11.5px;color:var(--fg-muted)">применяется к исходящим и входящим</span>
-      <span style="flex:1"/>
+      <div style="display:flex;flex-direction:column;gap:2px;flex:1;min-width:200px">
+        <span style="font-size:13px;font-weight:700;color:var(--fg)">Период для всей страницы</span>
+        <span style="font-size:12px;color:var(--fg-muted)">Применяется к исходящим и входящим</span>
+      </div>
+      <PeriodSwitch hint-left :modelValue="stats.period" :options="periodOptions" @update:modelValue="stats.setPeriod($event)"/>
     </div>
 
     <DashGroup icon="arrowUpRight" :tint="JB.accent" title="Исходящие" :meta="`по статусам · ${stats.period}`">

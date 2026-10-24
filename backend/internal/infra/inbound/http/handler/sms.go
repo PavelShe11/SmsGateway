@@ -34,7 +34,7 @@ type SmsServiceInterface interface {
 	CreateIncoming(ctx context.Context, userID, deviceID uuid.UUID, simID *uuid.UUID, phone, message string) (*entity.Sms, error)
 	CreateIncomingBatch(ctx context.Context, userID, deviceID uuid.UUID, items []service.IncomingItem) error
 	Delete(ctx context.Context, id, userID uuid.UUID) error
-	List(ctx context.Context, params service.ListSmsParams) ([]*entity.Sms, int64, error)
+	List(ctx context.Context, params service.ListSmsParams) ([]*entity.Sms, error)
 	CountByStatus(ctx context.Context, params service.ListSmsParams) (map[string]int64, error)
 }
 
@@ -148,15 +148,13 @@ type smsResponse struct {
 }
 
 type listSmsResponse struct {
-	Pagination paginationResponse  `json:"pagination"`
-	Counters   smsCountersResponse `json:"counters"`
-	SmsList    []smsResponse       `json:"sms_list"`
+	Pagination paginationResponse `json:"pagination"`
+	SmsList    []smsResponse      `json:"sms_list"`
 }
 
 type paginationResponse struct {
 	Page     int32 `json:"page"`
 	PageSize int32 `json:"page_size"`
-	Total    int64 `json:"total"`
 }
 
 // smsCountersResponse — счётчики SMS по статусам в рамках фильтров запроса (поиск,
@@ -603,10 +601,71 @@ func (h *SmsHandler) Delete(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+// clientGone — клиент разорвал соединение, пока шёл запрос: панель отменяет устаревший запрос списка
+// при смене страницы или фильтра. Ответить некому, а оборванный запрос к БД — не сбой сервера:
+// без этой проверки каждая отмена писалась бы в лог ошибкой и считалась бы 500.
+func clientGone(c *gin.Context) bool {
+	if c.Request.Context().Err() == nil {
+		return false
+	}
+	c.Status(499) // как в nginx: клиент закрыл соединение
+	return true
+}
+
+// listParams разбирает query списка и счётчиков; при ошибке сам отвечает клиенту и возвращает false.
+func (h *SmsHandler) listParams(c *gin.Context) (service.ListSmsParams, listSmsRequest, bool) {
+	var req listSmsRequest
+	if err := c.ShouldBindQuery(&req); err != nil {
+		common.RespondInvalidRequest(c, err.Error())
+		return service.ListSmsParams{}, req, false
+	}
+	if req.Page < 1 {
+		req.Page = 1
+	}
+	if req.PageSize < 1 {
+		req.PageSize = 20
+	}
+
+	userIDVal, ok := c.Get("user_id")
+	if !ok {
+		common.RespondUnauthorized(c)
+		return service.ListSmsParams{}, req, false
+	}
+
+	params := service.ListSmsParams{
+		UserID:                   userIDVal.(uuid.UUID),
+		Page:                     req.Page,
+		PageSize:                 req.PageSize,
+		Search:                   req.Search,
+		FilterStatus:             req.FilterStatus,
+		FilterDirection:          req.FilterDirection,
+		FilterCorrespondentPhone: req.FilterCorrespondentPhone,
+		FilterDevice:             req.FilterDevice,
+		SortDesc:                 req.SortDesc,
+	}
+	if req.DateFrom != nil && *req.DateFrom != "" {
+		t, err := time.Parse(time.RFC3339, *req.DateFrom)
+		if err != nil {
+			common.RespondInvalidRequest(c, "invalid date_from format, expected RFC3339")
+			return params, req, false
+		}
+		params.DateFrom = &t
+	}
+	if req.DateTo != nil && *req.DateTo != "" {
+		t, err := time.Parse(time.RFC3339, *req.DateTo)
+		if err != nil {
+			common.RespondInvalidRequest(c, "invalid date_to format, expected RFC3339")
+			return params, req, false
+		}
+		params.DateTo = &t
+	}
+	return params, req, true
+}
+
 // List godoc
 //
 //	@Summary		Список SMS
-//	@Description	Счётчики (counters) считаются по тем же фильтрам, что и список, кроме status; от пагинации не зависят.
+//	@Description	Только страница записей. Общее число и счётчики по статусам — отдельный запрос GET /sms/counters: он читает все SMS пользователя, и пересчитывать его при каждой смене страницы незачем.
 //	@Tags			sms
 //	@Produce		json
 //	@Param			page		query		int		true	"Номер страницы"
@@ -619,65 +678,17 @@ func (h *SmsHandler) Delete(c *gin.Context) {
 //	@Security		apiKeyAuth
 //	@Router			/sms [get]
 func (h *SmsHandler) List(c *gin.Context) {
-	var req listSmsRequest
-	if err := c.ShouldBindQuery(&req); err != nil {
-		common.RespondInvalidRequest(c, err.Error())
-		return
-	}
-
-	if req.Page < 1 {
-		req.Page = 1
-	}
-	if req.PageSize < 1 {
-		req.PageSize = 20
-	}
-
-	userIDVal, ok := c.Get("user_id")
+	params, req, ok := h.listParams(c)
 	if !ok {
-		common.RespondUnauthorized(c)
 		return
 	}
-	userID := userIDVal.(uuid.UUID)
 
-	params := service.ListSmsParams{
-		UserID:                   userID,
-		Page:                     req.Page,
-		PageSize:                 req.PageSize,
-		Search:                   req.Search,
-		FilterStatus:             req.FilterStatus,
-		FilterDirection:          req.FilterDirection,
-		FilterCorrespondentPhone: req.FilterCorrespondentPhone,
-		FilterDevice:             req.FilterDevice,
-		SortDesc:                 req.SortDesc,
-	}
-
-	if req.DateFrom != nil && *req.DateFrom != "" {
-		t, err := time.Parse(time.RFC3339, *req.DateFrom)
-		if err != nil {
-			common.RespondInvalidRequest(c, "invalid date_from format, expected RFC3339")
-			return
-		}
-		params.DateFrom = &t
-	}
-	if req.DateTo != nil && *req.DateTo != "" {
-		t, err := time.Parse(time.RFC3339, *req.DateTo)
-		if err != nil {
-			common.RespondInvalidRequest(c, "invalid date_to format, expected RFC3339")
-			return
-		}
-		params.DateTo = &t
-	}
-
-	smsList, total, err := h.svc.List(c.Request.Context(), params)
+	smsList, err := h.svc.List(c.Request.Context(), params)
 	if err != nil {
+		if clientGone(c) {
+			return
+		}
 		logger.Ctx(c.Request.Context(), h.log).Error("list sms failed", zap.Error(err))
-		common.RespondUnexpectedError(c, err)
-		return
-	}
-
-	countersByStatus, err := h.svc.CountByStatus(c.Request.Context(), params)
-	if err != nil {
-		logger.Ctx(c.Request.Context(), h.log).Error("count sms by status failed", zap.Error(err))
 		common.RespondUnexpectedError(c, err)
 		return
 	}
@@ -688,12 +699,39 @@ func (h *SmsHandler) List(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, listSmsResponse{
-		Pagination: paginationResponse{
-			Page:     req.Page,
-			PageSize: req.PageSize,
-			Total:    total,
-		},
-		Counters: smsCountersFromMap(countersByStatus),
-		SmsList:  responses,
+		Pagination: paginationResponse{Page: req.Page, PageSize: req.PageSize},
+		SmsList:    responses,
 	})
+}
+
+// Counters godoc
+//
+//	@Summary		Счётчики SMS по статусам
+//	@Description	Считаются по тем же фильтрам, что и список, кроме status, page и page_size. Размер выборки для статуса или группы статусов — сумма их счётчиков.
+//	@Tags			sms
+//	@Produce		json
+//	@Param			search		query		string	false	"Поиск по тексту и номеру"
+//	@Success		200			{object}	smsCountersResponse
+//	@Failure		401			{object}	common.ErrorResponse
+//	@Failure		500			{object}	common.ErrorResponse
+//	@Security		sessionAuth
+//	@Security		apiKeyAuth
+//	@Router			/sms/counters [get]
+func (h *SmsHandler) Counters(c *gin.Context) {
+	params, _, ok := h.listParams(c)
+	if !ok {
+		return
+	}
+
+	byStatus, err := h.svc.CountByStatus(c.Request.Context(), params)
+	if err != nil {
+		if clientGone(c) {
+			return
+		}
+		logger.Ctx(c.Request.Context(), h.log).Error("count sms by status failed", zap.Error(err))
+		common.RespondUnexpectedError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, smsCountersFromMap(byStatus))
 }
