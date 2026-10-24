@@ -265,6 +265,15 @@ private fun MethodSwitch(
                 onClick = { onSelect(method) },
                 shape = SegmentedButtonDefaults.itemShape(index, methods.size, MaterialTheme.shapes.small),
                 colors = SegmentedButtonDefaults.colors(inactiveContentColor = MaterialTheme.colorScheme.onSurfaceVariant),
+                icon = {
+                    SegmentedButtonDefaults.Icon(active = mode == method, activeContent = {
+                        Icon(
+                            if (method == BindStore.BindMethod.Paste) Icons.Outlined.Link else Icons.Outlined.QrCodeScanner,
+                            contentDescription = null,
+                            modifier = Modifier.size(SegmentedButtonDefaults.IconSize),
+                        )
+                    })
+                },
             ) {
                 Text(if (method == BindStore.BindMethod.Paste) "Вставить ссылку" else "Сканировать QR")
             }
