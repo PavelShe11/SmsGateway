@@ -32,7 +32,14 @@ LIMIT 1;
 -- видимости основного запроса, и голый id для него неоднозначен.
 WITH upd AS (
     UPDATE sms u
-    SET status = $1, error_message = $2, updated_at = NOW()
+    SET status = $1, error_message = $2, updated_at = NOW(),
+        -- Время входа в processing и sent: ставится и при «прыжке» через статус (pending →
+        -- delivered заполнит оба), уже стоящее не перезаписывается. Списки — поддеревья
+        -- processing и sent из entity/sms_status.go.
+        processing_at = CASE WHEN $1::varchar IN ('processing', 'sent', 'send_error', 'delivered', 'delivery_error')
+                             THEN COALESCE(u.processing_at, NOW()) ELSE u.processing_at END,
+        sent_at       = CASE WHEN $1::varchar IN ('sent', 'delivered', 'delivery_error')
+                             THEN COALESCE(u.sent_at, NOW()) ELSE u.sent_at END
     WHERE u.id = $3 AND u.user_id = $4
     RETURNING u.id, u.user_id, u.message, u.correspondent_phone_number, u.direction, u.status, u.error_message,
         u.requested_device_id, u.assigned_device_id, u.device_took_id, u.requested_sim_id, u.sim_took_id, u.created_at, u.updated_at
@@ -60,7 +67,12 @@ LEFT JOIN sims s_took ON s_took.id = s.sim_took_id;
 -- Возвращает обновлённую строку в форме FindSmsByID. Ноль строк — условие не выполнено:
 -- SMS этому устройству не выдана.
 WITH upd AS (
-    UPDATE sms u SET device_took_id = $1, sim_took_id = $2, status = $3, error_message = $4, updated_at = NOW()
+    UPDATE sms u SET device_took_id = $1, sim_took_id = $2, status = $3, error_message = $4, updated_at = NOW(),
+        -- Время входа в processing и sent — как в UpdateSmsStatus.
+        processing_at = CASE WHEN $3::varchar IN ('processing', 'sent', 'send_error', 'delivered', 'delivery_error')
+                             THEN COALESCE(u.processing_at, NOW()) ELSE u.processing_at END,
+        sent_at       = CASE WHEN $3::varchar IN ('sent', 'delivered', 'delivery_error')
+                             THEN COALESCE(u.sent_at, NOW()) ELSE u.sent_at END
     WHERE u.id = $5
       AND (u.device_took_id = $1 OR (u.device_took_id IS NULL AND u.assigned_device_id = $1))
     RETURNING u.id, u.user_id, u.message, u.correspondent_phone_number, u.direction, u.status, u.error_message,
@@ -398,19 +410,37 @@ WHERE s.assigned_device_id = $1
   AND (s.handed_at IS NOT NULL) = sqlc.arg('handed')::boolean
 ORDER BY s.created_at ASC, s.id ASC;
 
--- name: CountSmsByStatusForPeriod :many
-SELECT status, COUNT(*) AS count
-FROM sms
-WHERE user_id = $1
-  AND direction = 'outgoing'
-  AND ($2::timestamptz = '0001-01-01'::timestamptz OR created_at >= $2)
-GROUP BY status;
-
 -- name: CountIncomingForPeriod :one
+-- since = 0001-01-01 — «всё время». Идёт по частичному индексу idx_sms_incoming_user_created.
 SELECT COUNT(*) FROM sms
-WHERE user_id = $1
+WHERE user_id = sqlc.arg(user_id)
   AND direction = 'incoming'
-  AND ($2::timestamptz = '0001-01-01'::timestamptz OR created_at >= $2);
+  AND created_at >= sqlc.arg(since)::timestamptz;
+
+-- name: CountOutgoingForPeriod :one
+-- Плитки исходящих дашборда панели одним проходом. *_now — сколько исходящих SMS в статусе
+-- сейчас; *_passed и терминальные — сколько вошло в статус с since. Время входа: pending —
+-- created_at, processing и sent — processing_at и sent_at, терминальные — updated_at
+-- (переход из терминального отклоняет CanTransition, остальные запросы трогают только
+-- pending — строку больше ничто не меняет). since = 0001-01-01 — «всё время»: NULL >= since
+-- ложно, непройденные статусы отсекаются сами. Входящие считает CountIncomingForPeriod: у них
+-- свой жизненный цикл, не связанный с исходящим.
+-- Порядок колонок совпадает с полями service.OutgoingCounters: репозиторий конвертирует
+-- строку в него напрямую.
+SELECT
+  COUNT(*) FILTER (WHERE status = 'pending')    AS pending_now,
+  COUNT(*) FILTER (WHERE status = 'processing') AS processing_now,
+  COUNT(*) FILTER (WHERE status = 'sent')       AS sent_now,
+  COUNT(*) FILTER (WHERE created_at    >= sqlc.arg(since)::timestamptz) AS pending_passed,
+  COUNT(*) FILTER (WHERE processing_at >= sqlc.arg(since)::timestamptz) AS processing_passed,
+  COUNT(*) FILTER (WHERE sent_at       >= sqlc.arg(since)::timestamptz) AS sent_passed,
+  COUNT(*) FILTER (WHERE status = 'canceled'       AND updated_at >= sqlc.arg(since)::timestamptz) AS canceled,
+  COUNT(*) FILTER (WHERE status = 'delivered'      AND updated_at >= sqlc.arg(since)::timestamptz) AS delivered,
+  COUNT(*) FILTER (WHERE status = 'send_error'     AND updated_at >= sqlc.arg(since)::timestamptz) AS send_error,
+  COUNT(*) FILTER (WHERE status = 'delivery_error' AND updated_at >= sqlc.arg(since)::timestamptz) AS delivery_error
+FROM sms
+WHERE user_id = sqlc.arg(user_id)
+  AND direction = 'outgoing';
 
 -- name: CreateIncomingSmsBatch :many
 -- :many + RETURNING *, а не :exec: вебхукам (Task 6) нужно по одному sms:received

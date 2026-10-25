@@ -379,6 +379,133 @@
                 }
             }
         },
+        "/dashboard/counters/incoming": {
+            "get": {
+                "security": [
+                    {
+                        "sessionAuth": []
+                    }
+                ],
+                "description": "incoming — сколько входящих SMS получено за период.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "dashboard"
+                ],
+                "summary": "Счётчик входящих SMS для дашборда панели",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Период: 24h, 7d, 30d, all",
+                        "name": "period",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_infra_inbound_http_handler.dashboardIncomingResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/dashboard/counters/outgoing": {
+            "get": {
+                "security": [
+                    {
+                        "sessionAuth": []
+                    }
+                ],
+                "description": "outgoing: у pending, processing и sent — сколько SMS в статусе сейчас, у терминальных статусов — сколько вошло в статус за период. outgoing_passed — сколько вошло за период в pending, processing и sent.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "dashboard"
+                ],
+                "summary": "Счётчики исходящих SMS для дашборда панели",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Период: 24h, 7d, 30d, all",
+                        "name": "period",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_infra_inbound_http_handler.dashboardOutgoingResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/dashboard/devices": {
+            "get": {
+                "security": [
+                    {
+                        "sessionAuth": []
+                    }
+                ],
+                "description": "Сводка устройств и телефоны: больше очередь — выше, при равной очереди онлайн с меньшим зарядом — выше, офлайн — в конце.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "dashboard"
+                ],
+                "summary": "Устройства для дашборда панели",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_infra_inbound_http_handler.dashboardDevicesResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/devices": {
             "get": {
                 "security": [
@@ -1168,53 +1295,6 @@
                 }
             }
         },
-        "/stats": {
-            "get": {
-                "security": [
-                    {
-                        "sessionAuth": []
-                    },
-                    {
-                        "apiKeyAuth": []
-                    }
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "stats"
-                ],
-                "summary": "Статистика для дашборда",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Период: 24h, 7d, 30d, all",
-                        "name": "period",
-                        "in": "query"
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/internal_infra_inbound_http_handler.statsResponse"
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
         "/users/me/balancer-strategy": {
             "patch": {
                 "security": [
@@ -1921,6 +2001,51 @@
                 }
             }
         },
+        "internal_infra_inbound_http_handler.dashboardDevicesResponse": {
+            "type": "object",
+            "properties": {
+                "list": {
+                    "description": "List — телефоны в порядке дашборда: больше очередь — выше, при равной очереди онлайн с\nменьшим зарядом — выше, офлайн — в конце.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_infra_inbound_http_handler.deviceResponse"
+                    }
+                },
+                "summary": {
+                    "$ref": "#/definitions/internal_infra_inbound_http_handler.deviceStatsResponse"
+                }
+            }
+        },
+        "internal_infra_inbound_http_handler.dashboardIncomingResponse": {
+            "type": "object",
+            "properties": {
+                "incoming": {
+                    "description": "Incoming — сколько входящих SMS получено за период.",
+                    "type": "integer"
+                }
+            }
+        },
+        "internal_infra_inbound_http_handler.dashboardOutgoingResponse": {
+            "type": "object",
+            "properties": {
+                "outgoing": {
+                    "description": "Outgoing: у pending, processing и sent — сколько SMS в статусе сейчас; у терминальных —\nсколько вошло в статус за период (из терминального не уходят).",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/internal_infra_inbound_http_handler.outgoingStatsResponse"
+                        }
+                    ]
+                },
+                "outgoing_passed": {
+                    "description": "OutgoingPassed — сколько SMS вошло в нетерминальный статус за период.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/internal_infra_inbound_http_handler.passedStatsResponse"
+                        }
+                    ]
+                }
+            }
+        },
         "internal_infra_inbound_http_handler.deviceDefaultsPayload": {
             "type": "object",
             "properties": {
@@ -2104,6 +2229,20 @@
                     "type": "integer"
                 },
                 "page_size": {
+                    "type": "integer"
+                }
+            }
+        },
+        "internal_infra_inbound_http_handler.passedStatsResponse": {
+            "type": "object",
+            "properties": {
+                "pending": {
+                    "type": "integer"
+                },
+                "processing": {
+                    "type": "integer"
+                },
+                "sent": {
                     "type": "integer"
                 }
             }
@@ -2331,25 +2470,6 @@
                 },
                 "sms_id": {
                     "type": "string"
-                }
-            }
-        },
-        "internal_infra_inbound_http_handler.statsResponse": {
-            "type": "object",
-            "properties": {
-                "devices": {
-                    "$ref": "#/definitions/internal_infra_inbound_http_handler.deviceStatsResponse"
-                },
-                "incoming": {
-                    "type": "object",
-                    "properties": {
-                        "count": {
-                            "type": "integer"
-                        }
-                    }
-                },
-                "outgoing": {
-                    "$ref": "#/definitions/internal_infra_inbound_http_handler.outgoingStatsResponse"
                 }
             }
         },

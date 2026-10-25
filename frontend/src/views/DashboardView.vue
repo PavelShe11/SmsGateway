@@ -19,6 +19,7 @@
           :value="s.value"
           :delta="s.delta"
           :icon="s.icon"
+          :loading="stats.outgoingSkeleton"
         />
       </div>
     </DashGroup>
@@ -30,7 +31,8 @@
             <AppIcon name="inbox" :size="12" color="currentColor"/> Received in {{ stats.period }}
           </div>
           <div style="font-family:'JetBrains Mono',monospace;font-size:22px;font-weight:700;color:var(--fg);line-height:1;letter-spacing:-0.02em;font-feature-settings:'tnum'">
-            {{ incomingCount.toLocaleString() }}
+            <span v-if="stats.incomingSkeleton" class="az-skel" style="width:56px;height:20px"/>
+            <template v-else>{{ incomingCount.toLocaleString() }}</template>
           </div>
         </div>
       </DashGroup>
@@ -59,7 +61,7 @@
       <div style="display:flex;flex-direction:column;min-height:0">
         <!-- высота как у заголовка Recent SMS: кнопка 26px + отступ 8px -->
         <SectionHead style="min-height:34px">Устройства</SectionHead>
-        <DashboardDeviceList :devices="devicesStore.devices"/>
+        <DashboardDeviceList :devices="deviceList"/>
       </div>
     </div>
 
@@ -68,7 +70,7 @@
       <TabStrip v-model="mobileTab" :tabs="mobileTabs"/>
       <div style="display:flex;flex-direction:column;min-height:320px;margin-top:8px;flex:1">
         <DashboardRecentSms v-if="mobileTab === 'sms'" :recent-sms="recentSms"/>
-        <DashboardDeviceList v-else :devices="devicesStore.devices"/>
+        <DashboardDeviceList v-else :devices="deviceList"/>
       </div>
     </div>
 
@@ -78,7 +80,6 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useStatsStore } from '../stores/stats'
-import { useDevicesStore } from '../stores/devices'
 import { useSmsStore } from '../stores/sms'
 import { useServerEvents } from '../composables/useServerEvents'
 import { STATUS_META, JB } from '../tokens'
@@ -94,7 +95,6 @@ import DashboardRecentSms from '../components/dashboard/DashboardRecentSms.vue'
 import DashboardDeviceList from '../components/dashboard/DashboardDeviceList.vue'
 
 const stats = useStatsStore()
-const devicesStore = useDevicesStore()
 const smsStore = useSmsStore()
 const { on } = useServerEvents()
 let unsubscribe = []
@@ -114,47 +114,52 @@ const periodOptions = [
 
 const statusOrder = ['pending', 'canceled', 'processing', 'sent', 'delivered', 'send_error', 'delivery_error']
 
+// Из терминального статуса не уходят: «сколько сейчас» копилось бы всё время, поэтому плитка
+// показывает, сколько вошло за период, а +N совпал бы с цифрой — его нет.
+const TERMINAL = new Set(['canceled', 'delivered', 'send_error', 'delivery_error'])
+
 const statusKpis = computed(() => {
-  const o = stats.data?.outgoing || {}
-  const oPrev = stats.data?.outgoing_prev || {}
-  return statusOrder.map(id => {
-    const cur = o[id] ?? 0
-    const prev = oPrev[id] ?? 0
-    let delta = null
-    if (prev > 0) {
-      const pct = Math.round(((cur - prev) / prev) * 100)
-      delta = pct === 0 ? '0' : (pct > 0 ? `+${pct}%` : `${pct}%`)
-    } else if (cur > 0) {
-      delta = `+${cur}`
-    }
-    return {
-      id,
-      label: STATUS_META[id].label,
-      value: cur.toLocaleString(),
-      delta,
-      icon: STATUS_META[id].icon,
-    }
-  })
+  const o = stats.outgoing?.outgoing || {}
+  const passed = stats.outgoing?.outgoing_passed || {}
+  return statusOrder.map(id => ({
+    id,
+    label: STATUS_META[id].label,
+    value: (o[id] ?? 0).toLocaleString(),
+    delta: TERMINAL.has(id) || !passed[id] ? null : `+${passed[id].toLocaleString()}`,
+    icon: STATUS_META[id].icon,
+  }))
 })
 
-const incomingCount = computed(() => stats.data?.incoming?.count ?? 0)
-const devicesOnline = computed(() => stats.data?.devices?.online ?? devicesStore.devices.filter(d => d.is_online).length)
-const devicesTotal = computed(() => stats.data?.devices?.total ?? devicesStore.devices.length)
-const totalQueue = computed(() => stats.data?.devices?.total_queue ?? devicesStore.devices.reduce((s, d) => s + (d.queue ?? 0), 0))
-const heldBacklog = computed(() => stats.data?.devices?.held_backlog ?? 0)
-const devicesWithQueue = computed(() => devicesStore.devices.filter(d => d.queue > 0).length)
+const incomingCount = computed(() => stats.incoming?.incoming ?? 0)
+const deviceSummary = computed(() => stats.devices?.summary || {})
+const deviceList = computed(() => stats.devices?.list || [])
+const devicesOnline = computed(() => deviceSummary.value.online ?? 0)
+const devicesTotal = computed(() => deviceSummary.value.total ?? 0)
+const totalQueue = computed(() => deviceSummary.value.total_queue ?? 0)
+const heldBacklog = computed(() => deviceSummary.value.held_backlog ?? 0)
+const devicesWithQueue = computed(() => deviceList.value.filter(d => d.queue > 0).length)
 
-const minBattery = computed(() => stats.data?.devices?.min_battery)
+const minBattery = computed(() => deviceSummary.value.min_battery)
 const minBatteryDisplay = computed(() => minBattery.value ? `${minBattery.value.battery}%` : '—')
 const minBatteryDevice = computed(() => minBattery.value?.name || '')
 const recentSms = computed(() => smsStore.recentList)
 
 onMounted(() => {
-  stats.fetch()
-  if (!devicesStore.devices.length) devicesStore.fetchDevices()
+  // Части грузятся и обновляются независимо, каждая по своим событиям: исходящие и входящие
+  // (отдельные запросы) — по sms и смене периода в setPeriod, последние SMS — по sms,
+  // устройства — по device и sms (очередь телефона меняют SMS).
+  stats.fetchOutgoing()
+  stats.fetchIncoming()
   smsStore.fetchRecent()
+  stats.fetchDevices()
 
-  unsubscribe.push(on('sms', () => { stats.fetch(); smsStore.fetchRecent() }))
+  unsubscribe.push(
+    on('sms', () => stats.fetchOutgoing()),
+    on('sms', () => stats.fetchIncoming()),
+    on('sms', () => smsStore.fetchRecent()),
+    on('sms', () => stats.fetchDevices()),
+    on('device', () => stats.fetchDevices()),
+  )
 })
 
 onUnmounted(() => {

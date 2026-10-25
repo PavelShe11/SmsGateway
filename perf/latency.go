@@ -131,17 +131,15 @@ func step(name string, counted bool, method, path string, a auth, body any) (int
 func ok(st int) bool { return st >= 200 && st < 300 }
 
 func busy() int {
-	_, raw := step("", false, "GET", "/stats", byKey, nil)
+	_, raw := step("", false, "GET", "/sms/counters?direction=outgoing", byKey, nil)
 	var s struct {
-		Outgoing struct {
-			Pending    int `json:"pending"`
-			Processing int `json:"processing"`
-		} `json:"outgoing"`
+		Pending    int `json:"pending"`
+		Processing int `json:"processing"`
 	}
 	if json.Unmarshal(raw, &s) != nil {
 		return -1
 	}
-	return s.Outgoing.Pending + s.Outgoing.Processing
+	return s.Pending + s.Processing
 }
 
 type device struct {

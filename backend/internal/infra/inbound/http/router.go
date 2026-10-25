@@ -166,7 +166,14 @@ func NewRouter(
 		usersGroup.PATCH("/me/hold-degrade-to-reassign", userHandler.UpdateHoldDegradeToReassign)
 	}
 
-	g.GET("/stats", apiKeyAuthMiddleware, sessionAuthMiddleware, userRateLimitMiddleware, statsHandler.Get)
+	// Части дашборда панели. Форма ответа меняется вместе с дашбордом, поэтому только сессия.
+	dashboardGroup := g.Group("/dashboard")
+	dashboardGroup.Use(sessionAuthMiddleware, userRateLimitMiddleware)
+	{
+		dashboardGroup.GET("/counters/outgoing", statsHandler.OutgoingCounters)
+		dashboardGroup.GET("/counters/incoming", statsHandler.IncomingCounters)
+		dashboardGroup.GET("/devices", statsHandler.Devices)
+	}
 
 	// userRateLimit сюда не вешаем: лимит в rps не имеет смысла для соединения,
 	// которое открывается один раз и висит минутами. Глобальный IP-лимит остаётся —

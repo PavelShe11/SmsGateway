@@ -145,19 +145,82 @@ const countIncomingForPeriod = `-- name: CountIncomingForPeriod :one
 SELECT COUNT(*) FROM sms
 WHERE user_id = $1
   AND direction = 'incoming'
-  AND ($2::timestamptz = '0001-01-01'::timestamptz OR created_at >= $2)
+  AND created_at >= $2::timestamptz
 `
 
 type CountIncomingForPeriodParams struct {
-	UserID  uuid.UUID `json:"user_id"`
-	Column2 time.Time `json:"column_2"`
+	UserID uuid.UUID `json:"user_id"`
+	Since  time.Time `json:"since"`
 }
 
+// since = 0001-01-01 — «всё время». Идёт по частичному индексу idx_sms_incoming_user_created.
 func (q *Queries) CountIncomingForPeriod(ctx context.Context, arg CountIncomingForPeriodParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countIncomingForPeriod, arg.UserID, arg.Column2)
+	row := q.db.QueryRowContext(ctx, countIncomingForPeriod, arg.UserID, arg.Since)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const countOutgoingForPeriod = `-- name: CountOutgoingForPeriod :one
+SELECT
+  COUNT(*) FILTER (WHERE status = 'pending')    AS pending_now,
+  COUNT(*) FILTER (WHERE status = 'processing') AS processing_now,
+  COUNT(*) FILTER (WHERE status = 'sent')       AS sent_now,
+  COUNT(*) FILTER (WHERE created_at    >= $1::timestamptz) AS pending_passed,
+  COUNT(*) FILTER (WHERE processing_at >= $1::timestamptz) AS processing_passed,
+  COUNT(*) FILTER (WHERE sent_at       >= $1::timestamptz) AS sent_passed,
+  COUNT(*) FILTER (WHERE status = 'canceled'       AND updated_at >= $1::timestamptz) AS canceled,
+  COUNT(*) FILTER (WHERE status = 'delivered'      AND updated_at >= $1::timestamptz) AS delivered,
+  COUNT(*) FILTER (WHERE status = 'send_error'     AND updated_at >= $1::timestamptz) AS send_error,
+  COUNT(*) FILTER (WHERE status = 'delivery_error' AND updated_at >= $1::timestamptz) AS delivery_error
+FROM sms
+WHERE user_id = $2
+  AND direction = 'outgoing'
+`
+
+type CountOutgoingForPeriodParams struct {
+	Since  time.Time `json:"since"`
+	UserID uuid.UUID `json:"user_id"`
+}
+
+type CountOutgoingForPeriodRow struct {
+	PendingNow       int64 `json:"pending_now"`
+	ProcessingNow    int64 `json:"processing_now"`
+	SentNow          int64 `json:"sent_now"`
+	PendingPassed    int64 `json:"pending_passed"`
+	ProcessingPassed int64 `json:"processing_passed"`
+	SentPassed       int64 `json:"sent_passed"`
+	Canceled         int64 `json:"canceled"`
+	Delivered        int64 `json:"delivered"`
+	SendError        int64 `json:"send_error"`
+	DeliveryError    int64 `json:"delivery_error"`
+}
+
+// Плитки исходящих дашборда панели одним проходом. *_now — сколько исходящих SMS в статусе
+// сейчас; *_passed и терминальные — сколько вошло в статус с since. Время входа: pending —
+// created_at, processing и sent — processing_at и sent_at, терминальные — updated_at
+// (переход из терминального отклоняет CanTransition, остальные запросы трогают только
+// pending — строку больше ничто не меняет). since = 0001-01-01 — «всё время»: NULL >= since
+// ложно, непройденные статусы отсекаются сами. Входящие считает CountIncomingForPeriod: у них
+// свой жизненный цикл, не связанный с исходящим.
+// Порядок колонок совпадает с полями service.OutgoingCounters: репозиторий конвертирует
+// строку в него напрямую.
+func (q *Queries) CountOutgoingForPeriod(ctx context.Context, arg CountOutgoingForPeriodParams) (CountOutgoingForPeriodRow, error) {
+	row := q.db.QueryRowContext(ctx, countOutgoingForPeriod, arg.Since, arg.UserID)
+	var i CountOutgoingForPeriodRow
+	err := row.Scan(
+		&i.PendingNow,
+		&i.ProcessingNow,
+		&i.SentNow,
+		&i.PendingPassed,
+		&i.ProcessingPassed,
+		&i.SentPassed,
+		&i.Canceled,
+		&i.Delivered,
+		&i.SendError,
+		&i.DeliveryError,
+	)
+	return i, err
 }
 
 const countSmsByStatus = `-- name: CountSmsByStatus :many
@@ -209,48 +272,6 @@ func (q *Queries) CountSmsByStatus(ctx context.Context, arg CountSmsByStatusPara
 	var items []CountSmsByStatusRow
 	for rows.Next() {
 		var i CountSmsByStatusRow
-		if err := rows.Scan(&i.Status, &i.Count); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const countSmsByStatusForPeriod = `-- name: CountSmsByStatusForPeriod :many
-SELECT status, COUNT(*) AS count
-FROM sms
-WHERE user_id = $1
-  AND direction = 'outgoing'
-  AND ($2::timestamptz = '0001-01-01'::timestamptz OR created_at >= $2)
-GROUP BY status
-`
-
-type CountSmsByStatusForPeriodParams struct {
-	UserID  uuid.UUID `json:"user_id"`
-	Column2 time.Time `json:"column_2"`
-}
-
-type CountSmsByStatusForPeriodRow struct {
-	Status string `json:"status"`
-	Count  int64  `json:"count"`
-}
-
-func (q *Queries) CountSmsByStatusForPeriod(ctx context.Context, arg CountSmsByStatusForPeriodParams) ([]CountSmsByStatusForPeriodRow, error) {
-	rows, err := q.db.QueryContext(ctx, countSmsByStatusForPeriod, arg.UserID, arg.Column2)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []CountSmsByStatusForPeriodRow
-	for rows.Next() {
-		var i CountSmsByStatusForPeriodRow
 		if err := rows.Scan(&i.Status, &i.Count); err != nil {
 			return nil, err
 		}
@@ -1146,7 +1167,12 @@ func (q *Queries) UnmarkSmsHanded(ctx context.Context, arg UnmarkSmsHandedParams
 
 const updateSmsDeviceTook = `-- name: UpdateSmsDeviceTook :one
 WITH upd AS (
-    UPDATE sms u SET device_took_id = $1, sim_took_id = $2, status = $3, error_message = $4, updated_at = NOW()
+    UPDATE sms u SET device_took_id = $1, sim_took_id = $2, status = $3, error_message = $4, updated_at = NOW(),
+        -- Время входа в processing и sent — как в UpdateSmsStatus.
+        processing_at = CASE WHEN $3::varchar IN ('processing', 'sent', 'send_error', 'delivered', 'delivery_error')
+                             THEN COALESCE(u.processing_at, NOW()) ELSE u.processing_at END,
+        sent_at       = CASE WHEN $3::varchar IN ('sent', 'delivered', 'delivery_error')
+                             THEN COALESCE(u.sent_at, NOW()) ELSE u.sent_at END
     WHERE u.id = $5
       AND (u.device_took_id = $1 OR (u.device_took_id IS NULL AND u.assigned_device_id = $1))
     RETURNING u.id, u.user_id, u.message, u.correspondent_phone_number, u.direction, u.status, u.error_message,
@@ -1234,7 +1260,14 @@ func (q *Queries) UpdateSmsDeviceTook(ctx context.Context, arg UpdateSmsDeviceTo
 const updateSmsStatus = `-- name: UpdateSmsStatus :one
 WITH upd AS (
     UPDATE sms u
-    SET status = $1, error_message = $2, updated_at = NOW()
+    SET status = $1, error_message = $2, updated_at = NOW(),
+        -- Время входа в processing и sent: ставится и при «прыжке» через статус (pending →
+        -- delivered заполнит оба), уже стоящее не перезаписывается. Списки — поддеревья
+        -- processing и sent из entity/sms_status.go.
+        processing_at = CASE WHEN $1::varchar IN ('processing', 'sent', 'send_error', 'delivered', 'delivery_error')
+                             THEN COALESCE(u.processing_at, NOW()) ELSE u.processing_at END,
+        sent_at       = CASE WHEN $1::varchar IN ('sent', 'delivered', 'delivery_error')
+                             THEN COALESCE(u.sent_at, NOW()) ELSE u.sent_at END
     WHERE u.id = $3 AND u.user_id = $4
     RETURNING u.id, u.user_id, u.message, u.correspondent_phone_number, u.direction, u.status, u.error_message,
         u.requested_device_id, u.assigned_device_id, u.device_took_id, u.requested_sim_id, u.sim_took_id, u.created_at, u.updated_at

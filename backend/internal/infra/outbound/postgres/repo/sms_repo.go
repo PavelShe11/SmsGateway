@@ -412,35 +412,20 @@ func (r *SmsRepo) ApplyUnbindStrategy(ctx context.Context, deviceID, userID uuid
 	}
 }
 
-func (r *SmsRepo) CountByStatusForPeriod(ctx context.Context, userID uuid.UUID, from *time.Time) (map[entity.SmsStatus]int64, error) {
-	var fromTime time.Time
-	if from != nil {
-		fromTime = *from
-	}
-	rows, err := r.q.CountSmsByStatusForPeriod(ctx, sqlcdb.CountSmsByStatusForPeriodParams{
-		UserID:  userID,
-		Column2: fromTime,
-	})
-	if err != nil {
-		return nil, postgres.WrapUnavailable(err)
-	}
-	result := make(map[entity.SmsStatus]int64, len(rows))
-	for _, row := range rows {
-		result[entity.SmsStatus(row.Status)] = row.Count
-	}
-	return result, nil
+// CountIncomingForPeriod — входящие с since; нулевое since — за всё время.
+func (r *SmsRepo) CountIncomingForPeriod(ctx context.Context, userID uuid.UUID, since time.Time) (int64, error) {
+	v, err := r.q.CountIncomingForPeriod(ctx, sqlcdb.CountIncomingForPeriodParams{UserID: userID, Since: since})
+	return v, postgres.WrapUnavailable(err)
 }
 
-func (r *SmsRepo) CountIncomingForPeriod(ctx context.Context, userID uuid.UUID, from *time.Time) (int64, error) {
-	var fromTime time.Time
-	if from != nil {
-		fromTime = *from
+// CountOutgoingForPeriod — плитки исходящих с since; нулевое since — за всё время.
+func (r *SmsRepo) CountOutgoingForPeriod(ctx context.Context, userID uuid.UUID, since time.Time) (service.OutgoingCounters, error) {
+	row, err := r.q.CountOutgoingForPeriod(ctx, sqlcdb.CountOutgoingForPeriodParams{Since: since, UserID: userID})
+	if err != nil {
+		return service.OutgoingCounters{}, postgres.WrapUnavailable(err)
 	}
-	v, err := r.q.CountIncomingForPeriod(ctx, sqlcdb.CountIncomingForPeriodParams{
-		UserID:  userID,
-		Column2: fromTime,
-	})
-	return v, postgres.WrapUnavailable(err)
+	// Поля строки и service.OutgoingCounters совпадают по имени, типу и порядку — разойдутся, не скомпилируется.
+	return service.OutgoingCounters(row), nil
 }
 
 // CreateIncomingBatch возвращает созданные записи: вебхукам (Task 6) нужно по одному

@@ -20,6 +20,9 @@ const (
 // промежуточные статусы, если устройство или пользователь сообщают о более
 // позднем статусе напрямую. Переходы назад или в сторону (не по дереву)
 // запрещены.
+//
+// Поддеревья processing и sent продублированы в queries/sms.sql (UpdateSmsStatus,
+// UpdateSmsDeviceTook — колонки processing_at и sent_at): меняя дерево, править и их.
 var smsLifecycleTree = map[SmsStatus][]SmsStatus{
 	SmsStatusPending:       {SmsStatusProcessing, SmsStatusCanceled},
 	SmsStatusProcessing:    {SmsStatusSent, SmsStatusSendError},

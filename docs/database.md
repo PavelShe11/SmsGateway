@@ -185,6 +185,8 @@ SIM-карты идентифицируются по UUID, что позволя
 | `sim_took_id`    | uuid (FK → sims, null)      | SIM-карта, фактически выполнившая операцию (отправку или получение SMS)                                                                              |
 | `created_at`     | timestamp                   | Дата создания                                                                                                                                        |
 | `updated_at`     | timestamp                   | Дата последнего обновления статуса                                                                                                                   |
+| `processing_at`  | timestamptz (null)          | Когда SMS вошла в `processing`; ставится и при переходе сразу в более поздний статус. Для счётчиков дашборда                                         |
+| `sent_at`        | timestamptz (null)          | Когда SMS вошла в `sent`; ставится и при переходе сразу в `delivered` / `delivery_error`. Для счётчиков дашборда                                     |
 
 **Enum SmsStatus:**
 
@@ -367,6 +369,8 @@ erDiagram
         uuid sim_took_id FK
         timestamp created_at
         timestamp updated_at
+        timestamptz processing_at
+        timestamptz sent_at
     }
 
     api_keys {
@@ -450,6 +454,8 @@ erDiagram
 | `sims`                 | `device_id`             | Список SIM-карт устройства                        |
 | `sms`                  | `user_id`, `created_at` | Список SMS с сортировкой                          |
 | `sms`                  | `status`, `device_id`   | Выборка pending SMS для очереди                   |
+| `sms`                  | `user_id`, `created_at` (частичный, `WHERE direction = 'incoming'`) | Счётчик входящих на дашборде |
+| `sms`                  | `user_id` + `INCLUDE (status, created_at, processing_at, sent_at, updated_at)` (покрывающий, частичный, `WHERE direction = 'outgoing'`) | Счётчики исходящих на дашборде (Index Only Scan) |
 | `sms`                  | `requested_device_id` (частичный, `WHERE assigned_device_id IS NULL AND status = 'pending'`) | Бэклог устройства в списке устройств (`backlog`) |
 | `api_keys`             | `key_hash`              | Аутентификация по API-ключу                       |
 | `webhooks`             | `user_id`, `url` (UNIQUE) | Уникальность подписки и вывод токена/секрета из пары (аккаунт, URL) |
