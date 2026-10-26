@@ -1,4 +1,4 @@
-import { reactive, onMounted, onUpdated, onBeforeUnmount } from 'vue'
+import { reactive, watch, onMounted, onUpdated, onBeforeUnmount } from 'vue'
 
 // Столько строк, сколько помещается без скролла; высота строки тянется в [min, max],
 // чтобы нижняя грань последней строки легла ровно на край панели (useFitRows из v9).
@@ -25,10 +25,14 @@ export function useFitRows(elRef, { min = 36, max = 48 } = {}) {
   }
 
   let ro
+  // элемент может появиться позже монтирования (под v-if) — следим за самим ref
   onMounted(() => {
-    measure()
+    if (typeof ResizeObserver === 'undefined') return // jsdom
     ro = new ResizeObserver(measure)
-    ro.observe(elRef.value)
+    watch(elRef, (el, old) => {
+      if (old) ro.unobserve(old)
+      if (el) { ro.observe(el); measure() }
+    }, { immediate: true, flush: 'post' })
   })
   // шапка появляется вместе с первыми данными и отъедает высоту
   onUpdated(measure)

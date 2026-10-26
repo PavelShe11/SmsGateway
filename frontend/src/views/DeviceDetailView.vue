@@ -150,7 +150,7 @@
       </div>
 
       <!-- Recent activity -->
-      <div style="background:var(--bg-card);border:1px solid var(--border-sub);border-radius:10px;padding:16px">
+      <div :style="{ background: 'var(--bg-card)', border: '1px solid var(--border-sub)', borderRadius: '10px', padding: '16px', display: 'flex', flexDirection: 'column', flex: fillRecent ? '1 0 auto' : '0 0 auto' }">
         <SectionHead>
           Последние сообщения
           <template #right>
@@ -158,8 +158,8 @@
           </template>
         </SectionHead>
 
-        <div class="az-noscroll-x">
-        <table v-if="recentSms.length" style="min-width:560px;width:100%;border-collapse:collapse;font-family:inherit;font-size:12px">
+        <div ref="recentEl" class="az-noscroll-x" :style="{ overflowY: 'hidden', flex: fillRecent ? '1 1 0' : '0 0 auto', minHeight: fillRecent ? '420px' : '0' }">
+        <table v-if="recentSms.length" :class="['az-fit', { 'az-full': fit.full(visibleSms.length) }]" :style="{ '--row-h': fit.rowH + 'px' }" style="min-width:560px;width:100%;border-collapse:collapse;font-family:inherit;font-size:12px">
           <thead>
             <tr>
               <th :style="thStyle">ВРЕМЯ</th>
@@ -171,7 +171,7 @@
             </tr>
           </thead>
           <TransitionGroup tag="tbody" v-bind="rowMotion">
-            <tr v-for="r in recentSms" :key="r.id" v-flash>
+            <tr v-for="r in visibleSms" :key="r.id" v-flash>
               <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px', color: 'var(--fg-muted)' }">{{ formatTime(r.created_at) }}</td>
               <td :style="tdStyle">
                 <AppIcon :name="r.direction === 'incoming' ? 'arrowDownLeft' : 'arrowUpRight'" :size="13"
@@ -220,6 +220,7 @@
 import { ref, computed, nextTick, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useDevicesStore } from '../stores/devices'
+import { useFitRows } from '../composables/useFitRows'
 import { useSmsStore } from '../stores/sms'
 import { getDevice, reconnectDevice } from '../api/devices'
 import { getUserSettings } from '../api/user'
@@ -387,9 +388,13 @@ function simTooltip(s) {
 }
 
 const recentSms = computed(() =>
-  smsStore.recentList.filter(r => r.requested_device_id === deviceId.value || r.device_took_id === deviceId.value).slice(0, 10)
-)
-const rowMotion = useRowMotion(() => recentSms.value.map(r => r.id))
+  smsStore.recentList.filter(r => r.requested_device_id === deviceId.value || r.device_took_id === deviceId.value))
+// от 10 сообщений блок растягивается до низа страницы и показывает столько строк, сколько влезает
+const recentEl = ref(null)
+const fit = useFitRows(recentEl)
+const fillRecent = computed(() => recentSms.value.length >= 10)
+const visibleSms = computed(() => fillRecent.value ? recentSms.value.slice(0, Math.max(10, fit.count)) : recentSms.value)
+const rowMotion = useRowMotion(() => visibleSms.value.map(r => r.id))
 
 const settingRowStyle = {
   display: 'flex',
