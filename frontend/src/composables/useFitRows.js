@@ -15,12 +15,19 @@ export function useFitRows(elRef, { min = 36, max = 48 } = {}) {
     full: n => n >= fit.count && fit.fills,
   })
 
+  // count не должен зависеть от содержимого, иначе каждая его смена — новый запрос страницы, а с ней
+  // новое содержимое: пустой список перезапрашивался без конца. Поэтому шапка, которой нет, пока вместо
+  // таблицы показан EmptyState, берётся из последнего замера, а горизонтальный скролл (у скелетона
+  // бывает, у строк и EmptyState — нет) в count не входит: он отъедает высоту только у строк.
+  let headH = 0
   function measure() {
     const el = elRef.value
     if (!el?.clientHeight) return // не разложен: display:none или jsdom
-    const avail = el.clientHeight - (el.querySelector('thead')?.offsetHeight ?? 0) - 1
-    fit.count = Math.max(1, Math.floor(avail / min))
-    fit.rowH = Math.max(min, Math.min(max, avail / fit.count))
+    headH = el.querySelector('thead')?.offsetHeight || headH
+    const noBar = el.offsetHeight - 2 * el.clientTop - headH - 1
+    const avail = el.clientHeight - headH - 1
+    fit.count = Math.max(1, Math.floor(noBar / min))
+    fit.rowH = Math.min(max, avail / fit.count)
     fit.fills = avail / fit.count <= max
   }
 
