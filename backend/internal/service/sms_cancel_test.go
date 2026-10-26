@@ -60,7 +60,7 @@ func newTestCancelService(sms *entity.Sms, owner *uuid.UUID) (*SmsService, *fake
 		owners[*sms.AssignedDeviceID] = owner
 	}
 	deviceLookup := &fakeDeviceLookup{owners: owners}
-	svc := NewSmsService(passTx{}, repo, nil, nil, deviceLookup, noopEventPublisher{}, nil, nil, zap.NewNop())
+	svc := NewSmsService(passTx{}, repo, nil, nil, deviceLookup, nil, nil, zap.NewNop())
 	return svc, repo
 }
 

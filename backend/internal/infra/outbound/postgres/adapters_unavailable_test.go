@@ -27,9 +27,6 @@ func TestAdapters_DeadDBGivesErrDBUnavailable(t *testing.T) {
 		"SignalPublisher.Publish": func(*testing.T) error {
 			return NewSignalPublisher(sqlx.NewDb(db, "pgx")).Publish(ctx, "dispatch", id)
 		},
-		"UserEventPublisher.Publish": func(*testing.T) error {
-			return NewUserEventPublisher(sqlx.NewDb(db, "pgx")).Publish(ctx, "sms", id)
-		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if err := call(t); !errors.Is(err, apperr.ErrDBUnavailable) {

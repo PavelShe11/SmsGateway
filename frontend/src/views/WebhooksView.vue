@@ -91,8 +91,9 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useWebhooksStore, WEBHOOK_LIMIT, WEBHOOK_EVENTS } from '../stores/webhooks'
+import { useServerEvents } from '../composables/useServerEvents'
 import BaseButton from '../components/ui/BaseButton.vue'
 import AppIcon from '../components/ui/AppIcon.vue'
 import EmptyState from '../components/ui/EmptyState.vue'
@@ -168,5 +169,12 @@ async function refresh() {
   emitToast(store.error ? { text: 'Не удалось обновить список', kind: 'error' } : { text: 'Список обновлён' })
 }
 
-onMounted(() => store.fetchHooks())
+const { on } = useServerEvents()
+let offEvents = null
+
+onMounted(() => {
+  store.fetchHooks()
+  offEvents = on('webhook', () => store.fetchHooks())
+})
+onUnmounted(() => offEvents?.())
 </script>

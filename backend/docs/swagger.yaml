@@ -28,6 +28,16 @@ definitions:
       session_id:
         type: string
     type: object
+  internal_infra_inbound_http_handler.connectLinkStatusResponse:
+    properties:
+      device_id:
+        type: string
+      status:
+        enum:
+        - pending
+        - bound
+        type: string
+    type: object
   internal_infra_inbound_http_handler.connectRequest:
     properties:
       android_id:
@@ -1026,6 +1036,36 @@ paths:
       security:
       - sessionAuth: []
       summary: Создание ссылки для подключения устройства
+      tags:
+      - devices
+  /devices/connect-link/{session_id}:
+    get:
+      description: 'Диалог привязки сверяется с ним после обрыва SSE: событие `bound:<session_id>`
+        могло не дойти.'
+      parameters:
+      - description: session_id из ответа connect-link
+        in: path
+        name: session_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_infra_inbound_http_handler.connectLinkStatusResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      summary: Статус сессии привязки устройства
       tags:
       - devices
   /events:

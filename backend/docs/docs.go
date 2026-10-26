@@ -590,6 +590,52 @@ const docTemplate = `{
                 }
             }
         },
+        "/devices/connect-link/{session_id}": {
+            "get": {
+                "security": [
+                    {
+                        "sessionAuth": []
+                    }
+                ],
+                "description": "Диалог привязки сверяется с ним после обрыва SSE: событие ` + "`" + `bound:\u003csession_id\u003e` + "`" + ` могло не дойти.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "devices"
+                ],
+                "summary": "Статус сессии привязки устройства",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "session_id из ответа connect-link",
+                        "name": "session_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_infra_inbound_http_handler.connectLinkStatusResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/devices/{device_id}": {
             "get": {
                 "security": [
@@ -1927,6 +1973,21 @@ const docTemplate = `{
                 },
                 "session_id": {
                     "type": "string"
+                }
+            }
+        },
+        "internal_infra_inbound_http_handler.connectLinkStatusResponse": {
+            "type": "object",
+            "properties": {
+                "device_id": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "pending",
+                        "bound"
+                    ]
                 }
             }
         },

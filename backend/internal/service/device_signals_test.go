@@ -41,7 +41,7 @@ func TestUnbindDevice_PublishesKick(t *testing.T) {
 		userRepo := &fakeUnbindStrategyRepo{strategy: "reassign"}
 		svc := NewDeviceService(DeviceDeps{
 			DeviceRepo: deviceRepo, SimRepo: simRepo, SmsRepo: smsRepo,
-			UserRepo: userRepo, Signals: signals, Events: noopEventPublisher{}, Log: zap.NewNop(),
+			UserRepo: userRepo, Signals: signals, Log: zap.NewNop(),
 		})
 
 		if err := svc.UnbindDevice(context.Background(), deviceID, userID); err != nil {
@@ -101,7 +101,6 @@ type deviceServiceStubs struct {
 	notifier   DeviceConnectionNotifier
 	locator    DeviceLocator
 	deviceRepo DeviceRepository
-	events     UserEventPublisher
 }
 
 func newDeviceServiceForTest(t *testing.T, stubs deviceServiceStubs) *DeviceService {
@@ -118,15 +117,11 @@ func newDeviceServiceForTest(t *testing.T, stubs deviceServiceStubs) *DeviceServ
 	if stubs.deviceRepo == nil {
 		stubs.deviceRepo = &countingDeviceRepo{}
 	}
-	if stubs.events == nil {
-		stubs.events = noopEventPublisher{}
-	}
 	return NewDeviceService(DeviceDeps{
 		DeviceRepo: stubs.deviceRepo,
 		Signals:    stubs.signals,
 		Notifier:   stubs.notifier,
 		Locator:    stubs.locator,
-		Events:     stubs.events,
 		Log:        zap.NewNop(),
 	})
 }

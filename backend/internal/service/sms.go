@@ -163,29 +163,17 @@ type SmsService struct {
 	sender       SmsSender
 	simFinder    SimFinder
 	deviceLookup DeviceLookup
-	events       UserEventPublisher
 	webhooks     WebhookEnqueuer
 	tasks        DispatchTaskEnqueuer
 	log          *zap.Logger
 }
 
-func NewSmsService(tx Transactor, smsRepo SmsRepository, sender SmsSender, simFinder SimFinder, deviceLookup DeviceLookup, events UserEventPublisher, webhooks WebhookEnqueuer, tasks DispatchTaskEnqueuer, log *zap.Logger) *SmsService {
-	return &SmsService{tx: tx, smsRepo: smsRepo, sender: sender, simFinder: simFinder, deviceLookup: deviceLookup, events: events, webhooks: webhooks, tasks: tasks, log: log.Named("sms-service")}
-}
-
-// notifyUser сообщает панели пользователя, что состав или статусы его SMS
-// изменились. Ошибка только логируется: операция уже состоялась, откатывать её
-// из-за недоставленного уведомления нечего, а панель всё равно имеет ручное
-// обновление и переподключение стрима.
-func (s *SmsService) notifyUser(ctx context.Context, userID uuid.UUID) {
-	if err := s.events.Publish(ctx, EventSms, userID); err != nil {
-		logger.Ctx(ctx, s.log).Warn("publish sms event failed",
-			zap.String("user_id", userID.String()), zap.Error(err))
-	}
+func NewSmsService(tx Transactor, smsRepo SmsRepository, sender SmsSender, simFinder SimFinder, deviceLookup DeviceLookup, webhooks WebhookEnqueuer, tasks DispatchTaskEnqueuer, log *zap.Logger) *SmsService {
+	return &SmsService{tx: tx, smsRepo: smsRepo, sender: sender, simFinder: simFinder, deviceLookup: deviceLookup, webhooks: webhooks, tasks: tasks, log: log.Named("sms-service")}
 }
 
 // emitWebhook ставит событие в очередь доставки вне транзакции. Ошибка логируется и не
-// прерывает операцию — по той же причине, что и в notifyUser.
+// прерывает операцию — по той же причине: операция уже состоялась.
 func (s *SmsService) emitWebhook(ctx context.Context, userID uuid.UUID, event string, sms *entity.Sms) {
 	if err := s.enqueueWebhook(ctx, userID, event, sms); err != nil {
 		logger.Ctx(ctx, s.log).Warn("enqueue webhook delivery failed",
@@ -266,7 +254,6 @@ func (s *SmsService) Send(
 	// После коммита: разбуженный раньше воркер не увидел бы задачу, а панель перечитала
 	// бы список без новой SMS.
 	s.wakeDispatch()
-	s.notifyUser(ctx, userID)
 
 	return created.ID, nil
 }
@@ -365,7 +352,6 @@ func (s *SmsService) UpdateStatus(ctx context.Context, id, userID uuid.UUID, sta
 	if err != nil {
 		return err
 	}
-	s.notifyUser(ctx, userID)
 	return nil
 }
 
@@ -406,7 +392,6 @@ func (s *SmsService) Delete(ctx context.Context, id, userID uuid.UUID) error {
 		return err
 	}
 	s.emitWebhook(ctx, userID, WebhookEventSmsDeleted, snapshot)
-	s.notifyUser(ctx, userID)
 	return nil
 }
 
@@ -460,7 +445,6 @@ func (s *SmsService) UpdateDeviceTook(ctx context.Context, params UpdateDeviceTo
 	if owner != nil {
 		s.wakeDispatch()
 	}
-	s.notifyUser(ctx, params.UserID)
 	return nil
 }
 
@@ -499,7 +483,7 @@ func (s *SmsService) UpdateDeviceTookBatch(ctx context.Context, userID, deviceID
 	if slices.ContainsFunc(todo, func(it deviceReportItem) bool { return freesSeat(it.params.Status) }) {
 		owner = s.deviceOwner(ctx, deviceID)
 	}
-	applied, enqueue, err := s.writeDeviceReportBatch(ctx, userID, deviceID, todo, owner)
+	_, enqueue, err := s.writeDeviceReportBatch(ctx, userID, deviceID, todo, owner)
 	if errors.Is(err, apperr.ErrDBUnavailable) || (err != nil && ctx.Err() != nil) {
 		// БД недоступна или клиент ушёл: повтор по одному не поможет, упал бы на каждом отчёте.
 		return nil, err
@@ -511,9 +495,6 @@ func (s *SmsService) UpdateDeviceTookBatch(ctx context.Context, userID, deviceID
 	// После коммита — по той же причине, что и в Send.
 	if enqueue {
 		s.wakeDispatch()
-	}
-	if applied > 0 {
-		s.notifyUser(ctx, userID)
 	}
 	return errs, nil
 }
@@ -657,7 +638,6 @@ func (s *SmsService) CreateIncoming(ctx context.Context, userID, deviceID uuid.U
 		return nil, err
 	}
 	s.emitWebhook(ctx, userID, WebhookEventSmsReceived, sms)
-	s.notifyUser(ctx, userID)
 	return sms, nil
 }
 
@@ -675,6 +655,5 @@ func (s *SmsService) CreateIncomingBatch(ctx context.Context, userID, deviceID u
 	for _, sms := range created {
 		s.emitWebhook(ctx, userID, WebhookEventSmsReceived, sms)
 	}
-	s.notifyUser(ctx, userID)
 	return nil
 }

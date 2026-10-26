@@ -89,7 +89,7 @@ func newBatchFixture() *batchFixture {
 	}
 	owners := map[uuid.UUID]*uuid.UUID{deviceID: &ownerID}
 	f.svc = NewSmsService(logTx{order}, f.repo, noopSender{}, nil, &fakeDeviceLookup{owners: owners},
-		txEvents{order}, f.hooks, &txTasks{order: order}, zap.NewNop())
+		f.hooks, &txTasks{order: order}, zap.NewNop())
 	return f
 }
 
@@ -134,7 +134,7 @@ func TestUpdateDeviceTookBatch_OneTransactionOneTaskOneNotify(t *testing.T) {
 			t.Errorf("report %d: unexpected error %v", i, e)
 		}
 	}
-	want := []string{"begin", "update", "webhook", "update", "webhook", "update", "webhook", "enqueue", "commit", "wake", "notify"}
+	want := []string{"begin", "update", "webhook", "update", "webhook", "update", "webhook", "enqueue", "commit", "wake"}
 	if !slices.Equal(f.order.calls, want) {
 		t.Fatalf("got  %v\nwant %v", f.order.calls, want)
 	}
@@ -159,7 +159,7 @@ func TestUpdateDeviceTookBatch_DomainRejectionDoesNotAbortTheRest(t *testing.T) 
 	if errs[0] != nil || !errors.Is(errs[1], apperr.ErrInvalidSmsStatus) || !errors.Is(errs[2], apperr.ErrInvalidSimID) {
 		t.Fatalf("got %v", errs)
 	}
-	want := []string{"begin", "update", "webhook", "enqueue", "commit", "wake", "notify"}
+	want := []string{"begin", "update", "webhook", "enqueue", "commit", "wake"}
 	if !slices.Equal(f.order.calls, want) {
 		t.Fatalf("got  %v\nwant %v", f.order.calls, want)
 	}

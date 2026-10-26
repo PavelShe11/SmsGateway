@@ -42,10 +42,19 @@
 
 ---
 
-### device_binding_codes — Коды привязки устройств
+### device_binding_sessions — Сессии привязки устройств
 
-| Поле         | Тип                  | Описание           |
-|--------------|----------------------|--------------------|
+| Поле              | Тип                           | Описание                                                               |
+|-------------------|-------------------------------|------------------------------------------------------------------------|
+| `id`              | uuid (PK)                     | Идентификатор; он же `session_id` в ссылке подключения                 |
+| `user_id`         | uuid (FK → users)             | Пользователь                                                           |
+| `expires_at`      | timestamp                     | Время истечения (10 минут)                                             |
+| `bound_device_id` | uuid (FK → devices, nullable) | Устройство, привязавшееся по сессии; NULL — сессия ещё не использована |
+| `created_at`      | timestamp                     | Дата создания                                                          |
+
+Привязанные строки хранятся час после `expires_at`, остальные удаляет pg_cron сразу по истечении.
+
+--------------|----------------------|--------------------|
 | `id`         | uuid (PK)            | Идентификатор      |
 | `user_id`    | uuid (FK → users)    | Пользователь       |
 | `code`       | varchar (unique)     | Код привязки       |
@@ -280,6 +289,20 @@ SIM-карты идентифицируются по UUID, что позволя
 
 ---
 
+## Триггеры уведомлений панели
+
+Изменения, видимые в панели, уходят в `pg_notify('user_event', ...)` триггерами БД (миграции `000040`, `000041`).
+
+| Таблица                                                      | Вид события          |
+|--------------------------------------------------------------|----------------------|
+| `sms`                                                        | `sms`                |
+| `devices`, `sims`, `device_settings`, `user_device_defaults` | `device`             |
+| `api_keys`                                                   | `api_key`            |
+| `webhooks`                                                   | `webhook`            |
+| `device_binding_sessions` (`bound_device_id` NULL → не NULL) | `bound:<session_id>` |
+
+---
+
 ## ER-диаграмма
 
 ```mermaid
@@ -306,12 +329,11 @@ erDiagram
         timestamp created_at
     }
 
-    device_binding_codes {
+    device_binding_sessions {
         uuid id PK
         uuid user_id FK
-        varchar code UK
         timestamp expires_at
-        timestamp used_at
+        uuid bound_device_id FK
         timestamp created_at
     }
 
@@ -421,7 +443,8 @@ erDiagram
 
     users ||--o{ otp_codes : ""
     users ||--o{ sessions : ""
-    users ||--o{ device_binding_codes : ""
+    users ||--o{ device_binding_sessions : ""
+    devices ||--o| device_binding_sessions : "bound_device_id"
     users ||--o{ devices : ""
     users ||--o{ device_settings : ""
     users ||--o| user_device_defaults : ""
@@ -448,7 +471,7 @@ erDiagram
 | `otp_codes`            | `user_id`, `expires_at` | Поиск актуального кода пользователя               |
 | `sessions`             | `token_hash`            | Аутентификация по session token                   |
 | `sessions`             | `expires_at`            | Cron-очистка истёкших сессий                      |
-| `device_binding_codes` | `code`                  | Поиск при привязке устройства                     |
+| `device_binding_sessions` | `expires_at`         | Cron-очистка истёкших сессий привязки             |
 | `devices`              | `token_hash`            | Аутентификация устройства при WebSocket handshake |
 | `devices`              | `user_id`               | Список устройств пользователя                     |
 | `sims`                 | `device_id`             | Список SIM-карт устройства                        |

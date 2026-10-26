@@ -116,8 +116,9 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useApiKeysStore } from '../stores/apiKeys'
+import { useServerEvents } from '../composables/useServerEvents'
 import BaseButton from '../components/ui/BaseButton.vue'
 import BaseInput from '../components/ui/BaseInput.vue'
 import BaseCheckbox from '../components/ui/BaseCheckbox.vue'
@@ -240,5 +241,12 @@ async function refresh() {
   emitToast(store.error ? { text: 'Не удалось обновить список', kind: 'error' } : { text: 'Список обновлён' })
 }
 
-onMounted(() => store.fetchKeys())
+const { on } = useServerEvents()
+let offEvents = null
+
+onMounted(() => {
+  store.fetchKeys()
+  offEvents = on('api_key', () => store.fetchKeys())
+})
+onUnmounted(() => offEvents?.())
 </script>

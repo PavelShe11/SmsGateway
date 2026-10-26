@@ -61,9 +61,8 @@ type diContainer struct {
 	signalPublisher *postgres.SignalPublisher
 	signalListener  *signal.Listener
 
-	userEventPublisher *postgres.UserEventPublisher
-	eventBus           *controller.EventBus
-	userEventListener  *signal.Listener
+	eventBus          *controller.EventBus
+	userEventListener *signal.Listener
 
 	webhookEnqueuer *postgres.WebhookEnqueuer
 
@@ -342,13 +341,6 @@ func (d *diContainer) SignalListener() *signal.Listener {
 
 // ── События пользователя ─────────────────────────────────────────────────────
 
-func (d *diContainer) UserEventPublisher() *postgres.UserEventPublisher {
-	if d.userEventPublisher == nil {
-		d.userEventPublisher = postgres.NewUserEventPublisher(d.DB())
-	}
-	return d.userEventPublisher
-}
-
 func (d *diContainer) EventBus() *controller.EventBus {
 	if d.eventBus == nil {
 		d.eventBus = controller.NewEventBus()
@@ -404,7 +396,6 @@ func (d *diContainer) SmsService() *service.SmsService {
 			d.WsSender(),
 			d.SimRepo(),
 			d.DeviceRepo(),
-			d.UserEventPublisher(),
 			d.WebhookEnqueuer(),
 			d.DispatchWorker(),
 			d.Logger())
@@ -449,6 +440,7 @@ func (d *diContainer) ApiKeyService() *service.ApiKeyService {
 func (d *diContainer) DeviceService() *service.DeviceService {
 	if d.deviceService == nil {
 		d.deviceService = service.NewDeviceService(service.DeviceDeps{
+			Tx:          d.TxManager(),
 			DeviceRepo:  d.DeviceRepo(),
 			BindingRepo: d.BindingSessionRepo(),
 			SimRepo:     d.SimRepo(),
@@ -458,7 +450,6 @@ func (d *diContainer) DeviceService() *service.DeviceService {
 			SessionRepo: d.DeviceSessionRepo(),
 			UserRepo:    d.UserRepo(),
 			Locator:     d.WsController(),
-			Events:      d.UserEventPublisher(),
 			Webhooks:    d.WebhookEnqueuer(),
 			InstanceID:  d.Config().App.InstanceID,
 			PanelURL:    d.Config().HTTP.PanelURL,
@@ -639,7 +630,7 @@ func (d *diContainer) Router() *http.Router {
 		closer.Add("http-server", r.Stop)
 		closer.Add("ws-connections", func(ctx context.Context) error {
 			for _, c := range d.WsController().CloseAll() {
-				if _, err := d.DeviceService().Disconnect(ctx, c.DeviceID, c.ConnID, c.UserID); err != nil {
+				if _, err := d.DeviceService().Disconnect(ctx, c.DeviceID, c.ConnID); err != nil {
 					d.Logger().Warn("set device offline on shutdown failed",
 						zap.String("device_id", c.DeviceID.String()), zap.Error(err))
 				}

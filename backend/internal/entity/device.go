@@ -56,6 +56,8 @@ type DeviceBindingSession struct {
 	UserID    uuid.UUID
 	ExpiresAt time.Time
 	CreatedAt time.Time
+	// BoundDeviceID — устройство, которое привязалось по этой сессии; nil, пока никто не привязался.
+	BoundDeviceID *uuid.UUID
 }
 
 // DeviceDefaults — слепок настроек, с которыми заводится каждое новое устройство

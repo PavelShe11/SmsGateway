@@ -45,7 +45,7 @@ func TestSend_FromPhoneNumberResolvesToSim(t *testing.T) {
 	}
 	deviceLookup := &fakeDeviceLookup{owners: map[uuid.UUID]*uuid.UUID{deviceID: &userID}}
 	spy := &spyTasks{}
-	svc := NewSmsService(passTx{}, repo, noopSender{}, simFinder, deviceLookup, noopEventPublisher{}, nil, spy, zap.NewNop())
+	svc := NewSmsService(passTx{}, repo, noopSender{}, simFinder, deviceLookup, nil, spy, zap.NewNop())
 
 	if _, err := svc.Send(context.Background(), userID, "hi", "+70000000000", nil, nil, &phone); err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -77,7 +77,7 @@ func TestSend_FromPhoneNumberConflictsWithOtherTargets(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			repo := &fakeSmsRepoCreateCapture{}
-			svc := NewSmsService(passTx{}, repo, noopSender{}, &fakeSimFinder{}, nil, noopEventPublisher{}, nil, nil, zap.NewNop())
+			svc := NewSmsService(passTx{}, repo, noopSender{}, &fakeSimFinder{}, nil, nil, nil, zap.NewNop())
 
 			_, err := svc.Send(context.Background(), uuid.New(), "hi", "+70000000000", tt.deviceID, tt.simID, &phone)
 			if !errors.Is(err, apperr.ErrFromPhoneNumberConflict) {
@@ -95,7 +95,7 @@ func TestSend_FromPhoneNumberConflictsWithOtherTargets(t *testing.T) {
 func TestSend_FromPhoneNumberNotFound(t *testing.T) {
 	phone := "+79990000009"
 	repo := &fakeSmsRepoCreateCapture{}
-	svc := NewSmsService(passTx{}, repo, noopSender{}, &fakeSimFinder{}, nil, noopEventPublisher{}, nil, nil, zap.NewNop())
+	svc := NewSmsService(passTx{}, repo, noopSender{}, &fakeSimFinder{}, nil, nil, nil, zap.NewNop())
 
 	_, err := svc.Send(context.Background(), uuid.New(), "hi", "+70000000000", nil, nil, &phone)
 	if !errors.Is(err, apperr.ErrFromPhoneNumberNotFound) {

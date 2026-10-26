@@ -125,6 +125,20 @@ func InitPgCron(ctx context.Context, db *sqlx.DB) error {
 	`); err != nil {
 		return err
 	}
+	// Сессии привязки: непривязанные и истёкшие уходят сразу, привязанные хранятся ещё час —
+	// столько диалог, пропустивший событие bound, может узнать правду через GET /devices/connect-link/:session_id.
+	// SQL продублирован в db_binding_cleanup_integration_test.go — менять вместе.
+	if _, err := db.ExecContext(ctx, `
+		SELECT cron.schedule(
+			'cleanup-binding-sessions',
+			'* * * * *',
+			$$DELETE FROM device_binding_sessions
+			  WHERE (bound_device_id IS NULL AND expires_at < NOW())
+			     OR (bound_device_id IS NOT NULL AND expires_at < NOW() - INTERVAL '1 hour')$$
+		)
+	`); err != nil {
+		return err
+	}
 	// Журнал неудачных проходов: попытки не ограничены, и каждая неудача оставляет
 	// строку failed — без чистки таблица росла бы бесконечно. Строки queued и running
 	// не трогаются, сколько бы им ни было.

@@ -12,6 +12,9 @@ vi.mock('../../api/webhooks', () => ({
   getWebhookCredentials: vi.fn(),
   verifyWebhook: vi.fn(),
 }))
+vi.mock('../../composables/useServerEvents', () => ({
+  useServerEvents: () => ({ on: () => () => {}, onResync: () => () => {}, degraded: { value: false } }),
+}))
 
 const hook = i => ({
   id: `w${i}`,

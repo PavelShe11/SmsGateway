@@ -80,7 +80,7 @@ func TestDispatchForUser_DoesNotWakeWhenEnqueueFails(t *testing.T) {
 func TestSend_FailsWhenEnqueueFails(t *testing.T) {
 	enqueueErr := errors.New("db is down")
 	tasks := &ctxTasks{err: enqueueErr}
-	svc := NewSmsService(passTx{}, &fakeSmsRepoCreate{}, noopSender{}, nil, nil, noopEventPublisher{}, nil, tasks, zap.NewNop())
+	svc := NewSmsService(passTx{}, &fakeSmsRepoCreate{}, noopSender{}, nil, nil, nil, tasks, zap.NewNop())
 
 	id, err := svc.Send(context.Background(), uuid.New(), "hi", "+79990000000", nil, nil, nil)
 

@@ -65,7 +65,7 @@ func (f *fakeDeviceRepoUpdateSettings) UpdateSettings(_ context.Context, _, _ uu
 func TestEditDevice_QueueCapacityOutOfRange(t *testing.T) {
 	for _, capacity := range []int32{0, -1, 201} {
 		repo := &fakeDeviceRepoUpdateSettings{}
-		svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Log: zap.NewNop()})
+		svc := NewDeviceService(DeviceDeps{Tx: passTx{}, DeviceRepo: repo, Log: zap.NewNop()})
 
 		_, err := svc.EditDevice(context.Background(), uuid.New(), uuid.New(), nil, nil, nil, &capacity, nil)
 		if !errors.Is(err, apperr.ErrInvalidQueueCapacity) {
@@ -80,7 +80,7 @@ func TestEditDevice_QueueCapacityOutOfRange(t *testing.T) {
 func TestEditDevice_QueueCapacityBoundsAccepted(t *testing.T) {
 	for _, capacity := range []int32{1, 200} {
 		repo := &fakeDeviceRepoUpdateSettings{}
-		svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Notifier: &fakeConnectionNotifier{}, Signals: &spyPublisher{}, Events: noopEventPublisher{}, Log: zap.NewNop()})
+		svc := NewDeviceService(DeviceDeps{Tx: passTx{}, DeviceRepo: repo, Notifier: &fakeConnectionNotifier{}, Signals: &spyPublisher{}, Log: zap.NewNop()})
 
 		if _, err := svc.EditDevice(context.Background(), uuid.New(), uuid.New(), nil, nil, nil, &capacity, nil); err != nil {
 			t.Fatalf("capacity=%d: unexpected error %v", capacity, err)
@@ -95,7 +95,7 @@ func TestEditDevice_QueueCapacityBoundsAccepted(t *testing.T) {
 // применить проверку границ (иначе PATCH с одним is_active падал бы с 400 на пустом месте).
 func TestEditDevice_QueueCapacityOmittedSkipsValidation(t *testing.T) {
 	repo := &fakeDeviceRepoUpdateSettings{}
-	svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Events: noopEventPublisher{}, Log: zap.NewNop()})
+	svc := NewDeviceService(DeviceDeps{Tx: passTx{}, DeviceRepo: repo, Log: zap.NewNop()})
 
 	if _, err := svc.EditDevice(context.Background(), uuid.New(), uuid.New(), nil, nil, nil, nil, nil); err != nil {
 		t.Fatalf("nil capacity must not trigger the bounds check, got %v", err)
@@ -110,7 +110,7 @@ func TestEditDevice_QueueCapacityOmittedSkipsValidation(t *testing.T) {
 func TestEditDevice_RejectsWeightOutOfRange(t *testing.T) {
 	for _, weight := range []int32{0, -1, 101} {
 		repo := &fakeDeviceRepoUpdateSettings{}
-		svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Log: zap.NewNop()})
+		svc := NewDeviceService(DeviceDeps{Tx: passTx{}, DeviceRepo: repo, Log: zap.NewNop()})
 
 		_, err := svc.EditDevice(context.Background(), uuid.New(), uuid.New(), nil, nil, nil, nil, &weight)
 		if !errors.Is(err, apperr.ErrInvalidBalancerWeight) {
@@ -125,7 +125,7 @@ func TestEditDevice_RejectsWeightOutOfRange(t *testing.T) {
 func TestEditDevice_AcceptsWeightBounds(t *testing.T) {
 	for _, weight := range []int32{1, 100} {
 		repo := &fakeDeviceRepoUpdateSettings{}
-		svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Notifier: &fakeConnectionNotifier{}, Events: noopEventPublisher{}, Log: zap.NewNop()})
+		svc := NewDeviceService(DeviceDeps{Tx: passTx{}, DeviceRepo: repo, Notifier: &fakeConnectionNotifier{}, Log: zap.NewNop()})
 
 		if _, err := svc.EditDevice(context.Background(), uuid.New(), uuid.New(), nil, nil, nil, nil, &weight); err != nil {
 			t.Fatalf("вес %d должен приниматься: %v", weight, err)
@@ -142,7 +142,7 @@ func TestEditDevice_WeightDoesNotReachDevice(t *testing.T) {
 	deviceID := uuid.New()
 	repo := &fakeDeviceRepoUpdateSettings{}
 	notifier := &fakeConnectionNotifier{}
-	svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Notifier: notifier, PanelURL: "http://panel.local", Version: "1.0.0", Events: noopEventPublisher{}, Log: zap.NewNop()})
+	svc := NewDeviceService(DeviceDeps{Tx: passTx{}, DeviceRepo: repo, Notifier: notifier, PanelURL: "http://panel.local", Version: "1.0.0", Log: zap.NewNop()})
 
 	weight := int32(5)
 	if _, err := svc.EditDevice(context.Background(), deviceID, uuid.New(), nil, nil, nil, nil, &weight); err != nil {
@@ -166,7 +166,7 @@ func TestEditDevice_PushesStateAndConfigOnChange(t *testing.T) {
 	deviceID := uuid.New()
 	repo := &fakeDeviceRepoUpdateSettings{}
 	signals := &spyPublisher{}
-	svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Signals: signals, PanelURL: "http://panel.local", Version: "1.0.0", Events: noopEventPublisher{}, Log: zap.NewNop()})
+	svc := NewDeviceService(DeviceDeps{Tx: passTx{}, DeviceRepo: repo, Signals: signals, PanelURL: "http://panel.local", Version: "1.0.0", Log: zap.NewNop()})
 
 	isActive := true
 	capacity := int32(50)
@@ -187,7 +187,7 @@ func TestEditDevice_NamePushesConfigSignalNotDirectly(t *testing.T) {
 	repo := &fakeDeviceRepoUpdateSettings{}
 	notifier := &fakeConnectionNotifier{}
 	signals := &spyPublisher{}
-	svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Notifier: notifier, Signals: signals, PanelURL: "http://panel.local", Version: "1.0.0", Events: noopEventPublisher{}, Log: zap.NewNop()})
+	svc := NewDeviceService(DeviceDeps{Tx: passTx{}, DeviceRepo: repo, Notifier: notifier, Signals: signals, PanelURL: "http://panel.local", Version: "1.0.0", Log: zap.NewNop()})
 
 	name := "phone"
 	if _, err := svc.EditDevice(context.Background(), uuid.New(), uuid.New(), nil, nil, &name, nil, nil); err != nil {
@@ -208,8 +208,8 @@ func TestDeviceService_Connect_SetsOnlineAndPushesConfigAndState(t *testing.T) {
 	repo := &fakeDeviceRepoOnline{}
 	notifier := &fakeConnectionNotifier{}
 	svc := NewDeviceService(DeviceDeps{
-		DeviceRepo: repo, Notifier: notifier,
-		InstanceID: "test-instance", PanelURL: "http://panel.local", Version: "1.0.0", Events: noopEventPublisher{}, Log: zap.NewNop(),
+		Tx: passTx{}, DeviceRepo: repo, Notifier: notifier,
+		InstanceID: "test-instance", PanelURL: "http://panel.local", Version: "1.0.0", Log: zap.NewNop(),
 	})
 
 	device := &entity.Device{ID: deviceID, IsActive: true}
@@ -260,7 +260,7 @@ func TestFindByToken_ReturnsSessionAndDevice(t *testing.T) {
 	userID := uuid.New()
 	sessionRepo := &fakeSessionRepoForAuth{session: &entity.DeviceSession{DeviceID: deviceID, UserID: userID, TokenHash: "hash"}}
 	deviceRepo := &fakeDeviceRepoForAuth{device: &entity.Device{ID: deviceID}}
-	svc := NewDeviceService(DeviceDeps{DeviceRepo: deviceRepo, SessionRepo: sessionRepo, Log: zap.NewNop()})
+	svc := NewDeviceService(DeviceDeps{Tx: passTx{}, DeviceRepo: deviceRepo, SessionRepo: sessionRepo, Log: zap.NewNop()})
 
 	device, session, err := svc.FindByToken(context.Background(), "plaintext-matching-hash")
 
@@ -277,15 +277,26 @@ func TestFindByToken_ReturnsSessionAndDevice(t *testing.T) {
 
 type fakeBindingRepo struct {
 	session *entity.DeviceBindingSession
+	lockErr error       // что вернёт LockUnbound (ErrNotFound — сессия уже привязана)
+	marked  []uuid.UUID // device_id, переданные в MarkBound
 }
 
 func (f *fakeBindingRepo) Create(ctx context.Context, userID uuid.UUID, expiresAt time.Time) (*entity.DeviceBindingSession, error) {
 	return f.session, nil
 }
-func (f *fakeBindingRepo) FindByID(ctx context.Context, id uuid.UUID) (*entity.DeviceBindingSession, error) {
+func (f *fakeBindingRepo) LockUnbound(ctx context.Context, id uuid.UUID) (*entity.DeviceBindingSession, error) {
+	if f.lockErr != nil {
+		return nil, f.lockErr
+	}
 	return f.session, nil
 }
-func (f *fakeBindingRepo) Delete(ctx context.Context, id uuid.UUID) error { return nil }
+func (f *fakeBindingRepo) MarkBound(ctx context.Context, id, deviceID uuid.UUID) error {
+	f.marked = append(f.marked, deviceID)
+	return nil
+}
+func (f *fakeBindingRepo) FindForUser(ctx context.Context, id, userID uuid.UUID) (*entity.DeviceBindingSession, error) {
+	return f.session, nil
+}
 
 type fakeDeviceRepoForBind struct {
 	DeviceRepository
@@ -343,8 +354,8 @@ func TestBindDeviceByID_SameAccountRebind_ReusesDeviceRow(t *testing.T) {
 	deviceRepo := &fakeDeviceRepoForBind{byAndroidID: &entity.Device{ID: existingDeviceID, AndroidID: &androidID}}
 	sessionRepo := &fakeSessionRepoForBind{}
 	svc := NewDeviceService(DeviceDeps{
-		DeviceRepo: deviceRepo, BindingRepo: bindingRepo, SessionRepo: sessionRepo,
-		SmsRepo: &fakeUnbindSmsRepo{}, Events: noopEventPublisher{}, Log: zap.NewNop(),
+		Tx: passTx{}, DeviceRepo: deviceRepo, BindingRepo: bindingRepo, SessionRepo: sessionRepo,
+		SmsRepo: &fakeUnbindSmsRepo{}, Log: zap.NewNop(),
 	})
 
 	device, token, _, err := svc.BindDeviceByID(context.Background(), bindingSession.ID, "My phone", "abc123")
@@ -375,9 +386,9 @@ func TestBindDeviceByID_ReturnsStaleAnchorOwnersOnRebind(t *testing.T) {
 
 	deviceRepo := &fakeDeviceRepoForBind{byAndroidID: &entity.Device{ID: existingDeviceID, AndroidID: &androidID}}
 	svc := NewDeviceService(DeviceDeps{
-		DeviceRepo: deviceRepo, BindingRepo: &fakeBindingRepo{session: bindingSession},
+		Tx: passTx{}, DeviceRepo: deviceRepo, BindingRepo: &fakeBindingRepo{session: bindingSession},
 		SessionRepo: &fakeSessionRepoForBind{}, SmsRepo: &fakeUnbindSmsRepo{staleAnchorOwners: []uuid.UUID{staleOwner}},
-		Events: noopEventPublisher{}, Log: zap.NewNop(),
+		Log: zap.NewNop(),
 	})
 
 	_, _, staleOwners, err := svc.BindDeviceByID(context.Background(), bindingSession.ID, "My phone", androidID)
@@ -412,12 +423,12 @@ func TestBindDeviceByID_ProvisionsSettingsForBindingUser(t *testing.T) {
 			}
 			deviceRepo := &fakeDeviceRepoForBind{byAndroidID: c.byAndroidID}
 			svc := NewDeviceService(DeviceDeps{
-				DeviceRepo:  deviceRepo,
+				Tx: passTx{}, DeviceRepo: deviceRepo,
 				BindingRepo: &fakeBindingRepo{session: bindingSession},
 				SessionRepo: &fakeSessionRepoForBind{},
 				SmsRepo:     &fakeUnbindSmsRepo{},
-				Events:      noopEventPublisher{},
-				Log:         zap.NewNop(),
+
+				Log: zap.NewNop(),
 			})
 
 			device, _, _, err := svc.BindDeviceByID(context.Background(), bindingSession.ID, "My phone", androidID)
@@ -450,7 +461,7 @@ func TestBindDeviceByID_ForeignOwner_Rejected(t *testing.T) {
 	bindingRepo := &fakeBindingRepo{session: bindingSession}
 	deviceRepo := &fakeDeviceRepoForBind{byAndroidID: &entity.Device{ID: uuid.New(), AndroidID: &androidID, UserID: &foreignUserID}}
 	svc := NewDeviceService(DeviceDeps{
-		DeviceRepo: deviceRepo, BindingRepo: bindingRepo, SessionRepo: &fakeSessionRepoForBind{}, Log: zap.NewNop(),
+		Tx: passTx{}, DeviceRepo: deviceRepo, BindingRepo: bindingRepo, SessionRepo: &fakeSessionRepoForBind{}, Log: zap.NewNop(),
 	})
 
 	_, _, _, err := svc.BindDeviceByID(context.Background(), bindingSession.ID, "My phone", androidID)
@@ -463,6 +474,65 @@ func TestBindDeviceByID_ForeignOwner_Rejected(t *testing.T) {
 	}
 	if deviceRepo.ownerSetTo != nil {
 		t.Fatalf("must not touch ownership of a foreign-owned device")
+	}
+	if len(bindingRepo.marked) != 0 {
+		t.Fatalf("rejected bind must not mark the session, marked %v", bindingRepo.marked)
+	}
+}
+
+func newBindSvc(bindingRepo *fakeBindingRepo, deviceRepo *fakeDeviceRepoForBind) *DeviceService {
+	return NewDeviceService(DeviceDeps{
+		Tx: passTx{}, DeviceRepo: deviceRepo, BindingRepo: bindingRepo,
+		SessionRepo: &fakeSessionRepoForBind{}, SmsRepo: &fakeUnbindSmsRepo{}, Log: zap.NewNop(),
+	})
+}
+
+// Успешная привязка помечает сессию устройством: от этого UPDATE срабатывает триггер bound:*.
+func TestBindDeviceByID_MarksSessionBoundWithDevice(t *testing.T) {
+	bindingRepo := &fakeBindingRepo{session: &entity.DeviceBindingSession{
+		ID: uuid.New(), UserID: uuid.New(), ExpiresAt: time.Now().Add(time.Minute)}}
+	svc := newBindSvc(bindingRepo, &fakeDeviceRepoForBind{})
+
+	device, _, _, err := svc.BindDeviceByID(context.Background(), bindingRepo.session.ID, "My phone", "")
+
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(bindingRepo.marked) != 1 || bindingRepo.marked[0] != device.ID {
+		t.Fatalf("session must be marked bound with %s, marked %v", device.ID, bindingRepo.marked)
+	}
+}
+
+// Истёкшая сессия: ErrNotFound, устройство не создаётся, строку не трогаем, уберёт cron.
+func TestBindDeviceByID_ExpiredSession_NotFound(t *testing.T) {
+	bindingRepo := &fakeBindingRepo{session: &entity.DeviceBindingSession{
+		ID: uuid.New(), UserID: uuid.New(), ExpiresAt: time.Now().Add(-time.Minute)}}
+	deviceRepo := &fakeDeviceRepoForBind{}
+	svc := newBindSvc(bindingRepo, deviceRepo)
+
+	_, _, _, err := svc.BindDeviceByID(context.Background(), bindingRepo.session.ID, "My phone", "")
+
+	if !errors.Is(err, apperr.ErrNotFound) {
+		t.Fatalf("expected ErrNotFound, got %v", err)
+	}
+	if deviceRepo.createCalled || len(bindingRepo.marked) != 0 {
+		t.Fatalf("expired session must change nothing (created=%v marked=%v)", deviceRepo.createCalled, bindingRepo.marked)
+	}
+}
+
+// Уже привязанная ссылка (LockUnbound не нашёл непривязанной): второе устройство отвергается.
+func TestBindDeviceByID_AlreadyBound_NotFound(t *testing.T) {
+	bindingRepo := &fakeBindingRepo{lockErr: apperr.ErrNotFound}
+	deviceRepo := &fakeDeviceRepoForBind{}
+	svc := newBindSvc(bindingRepo, deviceRepo)
+
+	_, _, _, err := svc.BindDeviceByID(context.Background(), uuid.New(), "My phone", "")
+
+	if !errors.Is(err, apperr.ErrNotFound) {
+		t.Fatalf("expected ErrNotFound, got %v", err)
+	}
+	if deviceRepo.createCalled {
+		t.Fatal("second device must not be created for an already bound session")
 	}
 }
 
@@ -542,8 +612,8 @@ func TestUnbindDevice_NoHistory_HardDeletes(t *testing.T) {
 	userRepo := &fakeUnbindStrategyRepo{strategy: "reassign"}
 	signals := &spyPublisher{}
 	svc := NewDeviceService(DeviceDeps{
-		DeviceRepo: deviceRepo, SimRepo: simRepo, SmsRepo: smsRepo,
-		UserRepo: userRepo, Signals: signals, Events: noopEventPublisher{}, Log: zap.NewNop(),
+		Tx: passTx{}, DeviceRepo: deviceRepo, SimRepo: simRepo, SmsRepo: smsRepo,
+		UserRepo: userRepo, Signals: signals, Log: zap.NewNop(),
 	})
 
 	err := svc.UnbindDevice(context.Background(), deviceID, userID)
@@ -568,8 +638,8 @@ func TestUnbindDevice_WithHistory_RetainsAndAppliesStrategy(t *testing.T) {
 	userRepo := &fakeUnbindStrategyRepo{strategy: "cancel"}
 	signals := &spyPublisher{}
 	svc := NewDeviceService(DeviceDeps{
-		DeviceRepo: deviceRepo, SimRepo: simRepo, SmsRepo: smsRepo,
-		UserRepo: userRepo, Signals: signals, Events: noopEventPublisher{}, Log: zap.NewNop(),
+		Tx: passTx{}, DeviceRepo: deviceRepo, SimRepo: simRepo, SmsRepo: smsRepo,
+		UserRepo: userRepo, Signals: signals, Log: zap.NewNop(),
 	})
 
 	err := svc.UnbindDevice(context.Background(), deviceID, userID)
@@ -600,8 +670,8 @@ func TestUnbindDevice_PendingUntakenSms_CancelStrategy_PreventsHardDelete(t *tes
 	userRepo := &fakeUnbindStrategyRepo{strategy: "cancel"}
 	signals := &spyPublisher{}
 	svc := NewDeviceService(DeviceDeps{
-		DeviceRepo: deviceRepo, SimRepo: simRepo, SmsRepo: smsRepo,
-		UserRepo: userRepo, Signals: signals, Events: noopEventPublisher{}, Log: zap.NewNop(),
+		Tx: passTx{}, DeviceRepo: deviceRepo, SimRepo: simRepo, SmsRepo: smsRepo,
+		UserRepo: userRepo, Signals: signals, Log: zap.NewNop(),
 	})
 
 	err := svc.UnbindDevice(context.Background(), deviceID, userID)
@@ -629,8 +699,8 @@ func TestUnbindDevice_PendingUntakenSms_ReassignStrategy_AllowsHardDelete(t *tes
 	userRepo := &fakeUnbindStrategyRepo{strategy: "reassign"}
 	signals := &spyPublisher{}
 	svc := NewDeviceService(DeviceDeps{
-		DeviceRepo: deviceRepo, SimRepo: simRepo, SmsRepo: smsRepo,
-		UserRepo: userRepo, Signals: signals, Events: noopEventPublisher{}, Log: zap.NewNop(),
+		Tx: passTx{}, DeviceRepo: deviceRepo, SimRepo: simRepo, SmsRepo: smsRepo,
+		UserRepo: userRepo, Signals: signals, Log: zap.NewNop(),
 	})
 
 	err := svc.UnbindDevice(context.Background(), deviceID, userID)
@@ -659,8 +729,8 @@ func TestUnbindDevice_CascadesReleaseToItsSims(t *testing.T) {
 	userRepo := &fakeUnbindStrategyRepo{strategy: "reassign"}
 	signals := &spyPublisher{}
 	svc := NewDeviceService(DeviceDeps{
-		DeviceRepo: deviceRepo, SimRepo: simStore, SmsRepo: smsRepo,
-		UserRepo: userRepo, Signals: signals, Events: noopEventPublisher{}, Log: zap.NewNop(),
+		Tx: passTx{}, DeviceRepo: deviceRepo, SimRepo: simStore, SmsRepo: smsRepo,
+		UserRepo: userRepo, Signals: signals, Log: zap.NewNop(),
 	})
 
 	err := svc.UnbindDevice(context.Background(), deviceID, userID)
@@ -836,7 +906,7 @@ func TestSyncSims_ClaimsOrphanedSimByPhoneNumber(t *testing.T) {
 	deviceRepo := &fakeDeviceRepoForSync{owners: map[uuid.UUID]*uuid.UUID{}}
 	userRepo := &fakeUnbindStrategyRepo{strategy: "reassign"}
 	svc := NewDeviceService(DeviceDeps{
-		DeviceRepo: deviceRepo, SimRepo: store, SmsRepo: &fakeUnbindSmsRepo{},
+		Tx: passTx{}, DeviceRepo: deviceRepo, SimRepo: store, SmsRepo: &fakeUnbindSmsRepo{},
 		UserRepo: userRepo, Log: zap.NewNop(),
 	})
 
@@ -866,7 +936,7 @@ func TestSyncSims_NewlyArrivedSimTriggersStaleOwnerLookup(t *testing.T) {
 	userRepo := &fakeUnbindStrategyRepo{strategy: "reassign"}
 	staleOwner := uuid.New()
 	svc := NewDeviceService(DeviceDeps{
-		DeviceRepo: deviceRepo, SimRepo: store, UserRepo: userRepo, Log: zap.NewNop(),
+		Tx: passTx{}, DeviceRepo: deviceRepo, SimRepo: store, UserRepo: userRepo, Log: zap.NewNop(),
 		SmsRepo: &fakeUnbindSmsRepo{staleSimAnchorOwners: []uuid.UUID{staleOwner}},
 	})
 
@@ -894,7 +964,7 @@ func TestSyncSims_AlreadyPresentSimSkipsStaleOwnerLookup(t *testing.T) {
 	deviceRepo := &fakeDeviceRepoForSync{owners: map[uuid.UUID]*uuid.UUID{}}
 	userRepo := &fakeUnbindStrategyRepo{strategy: "reassign"}
 	svc := NewDeviceService(DeviceDeps{
-		DeviceRepo: deviceRepo, SimRepo: store, UserRepo: userRepo, Log: zap.NewNop(),
+		Tx: passTx{}, DeviceRepo: deviceRepo, SimRepo: store, UserRepo: userRepo, Log: zap.NewNop(),
 		// сработай запрос — тест бы это увидел, поэтому непустой staleSimAnchorOwners тут ловушка
 		SmsRepo: &fakeUnbindSmsRepo{staleSimAnchorOwners: []uuid.UUID{uuid.New()}},
 	})
@@ -921,7 +991,7 @@ func TestSyncSims_RejectsForeignAccountSim(t *testing.T) {
 	deviceRepo := &fakeDeviceRepoForSync{owners: map[uuid.UUID]*uuid.UUID{otherDeviceID: &foreignUserID}}
 	userRepo := &fakeUnbindStrategyRepo{strategy: "reassign"}
 	svc := NewDeviceService(DeviceDeps{
-		DeviceRepo: deviceRepo, SimRepo: store, SmsRepo: &fakeUnbindSmsRepo{},
+		Tx: passTx{}, DeviceRepo: deviceRepo, SimRepo: store, SmsRepo: &fakeUnbindSmsRepo{},
 		UserRepo: userRepo, Log: zap.NewNop(),
 	})
 
@@ -948,7 +1018,7 @@ func TestSyncSims_MovesSimWithinSameAccount(t *testing.T) {
 	deviceRepo := &fakeDeviceRepoForSync{owners: map[uuid.UUID]*uuid.UUID{otherDeviceID: &userID}}
 	userRepo := &fakeUnbindStrategyRepo{strategy: "reassign"}
 	svc := NewDeviceService(DeviceDeps{
-		DeviceRepo: deviceRepo, SimRepo: store, SmsRepo: &fakeUnbindSmsRepo{},
+		Tx: passTx{}, DeviceRepo: deviceRepo, SimRepo: store, SmsRepo: &fakeUnbindSmsRepo{},
 		UserRepo: userRepo, Log: zap.NewNop(),
 	})
 
@@ -974,7 +1044,7 @@ func TestSyncSims_ReleasesSimNoLongerReported(t *testing.T) {
 	userRepo := &fakeUnbindStrategyRepo{strategy: "reassign"}
 	simSmsRepo := &fakeUnbindSmsRepo{simHasAny: false}
 	svc := NewDeviceService(DeviceDeps{
-		DeviceRepo: deviceRepo, SimRepo: store, SmsRepo: simSmsRepo,
+		Tx: passTx{}, DeviceRepo: deviceRepo, SimRepo: store, SmsRepo: simSmsRepo,
 		UserRepo: userRepo, Log: zap.NewNop(),
 	})
 
@@ -1008,7 +1078,7 @@ func (f *fakeDeviceRepoUpdateSettings) FindByID(_ context.Context, _, _ uuid.UUI
 func editWithBefore(t *testing.T, before *entity.Device, isActive *bool, capacity *int32) bool {
 	t.Helper()
 	repo := &fakeDeviceRepoUpdateSettings{before: before}
-	svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Signals: &spyPublisher{}, Events: noopEventPublisher{}, Log: zap.NewNop()})
+	svc := NewDeviceService(DeviceDeps{Tx: passTx{}, DeviceRepo: repo, Signals: &spyPublisher{}, Log: zap.NewNop()})
 	dispatchNeeded, err := svc.EditDevice(context.Background(), uuid.New(), uuid.New(), isActive, nil, nil, capacity, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -1062,7 +1132,7 @@ func TestEditDevice_ActivationWithGrowthIsOneReason(t *testing.T) {
 func TestEditDevice_UnrelatedFieldsNeedNoDispatch(t *testing.T) {
 	name := "новое имя"
 	repo := &fakeDeviceRepoUpdateSettings{before: &entity.Device{IsActive: true, QueueCapacity: 30}}
-	svc := NewDeviceService(DeviceDeps{DeviceRepo: repo, Notifier: &fakeConnectionNotifier{}, Signals: &spyPublisher{}, Events: noopEventPublisher{}, Log: zap.NewNop()})
+	svc := NewDeviceService(DeviceDeps{Tx: passTx{}, DeviceRepo: repo, Notifier: &fakeConnectionNotifier{}, Signals: &spyPublisher{}, Log: zap.NewNop()})
 
 	dispatchNeeded, err := svc.EditDevice(context.Background(), uuid.New(), uuid.New(), nil, nil, &name, nil, nil)
 	if err != nil {

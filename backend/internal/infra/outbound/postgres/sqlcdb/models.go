@@ -102,10 +102,11 @@ type Device struct {
 }
 
 type DeviceBindingSession struct {
-	ID        uuid.UUID `json:"id"`
-	UserID    uuid.UUID `json:"user_id"`
-	ExpiresAt time.Time `json:"expires_at"`
-	CreatedAt time.Time `json:"created_at"`
+	ID            uuid.UUID     `json:"id"`
+	UserID        uuid.UUID     `json:"user_id"`
+	ExpiresAt     time.Time     `json:"expires_at"`
+	CreatedAt     time.Time     `json:"created_at"`
+	BoundDeviceID uuid.NullUUID `json:"bound_device_id"`
 }
 
 type DeviceSession struct {

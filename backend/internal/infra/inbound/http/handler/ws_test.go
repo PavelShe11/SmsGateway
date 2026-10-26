@@ -42,7 +42,7 @@ func (f *fakeWsDeviceService) Connect(context.Context, *entity.Device, uuid.UUID
 	return nil
 }
 
-func (f *fakeWsDeviceService) Disconnect(_ context.Context, _, connID, _ uuid.UUID) (bool, error) {
+func (f *fakeWsDeviceService) Disconnect(_ context.Context, _, connID uuid.UUID) (bool, error) {
 	f.disconnected <- connID
 	return true, nil
 }

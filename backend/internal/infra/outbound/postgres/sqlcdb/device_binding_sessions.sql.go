@@ -15,7 +15,7 @@ import (
 const createBindingSession = `-- name: CreateBindingSession :one
 INSERT INTO device_binding_sessions (user_id, expires_at)
 VALUES ($1, $2)
-RETURNING id, user_id, expires_at, created_at
+RETURNING id, user_id, expires_at, created_at, bound_device_id
 `
 
 type CreateBindingSessionParams struct {
@@ -31,40 +31,64 @@ func (q *Queries) CreateBindingSession(ctx context.Context, arg CreateBindingSes
 		&i.UserID,
 		&i.ExpiresAt,
 		&i.CreatedAt,
+		&i.BoundDeviceID,
 	)
 	return i, err
 }
 
-const deleteBindingSession = `-- name: DeleteBindingSession :exec
-DELETE FROM device_binding_sessions WHERE id = $1
+const findBindingSessionForUser = `-- name: FindBindingSessionForUser :one
+SELECT id, user_id, expires_at, created_at, bound_device_id FROM device_binding_sessions WHERE id = $1 AND user_id = $2
 `
 
-func (q *Queries) DeleteBindingSession(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.ExecContext(ctx, deleteBindingSession, id)
-	return err
+type FindBindingSessionForUserParams struct {
+	ID     uuid.UUID `json:"id"`
+	UserID uuid.UUID `json:"user_id"`
 }
 
-const deleteExpiredBindingSessions = `-- name: DeleteExpiredBindingSessions :exec
-DELETE FROM device_binding_sessions WHERE expires_at < NOW()
-`
-
-func (q *Queries) DeleteExpiredBindingSessions(ctx context.Context) error {
-	_, err := q.db.ExecContext(ctx, deleteExpiredBindingSessions)
-	return err
-}
-
-const findBindingSessionByID = `-- name: FindBindingSessionByID :one
-SELECT id, user_id, expires_at, created_at FROM device_binding_sessions WHERE id = $1 LIMIT 1
-`
-
-func (q *Queries) FindBindingSessionByID(ctx context.Context, id uuid.UUID) (DeviceBindingSession, error) {
-	row := q.db.QueryRowContext(ctx, findBindingSessionByID, id)
+func (q *Queries) FindBindingSessionForUser(ctx context.Context, arg FindBindingSessionForUserParams) (DeviceBindingSession, error) {
+	row := q.db.QueryRowContext(ctx, findBindingSessionForUser, arg.ID, arg.UserID)
 	var i DeviceBindingSession
 	err := row.Scan(
 		&i.ID,
 		&i.UserID,
 		&i.ExpiresAt,
 		&i.CreatedAt,
+		&i.BoundDeviceID,
 	)
 	return i, err
+}
+
+const lockUnboundBindingSession = `-- name: LockUnboundBindingSession :one
+SELECT id, user_id, expires_at, created_at, bound_device_id FROM device_binding_sessions
+WHERE id = $1 AND bound_device_id IS NULL
+FOR UPDATE
+`
+
+// FOR UPDATE: второе устройство с той же ссылкой ждёт коммита первого, после чего
+// непривязанной сессии уже нет. Вызывать только внутри транзакции.
+func (q *Queries) LockUnboundBindingSession(ctx context.Context, id uuid.UUID) (DeviceBindingSession, error) {
+	row := q.db.QueryRowContext(ctx, lockUnboundBindingSession, id)
+	var i DeviceBindingSession
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.ExpiresAt,
+		&i.CreatedAt,
+		&i.BoundDeviceID,
+	)
+	return i, err
+}
+
+const markBindingSessionBound = `-- name: MarkBindingSessionBound :exec
+UPDATE device_binding_sessions SET bound_device_id = $2 WHERE id = $1
+`
+
+type MarkBindingSessionBoundParams struct {
+	ID            uuid.UUID     `json:"id"`
+	BoundDeviceID uuid.NullUUID `json:"bound_device_id"`
+}
+
+func (q *Queries) MarkBindingSessionBound(ctx context.Context, arg MarkBindingSessionBoundParams) error {
+	_, err := q.db.ExecContext(ctx, markBindingSessionBound, arg.ID, arg.BoundDeviceID)
+	return err
 }

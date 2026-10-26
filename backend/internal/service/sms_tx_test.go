@@ -82,15 +82,6 @@ func (w *txWebhooks) EnqueueDevice(context.Context, uuid.UUID, string, *entity.D
 	return nil
 }
 
-type txEvents struct{ order *callOrder }
-
-func (e txEvents) Publish(context.Context, string, uuid.UUID) error {
-	e.order.record("notify")
-	return nil
-}
-
-func (e txEvents) PublishWithData(context.Context, string, uuid.UUID, string) error { return nil }
-
 type txFixture struct {
 	order    *callOrder
 	repo     *txSmsRepo
@@ -110,7 +101,7 @@ func newTxFixture() *txFixture {
 		owners:   map[uuid.UUID]*uuid.UUID{},
 	}
 	f.svc = NewSmsService(logTx{order}, f.repo, noopSender{}, nil, &fakeDeviceLookup{owners: f.owners},
-		txEvents{order}, f.webhooks, f.tasks, zap.NewNop())
+		f.webhooks, f.tasks, zap.NewNop())
 	return f
 }
 
@@ -131,7 +122,7 @@ func TestSend_WritesInsideTransactionAndNotifiesAfterCommit(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	f.wantOrder(t, "begin", "create", "enqueue", "webhook", "commit", "wake", "notify")
+	f.wantOrder(t, "begin", "create", "enqueue", "webhook", "commit", "wake")
 }
 
 // Вебхук не встал — транзакция откатывается, и наружу никто не оповещён.
@@ -160,7 +151,7 @@ func TestUpdateStatus_WebhookCarriesSmsReturnedByWrite(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	f.wantOrder(t, "begin", "update", "webhook", "commit", "notify")
+	f.wantOrder(t, "begin", "update", "webhook", "commit")
 	if f.webhooks.got != f.repo.updated {
 		t.Fatal("webhook must carry the sms returned by the write")
 	}
@@ -202,7 +193,7 @@ func TestUpdateDeviceTook_SentWritesInsideTransactionAndNotifiesAfterCommit(t *t
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	f.wantOrder(t, "begin", "update", "webhook", "enqueue", "commit", "wake", "notify")
+	f.wantOrder(t, "begin", "update", "webhook", "enqueue", "commit", "wake")
 	if f.webhooks.got != f.repo.updated {
 		t.Fatal("webhook must carry the sms returned by the write")
 	}
@@ -217,7 +208,7 @@ func TestUpdateDeviceTook_ProcessingDoesNotEnqueueOrWake(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	f.wantOrder(t, "begin", "update", "webhook", "commit", "notify")
+	f.wantOrder(t, "begin", "update", "webhook", "commit")
 }
 
 // SMS этому устройству не выдана: запись ничего не изменила — ни вебхука, ни задачи, ни

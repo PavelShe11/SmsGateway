@@ -153,6 +153,7 @@ func NewRouter(
 	bindingGroup.Use(sessionAuthMiddleware, userRateLimitMiddleware)
 	{
 		bindingGroup.POST("/connect-link", devicesHandler.CreateConnectLink)
+		bindingGroup.GET("/connect-link/:session_id", devicesHandler.GetConnectLinkStatus)
 		bindingGroup.POST("/:device_id/reconnect", deviceIDScope, devicesHandler.ReconnectDevice)
 	}
 

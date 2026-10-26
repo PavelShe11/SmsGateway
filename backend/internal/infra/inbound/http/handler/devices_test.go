@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -16,8 +17,10 @@ import (
 )
 
 type fakeDeviceServiceInterface struct {
-	device         *entity.Device
-	bindingSession *entity.DeviceBindingSession
+	device           *entity.Device
+	bindingSession   *entity.DeviceBindingSession
+	bindingStatus    *entity.DeviceBindingSession
+	bindingStatusErr error
 }
 
 func (f fakeDeviceServiceInterface) ListDevices(ctx context.Context, userID uuid.UUID) ([]*entity.Device, error) {
@@ -34,6 +37,9 @@ func (f fakeDeviceServiceInterface) UnbindDevice(ctx context.Context, id, userID
 }
 func (f fakeDeviceServiceInterface) CreateBindingSession(ctx context.Context, userID uuid.UUID) (*entity.DeviceBindingSession, error) {
 	return f.bindingSession, nil
+}
+func (f fakeDeviceServiceInterface) GetBindingStatus(ctx context.Context, userID, sessionID uuid.UUID) (*entity.DeviceBindingSession, error) {
+	return f.bindingStatus, f.bindingStatusErr
 }
 func (f fakeDeviceServiceInterface) BindDeviceByID(ctx context.Context, bindingID uuid.UUID, name, androidID string) (*entity.Device, string, []uuid.UUID, error) {
 	return nil, "", nil, nil
@@ -117,5 +123,71 @@ func TestDevicesHandler_CreateConnectLink_ReturnsSessionID(t *testing.T) {
 	}
 	if resp.SessionID != sessionID.String() {
 		t.Fatalf("got session_id %q, want %q", resp.SessionID, sessionID.String())
+	}
+}
+
+func TestDevicesHandler_GetConnectLinkStatus(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	sessionID, deviceID := uuid.New(), uuid.New()
+	cases := []struct {
+		name       string
+		session    *entity.DeviceBindingSession
+		err        error
+		path       string
+		wantCode   int
+		wantStatus string
+		wantDevice string
+	}{
+		{"pending", &entity.DeviceBindingSession{ID: sessionID}, nil, sessionID.String(), http.StatusOK, "pending", ""},
+		{"bound", &entity.DeviceBindingSession{ID: sessionID, BoundDeviceID: &deviceID}, nil, sessionID.String(), http.StatusOK, "bound", deviceID.String()},
+		{"foreign or missing", nil, apperr.ErrNotFound, sessionID.String(), http.StatusNotFound, "", ""},
+		{"malformed id", nil, nil, "not-a-uuid", http.StatusNotFound, "", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := fakeDeviceServiceInterface{bindingStatus: tc.session, bindingStatusErr: tc.err}
+			h := NewDevicesHandler(svc, &spyPublisher{}, &fakeSmsDispatcher{}, "", zap.NewNop())
+			g := gin.New()
+			g.GET("/devices/connect-link/:session_id", func(c *gin.Context) {
+				c.Set("user_id", uuid.New())
+				h.GetConnectLinkStatus(c)
+			})
+			w := httptest.NewRecorder()
+			g.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/devices/connect-link/"+tc.path, nil))
+
+			if w.Code != tc.wantCode {
+				t.Fatalf("code = %d, want %d", w.Code, tc.wantCode)
+			}
+			if tc.wantCode != http.StatusOK {
+				return
+			}
+			var resp connectLinkStatusResponse
+			if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+				t.Fatalf("decode: %v", err)
+			}
+			if resp.Status != tc.wantStatus {
+				t.Fatalf("status = %q, want %q", resp.Status, tc.wantStatus)
+			}
+			if tc.wantDevice == "" && resp.DeviceID != nil {
+				t.Fatalf("device_id must be absent while pending, got %v", *resp.DeviceID)
+			}
+			if tc.wantDevice != "" && (resp.DeviceID == nil || *resp.DeviceID != tc.wantDevice) {
+				t.Fatalf("device_id = %v, want %s", resp.DeviceID, tc.wantDevice)
+			}
+		})
+	}
+}
+
+func TestDevicesHandler_GetConnectLinkStatus_RequiresSession(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := NewDevicesHandler(fakeDeviceServiceInterface{}, &spyPublisher{}, &fakeSmsDispatcher{}, "", zap.NewNop())
+	g := gin.New()
+	g.GET("/devices/connect-link/:session_id", h.GetConnectLinkStatus)
+	w := httptest.NewRecorder()
+
+	g.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/devices/connect-link/"+uuid.NewString(), nil))
+
+	if w.Code != http.StatusUnauthorized {
+		t.Fatalf("code = %d, want 401", w.Code)
 	}
 }

@@ -12,6 +12,10 @@ export const getDevice = (device_id) =>
 export const createConnectLink = () =>
   client.post('/devices/connect-link').then(r => r.data)
 
+/** GET /devices/connect-link/{session_id} — статус сессии привязки: { status: 'pending'|'bound', device_id? } */
+export const getConnectLinkStatus = (session_id) =>
+  client.get(`/devices/connect-link/${session_id}`).then(r => r.data)
+
 /**
  * PATCH /devices/{device_id} — изменение настроек устройства
  * @param {{ device_id: string, is_active?: boolean, default_sim_id?: string, name?: string, queue_capacity?: number, balancer_weight?: number }} payload

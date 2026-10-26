@@ -98,7 +98,7 @@ func (r *enqueuerSmsRepo) CreateIncomingBatch(_ context.Context, userID, _ uuid.
 func newSmsServiceWithEnqueuer(t *testing.T, enq WebhookEnqueuer) (*SmsService, *enqueuerSmsRepo) {
 	t.Helper()
 	repo := newEnqueuerSmsRepo()
-	svc := NewSmsService(passTx{}, repo, nil, nil, nil, noopEventPublisher{}, enq, nil, zap.NewNop())
+	svc := NewSmsService(passTx{}, repo, nil, nil, nil, enq, nil, zap.NewNop())
 	return svc, repo
 }
 

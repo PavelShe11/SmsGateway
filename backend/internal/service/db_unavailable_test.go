@@ -57,7 +57,7 @@ type stubBindingRepo struct {
 	err error
 }
 
-func (r stubBindingRepo) FindByID(context.Context, uuid.UUID) (*entity.DeviceBindingSession, error) {
+func (r stubBindingRepo) LockUnbound(context.Context, uuid.UUID) (*entity.DeviceBindingSession, error) {
 	return nil, r.err
 }
 
@@ -87,7 +87,7 @@ func TestServices_RepoErrorsMapping(t *testing.T) {
 			return err
 		}, apperr.ErrOTPInvalid},
 		"BindDeviceByID": {func(e error) error {
-			_, _, _, err := NewDeviceService(DeviceDeps{BindingRepo: stubBindingRepo{err: e}, Log: log}).BindDeviceByID(ctx, uuid.New(), "phone", "")
+			_, _, _, err := NewDeviceService(DeviceDeps{Tx: passTx{}, BindingRepo: stubBindingRepo{err: e}, Log: log}).BindDeviceByID(ctx, uuid.New(), "phone", "")
 			return err
 		}, apperr.ErrNotFound},
 	} {

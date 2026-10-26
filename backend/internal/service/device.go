@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"github.com/PavelShe11/SmsGateway/backend/utils/logger"
 	"time"
@@ -50,8 +49,9 @@ type UnbindStrategyReader interface {
 
 type BindingSessionRepository interface {
 	Create(ctx context.Context, userID uuid.UUID, expiresAt time.Time) (*entity.DeviceBindingSession, error)
-	FindByID(ctx context.Context, id uuid.UUID) (*entity.DeviceBindingSession, error)
-	Delete(ctx context.Context, id uuid.UUID) error
+	LockUnbound(ctx context.Context, id uuid.UUID) (*entity.DeviceBindingSession, error)
+	MarkBound(ctx context.Context, id, deviceID uuid.UUID) error
+	FindForUser(ctx context.Context, id, userID uuid.UUID) (*entity.DeviceBindingSession, error)
 }
 
 type SimRepository interface {
@@ -91,6 +91,7 @@ type DeviceConnectionNotifier interface {
 }
 
 type DeviceService struct {
+	tx          Transactor
 	deviceRepo  DeviceRepository
 	bindingRepo BindingSessionRepository
 	simRepo     SimRepository
@@ -100,7 +101,6 @@ type DeviceService struct {
 	sessionRepo DeviceSessionRepository
 	userRepo    UnbindStrategyReader
 	locator     DeviceLocator
-	events      UserEventPublisher
 	webhooks    WebhookEnqueuer
 	instanceID  string
 	panelURL    string
@@ -113,6 +113,8 @@ type DeviceService struct {
 // позиционном вызове это вырождается в цепочку nil, где перепутанный порядок компилятор
 // уже не ловит.
 type DeviceDeps struct {
+	// Tx — транзакция привязки устройства (BindDeviceByID).
+	Tx          Transactor
 	DeviceRepo  DeviceRepository
 	BindingRepo BindingSessionRepository
 	SimRepo     SimRepository
@@ -125,9 +127,6 @@ type DeviceDeps struct {
 	// чтобы не писать в чужой сокет при исполнении сигнала config (тот же интерфейс, что и
 	// у SmsService, объявлен один раз в service/sms.go).
 	Locator DeviceLocator
-	// Events — публикация device-события пользователю на изменения, заметные в панели:
-	// онлайн/офлайн, настройки, привязка/отвязка (см. service/event.go).
-	Events UserEventPublisher
 	// Webhooks — постановка device:register/device:delete в очередь доставки (Task 6).
 	Webhooks WebhookEnqueuer
 	// InstanceID — идентичность текущего инстанса backend'а, пишется вместе с
@@ -144,6 +143,7 @@ type DeviceDeps struct {
 
 func NewDeviceService(d DeviceDeps) *DeviceService {
 	return &DeviceService{
+		tx:          d.Tx,
 		deviceRepo:  d.DeviceRepo,
 		bindingRepo: d.BindingRepo,
 		simRepo:     d.SimRepo,
@@ -153,7 +153,6 @@ func NewDeviceService(d DeviceDeps) *DeviceService {
 		sessionRepo: d.SessionRepo,
 		userRepo:    d.UserRepo,
 		locator:     d.Locator,
-		events:      d.Events,
 		webhooks:    d.Webhooks,
 		instanceID:  d.InstanceID,
 		panelURL:    d.PanelURL,
@@ -162,18 +161,8 @@ func NewDeviceService(d DeviceDeps) *DeviceService {
 	}
 }
 
-// notifyUser публикует device-событие для панели пользователя. Fire-and-forget — как и
-// прочие уведомления в этом сервисе (см. signals.Publish выше): ошибка логируется и не
-// прерывает уже состоявшуюся операцию.
-func (s *DeviceService) notifyUser(ctx context.Context, userID uuid.UUID) {
-	if err := s.events.Publish(ctx, EventDevice, userID); err != nil {
-		logger.Ctx(ctx, s.log).Warn("publish device event failed",
-			zap.String("user_id", userID.String()), zap.Error(err))
-	}
-}
-
 // emitWebhook ставит событие в очередь доставки. Ошибка логируется и не
-// прерывает операцию — по той же причине, что и в notifyUser. webhooks == nil в
+// прерывает операцию — по той же причине: операция уже состоялась. webhooks == nil в
 // тестах, которым доставка не важна — тогда ставить нечего.
 func (s *DeviceService) emitWebhook(ctx context.Context, userID uuid.UUID, event string, device *entity.Device) {
 	if s.webhooks == nil {
@@ -182,28 +171,6 @@ func (s *DeviceService) emitWebhook(ctx context.Context, userID uuid.UUID, event
 	if err := s.webhooks.EnqueueDevice(ctx, userID, event, device); err != nil {
 		logger.Ctx(ctx, s.log).Warn("enqueue webhook delivery failed",
 			zap.String("event", event), zap.String("user_id", userID.String()), zap.Error(err))
-	}
-}
-
-// notifyBound уведомляет ровно тот диалог привязки, что открыл эту сессию: kind несёт
-// sessionID, а не общий EventDevice, поэтому доставляется точечно, а не всем открытым
-// диалогам привязки пользователя разом. Раскрытия чужих sessionID нет: EventBus всё
-// равно доставляет только подписчикам этого userID, а подписаться под чужим userID
-// нельзя — Stream берёт userID из cookie сессии, а не из URL/kind (см. events.go).
-// Вызывается ТОЛЬКО из веток успеха BindDeviceByID — ветка истечения сессии этот
-// хелпер не зовёт, поэтому диалог не закрывается по истечении, только по факту
-// реальной привязки.
-func (s *DeviceService) notifyBound(ctx context.Context, sessionID, userID, deviceID uuid.UUID) {
-	payload, err := json.Marshal(struct {
-		DeviceID string `json:"deviceId"`
-	}{DeviceID: deviceID.String()})
-	if err != nil {
-		logger.Ctx(ctx, s.log).Warn("marshal bound event payload failed", zap.Error(err))
-		return
-	}
-	if err := s.events.PublishWithData(ctx, "bound:"+sessionID.String(), userID, string(payload)); err != nil {
-		logger.Ctx(ctx, s.log).Warn("publish bound event failed",
-			zap.String("session_id", sessionID.String()), zap.Error(err))
 	}
 }
 
@@ -275,7 +242,6 @@ func (s *DeviceService) EditDevice(ctx context.Context, id, userID uuid.UUID, is
 	if err := s.deviceRepo.UpdateSettings(ctx, id, userID, isActive, clear, simID, name, queueCapacity, balancerWeight); err != nil {
 		return false, err
 	}
-	s.notifyUser(ctx, userID)
 
 	// PATCH мог прийти на инстанс, который сокетом устройства не владеет: конфиг и
 	// device_state уходят через сигнал, а не в свой notifier напрямую — иначе телефон,
@@ -384,7 +350,6 @@ func (s *DeviceService) UnbindDevice(ctx context.Context, deviceID, userID uuid.
 				zap.String("device_id", deviceID.String()), zap.Error(err))
 		}
 		s.emitWebhook(ctx, userID, WebhookEventDeviceDelete, snapshot)
-		s.notifyUser(ctx, userID)
 		return nil
 	}
 
@@ -396,8 +361,13 @@ func (s *DeviceService) UnbindDevice(ctx context.Context, deviceID, userID uuid.
 			zap.String("device_id", deviceID.String()), zap.Error(err))
 	}
 	s.emitWebhook(ctx, userID, WebhookEventDeviceDelete, snapshot)
-	s.notifyUser(ctx, userID)
 	return nil
+}
+
+// GetBindingStatus возвращает сессию привязки пользователя: по BoundDeviceID видно,
+// привязалось ли устройство. Нужен диалогу, пропустившему событие bound из-за сбоя сети.
+func (s *DeviceService) GetBindingStatus(ctx context.Context, userID, sessionID uuid.UUID) (*entity.DeviceBindingSession, error) {
+	return s.bindingRepo.FindForUser(ctx, sessionID, userID)
 }
 
 // CreateBindingSession открывает сессию привязки устройства, действительную 10 минут.
@@ -408,46 +378,66 @@ func (s *DeviceService) CreateBindingSession(ctx context.Context, userID uuid.UU
 
 const legacyBuggyAndroidID = "9774d56d682e549c"
 
-// BindDeviceByID валидирует сессию привязки по UUID. Если передан android_id и по нему уже
-// есть физическая строка devices — переиспользует её (одна запись на физическое железо,
-// см. docs/plans/2026-07-23-device-unbind-sessions.md), выпуская новую device_sessions запись
-// для текущего аккаунта, иначе создаёт новую строку devices.
+// BindDeviceByID валидирует сессию привязки по UUID и привязывает устройство. Всё, что пишет
+// в БД, идёт в одной транзакции под блокировкой строки сессии: вторая попытка с той же
+// ссылкой ждёт коммита первой и получает ErrNotFound. Истёкшая сессия тоже ErrNotFound,
+// строку убирает cron. Панель узнаёт о привязке от триггера на bound_device_id.
 func (s *DeviceService) BindDeviceByID(ctx context.Context, bindingID uuid.UUID, name, androidID string) (*entity.Device, string, []uuid.UUID, error) {
-	session, err := s.bindingRepo.FindByID(ctx, bindingID)
+	var (
+		userID      uuid.UUID
+		device      *entity.Device
+		plainToken  string
+		staleOwners []uuid.UUID
+	)
+	err := s.tx.Do(ctx, func(ctx context.Context) error {
+		session, err := s.bindingRepo.LockUnbound(ctx, bindingID)
+		if err != nil {
+			return err
+		}
+		if time.Now().After(session.ExpiresAt) {
+			return apperr.ErrNotFound
+		}
+		userID = session.UserID
+		device, plainToken, staleOwners, err = s.bindDevice(ctx, session.UserID, name, androidID)
+		if err != nil {
+			return err
+		}
+		return s.bindingRepo.MarkBound(ctx, session.ID, device.ID)
+	})
 	if err != nil {
 		return nil, "", nil, err
 	}
-	if time.Now().After(session.ExpiresAt) {
-		_ = s.bindingRepo.Delete(ctx, session.ID)
-		return nil, "", nil, apperr.ErrNotFound
-	}
+	s.emitWebhook(ctx, userID, WebhookEventDeviceRegister, device)
+	return device, plainToken, staleOwners, nil
+}
 
+// bindDevice: если передан android_id и по нему уже
+// есть физическая строка devices — переиспользует её (одна запись на физическое железо,
+// см. docs/plans/2026-07-23-device-unbind-sessions.md), выпуская новую device_sessions запись
+// для текущего аккаунта, иначе создаёт новую строку devices.
+func (s *DeviceService) bindDevice(ctx context.Context, userID uuid.UUID, name, androidID string) (*entity.Device, string, []uuid.UUID, error) {
 	if androidID != "" && androidID != legacyBuggyAndroidID {
 		existing, err := s.deviceRepo.FindByAndroidID(ctx, androidID)
 		if err == nil {
 			// Устройство уже привязано к ДРУГОМУ аккаунту — бинд запрещён (защита от угона).
 			// Разрешено, только если оно ничьё (user_id IS NULL, уже отвязано) либо это тот же
 			// аккаунт (re-pair/переустановка). Чужой ненулевой владелец → ошибка.
-			if existing.UserID != nil && *existing.UserID != session.UserID {
+			if existing.UserID != nil && *existing.UserID != userID {
 				return nil, "", nil, apperr.ErrDeviceBoundToAnotherAccount
 			}
 			// Триггер 6a (docs/sms-dispatch-design.md §5, §19) — ЭКСКЛЮЗИВНО для этой ветки:
 			// только переиспользуемая строка devices может нести чужой device-якорь, у
 			// свежесозданной (ветка ниже) истории нет. УСЛОВНО: пустой список — не ошибка, а
 			// нормальный исход, когда таких SMS не нашлось.
-			staleOwners, err := s.smsRepo.FindStaleAnchorOwners(ctx, existing.ID, session.UserID)
+			staleOwners, err := s.smsRepo.FindStaleAnchorOwners(ctx, existing.ID, userID)
 			if err != nil {
 				logger.Ctx(ctx, s.log).Warn("find stale anchor owners failed, skipping trigger 6a",
 					zap.String("device_id", existing.ID.String()), zap.Error(err))
 			}
-			device, plainToken, err := s.attachSession(ctx, existing, session.UserID, name)
+			device, plainToken, err := s.attachSession(ctx, existing, userID, name)
 			if err != nil {
 				return nil, "", nil, err
 			}
-			_ = s.bindingRepo.Delete(ctx, session.ID)
-			s.emitWebhook(ctx, session.UserID, WebhookEventDeviceRegister, device)
-			s.notifyUser(ctx, session.UserID)
-			s.notifyBound(ctx, session.ID, session.UserID, device.ID)
 			return device, plainToken, staleOwners, nil
 		}
 		if !errors.Is(err, apperr.ErrNotFound) {
@@ -459,19 +449,14 @@ func (s *DeviceService) BindDeviceByID(ctx context.Context, bindingID uuid.UUID,
 	if err != nil {
 		return nil, "", nil, err
 	}
-	created, err := s.deviceRepo.Create(ctx, session.UserID, shortID, androidID)
+	created, err := s.deviceRepo.Create(ctx, userID, shortID, androidID)
 	if err != nil {
 		return nil, "", nil, err
 	}
-	device, plainToken, err := s.attachSession(ctx, created, session.UserID, name)
+	device, plainToken, err := s.attachSession(ctx, created, userID, name)
 	if err != nil {
 		return nil, "", nil, err
 	}
-
-	_ = s.bindingRepo.Delete(ctx, session.ID)
-	s.emitWebhook(ctx, session.UserID, WebhookEventDeviceRegister, device)
-	s.notifyUser(ctx, session.UserID)
-	s.notifyBound(ctx, session.ID, session.UserID, device.ID)
 
 	return device, plainToken, nil, nil
 }
@@ -564,11 +549,6 @@ func (s *DeviceService) UpdateHeartbeat(ctx context.Context, deviceID uuid.UUID,
 			logger.Ctx(ctx, s.log).Warn("publish kick signal failed",
 				zap.String("device_id", deviceID.String()), zap.Error(err))
 		}
-	}
-	// userID — из реестра сокетов, а не из userID выше: heartbeat пришёл по сокету этого
-	// инстанса, значит устройство в реестре уже есть, и лишний запрос в БД не нужен.
-	if id, ok := s.locator.Get(deviceID); ok {
-		s.notifyUser(ctx, id)
 	}
 	return staleOwners, nil
 }
@@ -704,16 +684,12 @@ func (s *DeviceService) ClaimSimForIncomingSms(ctx context.Context, deviceID uui
 
 // Disconnect снимает устройство с онлайна, если сокет с этим connID всё ещё за ним
 // числится. Возврат false означает, что телефон уже переподключился — здесь и на
-// этом инстансе делать больше нечего (в частности, панели сообщать не о чем: онлайн
-// не менялся). userID приходит параметром, а не из locator: к моменту вызова реестр
-// сокетов уже очищен вызывающим (controller.Disconnect выше по стеку), так что
-// locator.Get здесь ничего не нашёл бы, а у вызывающего userID сессии уже под рукой.
-func (s *DeviceService) Disconnect(ctx context.Context, deviceID, connID, userID uuid.UUID) (bool, error) {
+// этом инстансе делать больше нечего. Панель об изменении онлайна узнаёт от триггера БД.
+func (s *DeviceService) Disconnect(ctx context.Context, deviceID, connID uuid.UUID) (bool, error) {
 	changed, err := s.deviceRepo.SetOffline(ctx, deviceID, connID)
 	if err != nil || !changed {
 		return changed, err
 	}
-	s.notifyUser(ctx, userID)
 	return true, nil
 }
 
@@ -727,7 +703,6 @@ func (s *DeviceService) Connect(ctx context.Context, device *entity.Device, user
 	}
 	s.notifier.SendConfig(device.ID, userID, s.panelURL, s.version, device.Name, device.QueueCapacity)
 	s.notifier.SendDeviceState(device.ID, device.IsActive)
-	s.notifyUser(ctx, userID)
 	return nil
 }
 

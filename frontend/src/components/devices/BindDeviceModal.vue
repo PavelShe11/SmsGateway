@@ -79,7 +79,7 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import QRCode from 'qrcode'
-import { createConnectLink, getDevice } from '../../api/devices'
+import { createConnectLink, getConnectLinkStatus, getDevice } from '../../api/devices'
 import AppIcon from '../ui/AppIcon.vue'
 import BaseButton from '../ui/BaseButton.vue'
 import HkButton from '../hotkeys/HkButton.vue'
@@ -96,10 +96,14 @@ const loading    = ref(false)
 const tick       = ref(0)
 const copied     = ref(false)
 const qrDataUrl  = ref('')
+const checking   = ref(false)
 let timer = null
 let unsubscribeBound = null
+let unsubscribeResync = null
+let sessionId = ''
+let finished = false
 
-const { on } = useServerEvents()
+const { on, onResync } = useServerEvents()
 
 const secondsLeft = computed(() => {
   // eslint-disable-next-line no-unused-expressions
@@ -107,7 +111,7 @@ const secondsLeft = computed(() => {
   return Math.max(0, Math.round(expiresAt.value - Date.now() / 1000))
 })
 
-const expired = computed(() => !loading.value && !!connectUrl.value && secondsLeft.value === 0)
+const expired = computed(() => !loading.value && !checking.value && !!connectUrl.value && secondsLeft.value === 0)
 const lowTime = computed(() => secondsLeft.value <= 60 && !expired.value)
 
 const timeLeft = computed(() => {
@@ -136,22 +140,48 @@ watch(expired,    renderQR)
 // ссылки новый sessionId, а значит и новое имя события. Старая подписка (если
 // пользователь успел сгенерировать новую ссылку после истечения) снимается, иначе
 // диалог продолжал бы слушать давно нерелевантную сессию.
-function subscribeToBound(sessionId) {
+async function finishBound(deviceId) {
+  if (finished) return
+  finished = true
+  let deviceName = ''
+  try {
+    deviceName = (await getDevice(deviceId)).name
+  } catch {
+    // Устройство точно привязано — тост покажем и без имени, деталь не стоит того,
+    // чтобы диалог завис открытым.
+  }
+  emitToast({
+    text: deviceName ? `Устройство «${deviceName}» успешно привязано` : 'Устройство успешно привязано',
+    kind: 'ok',
+  })
+  emit('close')
+}
+
+// Событие bound могло потеряться вместе с соединением: состояние сессии лежит в БД.
+// 404 и сбой сети — не повод что-то делать, диалог живёт по своему таймеру.
+async function checkBound() {
+  if (!sessionId || finished) return
+  try {
+    const st = await getConnectLinkStatus(sessionId)
+    if (st.status === 'bound') await finishBound(st.device_id)
+  } catch { /* см. выше */ }
+}
+
+// Перед показом «истекло» сверяемся со статусом: привязка могла состояться, пока шла авария сети.
+watch(() => !!connectUrl.value && secondsLeft.value === 0, async (zero) => {
+  if (!zero) return
+  checking.value = true
+  await checkBound()
+  // после привязки остаётся true: диалог закрывается, красная плашка не нужна
+  if (!finished) checking.value = false
+})
+
+function subscribeToBound(id) {
   unsubscribeBound?.()
-  unsubscribeBound = on(`bound:${sessionId}`, async (data) => {
-    let deviceName = ''
-    try {
-      const { deviceId } = JSON.parse(data)
-      deviceName = (await getDevice(deviceId)).name
-    } catch {
-      // Устройство точно привязано (событие вообще не пришло бы иначе) — тост
-      // покажем и без имени, деталь не стоит того, чтобы диалог завис открытым.
-    }
-    emitToast({
-      text: deviceName ? `Устройство «${deviceName}» успешно привязано` : 'Устройство успешно привязано',
-      kind: 'ok',
-    })
-    emit('close')
+  unsubscribeBound = on(`bound:${id}`, (data) => {
+    let deviceId = ''
+    try { deviceId = JSON.parse(data).deviceId } catch { /* тост без имени */ }
+    finishBound(deviceId)
   })
 }
 
@@ -162,6 +192,7 @@ async function generate() {
     connectUrl.value = res.connect_url
     expiresAt.value  = res.expires_at
     qrDataUrl.value = ''
+    sessionId = res.session_id
     subscribeToBound(res.session_id)
   } catch {
     emitToast({ text: 'Не удалось сгенерировать ссылку', kind: 'error' })
@@ -193,10 +224,12 @@ function copyLink() {
 onMounted(() => {
   generate()
   timer = setInterval(() => { tick.value++ }, 1000)
+  unsubscribeResync = onResync(checkBound)
 })
 onUnmounted(() => {
   clearInterval(timer)
   unsubscribeBound?.()
+  unsubscribeResync?.()
 })
 </script>
 

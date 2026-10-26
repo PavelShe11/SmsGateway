@@ -24,6 +24,7 @@ type DeviceServiceInterface interface {
 	EditDevice(ctx context.Context, id, userID uuid.UUID, isActive *bool, defaultSimID *string, name *string, queueCapacity *int32, balancerWeight *int32) (bool, error)
 	UnbindDevice(ctx context.Context, id, userID uuid.UUID) error
 	CreateBindingSession(ctx context.Context, userID uuid.UUID) (*entity.DeviceBindingSession, error)
+	GetBindingStatus(ctx context.Context, userID, sessionID uuid.UUID) (*entity.DeviceBindingSession, error)
 	BindDeviceByID(ctx context.Context, bindingID uuid.UUID, name, androidID string) (*entity.Device, string, []uuid.UUID, error)
 }
 
@@ -78,6 +79,11 @@ type connectLinkResponse struct {
 	ConnectURL string `json:"connect_url"`
 	ExpiresAt  int64  `json:"expires_at"`
 	SessionID  string `json:"session_id"`
+}
+
+type connectLinkStatusResponse struct {
+	Status   string  `json:"status" enums:"pending,bound"`
+	DeviceID *string `json:"device_id,omitempty"`
 }
 
 type simResponse struct {
@@ -189,6 +195,49 @@ func (h *DevicesHandler) CreateConnectLink(c *gin.Context) {
 		ExpiresAt:  bc.ExpiresAt.Unix(),
 		SessionID:  bc.ID.String(),
 	})
+}
+
+// GetConnectLinkStatus godoc
+//
+//	@Summary		Статус сессии привязки устройства
+//	@Description	Диалог привязки сверяется с ним после обрыва SSE: событие `bound:<session_id>` могло не дойти.
+//	@Tags			devices
+//	@Produce		json
+//	@Param			session_id	path		string	true	"session_id из ответа connect-link"
+//	@Success		200			{object}	connectLinkStatusResponse
+//	@Failure		401			{object}	common.ErrorResponse
+//	@Failure		404			{object}	common.ErrorResponse
+//	@Security		sessionAuth
+//	@Router			/devices/connect-link/{session_id} [get]
+func (h *DevicesHandler) GetConnectLinkStatus(c *gin.Context) {
+	userIDVal, ok := c.Get("user_id")
+	if !ok {
+		common.RespondUnauthorized(c)
+		return
+	}
+	sessionID, err := uuid.Parse(c.Param("session_id"))
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "session not found"})
+		return
+	}
+
+	session, err := h.svc.GetBindingStatus(c.Request.Context(), userIDVal.(uuid.UUID), sessionID)
+	if err != nil {
+		if errors.Is(err, apperr.ErrNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "session not found"})
+			return
+		}
+		common.RespondUnexpectedError(c, err)
+		return
+	}
+
+	resp := connectLinkStatusResponse{Status: "pending"}
+	if session.BoundDeviceID != nil {
+		id := session.BoundDeviceID.String()
+		resp.Status = "bound"
+		resp.DeviceID = &id
+	}
+	c.JSON(http.StatusOK, resp)
 }
 
 // GetAllDevices godoc
