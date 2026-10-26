@@ -22,9 +22,9 @@
 
     <div style="display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--fg-muted);font-family:'JetBrains Mono',monospace">
       <span>{{ resendCooldown > 0 ? formatCd(resendCooldown) : 'Код истёк' }}</span>
-      <HkButton hk="ctx.retry" :disabled="resendCooldown > 90 || loading" @click="emit('resend')" :style="{
-        background:'transparent',border:'none',cursor: resendCooldown > 90 ? 'not-allowed' : 'pointer',
-        color: resendCooldown > 90 ? 'var(--fg-disabled)' : 'var(--accent)',
+      <HkButton hk="ctx.retry" :disabled="resendCooldown > 0 || loading" @click="emit('resend')" :style="{
+        background:'transparent',border:'none',cursor: resendCooldown > 0 ? 'not-allowed' : 'pointer',
+        color: resendCooldown > 0 ?'var(--fg-disabled)' : 'var(--accent)',
         fontFamily:'\'Manrope\',system-ui,sans-serif',fontSize:'12px',fontWeight:600,padding:0
       }">Выслать снова</HkButton>
     </div>
