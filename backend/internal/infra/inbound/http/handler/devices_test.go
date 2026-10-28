@@ -11,6 +11,7 @@ import (
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
+	"github.com/PavelShe11/SmsGateway/backend/internal/service"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"go.uber.org/zap"
@@ -25,6 +26,9 @@ type fakeDeviceServiceInterface struct {
 
 func (f fakeDeviceServiceInterface) ListDevices(ctx context.Context, userID uuid.UUID) ([]*entity.Device, error) {
 	return nil, nil
+}
+func (f fakeDeviceServiceInterface) ListDevicesPage(ctx context.Context, userID uuid.UUID, status, search string, page, pageSize int32) (service.DevicePage, error) {
+	return service.DevicePage{}, nil
 }
 func (f fakeDeviceServiceInterface) GetByID(ctx context.Context, id, userID uuid.UUID) (*entity.Device, error) {
 	return f.device, nil

@@ -14,7 +14,7 @@ vi.mock('../../api/user', () => ({
   getUserSettings: vi.fn(() => Promise.resolve({ data: { balancer_strategy: 'random' } })),
 }))
 vi.mock('../../stores/devices', () => ({
-  useDevicesStore: () => ({ devices: [], updateDevice: vi.fn(), syncDevice: vi.fn(), removeDevice: vi.fn() }),
+  useDevicesStore: () => ({ devices: [], details: {}, updateDevice: vi.fn(), removeDevice: vi.fn(), fetchDevices: vi.fn() }),
 }))
 vi.mock('../../stores/sms', () => ({
   useSmsStore: () => ({

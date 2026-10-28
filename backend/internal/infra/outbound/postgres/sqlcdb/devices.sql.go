@@ -13,6 +13,46 @@ import (
 	"github.com/google/uuid"
 )
 
+const countDevicesByStatus = `-- name: CountDevicesByStatus :one
+SELECT
+  COUNT(*)::int                                 AS all_count,
+  COUNT(*) FILTER (WHERE d.is_online)::int      AS online,
+  COUNT(*) FILTER (WHERE NOT d.is_online)::int  AS offline,
+  COUNT(*) FILTER (WHERE ds.is_active)::int     AS active,
+  COUNT(*) FILTER (WHERE NOT ds.is_active)::int AS inactive
+FROM devices d
+JOIN device_settings ds ON ds.device_id = d.id AND ds.user_id = d.user_id
+WHERE d.user_id = $1
+  AND ($2::text = '' OR strpos(lower(ds.name || ' ' || d.short_id), lower($2::text)) > 0)
+`
+
+type CountDevicesByStatusParams struct {
+	UserID uuid.NullUUID `json:"user_id"`
+	Search string        `json:"search"`
+}
+
+type CountDevicesByStatusRow struct {
+	AllCount int32 `json:"all_count"`
+	Online   int32 `json:"online"`
+	Offline  int32 `json:"offline"`
+	Active   int32 `json:"active"`
+	Inactive int32 `json:"inactive"`
+}
+
+// Счётчики вкладок таблицы «Устройства» с тем же поиском, что у страницы.
+func (q *Queries) CountDevicesByStatus(ctx context.Context, arg CountDevicesByStatusParams) (CountDevicesByStatusRow, error) {
+	row := q.db.QueryRowContext(ctx, countDevicesByStatus, arg.UserID, arg.Search)
+	var i CountDevicesByStatusRow
+	err := row.Scan(
+		&i.AllCount,
+		&i.Online,
+		&i.Offline,
+		&i.Active,
+		&i.Inactive,
+	)
+	return i, err
+}
+
 const createDevice = `-- name: CreateDevice :one
 INSERT INTO devices (user_id, short_id, android_id)
 VALUES ($1, $2, $3)
@@ -454,35 +494,31 @@ func (q *Queries) FindDeviceByIDRaw(ctx context.Context, id uuid.UUID) (FindDevi
 }
 
 const getDeviceStatsSummary = `-- name: GetDeviceStatsSummary :one
+WITH dev AS (
+  SELECT id, is_online FROM devices WHERE user_id = $1::uuid
+)
 SELECT
-  COUNT(*)::int AS total,
-  COALESCE(SUM(CASE WHEN is_online THEN 1 ELSE 0 END), 0)::int AS online,
-  COALESCE(SUM((SELECT COUNT(*) FROM sms s
-                WHERE s.assigned_device_id = d.id
-                  AND s.status IN ('pending', 'processing'))), 0)::int AS total_queue,
-  COALESCE(SUM((SELECT COUNT(*) FROM sms s
-                WHERE s.requested_device_id = d.id AND s.assigned_device_id IS NULL
-                  AND s.status = 'pending')), 0)::int AS total_backlog,
-  -- Не через JOIN на devices d, как счётчики выше: якорь зависшей SMS (устройство или
-  -- SIM) либо не принадлежит ни одному устройству из d (в подвесе), либо принадлежит
-  -- устройству другого аккаунта ("ушла", см. docs/plans/2026-09-09-hold-strategy-anchors.md)
-  -- — в обоих случаях мимо total_queue и total_backlog выше, без этого поля SMS
-  -- осталась бы невидимой в сводке аккаунта. Считает оба якоря — requested_device_id
-  -- и requested_sim_id, симметрично Task 2.
-  (SELECT COUNT(*) FROM sms s
-   WHERE s.user_id = $1 AND s.direction = 'outgoing' AND s.status = 'pending'
-     AND (
-       (s.requested_device_id IS NOT NULL AND NOT EXISTS (
-           SELECT 1 FROM devices rd WHERE rd.id = s.requested_device_id AND rd.user_id = $1
-       ))
-       OR
-       (s.requested_sim_id IS NOT NULL AND NOT EXISTS (
-           SELECT 1 FROM sims rs JOIN devices rsd ON rsd.id = rs.device_id
-           WHERE rs.id = s.requested_sim_id AND rsd.user_id = $1
-       ))
-     ))::int AS held_backlog
-FROM devices d
-WHERE d.user_id = $1
+  (SELECT count(*) FROM dev)::int AS total,
+  (SELECT count(*) FROM dev WHERE is_online)::int AS online,
+  (SELECT count(*)
+     FROM sms s
+     JOIN dev ON dev.id = s.assigned_device_id
+    WHERE s.status IN ('pending', 'processing'))::int AS total_queue,
+  (SELECT count(*)
+     FROM sms s
+     JOIN dev ON dev.id = s.requested_device_id
+    WHERE s.assigned_device_id IS NULL
+      AND s.status = 'pending')::int AS total_backlog,
+  (SELECT count(*)
+     FROM sms s
+     LEFT JOIN devices rd  ON rd.id  = s.requested_device_id AND rd.user_id = $1::uuid
+     LEFT JOIN sims rs     ON rs.id  = s.requested_sim_id
+     LEFT JOIN devices rsd ON rsd.id = rs.device_id AND rsd.user_id = $1::uuid
+    WHERE s.user_id = $1::uuid
+      AND s.direction = 'outgoing'
+      AND s.status = 'pending'
+      AND ((s.requested_device_id IS NOT NULL AND rd.id  IS NULL)
+        OR (s.requested_sim_id    IS NOT NULL AND rsd.id IS NULL)))::int AS held_backlog
 `
 
 type GetDeviceStatsSummaryRow struct {
@@ -493,8 +529,8 @@ type GetDeviceStatsSummaryRow struct {
 	HeldBacklog  int32 `json:"held_backlog"`
 }
 
-func (q *Queries) GetDeviceStatsSummary(ctx context.Context, userID uuid.UUID) (GetDeviceStatsSummaryRow, error) {
-	row := q.db.QueryRowContext(ctx, getDeviceStatsSummary, userID)
+func (q *Queries) GetDeviceStatsSummary(ctx context.Context, dollar_1 uuid.UUID) (GetDeviceStatsSummaryRow, error) {
+	row := q.db.QueryRowContext(ctx, getDeviceStatsSummary, dollar_1)
 	var i GetDeviceStatsSummaryRow
 	err := row.Scan(
 		&i.Total,
@@ -536,6 +572,203 @@ func (q *Queries) GetMinBatteryDevice(ctx context.Context, userID uuid.NullUUID)
 	var i GetMinBatteryDeviceRow
 	err := row.Scan(&i.ID, &i.Name, &i.Battery)
 	return i, err
+}
+
+const listDashboardDevices = `-- name: ListDashboardDevices :many
+SELECT d.id, d.user_id, d.battery, d.is_charging, d.is_online, d.last_online_at, d.created_at, d.short_id, d.agent_version, d.android_version, d.android_id, d.online_conn_id, d.online_instance_id,
+  ds.name, ds.is_active, ds.default_sim_id, ds.queue_capacity, ds.balancer_weight,
+  (SELECT COUNT(*) FROM sms s
+   WHERE s.assigned_device_id = d.id AND s.status IN ('pending', 'processing'))::int AS queue,
+  (SELECT COUNT(*) FROM sms s
+   WHERE s.requested_device_id = d.id AND s.assigned_device_id IS NULL AND s.status = 'pending')::int AS backlog
+FROM devices d
+JOIN device_settings ds ON ds.device_id = d.id AND ds.user_id = d.user_id
+WHERE d.user_id = $1
+ORDER BY queue DESC, d.is_online DESC, CASE WHEN d.is_online THEN d.battery END ASC, d.created_at DESC
+LIMIT $2::int
+`
+
+type ListDashboardDevicesParams struct {
+	UserID   uuid.NullUUID `json:"user_id"`
+	PageSize int32         `json:"page_size"`
+}
+
+type ListDashboardDevicesRow struct {
+	ID               uuid.UUID      `json:"id"`
+	UserID           uuid.NullUUID  `json:"user_id"`
+	Battery          int32          `json:"battery"`
+	IsCharging       bool           `json:"is_charging"`
+	IsOnline         bool           `json:"is_online"`
+	LastOnlineAt     sql.NullTime   `json:"last_online_at"`
+	CreatedAt        time.Time      `json:"created_at"`
+	ShortID          string         `json:"short_id"`
+	AgentVersion     sql.NullString `json:"agent_version"`
+	AndroidVersion   sql.NullString `json:"android_version"`
+	AndroidID        sql.NullString `json:"android_id"`
+	OnlineConnID     uuid.NullUUID  `json:"online_conn_id"`
+	OnlineInstanceID sql.NullString `json:"online_instance_id"`
+	Name             string         `json:"name"`
+	IsActive         bool           `json:"is_active"`
+	DefaultSimID     uuid.NullUUID  `json:"default_sim_id"`
+	QueueCapacity    int32          `json:"queue_capacity"`
+	BalancerWeight   int32          `json:"balancer_weight"`
+	Queue            int32          `json:"queue"`
+	Backlog          int32          `json:"backlog"`
+}
+
+// Телефоны дашборда: больше очередь — выше; при равной очереди online выше, а среди online
+// меньше заряд — выше (его скоро ставить на зарядку). У offline заряд устарел и не
+// сравнивается. Равные — новые выше, чтобы строки не прыгали между запросами.
+// queue в ORDER BY — имя выходной колонки. Колонки — как у FindAllDevicesByUserID.
+func (q *Queries) ListDashboardDevices(ctx context.Context, arg ListDashboardDevicesParams) ([]ListDashboardDevicesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listDashboardDevices, arg.UserID, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListDashboardDevicesRow
+	for rows.Next() {
+		var i ListDashboardDevicesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Battery,
+			&i.IsCharging,
+			&i.IsOnline,
+			&i.LastOnlineAt,
+			&i.CreatedAt,
+			&i.ShortID,
+			&i.AgentVersion,
+			&i.AndroidVersion,
+			&i.AndroidID,
+			&i.OnlineConnID,
+			&i.OnlineInstanceID,
+			&i.Name,
+			&i.IsActive,
+			&i.DefaultSimID,
+			&i.QueueCapacity,
+			&i.BalancerWeight,
+			&i.Queue,
+			&i.Backlog,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDevicesPage = `-- name: ListDevicesPage :many
+SELECT d.id, d.user_id, d.battery, d.is_charging, d.is_online, d.last_online_at, d.created_at, d.short_id, d.agent_version, d.android_version, d.android_id, d.online_conn_id, d.online_instance_id,
+  ds.name, ds.is_active, ds.default_sim_id, ds.queue_capacity, ds.balancer_weight,
+  (SELECT COUNT(*) FROM sms s
+   WHERE s.assigned_device_id = d.id AND s.status IN ('pending', 'processing'))::int AS queue,
+  (SELECT COUNT(*) FROM sms s
+   WHERE s.requested_device_id = d.id AND s.assigned_device_id IS NULL AND s.status = 'pending')::int AS backlog
+FROM devices d
+JOIN device_settings ds ON ds.device_id = d.id AND ds.user_id = d.user_id
+WHERE d.user_id = $1
+  AND CASE $2::text
+        WHEN 'online'   THEN d.is_online
+        WHEN 'offline'  THEN NOT d.is_online
+        WHEN 'active'   THEN ds.is_active
+        WHEN 'inactive' THEN NOT ds.is_active
+        ELSE true
+      END
+  AND ($3::text = '' OR strpos(lower(ds.name || ' ' || d.short_id), lower($3::text)) > 0)
+ORDER BY d.is_online DESC, d.created_at DESC
+LIMIT $5::int OFFSET $4::int
+`
+
+type ListDevicesPageParams struct {
+	UserID     uuid.NullUUID `json:"user_id"`
+	Status     string        `json:"status"`
+	Search     string        `json:"search"`
+	PageOffset int32         `json:"page_offset"`
+	PageSize   int32         `json:"page_size"`
+}
+
+type ListDevicesPageRow struct {
+	ID               uuid.UUID      `json:"id"`
+	UserID           uuid.NullUUID  `json:"user_id"`
+	Battery          int32          `json:"battery"`
+	IsCharging       bool           `json:"is_charging"`
+	IsOnline         bool           `json:"is_online"`
+	LastOnlineAt     sql.NullTime   `json:"last_online_at"`
+	CreatedAt        time.Time      `json:"created_at"`
+	ShortID          string         `json:"short_id"`
+	AgentVersion     sql.NullString `json:"agent_version"`
+	AndroidVersion   sql.NullString `json:"android_version"`
+	AndroidID        sql.NullString `json:"android_id"`
+	OnlineConnID     uuid.NullUUID  `json:"online_conn_id"`
+	OnlineInstanceID sql.NullString `json:"online_instance_id"`
+	Name             string         `json:"name"`
+	IsActive         bool           `json:"is_active"`
+	DefaultSimID     uuid.NullUUID  `json:"default_sim_id"`
+	QueueCapacity    int32          `json:"queue_capacity"`
+	BalancerWeight   int32          `json:"balancer_weight"`
+	Queue            int32          `json:"queue"`
+	Backlog          int32          `json:"backlog"`
+}
+
+// Страница таблицы «Устройства»: online сверху, внутри — новые выше. Колонки и их порядок
+// совпадают с FindAllDevicesByUserID: репозиторий приводит строку к её типу и маппит одной
+// функцией. Поиск — подстрока имени или short id без учёта регистра; strpos, а не LIKE,
+// чтобы % и _ из запроса не стали шаблоном.
+func (q *Queries) ListDevicesPage(ctx context.Context, arg ListDevicesPageParams) ([]ListDevicesPageRow, error) {
+	rows, err := q.db.QueryContext(ctx, listDevicesPage,
+		arg.UserID,
+		arg.Status,
+		arg.Search,
+		arg.PageOffset,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListDevicesPageRow
+	for rows.Next() {
+		var i ListDevicesPageRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Battery,
+			&i.IsCharging,
+			&i.IsOnline,
+			&i.LastOnlineAt,
+			&i.CreatedAt,
+			&i.ShortID,
+			&i.AgentVersion,
+			&i.AndroidVersion,
+			&i.AndroidID,
+			&i.OnlineConnID,
+			&i.OnlineInstanceID,
+			&i.Name,
+			&i.IsActive,
+			&i.DefaultSimID,
+			&i.QueueCapacity,
+			&i.BalancerWeight,
+			&i.Queue,
+			&i.Backlog,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const provisionDeviceSettings = `-- name: ProvisionDeviceSettings :exec

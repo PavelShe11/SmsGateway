@@ -8,10 +8,6 @@ export const getSms = (params, signal) =>
 export const getSmsCounters = (params, signal) =>
   client.get('/sms/counters', { params, signal }).then(r => r.data)
 
-/** GET /sms/{sms_id} — информация об SMS */
-export const getSmsById = (sms_id) =>
-  client.get(`/sms/${sms_id}`).then(r => r.data)
-
 /** POST /sms/send — отправка SMS */
 export const sendSms = (payload) =>
   client.post('/sms/send', payload).then(r => r.data)

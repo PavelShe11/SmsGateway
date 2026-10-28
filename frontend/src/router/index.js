@@ -74,10 +74,8 @@ const router = createRouter({
 // если стор уже не пуст.
 let wasAuthenticated = false
 
-router.beforeEach(async (to) => {
+router.beforeEach((to) => {
   const auth = useAuthStore()
-
-  await auth.initSession()
 
   if (auth.isAuthenticated && !wasAuthenticated) {
     useDevicesStore().reset()

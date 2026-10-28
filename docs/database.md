@@ -291,12 +291,13 @@ SIM-карты идентифицируются по UUID, что позволя
 
 ## Триггеры уведомлений панели
 
-Изменения, видимые в панели, уходят в `pg_notify('user_event', ...)` триггерами БД (миграции `000040`, `000041`).
+Изменения, видимые в панели, уходят в `pg_notify('user_event', ...)` триггерами БД (миграции `000040`, `000041`, `000042`).
 
 | Таблица                                                      | Вид события          |
 |--------------------------------------------------------------|----------------------|
 | `sms`                                                        | `sms`                |
 | `devices`, `sims`, `device_settings`, `user_device_defaults` | `device`             |
+| `users` (смена `unbind_pending_sms_strategy`)                | `device`             |
 | `api_keys`                                                   | `api_key`            |
 | `webhooks`                                                   | `webhook`            |
 | `device_binding_sessions` (`bound_device_id` NULL → не NULL) | `bound:<session_id>` |

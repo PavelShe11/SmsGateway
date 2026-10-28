@@ -4,6 +4,7 @@ import (
 	"context"
 	"github.com/PavelShe11/SmsGateway/backend/utils/logger"
 	"net/http"
+	"strconv"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/common"
@@ -16,7 +17,7 @@ import (
 type StatsServiceInterface interface {
 	OutgoingCounters(ctx context.Context, userID uuid.UUID, period string) (service.OutgoingCounters, error)
 	IncomingCount(ctx context.Context, userID uuid.UUID, period string) (int64, error)
-	Devices(ctx context.Context, userID uuid.UUID) (service.DeviceStats, []*entity.Device, error)
+	Devices(ctx context.Context, userID uuid.UUID, limit int32) (service.DeviceStats, []*entity.Device, error)
 }
 
 type StatsHandler struct {
@@ -51,6 +52,9 @@ type deviceStatsResponse struct {
 	TotalBacklog int32               `json:"total_backlog"`
 	HeldBacklog  int32               `json:"held_backlog"`
 	MinBattery   *minBatteryResponse `json:"min_battery"`
+	// UnbindStrategy — стратегия отвязки аккаунта (reassign, cancel, hold): панель показывает
+	// Held при hold или пока held_backlog > 0.
+	UnbindStrategy string `json:"unbind_strategy"`
 }
 
 type passedStatsResponse struct {
@@ -77,8 +81,8 @@ type dashboardIncomingResponse struct {
 // dashboardDevicesResponse — часть дашборда «Устройства».
 type dashboardDevicesResponse struct {
 	Summary deviceStatsResponse `json:"summary"`
-	// List — телефоны в порядке дашборда: больше очередь — выше, при равной очереди онлайн с
-	// меньшим зарядом — выше, офлайн — в конце.
+	// List — первые page_size телефонов в порядке дашборда: больше очередь — выше, при равной
+	// очереди онлайн с меньшим зарядом — выше, офлайн — в конце.
 	List []deviceResponse `json:"list"`
 }
 
@@ -159,12 +163,14 @@ func (h *StatsHandler) IncomingCounters(c *gin.Context) {
 // Devices godoc
 //
 //	@Summary		Устройства для дашборда панели
-//	@Description	Сводка устройств и телефоны: больше очередь — выше, при равной очереди онлайн с меньшим зарядом — выше, офлайн — в конце.
+//	@Description	Сводка устройств и первые page_size телефонов: больше очередь — выше, при равной очереди онлайн с меньшим зарядом — выше, офлайн — в конце. page_size=0 — только сводка (статус-бар панели).
 //	@Tags			dashboard
 //	@Produce		json
-//	@Success		200	{object}	dashboardDevicesResponse
-//	@Failure		401	{object}	common.ErrorResponse
-//	@Failure		500	{object}	common.ErrorResponse
+//	@Param			page_size	query		int	false	"Сколько телефонов вернуть, 0–100"	default(10)
+//	@Success		200			{object}	dashboardDevicesResponse
+//	@Failure		400			{object}	common.ErrorResponse
+//	@Failure		401			{object}	common.ErrorResponse
+//	@Failure		500			{object}	common.ErrorResponse
 //	@Security		sessionAuth
 //	@Router			/dashboard/devices [get]
 func (h *StatsHandler) Devices(c *gin.Context) {
@@ -175,7 +181,13 @@ func (h *StatsHandler) Devices(c *gin.Context) {
 	}
 	userID := userIDVal.(uuid.UUID)
 
-	summary, devices, err := h.svc.Devices(c.Request.Context(), userID)
+	limit, ok := dashboardPageSize(c)
+	if !ok {
+		common.RespondInvalidRequest(c, "page_size must be 0..100")
+		return
+	}
+
+	summary, devices, err := h.svc.Devices(c.Request.Context(), userID, limit)
 	if err != nil {
 		logger.Ctx(c.Request.Context(), h.log).Error("get dashboard devices failed", zap.Error(err))
 		common.RespondUnexpectedError(c, err)
@@ -189,13 +201,27 @@ func (h *StatsHandler) Devices(c *gin.Context) {
 	c.JSON(http.StatusOK, dashboardDevicesResponse{Summary: deviceStatsToResponse(summary), List: list})
 }
 
+// dashboardPageSize — сколько телефонов вернуть дашборду: 0 — только сводка, по умолчанию 10.
+func dashboardPageSize(c *gin.Context) (int32, bool) {
+	raw := c.Query("page_size")
+	if raw == "" {
+		return 10, true
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 0 || n > 100 {
+		return 0, false
+	}
+	return int32(n), true
+}
+
 func deviceStatsToResponse(d service.DeviceStats) deviceStatsResponse {
 	resp := deviceStatsResponse{
-		Total:        d.Total,
-		Online:       d.Online,
-		TotalQueue:   d.TotalQueue,
-		TotalBacklog: d.TotalBacklog,
-		HeldBacklog:  d.HeldBacklog,
+		Total:          d.Total,
+		Online:         d.Online,
+		TotalQueue:     d.TotalQueue,
+		TotalBacklog:   d.TotalBacklog,
+		HeldBacklog:    d.HeldBacklog,
+		UnbindStrategy: d.UnbindStrategy,
 	}
 	if mb := d.MinBattery; mb != nil {
 		resp.MinBattery = &minBatteryResponse{DeviceID: mb.ID.String(), Name: mb.Name, Battery: mb.Battery}

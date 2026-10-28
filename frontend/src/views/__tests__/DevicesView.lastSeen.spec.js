@@ -1,10 +1,11 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { shallowMount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('../../api/devices', () => ({
   getDevices: vi.fn(),
+  getDevicesPage: vi.fn(),
   editDevice: vi.fn(),
   unbindDevice: vi.fn(),
 }))
@@ -14,7 +15,8 @@ vi.mock('../../composables/useServerEvents', async () => {
   return { useServerEvents: () => ({ on: () => () => {}, degraded: ref(false) }) }
 })
 
-import { getDevices } from '../../api/devices'
+import { getDevicesPage } from '../../api/devices'
+import { useDevicesStore } from '../../stores/devices'
 import DevicesView from '../DevicesView.vue'
 
 // Локальное время: колонка форматирует дату в часовом поясе браузера.
@@ -24,8 +26,14 @@ const device = (over) => ({
   battery: 80, is_charging: false, queue: 0, sim_list: [], last_online_date: ts, ...over,
 })
 
+const page = (list, counts = {}) => ({
+  list,
+  pagination: { page: 1, page_size: 10, total: list.length },
+  counts: { all: list.length, online: 0, offline: 0, active: 0, inactive: 0, ...counts },
+})
+
 async function render(devices) {
-  getDevices.mockResolvedValue(devices)
+  getDevicesPage.mockResolvedValue(page(devices))
   const wrapper = shallowMount(DevicesView, { global: { stubs: { teleport: true } } })
   await flushPromises()
   return wrapper.text()
@@ -54,5 +62,29 @@ describe('DevicesView — колонка «Было в сети»', () => {
     const text = await render([device({ last_online_date: null })])
     expect(text).toContain('Никогда')
     expect(text).not.toContain('never')
+  })
+})
+
+describe('DevicesView — серверная пагинация', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+    vi.useFakeTimers()
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('запрашивает страницу с page/page_size/status/search, счётчики вкладок — из ответа', async () => {
+    getDevicesPage.mockResolvedValue(page([device({})], { online: 7, offline: 3, active: 9, inactive: 1 }))
+    const wrapper = shallowMount(DevicesView, { global: { stubs: { teleport: true } } })
+    await flushPromises()
+    expect(getDevicesPage).toHaveBeenLastCalledWith({ page: 1, page_size: 10, status: 'all' }, expect.anything())
+    expect(wrapper.findComponent({ name: 'TabStrip' }).props('tabs').map(t => t.count)).toEqual([1, 7, 3, 9, 1])
+
+    const store = useDevicesStore()
+    store.query.status = 'online'
+    store.query.search = 'pix'
+    await flushPromises()
+    expect(getDevicesPage).toHaveBeenLastCalledWith({ page: 1, page_size: 10, status: 'online', search: 'pix' }, expect.anything())
   })
 })

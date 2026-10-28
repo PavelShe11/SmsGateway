@@ -1,20 +1,15 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { sendCode, verifyCode, logout as apiLogout } from '../api/auth'
-import { checkSession as apiCheckSession } from '../api/user'
 import { closeEventStream } from '../composables/useServerEvents'
 
-// Пауза между проверками сессии, пока сервер недоступен.
-const SESSION_RETRY_MS = 3000
-
 export const useAuthStore = defineStore('auth', () => {
-  const isAuthenticated = ref(false)
-  const sessionReady = ref(false)
-  // sessionRetrying — проверка сессии сорвалась не по 401 и повторяется. Пока так,
-  // App.vue показывает заглушку: при 500 флага serverUnreachable нет, а роутер ждёт
-  // initSession, и без заглушки экран остался бы пустым.
-  const sessionRetrying = ref(false)
-  const email = ref('')
+  // Отдельного запроса «жива ли сессия» нет: вход помнит user_email в localStorage, а истёкшая
+  // сессия проявится 401 на первом же запросе экрана (onUnauthorized, регистрирует main.js).
+  // ?. — в тестах под Node 26 глобального localStorage может не быть.
+  const savedEmail = globalThis.localStorage?.getItem('user_email') ?? ''
+  const isAuthenticated = ref(!!savedEmail)
+  const email = ref(savedEmail)
   const loading = ref(false)
   const error = ref(null)
   const codeExpiresAt = ref(null)
@@ -25,7 +20,6 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       const res = await sendCode(userEmail)
       email.value = userEmail
-      localStorage.setItem('user_email', userEmail)
       codeExpiresAt.value = res.data?.expires_at ?? null
       return true
     } catch (e) {
@@ -41,10 +35,9 @@ export const useAuthStore = defineStore('auth', () => {
     error.value = null
     try {
       await verifyCode(email.value, code)
+      // Флаг входа — только после подтверждения кода: до него сессии нет.
+      localStorage.setItem('user_email', email.value)
       isAuthenticated.value = true
-      if (localStorage.getItem('user_email')) {
-        email.value = localStorage.getItem('user_email')
-      }
       return true
     } catch (e) {
       error.value = e.response?.data?.error || 'Invalid or expired code'
@@ -58,44 +51,17 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       await apiLogout()
     } finally {
-      isAuthenticated.value = false
-      email.value = ''
-      localStorage.removeItem('user_email')
-      closeEventStream()
+      expire()
     }
   }
 
-  let sessionPromise = null
-
-  async function initSession() {
-    if (sessionPromise) return sessionPromise
-    sessionPromise = (async () => {
-      loading.value = true
-      try {
-        // На вопрос «есть ли сессия» отвечают только 200 и 401. Всё остальное — сеть, 5xx —
-        // значит, что сервер не смог ответить: ждём его, иначе сбой backend отправлял бы на вход.
-        for (;;) {
-          try {
-            await apiCheckSession()
-            isAuthenticated.value = true
-            email.value = localStorage.getItem('user_email') || ''
-            break
-          } catch (e) {
-            if (e.response?.status === 401) {
-              isAuthenticated.value = false
-              break
-            }
-            sessionRetrying.value = true
-            await new Promise((resolve) => setTimeout(resolve, SESSION_RETRY_MS))
-          }
-        }
-      } finally {
-        loading.value = false
-        sessionReady.value = true
-      }
-    })()
-    return sessionPromise
+  // expire — сессии больше нет (выход или 401 от сервера): забыть вход и закрыть поток событий.
+  function expire() {
+    isAuthenticated.value = false
+    email.value = ''
+    localStorage.removeItem('user_email')
+    closeEventStream()
   }
 
-  return { isAuthenticated, sessionReady, sessionRetrying, email, loading, error, codeExpiresAt, requestCode, confirmCode, signOut, initSession }
+  return { isAuthenticated, email, loading, error, codeExpiresAt, requestCode, confirmCode, signOut, expire }
 })

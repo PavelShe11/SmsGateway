@@ -482,7 +482,7 @@ const docTemplate = `{
                         "sessionAuth": []
                     }
                 ],
-                "description": "Сводка устройств и телефоны: больше очередь — выше, при равной очереди онлайн с меньшим зарядом — выше, офлайн — в конце.",
+                "description": "Сводка устройств и первые page_size телефонов: больше очередь — выше, при равной очереди онлайн с меньшим зарядом — выше, офлайн — в конце. page_size=0 — только сводка (статус-бар панели).",
                 "produces": [
                     "application/json"
                 ],
@@ -490,11 +490,26 @@ const docTemplate = `{
                     "dashboard"
                 ],
                 "summary": "Устройства для дашборда панели",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "default": 10,
+                        "description": "Сколько телефонов вернуть, 0–100",
+                        "name": "page_size",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/internal_infra_inbound_http_handler.dashboardDevicesResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse"
                         }
                     },
                     "401": {
@@ -522,6 +537,7 @@ const docTemplate = `{
                         "apiKeyAuth": []
                     }
                 ],
+                "description": "Без page_size — все устройства массивом deviceResponse, как раньше. С page_size — объект: страница (online сверху, внутри новые выше) и counts — счётчики вкладок с тем же поиском.",
                 "produces": [
                     "application/json"
                 ],
@@ -529,14 +545,43 @@ const docTemplate = `{
                     "devices"
                 ],
                 "summary": "Список устройств",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Номер страницы с 1, только вместе с page_size",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Размер страницы, 1–100",
+                        "name": "page_size",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Вкладка: all, online, offline, active, inactive",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Подстрока имени или short id",
+                        "name": "search",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "200": {
-                        "description": "OK",
+                        "description": "с page_size; без него — массив deviceResponse",
                         "schema": {
-                            "type": "array",
-                            "items": {
-                                "$ref": "#/definitions/internal_infra_inbound_http_handler.deviceResponse"
-                            }
+                            "$ref": "#/definitions/internal_infra_inbound_http_handler.devicesPageResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse"
                         }
                     },
                     "401": {
@@ -1282,12 +1327,9 @@ const docTemplate = `{
                     },
                     {
                         "apiKeyAuth": []
-                    },
-                    {
-                        "deviceToken": []
                     }
                 ],
-                "description": "Устройство подтверждает приём задачи (processing) и сообщает результат (sent/delivered и ошибки). Пользователь может отменить (canceled) только pending SMS.",
+                "description": "Пользователь отменяет (canceled) pending SMS, пока она не выдана устройству. Устройства шлют статусы пачкой в POST /sms/statuses.",
                 "consumes": [
                     "application/json"
                 ],
@@ -2072,7 +2114,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "list": {
-                    "description": "List — телефоны в порядке дашборда: больше очередь — выше, при равной очереди онлайн с\nменьшим зарядом — выше, офлайн — в конце.",
+                    "description": "List — первые page_size телефонов в порядке дашборда: больше очередь — выше, при равной\nочереди онлайн с меньшим зарядом — выше, офлайн — в конце.",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/internal_infra_inbound_http_handler.deviceResponse"
@@ -2110,6 +2152,26 @@ const docTemplate = `{
                             "$ref": "#/definitions/internal_infra_inbound_http_handler.passedStatsResponse"
                         }
                     ]
+                }
+            }
+        },
+        "internal_infra_inbound_http_handler.deviceCountsResponse": {
+            "type": "object",
+            "properties": {
+                "active": {
+                    "type": "integer"
+                },
+                "all": {
+                    "type": "integer"
+                },
+                "inactive": {
+                    "type": "integer"
+                },
+                "offline": {
+                    "type": "integer"
+                },
+                "online": {
+                    "type": "integer"
                 }
             }
         },
@@ -2211,6 +2273,27 @@ const docTemplate = `{
                 },
                 "total_queue": {
                     "type": "integer"
+                },
+                "unbind_strategy": {
+                    "description": "UnbindStrategy — стратегия отвязки аккаунта (reassign, cancel, hold): панель показывает\nHeld при hold или пока held_backlog \u003e 0.",
+                    "type": "string"
+                }
+            }
+        },
+        "internal_infra_inbound_http_handler.devicesPageResponse": {
+            "type": "object",
+            "properties": {
+                "counts": {
+                    "$ref": "#/definitions/internal_infra_inbound_http_handler.deviceCountsResponse"
+                },
+                "list": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_infra_inbound_http_handler.deviceResponse"
+                    }
+                },
+                "pagination": {
+                    "$ref": "#/definitions/internal_infra_inbound_http_handler.paginationResponse"
                 }
             }
         },
@@ -2583,12 +2666,6 @@ const docTemplate = `{
             "properties": {
                 "error": {
                     "type": "string"
-                },
-                "sim_id": {
-                    "type": "string"
-                },
-                "sim_slot": {
-                    "type": "integer"
                 },
                 "status": {
                     "type": "string"

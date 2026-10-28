@@ -194,7 +194,59 @@ func (r *DeviceRepo) FindAllByUserID(ctx context.Context, userID uuid.UUID) ([]*
 	if err != nil {
 		return nil, postgres.WrapUnavailable(err)
 	}
+	return r.withSims(ctx, rows)
+}
 
+// FindPage — страница таблицы «Устройства» (ListDevicesPage).
+func (r *DeviceRepo) FindPage(ctx context.Context, userID uuid.UUID, status, search string, limit, offset int32) ([]*entity.Device, error) {
+	rows, err := r.q.ListDevicesPage(ctx, sqlcdb.ListDevicesPageParams{
+		UserID:     uuid.NullUUID{UUID: userID, Valid: true},
+		Status:     status,
+		Search:     search,
+		PageSize:   limit,
+		PageOffset: offset,
+	})
+	if err != nil {
+		return nil, postgres.WrapUnavailable(err)
+	}
+	list := make([]sqlcdb.FindAllDevicesByUserIDRow, len(rows))
+	for i, row := range rows {
+		list[i] = sqlcdb.FindAllDevicesByUserIDRow(row)
+	}
+	return r.withSims(ctx, list)
+}
+
+// CountByStatus — счётчики вкладок таблицы «Устройства» с тем же поиском, что у FindPage.
+func (r *DeviceRepo) CountByStatus(ctx context.Context, userID uuid.UUID, search string) (entity.DeviceCounts, error) {
+	row, err := r.q.CountDevicesByStatus(ctx, sqlcdb.CountDevicesByStatusParams{
+		UserID: uuid.NullUUID{UUID: userID, Valid: true},
+		Search: search,
+	})
+	if err != nil {
+		return entity.DeviceCounts{}, postgres.WrapUnavailable(err)
+	}
+	return entity.DeviceCounts{All: row.AllCount, Online: row.Online, Offline: row.Offline, Active: row.Active, Inactive: row.Inactive}, nil
+}
+
+// FindForDashboard — первые limit телефонов в порядке дашборда (ListDashboardDevices).
+func (r *DeviceRepo) FindForDashboard(ctx context.Context, userID uuid.UUID, limit int32) ([]*entity.Device, error) {
+	rows, err := r.q.ListDashboardDevices(ctx, sqlcdb.ListDashboardDevicesParams{
+		UserID:   uuid.NullUUID{UUID: userID, Valid: true},
+		PageSize: limit,
+	})
+	if err != nil {
+		return nil, postgres.WrapUnavailable(err)
+	}
+	list := make([]sqlcdb.FindAllDevicesByUserIDRow, len(rows))
+	for i, row := range rows {
+		list[i] = sqlcdb.FindAllDevicesByUserIDRow(row)
+	}
+	return r.withSims(ctx, list)
+}
+
+// withSims маппит строки списка устройств и добирает SIM всех этих устройств одним
+// батч-запросом (см. simListByDeviceIDs).
+func (r *DeviceRepo) withSims(ctx context.Context, rows []sqlcdb.FindAllDevicesByUserIDRow) ([]*entity.Device, error) {
 	deviceIDs := make([]uuid.UUID, len(rows))
 	for i, row := range rows {
 		deviceIDs[i] = row.ID

@@ -6,6 +6,7 @@ import (
 	"github.com/PavelShe11/SmsGateway/backend/utils/logger"
 	"net/http"
 	"net/url"
+	"strconv"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
@@ -18,6 +19,7 @@ import (
 
 type DeviceServiceInterface interface {
 	ListDevices(ctx context.Context, userID uuid.UUID) ([]*entity.Device, error)
+	ListDevicesPage(ctx context.Context, userID uuid.UUID, status, search string, page, pageSize int32) (service.DevicePage, error)
 	GetByID(ctx context.Context, id, userID uuid.UUID) (*entity.Device, error)
 	// EditDevice возвращает признак того, что изменение требует прохода диспетчеризации
 	// (триггеры 4 и 5, §5) — решение принимает сервис, хендлер только исполняет.
@@ -240,17 +242,40 @@ func (h *DevicesHandler) GetConnectLinkStatus(c *gin.Context) {
 	c.JSON(http.StatusOK, resp)
 }
 
+type deviceCountsResponse struct {
+	All      int32 `json:"all"`
+	Online   int32 `json:"online"`
+	Offline  int32 `json:"offline"`
+	Active   int32 `json:"active"`
+	Inactive int32 `json:"inactive"`
+}
+
+// devicesPageResponse — страница таблицы устройств панели.
+type devicesPageResponse struct {
+	List       []deviceResponse     `json:"list"`
+	Pagination paginationResponse   `json:"pagination"`
+	Counts     deviceCountsResponse `json:"counts"`
+}
+
+var deviceTabs = map[string]bool{"all": true, "online": true, "offline": true, "active": true, "inactive": true}
+
 // GetAllDevices godoc
 //
-//	@Summary	Список устройств
-//	@Tags		devices
-//	@Produce	json
-//	@Success	200	{array}		deviceResponse
-//	@Failure	401	{object}	common.ErrorResponse
-//	@Failure	500	{object}	common.ErrorResponse
-//	@Security	sessionAuth
-//	@Security	apiKeyAuth
-//	@Router		/devices [get]
+//	@Summary		Список устройств
+//	@Description	Без page_size — все устройства массивом deviceResponse, как раньше. С page_size — объект: страница (online сверху, внутри новые выше) и counts — счётчики вкладок с тем же поиском.
+//	@Tags			devices
+//	@Produce		json
+//	@Param			page		query		int		false	"Номер страницы с 1, только вместе с page_size"
+//	@Param			page_size	query		int		false	"Размер страницы, 1–100"
+//	@Param			status		query		string	false	"Вкладка: all, online, offline, active, inactive"
+//	@Param			search		query		string	false	"Подстрока имени или short id"
+//	@Success		200			{object}	devicesPageResponse	"с page_size; без него — массив deviceResponse"
+//	@Failure		400			{object}	common.ErrorResponse
+//	@Failure		401			{object}	common.ErrorResponse
+//	@Failure		500			{object}	common.ErrorResponse
+//	@Security		sessionAuth
+//	@Security		apiKeyAuth
+//	@Router			/devices [get]
 func (h *DevicesHandler) GetAllDevices(c *gin.Context) {
 	userIDVal, ok := c.Get("user_id")
 	if !ok {
@@ -258,6 +283,11 @@ func (h *DevicesHandler) GetAllDevices(c *gin.Context) {
 		return
 	}
 	userID := userIDVal.(uuid.UUID)
+
+	if c.Query("page_size") != "" {
+		h.devicesPage(c, userID)
+		return
+	}
 
 	devices, err := h.svc.ListDevices(c.Request.Context(), userID)
 	if err != nil {
@@ -271,6 +301,35 @@ func (h *DevicesHandler) GetAllDevices(c *gin.Context) {
 		resp = append(resp, deviceToResponse(d))
 	}
 	c.JSON(http.StatusOK, resp)
+}
+
+// devicesPage — ветка GetAllDevices с page_size: страница таблицы панели.
+func (h *DevicesHandler) devicesPage(c *gin.Context, userID uuid.UUID) {
+	page, errPage := strconv.Atoi(c.DefaultQuery("page", "1"))
+	pageSize, errSize := strconv.Atoi(c.Query("page_size"))
+	status := c.DefaultQuery("status", "all")
+	if errPage != nil || errSize != nil || page < 1 || pageSize < 1 || pageSize > 100 || !deviceTabs[status] {
+		common.RespondInvalidRequest(c, "page >= 1, page_size 1..100, status: all|online|offline|active|inactive")
+		return
+	}
+
+	res, err := h.svc.ListDevicesPage(c.Request.Context(), userID, status, c.Query("search"), int32(page), int32(pageSize))
+	if err != nil {
+		logger.Ctx(c.Request.Context(), h.log).Error("list devices page failed", zap.Error(err))
+		common.RespondUnexpectedError(c, err)
+		return
+	}
+
+	list := make([]deviceResponse, 0, len(res.Devices))
+	for _, d := range res.Devices {
+		list = append(list, deviceToResponse(d))
+	}
+	ct := res.Counts
+	c.JSON(http.StatusOK, devicesPageResponse{
+		List:       list,
+		Pagination: paginationResponse{Page: int32(page), PageSize: int32(pageSize)},
+		Counts:     deviceCountsResponse{All: ct.All, Online: ct.Online, Offline: ct.Offline, Active: ct.Active, Inactive: ct.Inactive},
+	})
 }
 
 // GetDevice godoc

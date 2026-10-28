@@ -5,7 +5,7 @@
 
       <!-- Desktop sidebar -->
       <div class="az-sidebar-desktop" style="display:flex">
-        <AppSidebar :counts="sidebarCounts" @open-settings="settingsOpen = true"/>
+        <AppSidebar @open-settings="settingsOpen = true"/>
       </div>
 
       <!-- Mobile drawer -->
@@ -15,7 +15,7 @@
         transform: drawerOpen ? 'translateX(0)' : 'translateX(-220px)',
         transition:'transform 0.28s cubic-bezier(0.4,0,0.2,1)',
       }">
-        <AppSidebar :counts="sidebarCounts" @open-settings="onSettingsFromDrawer"/>
+        <AppSidebar @open-settings="onSettingsFromDrawer"/>
       </div>
 
       <!-- Content wrapper (panel + statusbar) -->
@@ -77,12 +77,10 @@
         <div class="az-statusbar" style="height:26px;flex-shrink:0;background:var(--bg-base);border-top:1px solid var(--border-sub);display:flex;align-items:center;gap:16px;padding:0 14px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--fg-muted)">
           <span style="display:inline-flex;align-items:center;gap:5px">
             <span style="width:6px;height:6px;border-radius:50%;background:var(--sem-success)"/>
-            {{ stats.online }}/{{ stats.total }} online
+            {{ summary.online }}/{{ summary.total }} online
           </span>
           <span style="color:var(--fg-disabled)">·</span>
-          <span>{{ stats.queue }} in queue</span>
-          <span style="color:var(--fg-disabled)">·</span>
-          <span>avg {{ stats.avg }}</span>
+          <span>{{ summary.total_queue }} in queue</span>
           <span style="flex:1"/>
           <span>v1.0.0</span>
         </div>
@@ -98,18 +96,23 @@
 import { ref, computed, onMounted, onBeforeUnmount, watch, provide, readonly } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useDevicesStore } from '../../stores/devices'
+import { useStatsStore } from '../../stores/stats'
 import AppSidebar from './AppSidebar.vue'
 import AppIcon from '../ui/AppIcon.vue'
 import HkButton from '../hotkeys/HkButton.vue'
 import KeyHint from '../hotkeys/KeyHint.vue'
 import { useHotkey } from '../../composables/hotkeys'
-import { useServerEvents } from '../../composables/useServerEvents'
+import { useChangeTracking, useScreenData } from '../../composables/useScreenData'
 import ToastHost from '../ui/ToastHost.vue'
 import SettingsModal from '../ui/SettingsModal.vue'
 
 const route = useRoute()
 const router = useRouter()
 const devicesStore = useDevicesStore()
+const statsStore = useStatsStore()
+// До экранов: setup оболочки идёт раньше setup экранов, и на одно событие изменение
+// отмечается раньше, чем экран успеет перечитаться (см. useScreenData).
+useChangeTracking()
 const settingsOpen = ref(false)
 const drawerOpen = ref(false)
 
@@ -144,7 +147,7 @@ const topbar = computed(() => {
   const name = route.name
   if (name === 'device-detail') {
     const id = route.params.id
-    const dev = devicesStore.devices.find(d => d.device_id === id)
+    const dev = devicesStore.details[id]
     return {
       italic: 'устройства',
       title: dev?.name || '...',
@@ -155,29 +158,21 @@ const topbar = computed(() => {
   return ROUTE_META[name] || { italic: '', title: '' }
 })
 
-const stats = computed(() => {
-  const online = devicesStore.devices.filter(d => d.is_online).length
-  const total = devicesStore.devices.length
-  const queue = devicesStore.devices.reduce((s, d) => s + (d.queue ?? 0), 0)
-  return { online, total, queue, avg: '—' }
+// Сводка статус-бара. На дашборде она приходит с его запросом устройств, вне дашборда —
+// отдельным запросом без списка.
+useScreenData({
+  key: 'statusbar',
+  kinds: ['device', 'sms'],
+  active: () => route.name !== 'dashboard',
+  hasData: () => statsStore.summary != null,
+  load: () => statsStore.fetchSummary(),
 })
-
-const sidebarCounts = computed(() => ({
-  online: stats.value.online,
-  queue:  stats.value.queue,
-}))
-
-// Бейджи сайдбара (online, очередь) считаются из стора устройств, поэтому он обновляется
-// здесь, на любом экране: очередь меняют и события sms (отправка, отмена, доставка).
-const { on } = useServerEvents()
-let offEvents = []
+const summary = computed(() => statsStore.summary ?? { online: 0, total: 0, total_queue: 0 })
 
 onMounted(() => {
-  if (!devicesStore.devices.length) devicesStore.fetchDevices()
-  offEvents = [on('device', () => devicesStore.fetchDevices()), on('sms', () => devicesStore.fetchDevices())]
   resizeObs = new ResizeObserver(([e]) => { topbarW.value = e.contentRect.width })
   if (topbarEl.value) resizeObs.observe(topbarEl.value)
 })
 
-onBeforeUnmount(() => { resizeObs?.disconnect(); offEvents.forEach(off => off()) })
+onBeforeUnmount(() => { resizeObs?.disconnect() })
 </script>

@@ -91,9 +91,9 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed } from 'vue'
 import { useWebhooksStore, WEBHOOK_LIMIT, WEBHOOK_EVENTS } from '../stores/webhooks'
-import { useServerEvents } from '../composables/useServerEvents'
+import { useScreenData } from '../composables/useScreenData'
 import BaseButton from '../components/ui/BaseButton.vue'
 import AppIcon from '../components/ui/AppIcon.vue'
 import EmptyState from '../components/ui/EmptyState.vue'
@@ -169,12 +169,10 @@ async function refresh() {
   emitToast(store.error ? { text: 'Не удалось обновить список', kind: 'error' } : { text: 'Список обновлён' })
 }
 
-const { on } = useServerEvents()
-let offEvents = null
-
-onMounted(() => {
-  store.fetchHooks()
-  offEvents = on('webhook', () => store.fetchHooks())
+useScreenData({
+  key: 'webhooks',
+  kinds: ['webhook'],
+  hasData: () => store.hooks.length > 0,
+  load: async () => { await store.fetchHooks(); return !store.error },
 })
-onUnmounted(() => offEvents?.())
 </script>

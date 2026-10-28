@@ -4,6 +4,10 @@ import client from './client'
 export const getDevices = () =>
   client.get('/devices').then(r => r.data)
 
+/** GET /devices?page&page_size&status&search — страница таблицы устройств и счётчики вкладок */
+export const getDevicesPage = (params, signal) =>
+  client.get('/devices', { params, signal }).then(r => r.data)
+
 /** GET /devices/{device_id} — информация об устройстве */
 export const getDevice = (device_id) =>
   client.get(`/devices/${device_id}`).then(r => r.data)

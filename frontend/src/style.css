@@ -147,6 +147,12 @@ table { border-collapse: collapse; width: 100%; position: relative; } /* отн�
 .az-row-leave-active { position: absolute; left: 0; width: 100%; display: table; table-layout: fixed; pointer-events: none; transition: opacity 120ms ease-out, transform 120ms ease-out; }
 /* Влево, не вправо: сдвиг за правый край дал бы контейнеру с overflow-x горизонтальный скролл, а он меняет clientHeight и сбивает useFitRows. */
 .az-row-leave-to { opacity: 0; transform: translateX(-8px); }
+
+/* Плитка дашборда, которая появляется и уходит по данным (Held): проявляется на месте,
+   соседи сдвигаются. Уходящую pinTile (DashboardView) выводит из сетки на прежнем месте. */
+.az-tile-enter-active, .az-tile-leave-active { transition: opacity 200ms ease, transform 200ms ease; }
+.az-tile-enter-from, .az-tile-leave-to { opacity: 0; transform: scale(0.96); }
+.az-tile-move { transition: transform 260ms cubic-bezier(.2, .7, .3, 1); }
 /* Строки под уходящей ждут, пока та погаснет; новые в хвосте — пока сомкнётся щель.
    Сами уходящие не ждут: move-класс на них тоже есть, и вторая из двух гасла бы на 80мс позже первой. */
 .az-row-leave-active ~ .az-row-move:not(.az-row-leave-active) { transition-delay: 80ms; }

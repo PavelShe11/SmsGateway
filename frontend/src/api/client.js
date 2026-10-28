@@ -29,6 +29,11 @@ export const serverUnreachable = ref(false)
 
 export const isUnreachable = (e) => !e.response || [502, 503, 504].includes(e.response.status)
 
+// onUnauthorized — что делать, когда сервер ответил 401 вне входа: сессия истекла или отозвана.
+// Регистрирует main.js: стор и роутер сюда не импортируются, иначе получился бы цикл импортов.
+let unauthorized = () => {}
+export function onUnauthorized(fn) { unauthorized = fn }
+
 client.interceptors.response.use(
   (r) => {
     serverUnreachable.value = false
@@ -38,6 +43,8 @@ client.interceptors.response.use(
     // Отменённый запрос — не сбой сервера (его отменяет сама панель, см. stores/sms.js).
     if (axios.isCancel(e)) return Promise.reject(e)
     serverUnreachable.value = isUnreachable(e)
+    // На /auth/* 401 — ответ на неверный код или уже закрытую сессию, а не её истечение.
+    if (e.response?.status === 401 && !e.config?.url?.startsWith('/auth/')) unauthorized()
     return Promise.reject(e)
   },
 )

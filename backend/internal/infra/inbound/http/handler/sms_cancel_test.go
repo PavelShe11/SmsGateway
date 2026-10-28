@@ -47,3 +47,26 @@ func TestPatchSms_HandedCancelReturns409(t *testing.T) {
 		t.Fatalf("expected 409, got %d: %s", rec.Code, rec.Body)
 	}
 }
+
+// Устройства шлют статусы пачкой в POST /sms/statuses: PATCH /sms/:id без user_id — 401,
+// даже если в контексте сессия устройства.
+func TestPatchSms_DeviceSessionIsUnauthorized(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := NewSmsHandler(&fakeSmsService{}, nil, zap.NewNop())
+
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	smsID := uuid.New().String()
+	c.Request = httptest.NewRequest(http.MethodPatch, "/sms/"+smsID, strings.NewReader(`{"status":"sent"}`))
+	c.Request.Header.Set("Content-Type", "application/json")
+	c.Params = gin.Params{{Key: "sms_id", Value: smsID}}
+	c.Set("device_session", &entity.DeviceSession{UserID: uuid.New()})
+	c.Set("device", &entity.Device{ID: uuid.New()})
+
+	h.UpdateStatus(c)
+	c.Writer.WriteHeaderNow()
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401, got %d: %s", rec.Code, rec.Body)
+	}
+}

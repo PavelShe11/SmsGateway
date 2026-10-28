@@ -427,20 +427,39 @@ WHERE user_id = sqlc.arg(user_id)
 -- свой жизненный цикл, не связанный с исходящим.
 -- Порядок колонок совпадает с полями service.OutgoingCounters: репозиторий конвертирует
 -- строку в него напрямую.
+-- name: GetOutgoingSmsStats :one
 SELECT
-  COUNT(*) FILTER (WHERE status = 'pending')    AS pending_now,
-  COUNT(*) FILTER (WHERE status = 'processing') AS processing_now,
-  COUNT(*) FILTER (WHERE status = 'sent')       AS sent_now,
-  COUNT(*) FILTER (WHERE created_at    >= sqlc.arg(since)::timestamptz) AS pending_passed,
-  COUNT(*) FILTER (WHERE processing_at >= sqlc.arg(since)::timestamptz) AS processing_passed,
-  COUNT(*) FILTER (WHERE sent_at       >= sqlc.arg(since)::timestamptz) AS sent_passed,
-  COUNT(*) FILTER (WHERE status = 'canceled'       AND updated_at >= sqlc.arg(since)::timestamptz) AS canceled,
-  COUNT(*) FILTER (WHERE status = 'delivered'      AND updated_at >= sqlc.arg(since)::timestamptz) AS delivered,
-  COUNT(*) FILTER (WHERE status = 'send_error'     AND updated_at >= sqlc.arg(since)::timestamptz) AS send_error,
-  COUNT(*) FILTER (WHERE status = 'delivery_error' AND updated_at >= sqlc.arg(since)::timestamptz) AS delivery_error
-FROM sms
-WHERE user_id = sqlc.arg(user_id)
-  AND direction = 'outgoing';
+  cur.pending_now, cur.processing_now, snt.sent_now,
+  c.pending_passed, p.processing_passed, s.sent_passed,
+  u.canceled, u.delivered, u.send_error, u.delivery_error
+FROM
+  (SELECT COUNT(*) FILTER (WHERE status = 'pending')    AS pending_now,
+          COUNT(*) FILTER (WHERE status = 'processing') AS processing_now
+     FROM sms
+    WHERE user_id = sqlc.arg(user_id)::uuid AND direction = 'outgoing'
+      AND status IN ('pending', 'processing')) cur,
+  (SELECT COUNT(*) AS sent_now
+     FROM sms
+    WHERE user_id = sqlc.arg(user_id)::uuid AND direction = 'outgoing' AND status = 'sent') snt,
+  (SELECT COUNT(*) AS pending_passed
+     FROM sms
+    WHERE user_id = sqlc.arg(user_id)::uuid AND direction = 'outgoing'
+      AND created_at >= sqlc.arg(since)::timestamptz) c,
+  (SELECT COUNT(*) AS processing_passed
+     FROM sms
+    WHERE user_id = sqlc.arg(user_id)::uuid AND direction = 'outgoing'
+      AND processing_at >= sqlc.arg(since)::timestamptz) p,
+  (SELECT COUNT(*) AS sent_passed
+     FROM sms
+    WHERE user_id = sqlc.arg(user_id)::uuid AND direction = 'outgoing'
+      AND sent_at >= sqlc.arg(since)::timestamptz) s,
+  (SELECT COUNT(*) FILTER (WHERE status = 'canceled')       AS canceled,
+          COUNT(*) FILTER (WHERE status = 'delivered')      AS delivered,
+          COUNT(*) FILTER (WHERE status = 'send_error')     AS send_error,
+          COUNT(*) FILTER (WHERE status = 'delivery_error') AS delivery_error
+     FROM sms
+    WHERE user_id = sqlc.arg(user_id)::uuid AND direction = 'outgoing'
+      AND updated_at >= sqlc.arg(since)::timestamptz) u;
 
 -- name: CreateIncomingSmsBatch :many
 -- :many + RETURNING *, а не :exec: вебхукам (Task 6) нужно по одному sms:received

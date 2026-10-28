@@ -1,6 +1,6 @@
 <template>
   <div ref="wrapEl" style="flex:1;min-height:220px;background:var(--bg-card);border:1px solid var(--border-sub);border-radius:10px;overflow:hidden">
-    <div v-if="devices.length" style="height:100%;display:flex;flex-direction:column">
+    <TransitionGroup v-if="devices.length" tag="div" name="az-dash-dev" move-class="az-row-move" style="height:100%;display:flex;flex-direction:column">
       <div v-for="(d, i) in visible" :key="d.device_id"
         @click="$router.push(`/devices/${d.device_id}`)"
         @mouseenter="hovered = d.device_id" @mouseleave="hovered = null"
@@ -28,21 +28,27 @@
           {{ d.is_online && d.battery != null ? `${d.battery}%` : '—' }}
         </span>
       </div>
-    </div>
+    </TransitionGroup>
     <EmptyState v-else text="// no devices bound" hint="Connect a device from the Devices tab."/>
   </div>
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import EmptyState from '../ui/EmptyState.vue'
 import { useFitRows } from '../../composables/useFitRows'
 
 const props = defineProps({ devices: { type: Array, required: true } })
 
+const emit = defineEmits(['fit'])
+
 const wrapEl = ref(null)
 const fit = useFitRows(wrapEl, { min: 52, max: 64 })
 const visible = computed(() => props.devices.slice(0, fit.count))
+
+// Сколько телефонов влезает: дашборд запрашивает ровно столько. Только при смене — скрытый
+// экземпляр (мобильная раскладка на десктопе и наоборот) не замеряется и молчит.
+watch(() => fit.count, n => emit('fit', n))
 
 const hovered = ref(null)
 

@@ -58,10 +58,6 @@
         <span v-if="isActive(item.path)" style="position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--accent)"/>
         <span style="position:relative;flex:1">{{ item.label }}</span>
         <KeyHint :id="item.hk" class="az-nav-kh" style="margin-right:2px"/>
-        <span
-          v-if="item.badge != null && item.badge > 0"
-          :style="{ fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px', color: item.badgeColor || 'var(--fg-muted)' }"
-        >{{ item.badge }}</span>
         <span style="position:relative;display:inline-flex">
           <AppIcon :name="item.icon" :size="14" :color="isActive(item.path) ? 'var(--accent)' : 'var(--fg-muted)'" :stroke="1.6"/>
         </span>
@@ -99,10 +95,6 @@ import KeyHint from '../hotkeys/KeyHint.vue'
 import { useHotkey, useEscLayer, hotkeyText } from '../../composables/hotkeys'
 import { emitToast } from '../../composables/useToast'
 
-const props = defineProps({
-  counts: { type: Object, default: () => ({}) },
-})
-
 const confirmLogout = ref(false)
 const route = useRoute()
 const router = useRouter()
@@ -119,13 +111,13 @@ function onOutsideClick(e) {
 onMounted(() => document.addEventListener('mousedown', onOutsideClick))
 onUnmounted(() => document.removeEventListener('mousedown', onOutsideClick))
 
-const navItems = computed(() => [
+const navItems = [
   { hk: 'nav.dashboard', path: '/dashboard', label: 'dashboard',  icon: 'grid' },
-  { hk: 'nav.sms', path: '/sms',       label: 'сообщения',  icon: 'sms',     badge: props.counts.queue },
-  { hk: 'nav.devices', path: '/devices',   label: 'устройства', icon: 'devices', badge: props.counts.online || null, badgeColor: 'var(--sem-success)' },
+  { hk: 'nav.sms', path: '/sms',       label: 'сообщения',  icon: 'sms' },
+  { hk: 'nav.devices', path: '/devices',   label: 'устройства', icon: 'devices' },
   { hk: 'nav.apikeys', path: '/api-keys',  label: 'api ключи',  icon: 'key' },
   { hk: 'nav.webhooks', path: '/webhooks',  label: 'вебхуки',    icon: 'webhook' },
-])
+]
 
 const emit = defineEmits(['open-settings'])
 

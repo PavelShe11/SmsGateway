@@ -92,8 +92,8 @@ definitions:
     properties:
       list:
         description: |-
-          List — телефоны в порядке дашборда: больше очередь — выше, при равной очереди онлайн с
-          меньшим зарядом — выше, офлайн — в конце.
+          List — первые page_size телефонов в порядке дашборда: больше очередь — выше, при равной
+          очереди онлайн с меньшим зарядом — выше, офлайн — в конце.
         items:
           $ref: '#/definitions/internal_infra_inbound_http_handler.deviceResponse'
         type: array
@@ -119,6 +119,19 @@ definitions:
         - $ref: '#/definitions/internal_infra_inbound_http_handler.passedStatsResponse'
         description: OutgoingPassed — сколько SMS вошло в нетерминальный статус за
           период.
+    type: object
+  internal_infra_inbound_http_handler.deviceCountsResponse:
+    properties:
+      active:
+        type: integer
+      all:
+        type: integer
+      inactive:
+        type: integer
+      offline:
+        type: integer
+      online:
+        type: integer
     type: object
   internal_infra_inbound_http_handler.deviceDefaultsPayload:
     properties:
@@ -188,6 +201,22 @@ definitions:
         type: integer
       total_queue:
         type: integer
+      unbind_strategy:
+        description: |-
+          UnbindStrategy — стратегия отвязки аккаунта (reassign, cancel, hold): панель показывает
+          Held при hold или пока held_backlog > 0.
+        type: string
+    type: object
+  internal_infra_inbound_http_handler.devicesPageResponse:
+    properties:
+      counts:
+        $ref: '#/definitions/internal_infra_inbound_http_handler.deviceCountsResponse'
+      list:
+        items:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.deviceResponse'
+        type: array
+      pagination:
+        $ref: '#/definitions/internal_infra_inbound_http_handler.paginationResponse'
     type: object
   internal_infra_inbound_http_handler.editDeviceRequest:
     properties:
@@ -432,10 +461,6 @@ definitions:
     properties:
       error:
         type: string
-      sim_id:
-        type: string
-      sim_slot:
-        type: integer
       status:
         type: string
     required:
@@ -834,8 +859,15 @@ paths:
       - dashboard
   /dashboard/devices:
     get:
-      description: 'Сводка устройств и телефоны: больше очередь — выше, при равной
-        очереди онлайн с меньшим зарядом — выше, офлайн — в конце.'
+      description: 'Сводка устройств и первые page_size телефонов: больше очередь
+        — выше, при равной очереди онлайн с меньшим зарядом — выше, офлайн — в конце.
+        page_size=0 — только сводка (статус-бар панели).'
+      parameters:
+      - default: 10
+        description: Сколько телефонов вернуть, 0–100
+        in: query
+        name: page_size
+        type: integer
       produces:
       - application/json
       responses:
@@ -843,6 +875,10 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/internal_infra_inbound_http_handler.dashboardDevicesResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
         "401":
           description: Unauthorized
           schema:
@@ -858,15 +894,37 @@ paths:
       - dashboard
   /devices:
     get:
+      description: 'Без page_size — все устройства массивом deviceResponse, как раньше.
+        С page_size — объект: страница (online сверху, внутри новые выше) и counts
+        — счётчики вкладок с тем же поиском.'
+      parameters:
+      - description: Номер страницы с 1, только вместе с page_size
+        in: query
+        name: page
+        type: integer
+      - description: Размер страницы, 1–100
+        in: query
+        name: page_size
+        type: integer
+      - description: 'Вкладка: all, online, offline, active, inactive'
+        in: query
+        name: status
+        type: string
+      - description: Подстрока имени или short id
+        in: query
+        name: search
+        type: string
       produces:
       - application/json
       responses:
         "200":
-          description: OK
+          description: с page_size; без него — массив deviceResponse
           schema:
-            items:
-              $ref: '#/definitions/internal_infra_inbound_http_handler.deviceResponse'
-            type: array
+            $ref: '#/definitions/internal_infra_inbound_http_handler.devicesPageResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
         "401":
           description: Unauthorized
           schema:
@@ -1198,9 +1256,8 @@ paths:
     patch:
       consumes:
       - application/json
-      description: Устройство подтверждает приём задачи (processing) и сообщает результат
-        (sent/delivered и ошибки). Пользователь может отменить (canceled) только pending
-        SMS.
+      description: Пользователь отменяет (canceled) pending SMS, пока она не выдана
+        устройству. Устройства шлют статусы пачкой в POST /sms/statuses.
       parameters:
       - description: UUID сообщения
         in: path
@@ -1237,7 +1294,6 @@ paths:
       security:
       - sessionAuth: []
       - apiKeyAuth: []
-      - deviceToken: []
       summary: Обновить статус SMS
       tags:
       - sms

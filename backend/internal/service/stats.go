@@ -1,13 +1,12 @@
 package service
 
 import (
-	"cmp"
 	"context"
-	"slices"
 	"time"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
 	"github.com/google/uuid"
+	"golang.org/x/sync/errgroup"
 )
 
 type StatsRepository interface {
@@ -18,7 +17,12 @@ type StatsRepository interface {
 type StatsDeviceRepository interface {
 	GetStatsSummary(ctx context.Context, userID uuid.UUID) (entity.DeviceStatsSummary, error)
 	GetMinBatteryDevice(ctx context.Context, userID uuid.UUID) (*entity.MinBatteryDevice, error)
-	FindAllByUserID(ctx context.Context, userID uuid.UUID) ([]*entity.Device, error)
+	FindForDashboard(ctx context.Context, userID uuid.UUID, limit int32) ([]*entity.Device, error)
+}
+
+// StatsUserRepository — стратегия отвязки: от неё зависит, показывать ли Held.
+type StatsUserRepository interface {
+	GetUnbindStrategy(ctx context.Context, userID uuid.UUID) (string, error)
 }
 
 type DeviceStats struct {
@@ -28,6 +32,9 @@ type DeviceStats struct {
 	TotalBacklog int32
 	HeldBacklog  int32
 	MinBattery   *entity.MinBatteryDevice
+	// UnbindStrategy — стратегия отвязки аккаунта. Плитка Held видна при hold или пока
+	// HeldBacklog > 0: SMS, застрявшие с прошлого hold, смена стратегии не отпускает.
+	UnbindStrategy string
 }
 
 // OutgoingCounters — плитки исходящих SMS дашборда. *Now — сколько SMS в статусе сейчас,
@@ -50,10 +57,11 @@ type OutgoingCounters struct {
 type StatsService struct {
 	smsRepo    StatsRepository
 	deviceRepo StatsDeviceRepository
+	userRepo   StatsUserRepository
 }
 
-func NewStatsService(smsRepo StatsRepository, deviceRepo StatsDeviceRepository) *StatsService {
-	return &StatsService{smsRepo: smsRepo, deviceRepo: deviceRepo}
+func NewStatsService(smsRepo StatsRepository, deviceRepo StatsDeviceRepository, userRepo StatsUserRepository) *StatsService {
+	return &StatsService{smsRepo: smsRepo, deviceRepo: deviceRepo, userRepo: userRepo}
 }
 
 // OutgoingCounters — плитки исходящих SMS дашборда за период (24h, 7d, 30d, all).
@@ -68,57 +76,87 @@ func (s *StatsService) IncomingCount(ctx context.Context, userID uuid.UUID, peri
 	return s.smsRepo.CountIncomingForPeriod(ctx, userID, periodStart(period))
 }
 
-// Devices — часть дашборда «Устройства»: сводка и телефоны в порядке dashboardOrder.
-func (s *StatsService) Devices(ctx context.Context, userID uuid.UUID) (DeviceStats, []*entity.Device, error) {
-	stats, err := s.deviceStats(ctx, userID)
-	if err != nil {
+// Devices — часть дашборда «Устройства»: сводка и первые limit телефонов в порядке дашборда
+// (см. ListDashboardDevices). limit = 0 — только сводка: её берёт статус-бар панели.
+func (s *StatsService) Devices(ctx context.Context, userID uuid.UUID, limit int32) (DeviceStats, []*entity.Device, error) {
+	g, ctx := errgroup.WithContext(ctx)
+	var stats DeviceStats
+	g.Go(func() error{
+		var err error
+		stats, err = s.deviceStats(ctx, userID)
+		if err != nil {
+			return err
+		}
+		return nil
+	})
+
+	var devices []*entity.Device
+	g.Go(func() error {
+		var err error
+		devices, err = s.deviceRepo.FindForDashboard(ctx, userID, limit)
+		if err != nil {
+			return err
+		}
+		return nil
+	})
+	
+	if err := g.Wait(); err != nil {
 		return DeviceStats{}, nil, err
 	}
-	devices, err := s.deviceRepo.FindAllByUserID(ctx, userID)
-	if err != nil {
-		return DeviceStats{}, nil, err
+
+	if limit == 0 {
+		return stats, nil, nil
 	}
-	slices.SortStableFunc(devices, dashboardOrder)
+
 	return stats, devices, nil
 }
 
 func (s *StatsService) deviceStats(ctx context.Context, userID uuid.UUID) (DeviceStats, error) {
-	summary, err := s.deviceRepo.GetStatsSummary(ctx, userID)
-	if err != nil {
-		return DeviceStats{}, err
-	}
-	minBattery, err := s.deviceRepo.GetMinBatteryDevice(ctx, userID)
-	if err != nil {
-		return DeviceStats{}, err
-	}
-	return DeviceStats{
-		Total:        summary.Total,
-		Online:       summary.Online,
-		TotalQueue:   summary.TotalQueue,
-		TotalBacklog: summary.TotalBacklog,
-		HeldBacklog:  summary.HeldBacklog,
-		MinBattery:   minBattery,
-	}, nil
-}
+	g, ctx := errgroup.WithContext(ctx)
 
-// dashboardOrder — порядок телефонов на дашборде: больше очередь — выше; при равной очереди
-// онлайн выше офлайна, а среди онлайн меньше заряд — выше (его скоро ставить на зарядку).
-// Офлайн по заряду не сравниваются: их заряд устарел, панель его не показывает. Равные
-// сохраняют порядок репозитория (created_at DESC) — строки не прыгают между запросами.
-func dashboardOrder(a, b *entity.Device) int {
-	if c := cmp.Compare(b.Queue, a.Queue); c != 0 {
-		return c
-	}
-	if a.IsOnline != b.IsOnline {
-		if a.IsOnline {
-			return -1
+	var summary entity.DeviceStatsSummary
+	g.Go(func() error {
+		var err error
+		summary, err = s.deviceRepo.GetStatsSummary(ctx, userID)
+		if err != nil {
+			return err
 		}
-		return 1
+		return nil
+	})
+
+	var minBattery *entity.MinBatteryDevice
+	g.Go(func() error {
+		var err error
+		minBattery, err = s.deviceRepo.GetMinBatteryDevice(ctx, userID)
+		if err != nil {
+			return err
+		}
+		return nil
+	})
+
+	var strategy string
+	g.Go(func() error {
+		var err error
+		strategy, err = s.userRepo.GetUnbindStrategy(ctx, userID)
+		if err != nil {
+			return err
+		}
+		return nil
+	})
+
+	if err := g.Wait(); err != nil {
+		return DeviceStats{}, err
 	}
-	if a.IsOnline {
-		return cmp.Compare(a.Battery, b.Battery)
-	}
-	return 0
+
+	return DeviceStats{
+		UnbindStrategy: strategy,
+		Total:          summary.Total,
+		Online:         summary.Online,
+		TotalQueue:     summary.TotalQueue,
+		TotalBacklog:   summary.TotalBacklog,
+		HeldBacklog:    summary.HeldBacklog,
+		MinBattery:     minBattery,
+	}, nil
 }
 
 // periodStart — начало периода. Для "all" — нулевое время (0001-01-01): запросы сравнивают

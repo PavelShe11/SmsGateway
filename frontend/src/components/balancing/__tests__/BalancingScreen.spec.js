@@ -24,7 +24,7 @@ const devicesFixture = [
 ]
 
 vi.mock('../../../stores/devices', () => ({
-  useDevicesStore: () => ({ devices: devicesFixture, updateDevice }),
+  useDevicesStore: () => ({ devices: devicesFixture, updateDevice, fetchDevices: vi.fn() }),
 }))
 vi.mock('../../../api/user', () => ({
   getUserSettings:        vi.fn(),

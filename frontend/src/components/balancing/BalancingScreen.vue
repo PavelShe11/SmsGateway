@@ -204,6 +204,8 @@ const noDevs     = computed(() => onlineDevs.value.length === 0)
 const singleDev  = computed(() => onlineDevs.value.length === 1)
 
 onMounted(async () => {
+  // Весам нужны все устройства, а полный список больше не грузится на каждом экране.
+  devicesStore.fetchDevices()
   try {
     const { data } = await getUserSettings()
     strategy.value = data.balancer_strategy

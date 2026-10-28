@@ -16,6 +16,61 @@ JOIN device_settings ds ON ds.device_id = d.id AND ds.user_id = d.user_id
 WHERE d.user_id = $1
 ORDER BY d.created_at DESC;
 
+-- name: ListDevicesPage :many
+-- Страница таблицы «Устройства»: online сверху, внутри — новые выше. Колонки и их порядок
+-- совпадают с FindAllDevicesByUserID: репозиторий приводит строку к её типу и маппит одной
+-- функцией. Поиск — подстрока имени или short id без учёта регистра; strpos, а не LIKE,
+-- чтобы % и _ из запроса не стали шаблоном.
+SELECT d.*,
+  ds.name, ds.is_active, ds.default_sim_id, ds.queue_capacity, ds.balancer_weight,
+  (SELECT COUNT(*) FROM sms s
+   WHERE s.assigned_device_id = d.id AND s.status IN ('pending', 'processing'))::int AS queue,
+  (SELECT COUNT(*) FROM sms s
+   WHERE s.requested_device_id = d.id AND s.assigned_device_id IS NULL AND s.status = 'pending')::int AS backlog
+FROM devices d
+JOIN device_settings ds ON ds.device_id = d.id AND ds.user_id = d.user_id
+WHERE d.user_id = sqlc.arg(user_id)
+  AND CASE sqlc.arg(status)::text
+        WHEN 'online'   THEN d.is_online
+        WHEN 'offline'  THEN NOT d.is_online
+        WHEN 'active'   THEN ds.is_active
+        WHEN 'inactive' THEN NOT ds.is_active
+        ELSE true
+      END
+  AND (sqlc.arg(search)::text = '' OR strpos(lower(ds.name || ' ' || d.short_id), lower(sqlc.arg(search)::text)) > 0)
+ORDER BY d.is_online DESC, d.created_at DESC
+LIMIT sqlc.arg(page_size)::int OFFSET sqlc.arg(page_offset)::int;
+
+-- name: CountDevicesByStatus :one
+-- Счётчики вкладок таблицы «Устройства» с тем же поиском, что у страницы.
+SELECT
+  COUNT(*)::int                                 AS all_count,
+  COUNT(*) FILTER (WHERE d.is_online)::int      AS online,
+  COUNT(*) FILTER (WHERE NOT d.is_online)::int  AS offline,
+  COUNT(*) FILTER (WHERE ds.is_active)::int     AS active,
+  COUNT(*) FILTER (WHERE NOT ds.is_active)::int AS inactive
+FROM devices d
+JOIN device_settings ds ON ds.device_id = d.id AND ds.user_id = d.user_id
+WHERE d.user_id = sqlc.arg(user_id)
+  AND (sqlc.arg(search)::text = '' OR strpos(lower(ds.name || ' ' || d.short_id), lower(sqlc.arg(search)::text)) > 0);
+
+-- name: ListDashboardDevices :many
+-- Телефоны дашборда: больше очередь — выше; при равной очереди online выше, а среди online
+-- меньше заряд — выше (его скоро ставить на зарядку). У offline заряд устарел и не
+-- сравнивается. Равные — новые выше, чтобы строки не прыгали между запросами.
+-- queue в ORDER BY — имя выходной колонки. Колонки — как у FindAllDevicesByUserID.
+SELECT d.*,
+  ds.name, ds.is_active, ds.default_sim_id, ds.queue_capacity, ds.balancer_weight,
+  (SELECT COUNT(*) FROM sms s
+   WHERE s.assigned_device_id = d.id AND s.status IN ('pending', 'processing'))::int AS queue,
+  (SELECT COUNT(*) FROM sms s
+   WHERE s.requested_device_id = d.id AND s.assigned_device_id IS NULL AND s.status = 'pending')::int AS backlog
+FROM devices d
+JOIN device_settings ds ON ds.device_id = d.id AND ds.user_id = d.user_id
+WHERE d.user_id = sqlc.arg(user_id)
+ORDER BY queue DESC, d.is_online DESC, CASE WHEN d.is_online THEN d.battery END ASC, d.created_at DESC
+LIMIT sqlc.arg(page_size)::int;
+
 -- name: FindDeviceByID :one
 SELECT d.*,
   ds.name, ds.is_active, ds.default_sim_id, ds.queue_capacity, ds.balancer_weight,
@@ -121,35 +176,31 @@ SET is_online = false, online_conn_id = NULL, online_instance_id = NULL
 WHERE id = $1 AND online_conn_id = $2;
 
 -- name: GetDeviceStatsSummary :one
+WITH dev AS (
+  SELECT id, is_online FROM devices WHERE user_id = $1::uuid
+)
 SELECT
-  COUNT(*)::int AS total,
-  COALESCE(SUM(CASE WHEN is_online THEN 1 ELSE 0 END), 0)::int AS online,
-  COALESCE(SUM((SELECT COUNT(*) FROM sms s
-                WHERE s.assigned_device_id = d.id
-                  AND s.status IN ('pending', 'processing'))), 0)::int AS total_queue,
-  COALESCE(SUM((SELECT COUNT(*) FROM sms s
-                WHERE s.requested_device_id = d.id AND s.assigned_device_id IS NULL
-                  AND s.status = 'pending')), 0)::int AS total_backlog,
-  -- Не через JOIN на devices d, как счётчики выше: якорь зависшей SMS (устройство или
-  -- SIM) либо не принадлежит ни одному устройству из d (в подвесе), либо принадлежит
-  -- устройству другого аккаунта ("ушла", см. docs/plans/2026-09-09-hold-strategy-anchors.md)
-  -- — в обоих случаях мимо total_queue и total_backlog выше, без этого поля SMS
-  -- осталась бы невидимой в сводке аккаунта. Считает оба якоря — requested_device_id
-  -- и requested_sim_id, симметрично Task 2.
-  (SELECT COUNT(*) FROM sms s
-   WHERE s.user_id = $1 AND s.direction = 'outgoing' AND s.status = 'pending'
-     AND (
-       (s.requested_device_id IS NOT NULL AND NOT EXISTS (
-           SELECT 1 FROM devices rd WHERE rd.id = s.requested_device_id AND rd.user_id = $1
-       ))
-       OR
-       (s.requested_sim_id IS NOT NULL AND NOT EXISTS (
-           SELECT 1 FROM sims rs JOIN devices rsd ON rsd.id = rs.device_id
-           WHERE rs.id = s.requested_sim_id AND rsd.user_id = $1
-       ))
-     ))::int AS held_backlog
-FROM devices d
-WHERE d.user_id = $1;
+  (SELECT count(*) FROM dev)::int AS total,
+  (SELECT count(*) FROM dev WHERE is_online)::int AS online,
+  (SELECT count(*)
+     FROM sms s
+     JOIN dev ON dev.id = s.assigned_device_id
+    WHERE s.status IN ('pending', 'processing'))::int AS total_queue,
+  (SELECT count(*)
+     FROM sms s
+     JOIN dev ON dev.id = s.requested_device_id
+    WHERE s.assigned_device_id IS NULL
+      AND s.status = 'pending')::int AS total_backlog,
+  (SELECT count(*)
+     FROM sms s
+     LEFT JOIN devices rd  ON rd.id  = s.requested_device_id AND rd.user_id = $1::uuid
+     LEFT JOIN sims rs     ON rs.id  = s.requested_sim_id
+     LEFT JOIN devices rsd ON rsd.id = rs.device_id AND rsd.user_id = $1::uuid
+    WHERE s.user_id = $1::uuid
+      AND s.direction = 'outgoing'
+      AND s.status = 'pending'
+      AND ((s.requested_device_id IS NOT NULL AND rd.id  IS NULL)
+        OR (s.requested_sim_id    IS NOT NULL AND rsd.id IS NULL)))::int AS held_backlog;
 
 -- name: GetMinBatteryDevice :one
 SELECT d.id, ds.name, d.battery::int AS battery FROM devices d

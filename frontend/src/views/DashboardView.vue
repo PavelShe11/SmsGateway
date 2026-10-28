@@ -18,6 +18,7 @@
           :label="s.label"
           :value="s.value"
           :delta="s.delta"
+          :delta-muted="s.deltaMuted"
           :icon="s.icon"
           :loading="stats.outgoingSkeleton"
         />
@@ -37,12 +38,13 @@
         </div>
       </DashGroup>
       <DashGroup icon="smartphone" :tint="JB.semSuccess" title="Устройства" meta="сводка">
-        <div class="az-grid-4" style="flex:1">
-          <KpiTile label="Online" :value="`${devicesOnline} / ${devicesTotal}`" icon="smartphone" :sub="`${devicesTotal - devicesOnline} offline`"/>
-          <KpiTile label="Total queue" :value="totalQueue" icon="zap" :sub="`across ${devicesWithQueue} devices`"/>
-          <KpiTile label="Held" :value="heldBacklog" icon="clock" sub="ждут возврата якоря"/>
-          <KpiTile label="Min battery" :value="minBatteryDisplay" icon="battery" :sub="minBatteryDevice"/>
-        </div>
+        <!-- Held — при стратегии hold или пока есть SMS, застрявшие с прошлого hold -->
+        <TransitionGroup tag="div" name="az-tile" move-class="az-tile-move" :class="showHeld ? 'az-grid-4' : 'az-grid-3'" style="flex:1;position:relative" @before-leave="pinTile">
+          <KpiTile key="online" label="Online" :value="`${devicesOnline} / ${devicesTotal}`" icon="smartphone" :sub="`${devicesTotal - devicesOnline} offline`"/>
+          <KpiTile key="queue" label="Total queue" :value="totalQueue" icon="zap" :sub="`across ${devicesWithQueue} devices`"/>
+          <KpiTile v-if="showHeld" key="held" label="Held" :value="heldBacklog" icon="clock" sub="ждут возврата якоря"/>
+          <KpiTile key="battery" label="Min battery" :value="minBatteryDisplay" icon="battery" :sub="minBatteryDevice"/>
+        </TransitionGroup>
       </DashGroup>
     </div>
 
@@ -61,7 +63,7 @@
       <div style="display:flex;flex-direction:column;min-height:0">
         <!-- высота как у заголовка Recent SMS: кнопка 26px + отступ 8px -->
         <SectionHead style="min-height:34px">Устройства</SectionHead>
-        <DashboardDeviceList :devices="deviceList"/>
+        <DashboardDeviceList :devices="deviceList" @fit="onDevicesFit"/>
       </div>
     </div>
 
@@ -70,7 +72,7 @@
       <TabStrip v-model="mobileTab" :tabs="mobileTabs"/>
       <div style="display:flex;flex-direction:column;min-height:320px;margin-top:8px;flex:1">
         <DashboardRecentSms v-if="mobileTab === 'sms'" :recent-sms="recentSms"/>
-        <DashboardDeviceList v-else :devices="deviceList"/>
+        <DashboardDeviceList v-else :devices="deviceList" @fit="onDevicesFit"/>
       </div>
     </div>
 
@@ -78,10 +80,10 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed } from 'vue'
 import { useStatsStore } from '../stores/stats'
 import { useSmsStore } from '../stores/sms'
-import { useServerEvents } from '../composables/useServerEvents'
+import { useScreenData } from '../composables/useScreenData'
 import { STATUS_META, JB } from '../tokens'
 import KeyHint from '../components/hotkeys/KeyHint.vue'
 import { hotkeyTitle } from '../composables/hotkeys'
@@ -96,8 +98,6 @@ import DashboardDeviceList from '../components/dashboard/DashboardDeviceList.vue
 
 const stats = useStatsStore()
 const smsStore = useSmsStore()
-const { on } = useServerEvents()
-let unsubscribe = []
 
 const mobileTab = ref('sms')
 const mobileTabs = [
@@ -125,18 +125,24 @@ const statusKpis = computed(() => {
     id,
     label: STATUS_META[id].label,
     value: (o[id] ?? 0).toLocaleString(),
-    delta: TERMINAL.has(id) || !passed[id] ? null : `+${passed[id].toLocaleString()}`,
+    delta: TERMINAL.has(id) ? null : `+${(passed[id] ?? 0).toLocaleString()}`,
+    deltaMuted: !passed[id],
     icon: STATUS_META[id].icon,
   }))
 })
 
 const incomingCount = computed(() => stats.incoming?.incoming ?? 0)
-const deviceSummary = computed(() => stats.devices?.summary || {})
+const deviceSummary = computed(() => stats.summary || {})
 const deviceList = computed(() => stats.devices?.list || [])
 const devicesOnline = computed(() => deviceSummary.value.online ?? 0)
 const devicesTotal = computed(() => deviceSummary.value.total ?? 0)
 const totalQueue = computed(() => deviceSummary.value.total_queue ?? 0)
 const heldBacklog = computed(() => deviceSummary.value.held_backlog ?? 0)
+const showHeld = computed(() => deviceSummary.value.unbind_strategy === 'hold' || heldBacklog.value > 0)
+// Уходящая плитка выводится из сетки и гаснет на прежнем месте, соседи сдвигаются (move).
+function pinTile(el) {
+  Object.assign(el.style, { position: 'absolute', left: el.offsetLeft + 'px', top: el.offsetTop + 'px', width: el.offsetWidth + 'px' })
+}
 const devicesWithQueue = computed(() => deviceList.value.filter(d => d.queue > 0).length)
 
 const minBattery = computed(() => deviceSummary.value.min_battery)
@@ -144,26 +150,25 @@ const minBatteryDisplay = computed(() => minBattery.value ? `${minBattery.value.
 const minBatteryDevice = computed(() => minBattery.value?.name || '')
 const recentSms = computed(() => smsStore.recentList)
 
-onMounted(() => {
-  // Части грузятся и обновляются независимо, каждая по своим событиям: исходящие и входящие
-  // (отдельные запросы) — по sms и смене периода в setPeriod, последние SMS — по sms,
-  // устройства — по device и sms (очередь телефона меняют SMS).
-  stats.fetchOutgoing()
-  stats.fetchIncoming()
-  smsStore.fetchRecent()
+// Части грузятся и обновляются независимо: исходящие, входящие и последние SMS — по sms
+// (и смене периода в setPeriod), устройства — по device и sms (очередь телефона меняют SMS).
+useScreenData({
+  key: 'dashboard',
+  kinds: ['sms'],
+  hasData: () => stats.outgoing != null,
+  load: () => Promise.all([stats.fetchOutgoing(), stats.fetchIncoming(), smsStore.fetchRecent()]),
+})
+useScreenData({
+  key: 'dashboard:devices',
+  kinds: ['device', 'sms'],
+  hasData: () => stats.devices != null,
+  load: () => stats.fetchDevices(),
+})
+
+// Список устройств сообщает, сколько строк влезает: запрашиваем ровно столько.
+function onDevicesFit(n) {
+  if (n === stats.devicesLimit) return
+  stats.devicesLimit = n
   stats.fetchDevices()
-
-  unsubscribe.push(
-    on('sms', () => stats.fetchOutgoing()),
-    on('sms', () => stats.fetchIncoming()),
-    on('sms', () => smsStore.fetchRecent()),
-    on('sms', () => stats.fetchDevices()),
-    on('device', () => stats.fetchDevices()),
-  )
-})
-
-onUnmounted(() => {
-  unsubscribe.forEach(off => off())
-  unsubscribe = []
-})
+}
 </script>

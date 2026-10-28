@@ -116,9 +116,9 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed } from 'vue'
 import { useApiKeysStore } from '../stores/apiKeys'
-import { useServerEvents } from '../composables/useServerEvents'
+import { useScreenData } from '../composables/useScreenData'
 import BaseButton from '../components/ui/BaseButton.vue'
 import BaseInput from '../components/ui/BaseInput.vue'
 import BaseCheckbox from '../components/ui/BaseCheckbox.vue'
@@ -241,12 +241,10 @@ async function refresh() {
   emitToast(store.error ? { text: 'Не удалось обновить список', kind: 'error' } : { text: 'Список обновлён' })
 }
 
-const { on } = useServerEvents()
-let offEvents = null
-
-onMounted(() => {
-  store.fetchKeys()
-  offEvents = on('api_key', () => store.fetchKeys())
+useScreenData({
+  key: 'api_keys',
+  kinds: ['api_key'],
+  hasData: () => store.keys.length > 0,
+  load: async () => { await store.fetchKeys(); return !store.error },
 })
-onUnmounted(() => offEvents?.())
 </script>

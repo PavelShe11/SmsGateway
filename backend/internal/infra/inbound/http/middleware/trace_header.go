@@ -3,6 +3,7 @@ package middleware
 import (
 	"bytes"
 	"encoding/json"
+	"net/http"
 
 	"github.com/gin-gonic/gin"
 	"go.opentelemetry.io/otel/attribute"
@@ -18,6 +19,10 @@ type errCapture struct {
 	gin.ResponseWriter
 	buf bytes.Buffer
 }
+
+// Unwrap нужен http.ResponseController: без него SetWriteDeadline/SetReadDeadline на запросе
+// за этим middleware возвращают ErrNotSupported, и SSE-поток режет WriteTimeout сервера.
+func (w *errCapture) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 func (w *errCapture) Write(b []byte) (int, error) {
 	if w.Status() >= 400 && w.buf.Len() < errBodyLimit {

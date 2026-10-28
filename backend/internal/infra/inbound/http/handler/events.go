@@ -63,10 +63,14 @@ func (h *EventsHandler) Stream(c *gin.Context) {
 	c.Header("X-Accel-Buffering", "no")
 
 	rc := http.NewResponseController(c.Writer)
-	// Снимаем WriteTimeout сервера только для этого соединения: стрим живёт
-	// минутами, а общий лимит записи обрывал бы его по расписанию.
+	// Снимаем WriteTimeout и ReadTimeout сервера только для этого соединения: стрим живёт
+	// минутами. Дедлайн чтения тоже рвёт поток: net/http фоном читает соединение, чтобы
+	// заметить уход клиента, и по истечении ReadTimeout отменяет контекст запроса.
 	if err := rc.SetWriteDeadline(time.Time{}); err != nil {
 		logger.Ctx(c.Request.Context(), h.log).Warn("cannot clear write deadline for sse", zap.Error(err))
+	}
+	if err := rc.SetReadDeadline(time.Time{}); err != nil {
+		logger.Ctx(c.Request.Context(), h.log).Warn("cannot clear read deadline for sse", zap.Error(err))
 	}
 
 	ch, cancel := h.bus.Subscribe(userID)

@@ -13,7 +13,7 @@ vi.mock('../../api/devices', () => ({
   reconnectDevice: vi.fn(),
 }))
 vi.mock('../../stores/devices', () => ({
-  useDevicesStore: () => ({ devices: [], updateDevice: vi.fn(), syncDevice: vi.fn(), removeDevice: vi.fn() }),
+  useDevicesStore: () => ({ devices: [], details: {}, updateDevice: vi.fn(), removeDevice: vi.fn(), fetchDevices: vi.fn() }),
 }))
 vi.mock('../../stores/sms', () => ({
   useSmsStore: () => ({ recentList: [], fetchRecent: vi.fn() }),

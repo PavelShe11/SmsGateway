@@ -17,6 +17,8 @@ import (
 
 type DeviceRepository interface {
 	FindAllByUserID(ctx context.Context, userID uuid.UUID) ([]*entity.Device, error)
+	FindPage(ctx context.Context, userID uuid.UUID, status, search string, limit, offset int32) ([]*entity.Device, error)
+	CountByStatus(ctx context.Context, userID uuid.UUID, search string) (entity.DeviceCounts, error)
 	FindByID(ctx context.Context, id, userID uuid.UUID) (*entity.Device, error)
 	// FindByIDRaw возвращает устройство без фильтра по владельцу — нужен для auth-путей,
 	// где текущий владелец сессии ещё неизвестен на момент лукапа.
@@ -176,6 +178,28 @@ func (s *DeviceService) emitWebhook(ctx context.Context, userID uuid.UUID, event
 
 func (s *DeviceService) ListDevices(ctx context.Context, userID uuid.UUID) ([]*entity.Device, error) {
 	return s.deviceRepo.FindAllByUserID(ctx, userID)
+}
+
+// DevicePage — страница таблицы «Устройства» и счётчики её вкладок.
+type DevicePage struct {
+	Devices []*entity.Device
+	Counts  entity.DeviceCounts
+}
+
+// ListDevicesPage — страница таблицы «Устройства». status — вкладка (all, online, offline,
+// active, inactive), search — подстрока имени или short id; счётчики вкладок считаются с тем
+// же поиском. Транзакции нет: счётчики и строки — два снимка, расхождение на одно устройство
+// исправит следующее событие.
+func (s *DeviceService) ListDevicesPage(ctx context.Context, userID uuid.UUID, status, search string, page, pageSize int32) (DevicePage, error) {
+	counts, err := s.deviceRepo.CountByStatus(ctx, userID, search)
+	if err != nil {
+		return DevicePage{}, err
+	}
+	devices, err := s.deviceRepo.FindPage(ctx, userID, status, search, pageSize, (page-1)*pageSize)
+	if err != nil {
+		return DevicePage{}, err
+	}
+	return DevicePage{Devices: devices, Counts: counts}, nil
 }
 
 func (s *DeviceService) GetByID(ctx context.Context, id, userID uuid.UUID) (*entity.Device, error) {

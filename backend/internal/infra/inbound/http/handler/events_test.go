@@ -109,3 +109,41 @@ func TestEventsHandler_Stream_RejectsWithoutUserID(t *testing.T) {
 		t.Fatalf("got %d, want 401", w.Code)
 	}
 }
+
+// unsubscribeSpy — EventSubscriber, который замечает конец потока: хендлер отписывается в defer.
+type unsubscribeSpy struct{ done chan struct{} }
+
+func (s *unsubscribeSpy) Subscribe(uuid.UUID) (<-chan controller.Event, func()) {
+	return make(chan controller.Event), func() { close(s.done) }
+}
+
+// ReadTimeout сервера не должен рвать SSE: net/http фоном читает соединение и по истечении
+// дедлайна чтения отменяет контекст запроса — хендлер обязан этот дедлайн снять.
+func TestEventsHandler_Stream_OutlivesServerReadTimeout(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	spy := &unsubscribeSpy{done: make(chan struct{})}
+	h := NewEventsHandler(spy, zap.NewNop())
+
+	g := gin.New()
+	g.GET("/events", func(c *gin.Context) {
+		c.Set("user_id", uuid.New())
+		h.Stream(c)
+	})
+	srv := httptest.NewUnstartedServer(g)
+	srv.Config.ReadTimeout = 100 * time.Millisecond
+	srv.Start()
+	defer srv.Close()
+
+	resp, err := http.Get(srv.URL + "/events")
+	if err != nil {
+		t.Fatalf("request failed: %v", err)
+	}
+	defer resp.Body.Close()
+	readFrame(t, bufio.NewReader(resp.Body)) // ": connected"
+
+	select {
+	case <-spy.done:
+		t.Fatal("stream ended after server ReadTimeout")
+	case <-time.After(500 * time.Millisecond):
+	}
+}

@@ -49,15 +49,15 @@ stateDiagram-v2
 
     pending --> canceled : пользователь отменяет\nPATCH /sms/{id}\nstatus=canceled\n[только пока handed_at пуст]
 
-    pending --> processing : устройство подтвердило\nприём задачи\nPATCH /sms/{id}\nstatus=processing
+    pending --> processing : устройство подтвердило\nприём задачи\nPOST /sms/statuses\nstatus=processing
 
-    processing --> sent : устройство передало\nоператору\nPATCH /sms/{id}\nstatus=sent
+    processing --> sent : устройство передало\nоператору\nPOST /sms/statuses\nstatus=sent
 
-    processing --> send_error : SmsManager вернул ошибку\nPATCH /sms/{id}\nstatus=send_error
+    processing --> send_error : SmsManager вернул ошибку\nPOST /sms/statuses\nstatus=send_error
 
-    sent --> delivered : callback от оператора\nPATCH /sms/{id}\nstatus=delivered
+    sent --> delivered : callback от оператора\nPOST /sms/statuses\nstatus=delivered
 
-    sent --> delivery_error : callback от оператора\nPATCH /sms/{id}\nstatus=delivery_error
+    sent --> delivery_error : callback от оператора\nPOST /sms/statuses\nstatus=delivery_error
 
     canceled --> [*]
     delivered --> [*]
@@ -646,16 +646,16 @@ sequenceDiagram
 
     Device->>Device: SmsManager.sendTextMessage()
 
-    Device->>API: PATCH /sms/{id} {status: processing}
+    Device->>API: POST /sms/statuses [{sms_id, status: processing}]
     Note over API: первый ACK — фиксирует device_took_id
-    Device->>API: PATCH /sms/{id} {status: sent, sim_slot}
+    Device->>API: POST /sms/statuses [{sms_id, status: sent, sim_slot}]
     Note over API: deviceToken auth
     API->>Svc: UpdateDeviceTook(sent, sim_took_id)
     Svc->>Svc: DispatchNextSmsForDevice(device)
     Note over Svc: FindPendingForDevice вернёт nil,<br/>т.к. других pending для устройства нет
 
     Note over Device: Async: callback от оператора
-    Device->>API: PATCH /sms/{id} {status: delivered}
+    Device->>API: POST /sms/statuses [{sms_id, status: delivered}]
     API->>Svc: UpdateDeviceTook(delivered)
     Svc->>Svc: DispatchNextSmsForDevice(device)
 ```
@@ -745,7 +745,7 @@ sequenceDiagram
 
     Device->>Device: SmsManager → ошибка
 
-    Device->>API: PATCH /sms/{id} {status: send_error, error: "..."}
+    Device->>API: POST /sms/statuses [{sms_id, status: send_error, error: "..."}]
     API->>Svc: UpdateDeviceTook(send_error, error_message)
     Svc->>Svc: DispatchNextSmsForDevice(device)
     Note over Svc: Место освободилось. Ищет следующую SMS<br/>в очереди этого телефона — если есть,<br/>фиксирует выдачу и шлёт task:send_sms.
@@ -775,7 +775,7 @@ sequenceDiagram
     Note over Svc: Сегодня (dev): ёмкость не проверяется вовсе (§2, §18).<br/>Если #1 уже подтверждена устройством, назначается #2.<br/>Если подтверждения по #1 нет, FIFO вернёт снова #1<br/>и #2 подождёт.<br/>С ёмкостью: #2 уедет сразу, если есть свободное место.
 
     Note over Device: Устройство обрабатывает #1...
-    Device->>API: PATCH /sms/#1 {status: sent}
+    Device->>API: POST /sms/statuses [{sms_id: #1, status: sent}]
     API->>Svc: UpdateDeviceTook(sent) → DispatchNextSmsForDevice
     Svc->>Svc: FindPendingForDevice → sms #2 (если ещё не забран)
 ```

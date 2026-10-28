@@ -10,22 +10,22 @@
       <BaseButton variant="primary" icon="plus" hotkey="devices.connect" @click="showModal = true">Подключить</BaseButton>
     </div>
 
-    <TabStrip v-model="filter" :tabs="tabs"/>
+    <TabStrip v-model="query.status" :tabs="tabs"/>
 
     <!-- Table -->
     <div ref="tableWrap" style="flex:1;min-height:0;overflow-x:auto;overflow-y:hidden;background:var(--bg-editor)">
-      <EmptyState v-if="filtered.length === 0"
-        :has-data="store.devices.length > 0"
+      <EmptyState v-if="rows.length === 0"
+        :has-data="counts.all > 0"
         text="// устройств не найдено"
         hint="Попробуйте другой фильтр или подключите новое устройство."/>
-      <table v-else :class="['az-fit', { 'az-full': fit.full(pageRows.length) }]" :style="{ '--row-h': fit.rowH + 'px' }" style="min-width:100%;border-collapse:collapse;font-family:inherit;font-size:12px">
+      <table v-else :class="['az-fit', { 'az-full': fit.full(rows.length) }]" :style="{ '--row-h': fit.rowH + 'px' }" style="min-width:100%;border-collapse:collapse;font-family:inherit;font-size:12px">
         <thead>
           <tr style="background:var(--bg-gutter);position:sticky;top:0;z-index:1">
             <th :style="{ ...thStyle, width: '32px', paddingRight: 0 }">
               <BaseCheckbox
-                :checked="selected.size === filtered.length && filtered.length > 0"
-                :indeterminate="selected.size > 0 && selected.size < filtered.length"
-                @click="selected.size === filtered.length ? clearSel() : selectAll()"
+                :checked="selected.size === rows.length && rows.length > 0"
+                :indeterminate="selected.size > 0 && selected.size < rows.length"
+                @click="selected.size === rows.length ? clearSel() : selectAll()"
               />
             </th>
             <th :style="thStyle">УСТРОЙСТВО</th>
@@ -33,17 +33,16 @@
             <th :style="thStyle">СТАТУС</th>
             <th :style="thStyle">БАТАРЕЯ</th>
             <th :style="thStyle">ОЧЕРЕДЬ</th>
-            <th v-if="isWeightedRR" :style="thStyle">ВЕС</th>
             <th :style="thStyle">SIM</th>
             <th :style="thStyle">БЫЛО В СЕТИ</th>
             <th :style="thStyle"/>
           </tr>
         </thead>
         <TransitionGroup tag="tbody" v-bind="rowMotion">
-          <tr v-if="store.loading && !store.devices.length" key="loading">
-            <td colspan="10" style="padding:24px;text-align:center;color:var(--fg-muted);font-family:'JetBrains Mono',monospace">// загрузка...</td>
+          <tr v-if="store.pageLoading && !rows.length" key="loading">
+            <td colspan="9" style="padding:24px;text-align:center;color:var(--fg-muted);font-family:'JetBrains Mono',monospace">// загрузка...</td>
           </tr>
-          <tr v-for="d in pageRows" :key="d.device_id" v-flash
+          <tr v-for="d in rows" :key="d.device_id" v-flash
             @click="onRowClick(d)"
             @mouseenter="hovered = d.device_id" @mouseleave="hovered = null"
             :style="{ background: selected.has(d.device_id) ? 'rgba(255,100,0,0.07)' : (hovered === d.device_id ? 'var(--row-hover)' : 'transparent'), cursor: 'pointer' }">
@@ -71,12 +70,6 @@
             <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '12px', color: d.is_online && d.queue > 0 ? '#FF6400' : 'var(--fg-muted)' }">
               {{ d.is_online ? d.queue : '—' }}
             </td>
-            <td v-if="isWeightedRR" :style="tdStyle">
-              <span style="display:inline-flex;align-items:center;gap:5px">
-                <AppIcon name="layers" :size="12" color="var(--fg-muted)"/>
-                <span style="font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--fg)">{{ weightOf(d) }}</span>
-              </span>
-            </td>
             <td :style="{ ...tdStyle, fontSize: '12px', color: 'var(--fg-muted)' }">{{ simListText(d) }}</td>
             <td :style="{ ...tdStyle, fontSize: '11px', color: 'var(--fg-muted)' }">{{ formatLastSeen(d.last_online_date, d.is_online) }}</td>
             <td :style="tdStyle">
@@ -95,10 +88,10 @@
     </div>
 
     <!-- пока что-то выделено, на месте пагинации — действия над выделенным -->
-    <Pagination v-if="!selected.size" :page="safePage" :total-pages="totalPages" :total="filtered.length" :page-size="fit.count" @page="page = $event"/>
+    <Pagination v-if="!selected.size" :page="query.page" :total-pages="totalPages" :total="total" :page-size="fit.count" @page="query.page = $event"/>
     <BulkBar
       :count="selected.size"
-      :total="filtered.length"
+      :total="rows.length"
       :actions="bulkActions"
       @select-all="selectAll"
       @clear="clearSel"
@@ -120,7 +113,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, reactive } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useDevicesStore } from '../stores/devices'
 import BindDeviceModal from '../components/devices/BindDeviceModal.vue'
@@ -138,19 +131,15 @@ import JbConfirm from '../components/ui/JbConfirm.vue'
 import AppIcon from '../components/ui/AppIcon.vue'
 import { emitToast } from '../composables/useToast'
 import { thStyle, tdStyle } from '../components/ui/tableStyles'
+import { useScreenData } from '../composables/useScreenData'
 
 const store = useDevicesStore()
 const router = useRouter()
 const showModal = ref(false)
 
-const balancerStrategy = ref(localStorage.getItem('balancer.strategy') || 'random')
-const balancerWeights  = ref({})
-const isWeightedRR = computed(() => balancerStrategy.value === 'weighted_rr')
-function weightOf(device) {
-  return balancerWeights.value[device.device_id] ?? 1
-}
-const filter = ref('all')
-const q = ref('')
+// Вкладка, поиск и страница — в сторе вместе со строками (store.query).
+const query = store.query
+const q = ref(query.search)
 const hovered = ref(null)
 const pendingDelete = ref(null)
 
@@ -179,35 +168,52 @@ const bulkActions = computed(() => [
 ])
 
 const tabs = computed(() => [
-  { id: 'all',      label: 'Все',          count: store.devices.length },
-  { id: 'online',   label: 'Online',       count: store.devices.filter(d => d.is_online).length },
-  { id: 'offline',  label: 'Offline',      count: store.devices.filter(d => !d.is_online).length },
-  { id: 'active',   label: 'Активные',     count: store.devices.filter(d => d.is_active).length },
-  { id: 'inactive', label: 'Неактивные',   count: store.devices.filter(d => !d.is_active).length },
+  { id: 'all',      label: 'Все',          count: counts.value.all },
+  { id: 'online',   label: 'Online',       count: counts.value.online },
+  { id: 'offline',  label: 'Offline',      count: counts.value.offline },
+  { id: 'active',   label: 'Активные',     count: counts.value.active },
+  { id: 'inactive', label: 'Неактивные',   count: counts.value.inactive },
 ])
 
-const filtered = computed(() => {
-  let rows = store.devices
-  if (filter.value === 'online')   rows = rows.filter(d => d.is_online)
-  if (filter.value === 'offline')  rows = rows.filter(d => !d.is_online)
-  if (filter.value === 'active')   rows = rows.filter(d => d.is_active)
-  if (filter.value === 'inactive') rows = rows.filter(d => !d.is_active)
-  if (q.value) {
-    const s = q.value.toLowerCase()
-    rows = rows.filter(d => (d.name + ' ' + (d.short_id || '')).toLowerCase().includes(s))
-  }
-  return rows
-})
-const { selected, toggleSel, selectAll, clearSel } = useSelection(() => filtered.value.map(d => d.device_id))
+const rows = computed(() => store.page?.list ?? [])
+const counts = computed(() => store.page?.counts ?? { all: 0, online: 0, offline: 0, active: 0, inactive: 0 })
+const total = computed(() => counts.value[query.status] ?? 0)
+const { selected, toggleSel, selectAll, clearSel } = useSelection(() => rows.value.map(d => d.device_id))
 
 const tableWrap = ref(null)
 const fit = useFitRows(tableWrap)
-const page = ref(1)
-const totalPages = computed(() => Math.max(1, Math.ceil(filtered.value.length / fit.count)))
-const safePage = computed(() => Math.min(page.value, totalPages.value))
-const pageRows = computed(() => filtered.value.slice((safePage.value - 1) * fit.count, safePage.value * fit.count))
-const rowMotion = useRowMotion(() => pageRows.value.map(d => d.device_id))
-watch([q, filter], () => { page.value = 1 })
+const totalPages = computed(() => Math.max(1, Math.ceil(total.value / fit.count)))
+const rowMotion = useRowMotion(() => rows.value.map(d => d.device_id))
+
+// Размер страницы, с которым запрошены текущие строки: ресайз перезапрашивает, только если
+// влезает другое число строк (первый замер после открытия обычно совпадает с прошлым).
+let requestedSize = store.page?.pagination.page_size
+function load() {
+  requestedSize = fit.count
+  return store.fetchPage({
+    page: query.page,
+    page_size: fit.count,
+    status: query.status,
+    ...(query.search && { search: query.search }),
+  }).then(() => !store.error)
+}
+
+// Поиск уходит на сервер после паузы в наборе, как на странице SMS.
+let searchTimer = null
+watch(q, v => {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => { query.search = v.trim() }, 300)
+})
+watch(() => [query.status, query.search], () => {
+  if (query.page !== 1) query.page = 1 // перезапросит watch страницы ниже
+  else load()
+})
+watch(() => query.page, () => load())
+watch(() => fit.count, n => { if (n !== requestedSize) load() })
+// После отвязки устройств последняя страница могла опустеть.
+watch(totalPages, n => { if (query.page > n) query.page = n })
+
+useScreenData({ key: 'devices', kinds: ['device', 'sms'], load, hasData: () => store.page != null })
 
 const actionBtnStyle = {
   width: '22px',
@@ -276,13 +282,7 @@ async function doDelete() {
 }
 
 async function refresh() {
-  await store.fetchDevices()
+  await load()
   emitToast(store.error ? { text: 'Не удалось обновить список', kind: 'error' } : { text: 'Список обновлён' })
 }
-
-onMounted(() => {
-  store.fetchDevices()
-  try { balancerWeights.value = JSON.parse(localStorage.getItem('balancer.weights') || '{}') } catch {}
-
-})
 </script>

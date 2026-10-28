@@ -37,6 +37,15 @@ type Device struct {
 	OnlineInstanceID *string
 }
 
+// DeviceCounts — счётчики вкладок таблицы устройств панели.
+type DeviceCounts struct {
+	All      int32
+	Online   int32
+	Offline  int32
+	Active   int32
+	Inactive int32
+}
+
 type DeviceStatsSummary struct {
 	Total        int32
 	Online       int32

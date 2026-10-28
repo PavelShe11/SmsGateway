@@ -111,7 +111,7 @@ func NewRouter(
 		smsGroup.DELETE("/:sms_id", smsHandler.Delete)
 	}
 
-	g.PATCH("/sms/:sms_id", deviceTokenMiddleware, apiKeyAuthMiddleware, sessionAuthMiddleware, userRateLimitMiddleware, smsHandler.UpdateStatus)
+	g.PATCH("/sms/:sms_id", apiKeyAuthMiddleware, sessionAuthMiddleware, userRateLimitMiddleware, smsHandler.UpdateStatus)
 
 	g.POST("/sms/receive", deviceTokenMiddleware, smsHandler.Receive)
 
@@ -194,8 +194,8 @@ func NewRouter(
 		//   /ws     — после Hijack при WebSocket-upgrade таймауты http.Server на
 		//             соединение не действуют вовсе, сокет держит собственные
 		//             дедлайны (controller.writeDeadline).
-		//   /events — SSE-стрим снимает дедлайн записи точечно, через
-		//             http.ResponseController, а не отключением его для всех.
+		//   /events — SSE-стрим снимает дедлайны записи и чтения точечно, через
+		//             http.ResponseController, а не отключением их для всех.
 		srv: &http.Server{
 			Handler:           g,
 			ReadHeaderTimeout: 10 * time.Second,

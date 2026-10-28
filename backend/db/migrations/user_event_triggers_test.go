@@ -192,3 +192,26 @@ func TestUserEventTriggers_RollbackIsSilent(t *testing.T) {
 		t.Fatalf("rolled back change must notify nobody, got %v", got)
 	}
 }
+
+// Смена стратегии отвязки меняет сводку устройств (плитка Held) — владелец получает device.
+// Запись той же стратегии ничего не шлёт.
+func TestUserEventTriggers_UnbindStrategyChangeNotifiesDevice(t *testing.T) {
+	db := openTestDB(t)
+	l := listenUserEvents(t)
+	userID := seedUser(t, db)
+	l.drain() // события самой подготовки данных
+
+	if _, err := db.Exec(`UPDATE users SET unbind_pending_sms_strategy = 'hold' WHERE id = $1`, userID); err != nil {
+		t.Fatalf("set hold: %v", err)
+	}
+	if got := kindsFor(l.drain(), userID); !reflect.DeepEqual(got, []string{"device"}) {
+		t.Fatalf("events after strategy change = %v, want [device]", got)
+	}
+
+	if _, err := db.Exec(`UPDATE users SET unbind_pending_sms_strategy = 'hold' WHERE id = $1`, userID); err != nil {
+		t.Fatalf("set hold again: %v", err)
+	}
+	if got := kindsFor(l.drain(), userID); len(got) != 0 {
+		t.Fatalf("events after same strategy = %v, want none", got)
+	}
+}

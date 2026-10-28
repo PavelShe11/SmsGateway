@@ -37,6 +37,12 @@ export const useStatsStore = defineStore('stats', () => {
   const outgoing = ref(null)
   const incoming = ref(null)
   const devices = ref(null)
+  // Сводка устройств: её показывают дашборд и статус-бар. Приходит с запросом устройств
+  // дашборда, а вне дашборда — отдельным запросом без списка (fetchSummary).
+  const summary = ref(null)
+  // Сколько телефонов запрашивает дашборд — столько, сколько влезает в его список.
+  // 10 — начальный fit.count в useFitRows: пока список не замерен, он ничего не сообщает.
+  const devicesLimit = ref(10)
   const period = ref('24h')
   const outgoingSkeleton = ref(false)
   const incomingSkeleton = ref(false)
@@ -47,8 +53,16 @@ export const useStatsStore = defineStore('stats', () => {
   let devicesSeq = 0
   async function fetchDevices() {
     const seq = ++devicesSeq
-    const data = await getDashboardDevices()
-    if (seq === devicesSeq) devices.value = data
+    const data = await getDashboardDevices(devicesLimit.value)
+    if (seq === devicesSeq) {
+      devices.value = data
+      summary.value = data.summary
+    }
+  }
+
+  async function fetchSummary() {
+    const data = await getDashboardDevices(0)
+    summary.value = data.summary
   }
 
   async function setPeriod(p) {
@@ -62,11 +76,13 @@ export const useStatsStore = defineStore('stats', () => {
     outgoingSkeleton.value = false
     incomingSkeleton.value = false
     devices.value = null
+    summary.value = null
+    devicesLimit.value = 10
     period.value = '24h'
   }
 
   return {
-    outgoing, incoming, devices, period, outgoingSkeleton, incomingSkeleton,
-    fetchOutgoing, fetchIncoming, fetchDevices, setPeriod, reset,
+    outgoing, incoming, devices, summary, devicesLimit, period, outgoingSkeleton, incomingSkeleton,
+    fetchOutgoing, fetchIncoming, fetchDevices, fetchSummary, setPeriod, reset,
   }
 })

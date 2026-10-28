@@ -4,14 +4,17 @@
       <AppIcon v-if="icon" :name="icon" :size="12" color="currentColor" :stroke="1.6"/>
       {{ label }}
     </div>
-    <div style="font-family:'JetBrains Mono',monospace;font-size:22px;font-weight:700;color:var(--fg);line-height:1;letter-spacing:-0.02em;font-feature-settings:'tnum'">
+    <div style="font-family:'JetBrains Mono',monospace;font-size:22px;font-weight:700;color:var(--fg);line-height:1;letter-spacing:-0.02em;font-feature-settings:'tnum';height:22px;white-space:nowrap">
       <span v-if="loading" class="az-skel" style="width:56px;height:20px"/>
       <slot v-else name="value">{{ value }}</slot>
     </div>
-    <div v-if="loading" style="display:flex;align-items:center;height:14px"><span class="az-skel" style="width:72px"/></div>
-    <div v-else-if="delta || sub" style="display:flex;align-items:center;gap:8px;font-size:11px;color:var(--fg-muted);font-weight:500">
-      <span v-if="delta" style="font-family:'JetBrains Mono',monospace;color:var(--sem-success)">{{ delta }}</span>
-      <span v-if="sub">{{ sub }}</span>
+    <!-- Строка занята всегда, даже пустая: высота плитки не зависит от того, есть ли подпись и идёт ли загрузка. -->
+    <div style="display:flex;align-items:center;gap:8px;height:14px;line-height:14px;font-size:11px;color:var(--fg-muted);font-weight:500">
+      <template v-if="loading"><span v-if="delta || sub" class="az-skel" style="width:72px"/></template>
+      <template v-else>
+        <span v-if="delta" :style="{ fontFamily: '\'JetBrains Mono\',monospace', color: deltaMuted ? 'var(--fg-muted)' : 'var(--sem-success)' }">{{ delta }}</span>
+        <span v-if="sub">{{ sub }}</span>
+      </template>
     </div>
   </div>
 </template>
@@ -23,6 +26,8 @@ defineProps({
   label:  { type: String, required: true },
   value:  { type: [String, Number], required: true },
   delta:  { type: String, default: null },
+  // Нулевая дельта рисуется серой, а не зелёной.
+  deltaMuted: { type: Boolean, default: false },
   sub:    { type: String, default: null },
   icon:   { type: String, default: null },
   // Скелетон вместо числа и подписи; размер плитки не меняется.

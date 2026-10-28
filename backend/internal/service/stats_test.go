@@ -1,36 +1,68 @@
 package service
 
 import (
-	"slices"
-	"strings"
+	"context"
 	"testing"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
+	"github.com/google/uuid"
 )
 
-// Больше очередь — выше; при равной очереди онлайн с меньшим зарядом выше, офлайн в конце.
-// Офлайн по заряду не сравниваются (E с 1% остаётся перед F с 99%): равные сохраняют
-// исходный порядок, и строки не прыгают между запросами.
-func TestDashboardOrder(t *testing.T) {
-	dev := func(name string, queue int32, online bool, battery int32) *entity.Device {
-		return &entity.Device{Name: name, Queue: queue, IsOnline: online, Battery: battery}
+type dashRepo struct {
+	listed bool
+	limit  int32
+}
+
+func (r *dashRepo) GetStatsSummary(context.Context, uuid.UUID) (entity.DeviceStatsSummary, error) {
+	return entity.DeviceStatsSummary{Total: 3}, nil
+}
+
+func (r *dashRepo) GetMinBatteryDevice(context.Context, uuid.UUID) (*entity.MinBatteryDevice, error) {
+	return nil, nil
+}
+
+func (r *dashRepo) FindForDashboard(_ context.Context, _ uuid.UUID, limit int32) ([]*entity.Device, error) {
+	r.listed, r.limit = true, limit
+	return []*entity.Device{{Name: "a"}}, nil
+}
+
+type fakeStrategy string
+
+func (f fakeStrategy) GetUnbindStrategy(context.Context, uuid.UUID) (string, error) {
+	return string(f), nil
+}
+
+// limit 0 — статус-бару нужна только сводка: список устройств не запрашивается вовсе.
+func TestStatsService_Devices_ZeroLimitSkipsList(t *testing.T) {
+	repo := &dashRepo{}
+	svc := &StatsService{deviceRepo: repo, userRepo: fakeStrategy("reassign")}
+
+	stats, list, err := svc.Devices(context.Background(), uuid.New(), 0)
+	if err != nil {
+		t.Fatalf("devices, limit 0: %v", err)
 	}
-	devices := []*entity.Device{
-		dev("D", 0, true, 10),
-		dev("C", 5, false, 5),
-		dev("A", 5, true, 80),
-		dev("E", 0, false, 1),
-		dev("B", 5, true, 20),
-		dev("F", 0, false, 99),
+	if stats.Total != 3 || list != nil || repo.listed {
+		t.Fatalf("limit 0: total=%d list=%v listed=%v", stats.Total, list, repo.listed)
 	}
 
-	slices.SortStableFunc(devices, dashboardOrder)
-
-	names := make([]string, 0, len(devices))
-	for _, d := range devices {
-		names = append(names, d.Name)
+	_, list, err = svc.Devices(context.Background(), uuid.New(), 6)
+	if err != nil {
+		t.Fatalf("devices, limit 6: %v", err)
 	}
-	if got, want := strings.Join(names, " "), "B A C D E F"; got != want {
-		t.Fatalf("dashboard order = %s, want %s", got, want)
+	if !repo.listed || repo.limit != 6 || len(list) != 1 {
+		t.Fatalf("limit 6: listed=%v limit=%d list=%d", repo.listed, repo.limit, len(list))
+	}
+}
+
+// Плитка Held видна при hold — стратегия едет в сводке устройств.
+func TestStatsService_Devices_CarriesUnbindStrategy(t *testing.T) {
+	svc := &StatsService{deviceRepo: &dashRepo{}, userRepo: fakeStrategy("hold")}
+
+	stats, _, err := svc.Devices(context.Background(), uuid.New(), 0)
+	if err != nil {
+		t.Fatalf("devices: %v", err)
+	}
+	if stats.UnbindStrategy != "hold" {
+		t.Fatalf("unbind strategy = %q, want hold", stats.UnbindStrategy)
 	}
 }

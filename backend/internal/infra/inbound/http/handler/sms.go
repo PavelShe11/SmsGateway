@@ -29,7 +29,6 @@ type SmsServiceInterface interface {
 	Send(ctx context.Context, userID uuid.UUID, message, correspondentPhoneNumber string, requestedDeviceID *uuid.UUID, requestedSimID *uuid.UUID, fromPhoneNumber *string) (uuid.UUID, error)
 	GetByID(ctx context.Context, id, userID uuid.UUID) (*entity.Sms, error)
 	UpdateStatus(ctx context.Context, id, userID uuid.UUID, status entity.SmsStatus, errMsg *string) error
-	UpdateDeviceTook(ctx context.Context, params service.UpdateDeviceTookParams) error
 	UpdateDeviceTookBatch(ctx context.Context, userID, deviceID uuid.UUID, reports []service.DeviceReport) ([]error, error)
 	CreateIncoming(ctx context.Context, userID, deviceID uuid.UUID, simID *uuid.UUID, phone, message string) (*entity.Sms, error)
 	CreateIncomingBatch(ctx context.Context, userID, deviceID uuid.UUID, items []service.IncomingItem) error
@@ -50,7 +49,6 @@ type SmsHandler struct {
 	log        *zap.Logger
 }
 
-const errInvalidSimID = "invalid sim_id format"
 const errInvalidRequestedSimID = "invalid requested_sim_id format"
 
 func NewSmsHandler(svc SmsServiceInterface, simClaimer SimClaimer, log *zap.Logger) *SmsHandler {
@@ -68,10 +66,8 @@ type sendSmsRequest struct {
 }
 
 type updateSmsStatusRequest struct {
-	Status  string  `json:"status" binding:"required"`
-	Error   *string `json:"error"`
-	SimID   *string `json:"sim_id"`
-	SimSlot *int32  `json:"sim_slot"`
+	Status string  `json:"status" binding:"required"`
+	Error  *string `json:"error"`
 }
 
 type smsStatusItem struct {
@@ -415,7 +411,7 @@ func (h *SmsHandler) Get(c *gin.Context) {
 // UpdateStatus godoc
 //
 //	@Summary		Обновить статус SMS
-//	@Description	Устройство подтверждает приём задачи (processing) и сообщает результат (sent/delivered и ошибки). Пользователь может отменить (canceled) только pending SMS.
+//	@Description	Пользователь отменяет (canceled) pending SMS, пока она не выдана устройству. Устройства шлют статусы пачкой в POST /sms/statuses.
 //	@Tags			sms
 //	@Accept			json
 //	@Produce		json
@@ -428,7 +424,6 @@ func (h *SmsHandler) Get(c *gin.Context) {
 //	@Failure		500	{object}	common.ErrorResponse
 //	@Security		sessionAuth
 //	@Security		apiKeyAuth
-//	@Security		deviceToken
 //	@Router			/sms/{sms_id} [patch]
 func (h *SmsHandler) UpdateStatus(c *gin.Context) {
 	rawID := c.Param("sms_id")
@@ -445,36 +440,17 @@ func (h *SmsHandler) UpdateStatus(c *gin.Context) {
 		return
 	}
 
-	if sessionVal, exists := c.Get("device_session"); exists {
-		session := sessionVal.(*entity.DeviceSession)
-		device := c.MustGet("device").(*entity.Device)
-		err = h.svc.UpdateDeviceTook(c.Request.Context(), service.UpdateDeviceTookParams{
-			SmsID: id,
-			// WHY: было device.UserID — теперь nullable "текущий владелец"; для PATCH
-			// нужен фиксированный владелец сессии (авторизация не зависит от того, кто
-			// сейчас владеет физическим устройством).
-			UserID:   session.UserID,
-			DeviceID: device.ID,
-			SimSlot:  req.SimSlot,
-			SimID:    req.SimID,
-			Status:   entity.SmsStatus(req.Status),
-			Error:    req.Error,
-		})
-	} else if userIDVal, exists := c.Get("user_id"); exists {
-		err = h.svc.UpdateStatus(c.Request.Context(), id, userIDVal.(uuid.UUID), entity.SmsStatus(req.Status), req.Error)
-	} else {
+	userIDVal, exists := c.Get("user_id")
+	if !exists {
 		common.RespondUnauthorized(c)
 		return
 	}
-
-	if err != nil {
+	if err := h.svc.UpdateStatus(c.Request.Context(), id, userIDVal.(uuid.UUID), entity.SmsStatus(req.Status), req.Error); err != nil {
 		switch {
 		case errors.Is(err, apperr.ErrInvalidSmsStatus):
 			c.JSON(http.StatusConflict, gin.H{"error": "invalid sms status transition"})
 		case errors.Is(err, apperr.ErrSmsAlreadyHanded):
 			c.JSON(http.StatusConflict, gin.H{"error": "sms already handed to device"})
-		case errors.Is(err, apperr.ErrInvalidSimID):
-			common.RespondInvalidRequest(c, errInvalidSimID)
 		default:
 			logger.Ctx(c.Request.Context(), h.log).Error("update sms status failed", zap.String("sms_id", rawID), zap.Error(err))
 			common.RespondUnexpectedError(c, err)

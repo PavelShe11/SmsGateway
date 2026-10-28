@@ -219,13 +219,13 @@
 </style>
 
 <script setup>
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useEscLayer } from '../composables/hotkeys'
 import KeyHint from '../components/hotkeys/KeyHint.vue'
 import { useSmsStore } from '../stores/sms'
 import { useDevicesStore } from '../stores/devices'
-import { useServerEvents } from '../composables/useServerEvents'
+import { useScreenData } from '../composables/useScreenData'
 import { useFitRows } from '../composables/useFitRows'
 import { useRowMotion, vFlash } from '../composables/rowMotion'
 import { useSelection } from '../composables/useSelection'
@@ -244,18 +244,19 @@ import { thStyle, tdStyle } from '../components/ui/tableStyles'
 
 const sms = useSmsStore()
 const devicesStore = useDevicesStore()
-const { on } = useServerEvents()
-let unsubscribe = []
 
 const tableContainer = ref(null)
 const fit = useFitRows(tableContainer)
 const rowMotion = useRowMotion(() => sms.smsList.map(r => r.id))
 
 // Страница — столько SMS, сколько влезает; при ресайзе первая строка страницы остаётся на экране.
-function fitPageSize(n) {
+function applyPageSize(n) {
   const p = sms.pagination
   p.page = Math.floor((p.page - 1) * p.page_size / n) + 1
   p.page_size = n
+}
+function fitPageSize(n) {
+  applyPageSize(n)
   sms.fetchSms({ withSkeleton: !sms.smsList.length })
 }
 watch(() => fit.count, n => { if (n !== sms.pagination.page_size) fitPageSize(n) })
@@ -525,16 +526,23 @@ watch(deviceFilter, (val) => {
   sms.reload({ withSkeleton: true })
 })
 
-onMounted(() => {
-  if (!devicesStore.devices.length) devicesStore.fetchDevices()
-  sms.fetchCounters()
-  fitPageSize(fit.count)
-
-  unsubscribe.push(on('sms', () => sms.reload()))
+useScreenData({
+  key: 'sms',
+  kinds: ['sms'],
+  hasData: () => sms.smsList.length > 0,
+  load: async ({ silent }) => {
+    applyPageSize(fit.count) // сразу под высоту таблицы — watch выше не пошлёт второй запрос
+    await sms.reload({ withSkeleton: !silent })
+    return !sms.error
+  },
 })
 
-onUnmounted(() => {
-  unsubscribe.forEach(off => off())
-  unsubscribe = []
+// Все устройства — для выбора устройства и SIM, фильтра и имён в строках. Очередь в подписи
+// выбора устройства меняют SMS, поэтому и по событию sms.
+useScreenData({
+  key: 'devices:all',
+  kinds: ['device', 'sms'],
+  hasData: () => devicesStore.devices.length > 0,
+  load: async () => { await devicesStore.fetchDevices(); return !devicesStore.error },
 })
 </script>

@@ -26,6 +26,17 @@ describe('stats store — части дашборда', () => {
     expect(getDashboardDevices).not.toHaveBeenCalled()
   })
 
+  it('fetchDevices передаёт devicesLimit и кладёт summary', async () => {
+    getDashboardDevices.mockResolvedValue({ summary: { online: 2 }, list: [] })
+    const stats = useStatsStore()
+    stats.devicesLimit = 7
+
+    await stats.fetchDevices()
+
+    expect(getDashboardDevices).toHaveBeenCalledWith(7)
+    expect(stats.summary).toEqual({ online: 2 })
+  })
+
   it('ошибка одной части не мешает другой', async () => {
     getOutgoingCounters.mockRejectedValue(new Error('boom'))
     const stats = useStatsStore()

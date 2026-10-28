@@ -217,14 +217,14 @@
 </template>
 
 <script setup>
-import { ref, computed, nextTick, onMounted, onBeforeUnmount, watch } from 'vue'
+import { ref, computed, nextTick, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useDevicesStore } from '../stores/devices'
 import { useFitRows } from '../composables/useFitRows'
 import { useSmsStore } from '../stores/sms'
 import { getDevice, reconnectDevice } from '../api/devices'
 import { getUserSettings } from '../api/user'
-import { useServerEvents } from '../composables/useServerEvents'
+import { useScreenData } from '../composables/useScreenData'
 import { STATUS_META } from '../tokens'
 import KpiTile from '../components/ui/KpiTile.vue'
 import SectionHead from '../components/ui/SectionHead.vue'
@@ -242,10 +242,6 @@ const route = useRoute()
 const router = useRouter()
 const store = useDevicesStore()
 const smsStore = useSmsStore()
-const { on } = useServerEvents()
-let unsubscribe = []
-
-const d = ref(null)
 const saving = ref(false)
 const reconnecting = ref(false)
 const confirmDelete = ref(false)
@@ -286,6 +282,8 @@ const WEIGHT_MIN = 1
 const WEIGHT_MAX = 100
 const balancerStrategy = ref('least_loaded')
 const isWeighted = computed(() => balancerStrategy.value.endsWith('weighted_round_robin'))
+// Доля веса — от суммы весов всех активных устройств: полный список нужен только при Weighted RR.
+watch(isWeighted, on => { if (on) store.fetchDevices() })
 const weightDraft = ref(null)
 const deviceWeight = computed(() => weightDraft.value ?? d.value?.balancer_weight ?? WEIGHT_MIN)
 const totalWeight = computed(() => store.devices.filter(dev => dev.is_active).reduce((s, dev) => s + (dev.device_id === deviceId.value ? deviceWeight.value : (dev.balancer_weight ?? 1)), 0))
@@ -312,8 +310,11 @@ async function commitWeight() {
 }
 
 const deviceId = computed(() => route.params.id)
+// Карточка из кэша стора: при возврате на страницу видна сразу, а перечитывается, только
+// если с её загрузки менялись устройства или SMS (useScreenData ниже).
+const d = ref(store.details[deviceId.value] ?? null)
 
-const displayName = computed(() => d.value?.name ?? store.devices.find(dev => dev.device_id === deviceId.value)?.name ?? '')
+const displayName = computed(() => d.value?.name ?? '')
 const nameEditing = ref(false)
 const nameDraft = ref('')
 const nameInputEl = ref(null)
@@ -351,11 +352,11 @@ defineExpose({ queueCapacity, onQueueCapInput, commitQueueCap, deviceWeight, onW
 
 async function load() {
   try {
-    d.value = await getDevice(deviceId.value)
-    store.syncDevice(d.value)
+    d.value = store.details[deviceId.value] = await getDevice(deviceId.value)
     return true
   } catch (e) {
     router.push('/devices')
+    return false
   }
 }
 
@@ -466,19 +467,20 @@ async function doDelete() {
   confirmDelete.value = false
 }
 
-watch(deviceId, load)
+watch(deviceId, id => { d.value = store.details[id] ?? null })
 
-onMounted(() => {
-  load()
-  getUserSettings().then(({ data }) => { balancerStrategy.value = data.balancer_strategy }).catch(() => {})
-  smsStore.fetchRecent()
-
-  unsubscribe.push(on('sms', () => load()))
-  unsubscribe.push(on('device', () => load()))
+useScreenData({
+  key: () => 'device:' + deviceId.value,
+  kinds: ['device', 'sms'],
+  hasData: () => d.value != null,
+  load: async () => {
+    const ok = await load()
+    await smsStore.fetchRecent()
+    return ok
+  },
 })
 
-onBeforeUnmount(() => {
-  unsubscribe.forEach(off => off())
-  unsubscribe = []
+onMounted(() => {
+  getUserSettings().then(({ data }) => { balancerStrategy.value = data.balancer_strategy }).catch(() => {})
 })
 </script>

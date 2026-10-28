@@ -465,6 +465,7 @@ func (d *diContainer) StatsService() *service.StatsService {
 		d.statsService = service.NewStatsService(
 			d.SmsRepo(),
 			d.DeviceRepo(),
+			d.UserRepo(),
 		)
 	}
 	return d.statsService
