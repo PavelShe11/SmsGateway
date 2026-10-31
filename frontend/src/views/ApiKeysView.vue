@@ -45,7 +45,7 @@
             <tr v-if="store.loading && !store.keys.length" key="loading">
               <td colspan="7" style="padding:24px;text-align:center;color:var(--fg-muted);font-family:'JetBrains Mono',monospace">// загрузка...</td>
             </tr>
-            <tr v-for="k in pageKeys" :key="k.id" v-flash
+            <tr v-for="k in pageKeys" :key="k.id" v-flash="JSON.stringify(k)"
               @mouseenter="hovered = k.id" @mouseleave="hovered = null"
               :style="{ background: selected.has(k.id) ? 'rgba(255,100,0,0.07)' : (hovered === k.id ? 'var(--row-hover)' : 'transparent') }">
               <td :style="{ ...tdStyle, width: '32px', paddingRight: 0 }">
@@ -116,7 +116,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useApiKeysStore } from '../stores/apiKeys'
 import { useScreenData } from '../composables/useScreenData'
 import BaseButton from '../components/ui/BaseButton.vue'
@@ -149,6 +149,17 @@ const totalPages = computed(() => Math.max(1, Math.ceil(store.keys.length / fit.
 const safePage = computed(() => Math.min(page.value, totalPages.value))
 const pageKeys = computed(() => store.keys.slice((safePage.value - 1) * fit.count, safePage.value * fit.count))
 const rowMotion = useRowMotion(() => pageKeys.value.map(k => k.id))
+const lastUsedNow = ref(Date.now())
+const lastUsedPluralRules = new Intl.PluralRules('ru-RU')
+let lastUsedClock
+
+onMounted(() => {
+  lastUsedClock = setInterval(() => {
+    lastUsedNow.value = Date.now()
+  }, 60_000)
+})
+
+onUnmounted(() => clearInterval(lastUsedClock))
 
 const bulkActions = computed(() => [
   { label: 'Деактив.', icon: 'pause', onClick: async () => {
@@ -183,8 +194,28 @@ function formatDate(ts) {
 }
 
 function formatLastUsed(ts) {
-  if (!ts) return 'never'
-  return formatDate(ts)
+  if (ts == null) return 'Не использовался'
+  const timestamp = new Date(typeof ts === 'number' ? ts * 1000 : ts).getTime()
+  if (!Number.isFinite(timestamp)) return '—'
+
+  const days = Math.floor(Math.max(0, lastUsedNow.value - timestamp) / 86_400_000)
+  if (days === 0) return 'В течение дня'
+
+  let count = days
+  let forms = { one: 'день', few: 'дня', many: 'дней', other: 'дня' }
+  let singular = 'День назад'
+  if (days >= 365) {
+    count = Math.floor(days / 365)
+    forms = { one: 'год', few: 'года', many: 'лет', other: 'года' }
+    singular = 'Год назад'
+  } else if (days >= 30) {
+    count = Math.floor(days / 30)
+    forms = { one: 'месяц', few: 'месяца', many: 'месяцев', other: 'месяца' }
+    singular = 'Месяц назад'
+  }
+  return count === 1
+    ? singular
+    : `${count} ${forms[lastUsedPluralRules.select(count)]} назад`
 }
 
 function copyKey() {

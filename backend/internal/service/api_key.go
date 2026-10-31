@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/PavelShe11/SmsGateway/backend/utils/logger"
+	"time"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
@@ -29,6 +30,9 @@ func NewApiKeyService(apiKeyRepo ApiKeyRepository, log *zap.Logger) *ApiKeyServi
 	return &ApiKeyService{apiKeyRepo: apiKeyRepo, log: log.Named("api-key-service")}
 }
 
+// Интервал должен совпадать с условием UpdateApiKeyLastUsedAt в queries/api_keys.sql.
+const apiKeyLastUsedInterval = 4 * time.Hour
+
 func (s *ApiKeyService) ValidateApiKey(ctx context.Context, apiKey string) (*entity.ApiKey, error) {
 	keyHash := HashSHA256(apiKey)
 	key, err := s.apiKeyRepo.FindByKeyHash(ctx, keyHash)
@@ -38,8 +42,13 @@ func (s *ApiKeyService) ValidateApiKey(ctx context.Context, apiKey string) (*ent
 	if !key.IsActive {
 		return nil, apperr.ErrApiKeyInactive
 	}
+	if key.LastUsedAt != nil && time.Since(*key.LastUsedAt) < apiKeyLastUsedInterval {
+		return key, nil
+	}
 	go func() {
-		if err := s.apiKeyRepo.UpdateLastUsedAt(context.Background(), key.ID); err != nil {
+		updateCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := s.apiKeyRepo.UpdateLastUsedAt(updateCtx, key.ID); err != nil {
 			logger.Ctx(ctx, s.log).Warn("update api key last_used_at failed", zap.Error(err))
 		}
 	}()

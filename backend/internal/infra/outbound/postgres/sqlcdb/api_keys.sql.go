@@ -128,9 +128,13 @@ func (q *Queries) UpdateApiKeyIsActive(ctx context.Context, arg UpdateApiKeyIsAc
 }
 
 const updateApiKeyLastUsedAt = `-- name: UpdateApiKeyLastUsedAt :exec
-UPDATE api_keys SET last_used_at = NOW() WHERE id = $1
+UPDATE api_keys
+SET last_used_at = NOW()
+WHERE id = $1
+  AND (last_used_at IS NULL OR last_used_at <= NOW() - INTERVAL '4 hours')
 `
 
+// Интервал должен совпадать с apiKeyLastUsedInterval в service/api_key.go.
 func (q *Queries) UpdateApiKeyLastUsedAt(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.ExecContext(ctx, updateApiKeyLastUsedAt, id)
 	return err

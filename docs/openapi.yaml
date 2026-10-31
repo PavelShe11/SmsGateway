@@ -164,7 +164,7 @@ components:
         last_used_at:
           type: integer
           nullable: true
-          description: Unix timestamp последнего использования, null если не использовался
+          description: Приблизительный Unix timestamp использования ключа; обновляется по обращениям не чаще раза в четыре часа, null если отметка ещё не записана
 
 paths:
 

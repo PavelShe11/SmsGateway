@@ -1997,6 +1997,7 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "last_used_at": {
+                    "description": "Приблизительный Unix timestamp использования; обновляется по обращениям не чаще раза в четыре часа, null если отметка ещё не записана.",
                     "type": "integer"
                 },
                 "name": {

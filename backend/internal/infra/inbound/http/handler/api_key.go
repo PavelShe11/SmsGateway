@@ -43,6 +43,7 @@ type apiKeyResponse struct {
 	Name       string `json:"name"`
 	IsActive   bool   `json:"is_active"`
 	CreatedAt  int64  `json:"created_at"`
+	// Приблизительный Unix timestamp использования; обновляется по обращениям не чаще раза в четыре часа, null если отметка ещё не записана.
 	LastUsedAt *int64 `json:"last_used_at"`
 }
 

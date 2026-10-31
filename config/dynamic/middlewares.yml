@@ -4,3 +4,9 @@ http:
       stripPrefix:
         prefixes:
           - /api
+    # Повтор при сетевой ошибке подключения к backend (убитый инстанс). Ставится после strip-api-prefix,
+    # чтобы повтор перезапускал только вызов backend, а не срезание префикса.
+    api-retry:
+      retry:
+        attempts: 3
+        initialInterval: 100ms
