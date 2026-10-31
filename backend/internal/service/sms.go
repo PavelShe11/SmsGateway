@@ -334,7 +334,7 @@ func (s *SmsService) UpdateStatus(ctx context.Context, id, userID uuid.UUID, sta
 	if currentSms.Status == status {
 		return nil
 	}
-	if !entity.CanTransition(currentSms.Status, status) {
+	if !entity.CanTransition(currentSms.Direction, currentSms.Status, status) {
 		return apperr.ErrInvalidSmsStatus
 	}
 	if status == entity.SmsStatusCanceled {
@@ -583,7 +583,7 @@ func (s *SmsService) checkDeviceReport(ctx context.Context, p UpdateDeviceTookPa
 	if currentSms.Status == p.Status {
 		return nil, true, nil
 	}
-	if !entity.CanTransition(currentSms.Status, p.Status) {
+	if !entity.CanTransition(currentSms.Direction, currentSms.Status, p.Status) {
 		return nil, false, apperr.ErrInvalidSmsStatus
 	}
 	return simTookID, false, nil

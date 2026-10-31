@@ -5,7 +5,7 @@ RETURNING id, user_id, message, correspondent_phone_number, direction, status, e
 
 -- name: CreateIncomingSms :one
 INSERT INTO sms (user_id, message, correspondent_phone_number, direction, status, device_took_id, sim_took_id)
-VALUES ($1, $2, $3, 'incoming', 'pending', $4, $5)
+VALUES ($1, $2, $3, 'incoming', 'received', $4, $5)
 RETURNING id, user_id, message, correspondent_phone_number, direction, status, error_message, requested_device_id, assigned_device_id, device_took_id, requested_sim_id, sim_took_id, created_at, updated_at;
 
 -- name: FindSmsByID :one
@@ -469,7 +469,7 @@ SELECT sqlc.arg(user_id)::uuid,
        unnest(sqlc.arg(messages)::text[]),
        unnest(sqlc.arg(phone_numbers)::text[]),
        'incoming',
-       'pending',
+       'received',
        sqlc.arg(device_took_id)::uuid,
        NULLIF(unnest(sqlc.arg(sim_took_ids)::text[]), '')::uuid
 RETURNING id, user_id, message, correspondent_phone_number, direction, status, error_message, requested_device_id, assigned_device_id, device_took_id, requested_sim_id, sim_took_id, created_at, updated_at;

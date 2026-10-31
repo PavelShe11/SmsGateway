@@ -42,7 +42,7 @@ func TestCountOutgoingForPeriod(t *testing.T) {
 	insertSmsTimed(t, tx, userID, "outgoing", "delivered", recent, recent, &recent, &recent)
 	insertSmsTimed(t, tx, userID, "outgoing", "delivered", old, old, &old, &old)
 	insertSmsTimed(t, tx, userID, "outgoing", "canceled", old, recent, nil, nil)
-	insertSmsTimed(t, tx, userID, "incoming", "pending", recent, recent, nil, nil)
+	insertSmsTimed(t, tx, userID, "incoming", "received", recent, recent, nil, nil)
 	insertSmsTimed(t, tx, otherUserID, "outgoing", "delivered", recent, recent, &recent, &recent)
 
 	count := func(since time.Time) sqlcdb.CountOutgoingForPeriodRow {
@@ -73,7 +73,7 @@ func TestCountOutgoingForPeriod(t *testing.T) {
 	}
 
 	// Входящие считаются отдельным запросом: исходящие и чужие SMS в них не попадают.
-	insertSmsTimed(t, tx, userID, "incoming", "pending", old, old, nil, nil)
+	insertSmsTimed(t, tx, userID, "incoming", "received", old, old, nil, nil)
 	incoming := func(since time.Time) int64 {
 		t.Helper()
 		n, err := q.CountIncomingForPeriod(context.Background(), sqlcdb.CountIncomingForPeriodParams{UserID: userID, Since: since})

@@ -306,7 +306,7 @@ func (q *Queries) CountSmsByStatus(ctx context.Context, arg CountSmsByStatusPara
 
 const createIncomingSms = `-- name: CreateIncomingSms :one
 INSERT INTO sms (user_id, message, correspondent_phone_number, direction, status, device_took_id, sim_took_id)
-VALUES ($1, $2, $3, 'incoming', 'pending', $4, $5)
+VALUES ($1, $2, $3, 'incoming', 'received', $4, $5)
 RETURNING id, user_id, message, correspondent_phone_number, direction, status, error_message, requested_device_id, assigned_device_id, device_took_id, requested_sim_id, sim_took_id, created_at, updated_at
 `
 
@@ -369,7 +369,7 @@ SELECT $1::uuid,
        unnest($2::text[]),
        unnest($3::text[]),
        'incoming',
-       'pending',
+       'received',
        $4::uuid,
        NULLIF(unnest($5::text[]), '')::uuid
 RETURNING id, user_id, message, correspondent_phone_number, direction, status, error_message, requested_device_id, assigned_device_id, device_took_id, requested_sim_id, sim_took_id, created_at, updated_at

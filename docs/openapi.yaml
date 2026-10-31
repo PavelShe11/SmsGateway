@@ -27,7 +27,7 @@ components:
   schemas:
     SmsStatus:
       type: string
-      enum: [ pending, canceled, processing, sent, send_error, delivered, delivery_error ]
+      enum: [ pending, canceled, processing, sent, send_error, delivered, delivery_error, received ]
 
     SmsDirection:
       type: string

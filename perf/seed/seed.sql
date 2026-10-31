@@ -42,7 +42,7 @@ SELECT acc.id,
        'history ' || g,
        '+79' || lpad(floor(random() * 1e9)::bigint::text, 9, '0'),
        x.dir::sms_direction,
-       CASE WHEN x.dir = 'incoming' THEN 'pending'
+       CASE WHEN x.dir = 'incoming' THEN 'received'
             ELSE (ARRAY['delivered','delivered','delivered','delivered','delivered','delivered',
                         'delivered','delivered','send_error','delivery_error'])[1 + floor(random() * 10)::int]
        END,

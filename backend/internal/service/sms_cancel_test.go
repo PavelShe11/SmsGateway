@@ -42,6 +42,7 @@ func handedSmsOwnedBy(deviceOwner uuid.UUID) *entity.Sms {
 	deviceID := uuid.New()
 	handedAt := time.Now()
 	return &entity.Sms{
+		Direction:        entity.SmsDirectionOutgoing,
 		ID:               smsID,
 		UserID:           userID,
 		Status:           entity.SmsStatusPending,
@@ -66,7 +67,7 @@ func newTestCancelService(sms *entity.Sms, owner *uuid.UUID) (*SmsService, *fake
 
 // Пока телефон о задаче не знает — отменять можно.
 func TestCancel_AllowedWhileNotHanded(t *testing.T) {
-	sms := &entity.Sms{ID: smsID, UserID: userID, Status: entity.SmsStatusPending, HandedAt: nil}
+	sms := &entity.Sms{ID: smsID, UserID: userID, Direction: entity.SmsDirectionOutgoing, Status: entity.SmsStatusPending, HandedAt: nil}
 	svc, repo := newTestCancelService(sms, nil)
 
 	if err := svc.UpdateStatus(context.Background(), smsID, userID, entity.SmsStatusCanceled, nil); err != nil {

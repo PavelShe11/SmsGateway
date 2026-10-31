@@ -61,6 +61,7 @@ export default {
 
 export const STATUS_META = {
   pending:        { label: 'Pending',        color: JB.semWarning, icon: 'clock' },
+  received:       { label: 'Received',       color: JB.semInfo,    icon: 'arrowDownLeft' },
   canceled:       { label: 'Canceled',       color: JB.semTrace,   icon: 'ban' },
   processing:     { label: 'Processing',     color: JB.semInfo,    icon: 'loader' },
   sent:           { label: 'Sent',           color: JB.fgMuted,    icon: 'send' },

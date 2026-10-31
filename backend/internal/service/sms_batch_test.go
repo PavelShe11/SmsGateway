@@ -47,7 +47,7 @@ func (r *batchRepo) UpdateDeviceTook(ctx context.Context, id, _ uuid.UUID, _ *uu
 		return nil, err
 	}
 	r.written = append(r.written, id)
-	return &entity.Sms{ID: id, Status: status}, nil
+	return &entity.Sms{Direction: entity.SmsDirectionOutgoing, ID: id, Status: status}, nil
 }
 
 // idWebhooks падает на вебхуке одного заданного SMS.
@@ -95,7 +95,7 @@ func newBatchFixture() *batchFixture {
 
 // report заводит SMS в статусе from и возвращает отчёт устройства о переходе в to.
 func (f *batchFixture) report(id uuid.UUID, from, to entity.SmsStatus) DeviceReport {
-	f.repo.byID[id] = &entity.Sms{ID: id, Status: from}
+	f.repo.byID[id] = &entity.Sms{Direction: entity.SmsDirectionOutgoing, ID: id, Status: from}
 	return DeviceReport{SmsID: id, Status: to}
 }
 

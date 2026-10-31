@@ -144,8 +144,8 @@ func TestSend_WebhookFailureRollsBackAndNotifiesNobody(t *testing.T) {
 func TestUpdateStatus_WebhookCarriesSmsReturnedByWrite(t *testing.T) {
 	f := newTxFixture()
 	id, owner := uuid.New(), uuid.New()
-	f.repo.sms = &entity.Sms{ID: id, UserID: owner, Status: entity.SmsStatusPending}
-	f.repo.updated = &entity.Sms{ID: id, UserID: owner, Status: entity.SmsStatusCanceled}
+	f.repo.sms = &entity.Sms{Direction: entity.SmsDirectionOutgoing, ID: id, UserID: owner, Status: entity.SmsStatusPending}
+	f.repo.updated = &entity.Sms{Direction: entity.SmsDirectionOutgoing, ID: id, UserID: owner, Status: entity.SmsStatusCanceled}
 
 	if err := f.svc.UpdateStatus(context.Background(), id, owner, entity.SmsStatusCanceled, nil); err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -161,8 +161,8 @@ func TestUpdateStatus_WebhookCarriesSmsReturnedByWrite(t *testing.T) {
 func TestUpdateStatus_WebhookFailureRollsBack(t *testing.T) {
 	f := newTxFixture()
 	id, owner := uuid.New(), uuid.New()
-	f.repo.sms = &entity.Sms{ID: id, UserID: owner, Status: entity.SmsStatusPending}
-	f.repo.updated = &entity.Sms{ID: id, UserID: owner, Status: entity.SmsStatusCanceled}
+	f.repo.sms = &entity.Sms{Direction: entity.SmsDirectionOutgoing, ID: id, UserID: owner, Status: entity.SmsStatusPending}
+	f.repo.updated = &entity.Sms{Direction: entity.SmsDirectionOutgoing, ID: id, UserID: owner, Status: entity.SmsStatusCanceled}
 	f.webhooks.err = errors.New("db is down")
 
 	err := f.svc.UpdateStatus(context.Background(), id, owner, entity.SmsStatusCanceled, nil)
@@ -178,8 +178,8 @@ func TestUpdateStatus_WebhookFailureRollsBack(t *testing.T) {
 // deviceReport готовит отчёт устройства: SMS в статусе from, запись вернёт её в статусе to.
 func (f *txFixture) deviceReport(from, to entity.SmsStatus) UpdateDeviceTookParams {
 	smsID, deviceID, ownerID := uuid.New(), uuid.New(), uuid.New()
-	f.repo.sms = &entity.Sms{ID: smsID, Status: from}
-	f.repo.updated = &entity.Sms{ID: smsID, Status: to}
+	f.repo.sms = &entity.Sms{Direction: entity.SmsDirectionOutgoing, ID: smsID, Status: from}
+	f.repo.updated = &entity.Sms{Direction: entity.SmsDirectionOutgoing, ID: smsID, Status: to}
 	f.owners[deviceID] = &ownerID
 	return UpdateDeviceTookParams{SmsID: smsID, UserID: uuid.New(), DeviceID: deviceID, Status: to}
 }

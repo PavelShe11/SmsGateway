@@ -202,7 +202,7 @@ func TestUpdateDeviceTook_DoesNotDispatchToUnboundDevice(t *testing.T) {
 	smsID := uuid.New()
 	sessionUserID := uuid.New()
 
-	smsRepo := &fakeSmsRepoForUpdateTook{sms: &entity.Sms{ID: smsID, Status: entity.SmsStatusProcessing}}
+	smsRepo := &fakeSmsRepoForUpdateTook{sms: &entity.Sms{Direction: entity.SmsDirectionOutgoing, ID: smsID, Status: entity.SmsStatusProcessing}}
 	deviceLookup := &fakeDeviceLookup{} // owners пуст — владельца устройства нет (ErrNotFound)
 	spy := &spyTasks{}
 	svc := NewSmsService(passTx{}, smsRepo, noopSender{}, nil, deviceLookup, nil, spy, zap.NewNop())

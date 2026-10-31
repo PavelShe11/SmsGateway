@@ -82,7 +82,7 @@ func (r *enqueuerSmsRepo) CreateIncomingBatch(_ context.Context, userID, _ uuid.
 			ID:                       uuid.New(),
 			UserID:                   userID,
 			Direction:                entity.SmsDirectionIncoming,
-			Status:                   entity.SmsStatusPending,
+			Status:                   entity.SmsStatusReceived,
 			CorrespondentPhoneNumber: item.Phone,
 			Message:                  item.Message,
 		}

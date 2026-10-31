@@ -63,7 +63,7 @@ func TestSend_DispatchesForUser(t *testing.T) {
 // владельца сессии.
 func triggerFixture(fromStatus entity.SmsStatus) (svc *SmsService, spy *spyTasks, params UpdateDeviceTookParams, ownerID uuid.UUID) {
 	smsID, deviceID, ownerID, sessionUserID := uuid.New(), uuid.New(), uuid.New(), uuid.New()
-	repo := &fakeSmsRepoForUpdateTook{sms: &entity.Sms{ID: smsID, Status: fromStatus}}
+	repo := &fakeSmsRepoForUpdateTook{sms: &entity.Sms{Direction: entity.SmsDirectionOutgoing, ID: smsID, Status: fromStatus}}
 	deviceLookup := &fakeDeviceLookup{owners: map[uuid.UUID]*uuid.UUID{deviceID: &ownerID}}
 	spy = &spyTasks{}
 	svc = NewSmsService(passTx{}, repo, noopSender{}, nil, deviceLookup, nil, spy, zap.NewNop())
