@@ -9,9 +9,10 @@ import { computed, onMounted, onUpdated } from 'vue'
 // таблицы), а последняя ячейка остаётся auto и добирает остаток: сумма округлённых offsetWidth
 // иначе вылезла бы за край на пиксель, и у контейнера с overflow-x появился бы скролл.
 export function pinRow(el) {
-  const widths = Array.from(el.cells, c => c.offsetWidth)
+  const cells = el.cells ? Array.from(el.cells) : []
+  const widths = cells.map(c => c.offsetWidth)
   const top = el.offsetTop
-  widths.slice(0, -1).forEach((w, i) => { el.cells[i].style.width = w + 'px' })
+  widths.slice(0, -1).forEach((w, i) => { cells[i].style.width = w + 'px' })
   el.style.top = top + 'px'
 }
 

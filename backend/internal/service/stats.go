@@ -81,7 +81,7 @@ func (s *StatsService) IncomingCount(ctx context.Context, userID uuid.UUID, peri
 func (s *StatsService) Devices(ctx context.Context, userID uuid.UUID, limit int32) (DeviceStats, []*entity.Device, error) {
 	g, ctx := errgroup.WithContext(ctx)
 	var stats DeviceStats
-	g.Go(func() error{
+	g.Go(func() error {
 		var err error
 		stats, err = s.deviceStats(ctx, userID)
 		if err != nil {
@@ -91,15 +91,14 @@ func (s *StatsService) Devices(ctx context.Context, userID uuid.UUID, limit int3
 	})
 
 	var devices []*entity.Device
-	g.Go(func() error {
-		var err error
-		devices, err = s.deviceRepo.FindForDashboard(ctx, userID, limit)
-		if err != nil {
+	if limit != 0 {
+		g.Go(func() error {
+			var err error
+			devices, err = s.deviceRepo.FindForDashboard(ctx, userID, limit)
 			return err
-		}
-		return nil
-	})
-	
+		})
+	}
+
 	if err := g.Wait(); err != nil {
 		return DeviceStats{}, nil, err
 	}

@@ -4,6 +4,9 @@ import client from './client'
 export const getSms = (params, signal) =>
   client.get('/sms', { params, signal }).then(r => r.data)
 
+/** GET /sms/{sms_id} — сообщение по идентификатору */
+export const getSmsById = (id) => client.get(`/sms/${encodeURIComponent(id)}`).then(r => r.data)
+
 /** GET /sms/counters — счётчики по статусам при тех же фильтрах, кроме статуса и пагинации */
 export const getSmsCounters = (params, signal) =>
   client.get('/sms/counters', { params, signal }).then(r => r.data)

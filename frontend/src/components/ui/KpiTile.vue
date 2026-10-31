@@ -9,11 +9,11 @@
       <slot v-else name="value">{{ value }}</slot>
     </div>
     <!-- Строка занята всегда, даже пустая: высота плитки не зависит от того, есть ли подпись и идёт ли загрузка. -->
-    <div style="display:flex;align-items:center;gap:8px;height:14px;line-height:14px;font-size:11px;color:var(--fg-muted);font-weight:500">
+    <div style="display:flex;align-items:center;gap:8px;height:14px;line-height:14px;font-size:11px;color:var(--fg-muted);font-weight:500;min-width:0;overflow:hidden;white-space:nowrap">
       <template v-if="loading"><span v-if="delta || sub" class="az-skel" style="width:72px"/></template>
       <template v-else>
         <span v-if="delta" :style="{ fontFamily: '\'JetBrains Mono\',monospace', color: deltaMuted ? 'var(--fg-muted)' : 'var(--sem-success)' }">{{ delta }}</span>
-        <span v-if="sub">{{ sub }}</span>
+        <span v-if="sub" style="overflow:hidden;text-overflow:ellipsis">{{ sub }}</span>
       </template>
     </div>
   </div>
@@ -41,6 +41,7 @@ const tileStyle = {
   gap: '6px',
   padding: '14px 16px',
   minHeight: '80px',
+  minWidth: 0,
   background: 'var(--bg-card)',
   border: '1px solid var(--border-sub)',
   borderRadius: '10px',

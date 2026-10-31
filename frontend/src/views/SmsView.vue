@@ -149,78 +149,16 @@
     />
     </div>
 
-    <!-- Detail drawer -->
-    <Transition name="sms-drawer">
-      <div v-if="detail" @click="detail = null" style="position:absolute;inset:0;background:rgba(0,0,0,0.4);z-index:60;display:flex;justify-content:flex-end" class="sms-drawer-overlay">
-        <div @click.stop :style="drawerStyle" class="sms-drawer-panel" data-hk-layer="drawer">
-        <div style="padding:10px 14px;border-bottom:1px solid var(--border-sub);display:flex;align-items:center;justify-content:space-between">
-          <div style="font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--fg-muted)">SMS #{{ detail.id }}</div>
-          <span style="display:inline-flex;align-items:center;gap:6px">
-            <KeyHint id="esc"/>
-            <button @click="detail = null" title="Закрыть (Esc)" style="background:transparent;border:none;color:var(--fg-muted);cursor:pointer;padding:4px;display:inline-flex">
-              <AppIcon name="x" :size="14" color="currentColor"/>
-            </button>
-          </span>
-        </div>
-        <div style="padding:14px;flex:1;overflow:auto;display:flex;flex-direction:column;gap:14px">
-          <StatusChip :status="detail.status"/>
-          <div>
-            <div style="font-size:11px;color:var(--fg-muted);text-transform:uppercase;letter-spacing:0.06em;font-weight:600">Телефон</div>
-            <div style="font-family:'JetBrains Mono',monospace;color:var(--fg);font-size:13px;margin-top:2px">{{ detail.correspondent_phone_number }}</div>
-          </div>
-          <div>
-            <div style="font-size:11px;color:var(--fg-muted);text-transform:uppercase;letter-spacing:0.06em;font-weight:600">Текст</div>
-            <div style="font-size:13px;color:var(--fg);margin-top:4px;padding:8px;background:var(--bg-editor);border:1px solid var(--border-sub);border-radius:4px;line-height:1.5;white-space:pre-wrap">{{ detail.message }}</div>
-          </div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-            <div>
-              <div style="font-size:11px;color:var(--fg-muted);text-transform:uppercase;letter-spacing:0.06em;font-weight:600">Устройство</div>
-              <div style="font-size:12px;color:var(--fg);margin-top:2px">{{ deviceName(detail) || '—' }}</div>
-            </div>
-            <div>
-              <div style="font-size:11px;color:var(--fg-muted);text-transform:uppercase;letter-spacing:0.06em;font-weight:600">SIM</div>
-              <div style="font-size:12px;color:var(--fg);margin-top:2px">{{ simSlot(detail) }}</div>
-              <div v-if="simPhone(detail)" style="font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--fg-muted);margin-top:1px">{{ simPhone(detail) }}</div>
-            </div>
-          </div>
-          <div v-if="detail.error" style="padding:8px;background:rgba(232,64,64,0.08);border:1px solid color-mix(in srgb, var(--sem-error) 33%, transparent);border-radius:4px">
-            <div style="font-size:11px;color:var(--sem-error);text-transform:uppercase;letter-spacing:0.06em;font-weight:600">Ошибка</div>
-            <div style="font-size:12px;color:var(--fg);margin-top:2px;font-family:'JetBrains Mono',monospace">{{ detail.error }}</div>
-          </div>
-        </div>
-        <div style="padding:10px;border-top:1px solid var(--border-sub);display:flex;gap:6px;justify-content:flex-end">
-          <BaseButton v-if="detail.status === 'pending'" variant="destructive" icon="ban" hotkey="ctx.pause" @click="cancel(detail); detail = null">Отменить</BaseButton>
-          <BaseButton variant="secondary" icon="copy" hotkey="ctx.copy" @click="copyText(detail)">Копировать</BaseButton>
-          <BaseButton variant="destructive" icon="trash" hotkey="ctx.delete" @click="remove(detail); detail = null">Удалить</BaseButton>
-        </div>
-        </div>
-      </div>
-    </Transition>
+    <SmsDetailDrawer :detail="detail" @close="closeDetail" @cancel="cancel" @remove="remove" @copy="copyText"/>
   </div>
 </template>
 
-<style scoped>
-.sms-drawer-enter-active,
-.sms-drawer-leave-active {
-  transition: opacity 180ms ease;
-}
-.sms-drawer-enter-active .sms-drawer-panel,
-.sms-drawer-leave-active .sms-drawer-panel {
-  transition: transform 200ms cubic-bezier(0.2, 0.7, 0.3, 1);
-}
-.sms-drawer-enter-from,
-.sms-drawer-leave-to {
-  opacity: 0;
-}
-.sms-drawer-enter-from .sms-drawer-panel,
-.sms-drawer-leave-to .sms-drawer-panel {
-  transform: translateX(100%);
-}
-</style>
+
 
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import { getSmsById } from '../api/sms'
 import { useEscLayer } from '../composables/hotkeys'
 import KeyHint from '../components/hotkeys/KeyHint.vue'
 import { useSmsStore } from '../stores/sms'
@@ -230,6 +168,7 @@ import { useFitRows } from '../composables/useFitRows'
 import { useRowMotion, vFlash } from '../composables/rowMotion'
 import { useSelection } from '../composables/useSelection'
 import StatusChip from '../components/ui/StatusChip.vue'
+import SmsDetailDrawer from '../components/dashboard/SmsDetailDrawer.vue'
 import BaseButton from '../components/ui/BaseButton.vue'
 import BaseInput from '../components/ui/BaseInput.vue'
 import BaseSelect from '../components/ui/BaseSelect.vue'
@@ -275,7 +214,33 @@ const hovered = ref(null)
 const detail = ref(null)
 
 const route = useRoute()
-useEscLayer(() => !!detail.value, () => { detail.value = null })
+const router = useRouter()
+function closeDetail() {
+  detail.value = null
+  if (route.query.detail != null) {
+    const query = { ...route.query }
+    delete query.detail
+    router.replace({ query })
+  }
+}
+useEscLayer(() => !!detail.value, closeDetail)
+watch(() => route.query.detail, async (id, previousId, onCleanup) => {
+  let active = true
+  onCleanup(() => { active = false })
+  if (typeof id !== 'string' || !id) {
+    if (previousId) detail.value = null
+    return
+  }
+  try {
+    const message = await getSmsById(id)
+    if (active) detail.value = message
+  } catch {
+    if (active) {
+      emitToast({ text: 'Не удалось загрузить SMS', type: 'error' })
+      closeDetail()
+    }
+  }
+}, { immediate: true })
 // поиск по ссылке: /sms?q=…
 watch(() => route.query.q, q => { if (q != null) searchQuery.value = String(q) }, { immediate: true })
 const { selected, toggleSel, selectAll, clearSel } = useSelection(() => sms.smsList.map(r => r.id))
@@ -283,6 +248,7 @@ const { selected, toggleSel, selectAll, clearSel } = useSelection(() => sms.smsL
 function onRowClick(r) {
   if (selected.value.size > 0) { toggleSel(r.id); return }
   detail.value = r
+  if (route.query.detail != null) router.replace({ query: { ...route.query, detail: r.id } })
 }
 
 const totalPages = computed(() => {
@@ -418,14 +384,6 @@ const textareaStyle = computed(() => ({
   boxSizing: 'border-box',
 }))
 
-const drawerStyle = {
-  width: '400px',
-  height: '100%',
-  background: 'var(--bg-card)',
-  borderLeft: '1px solid var(--border-str)',
-  display: 'flex',
-  flexDirection: 'column',
-}
 
 function formatTime(ts) {
   if (!ts) return '—'

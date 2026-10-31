@@ -13,7 +13,7 @@
       <TransitionGroup tag="tbody" v-bind="rowMotion">
         <tr v-for="r in visibleSms" :key="r.id" v-flash
           @mouseenter="hovered = r.id" @mouseleave="hovered = null"
-          @click="$router.push('/sms')"
+          @click="$emit('open', r)"
           :style="{ background: hovered === r.id ? 'var(--row-hover)' : 'transparent', cursor: 'pointer' }">
           <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px', color: 'var(--fg-muted)', whiteSpace: 'nowrap' }">{{ formatTime(r.created_at) }}</td>
           <td :style="tdStyle">
@@ -45,6 +45,7 @@ import EmptyState from '../ui/EmptyState.vue'
 import { thStyle, tdStyle } from '../ui/tableStyles'
 
 const props = defineProps({ recentSms: { type: Array, required: true } })
+defineEmits(['open'])
 
 const hovered = ref(null)
 

@@ -1,7 +1,7 @@
 <template>
-  <div ref="wrapEl" style="flex:1;min-height:220px;background:var(--bg-card);border:1px solid var(--border-sub);border-radius:10px;overflow:hidden">
-    <TransitionGroup v-if="devices.length" tag="div" name="az-dash-dev" move-class="az-row-move" style="height:100%;display:flex;flex-direction:column">
-      <div v-for="(d, i) in visible" :key="d.device_id"
+  <div ref="wrapEl" style="flex:1;min-height:220px;background:var(--bg-card);border:1px solid var(--border-sub);border-radius:10px;overflow:hidden;position:relative">
+    <TransitionGroup v-if="devices.length" tag="div" v-bind="rowMotion" style="height:100%;display:flex;flex-direction:column">
+      <div v-for="(d, i) in visible" :key="d.device_id" class="dashboard-device-row"
         @click="$router.push(`/devices/${d.device_id}`)"
         @mouseenter="hovered = d.device_id" @mouseleave="hovered = null"
         :style="{
@@ -11,7 +11,6 @@
           borderBottom: fit.full(visible.length) && i === visible.length - 1 ? 'none' : '1px solid var(--border-sub)',
           background: hovered === d.device_id ? 'var(--row-hover)' : 'transparent',
           cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '10px',
-          transition: 'background 80ms',
         }">
         <span :style="{
           width: '7px', height: '7px', borderRadius: '50%', flexShrink: 0,
@@ -21,7 +20,7 @@
           <div style="font-size:13px;font-weight:600;color:var(--fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ d.name }}</div>
           <div style="font-size:11px;color:var(--fg-muted);font-family:'JetBrains Mono',monospace;margin-top:2px">
             <span>{{ d.is_online ? 'online' : `offline · ${timeAgo(d.last_online_date)}` }}</span>
-            <span v-if="d.queue > 0" style="color:var(--sem-warning)"> · {{ d.queue }} queued</span>
+            <span v-if="displayQueue[d.device_id] > 0" style="color:var(--sem-warning)"> · {{ displayQueue[d.device_id] }} queued</span>
           </div>
         </div>
         <span :style="{ fontFamily: '\'JetBrains Mono\', monospace', fontSize: '12px', color: batteryColor(d.is_online ? d.battery : null) }">
@@ -34,9 +33,10 @@
 </template>
 
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onUnmounted } from 'vue'
 import EmptyState from '../ui/EmptyState.vue'
 import { useFitRows } from '../../composables/useFitRows'
+import { useRowMotion } from '../../composables/rowMotion'
 
 const props = defineProps({ devices: { type: Array, required: true } })
 
@@ -45,6 +45,35 @@ const emit = defineEmits(['fit'])
 const wrapEl = ref(null)
 const fit = useFitRows(wrapEl, { min: 52, max: 64 })
 const visible = computed(() => props.devices.slice(0, fit.count))
+const rowMotion = useRowMotion(() => visible.value.map(d => d.device_id))
+const displayQueue = ref({})
+const queueTimers = new Map()
+watch(() => props.devices, devices => {
+  const ids = new Set(devices.map(d => d.device_id))
+  for (const [id, timer] of queueTimers) {
+    if (!ids.has(id)) { clearTimeout(timer); queueTimers.delete(id) }
+  }
+  for (const id of Object.keys(displayQueue.value)) {
+    if (!ids.has(id)) delete displayQueue.value[id]
+  }
+  for (const d of devices) {
+    const id = d.device_id
+    if (!(d.queue > 0)) {
+      clearTimeout(queueTimers.get(id))
+      queueTimers.delete(id)
+      delete displayQueue.value[id]
+    } else if (displayQueue.value[id] > 0) {
+      displayQueue.value[id] = d.queue
+    } else if (!queueTimers.has(id)) {
+      queueTimers.set(id, setTimeout(() => {
+        queueTimers.delete(id)
+        const current = props.devices.find(item => item.device_id === id)
+        if (current?.queue > 0) displayQueue.value[id] = current.queue
+      }, 400))
+    }
+  }
+}, { immediate: true, deep: true })
+onUnmounted(() => { for (const timer of queueTimers.values()) clearTimeout(timer) })
 
 // Сколько телефонов влезает: дашборд запрашивает ровно столько. Только при смене — скрытый
 // экземпляр (мобильная раскладка на десктопе и наоборот) не замеряется и молчит.

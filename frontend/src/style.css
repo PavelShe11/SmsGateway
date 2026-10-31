@@ -55,6 +55,12 @@ table { border-collapse: collapse; width: 100%; position: relative; } /* отн�
 .az-grid-1-2  { display: grid; grid-template-columns: 1fr 2fr;        gap: 16px; }
 .az-grid-2-1  { display: grid; grid-template-columns: 2fr 1fr;        gap: 16px; }
 .az-send-grid { display: grid; grid-template-columns: 240px 1fr 200px 140px auto; gap: 8px; align-items: flex-start; }
+.dashboard-device-summary { container-type: inline-size; }
+.dashboard-device-tiles { min-width: 0; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.dashboard-device-tiles.az-grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@container (max-width: 620px) {
+  .dashboard-device-tiles, .dashboard-device-tiles.az-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 
 @media (max-width: 1100px) {
   .az-grid-7    { grid-template-columns: repeat(4, 1fr); }
@@ -145,6 +151,9 @@ table { border-collapse: collapse; width: 100%; position: relative; } /* отн�
 .az-row-move { transition: transform 260ms cubic-bezier(.2, .7, .3, 1); }
 /* Ниже .az-row-move: у уходящей строки есть оба класса, и её transition должен перебить сдвиг. */
 .az-row-leave-active { position: absolute; left: 0; width: 100%; display: table; table-layout: fixed; pointer-events: none; transition: opacity 120ms ease-out, transform 120ms ease-out; }
+.dashboard-device-row { transition: background 80ms; }
+.dashboard-device-row.az-row-move { transition: transform 260ms cubic-bezier(.2, .7, .3, 1), background 80ms; }
+.dashboard-device-row.az-row-leave-active { display: flex; box-sizing: border-box; transition: opacity 120ms ease-out, transform 120ms ease-out; }
 /* Влево, не вправо: сдвиг за правый край дал бы контейнеру с overflow-x горизонтальный скролл, а он меняет clientHeight и сбивает useFitRows. */
 .az-row-leave-to { opacity: 0; transform: translateX(-8px); }
 
@@ -176,6 +185,7 @@ table { border-collapse: collapse; width: 100%; position: relative; } /* отн�
 @media (prefers-reduced-motion: reduce) {
   .az-row-enter-active, .az-flash > td, .az-skel { animation: none; }
   .az-row-leave-active, .az-row-move { transition: none; }
+  .dashboard-device-row.az-row-move, .dashboard-device-row.az-row-leave-active { transition: none; }
 }
 
 /* ── Горячие клавиши ─────────────────────────────────────────── */

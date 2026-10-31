@@ -1,4 +1,5 @@
 <template>
+  <div style="flex:1;min-height:0;position:relative;overflow:hidden;display:flex;flex-direction:column">
   <div class="az-page" style="flex:1;overflow-y:auto;overflow-x:hidden;background:var(--bg-page);color:var(--fg);display:flex;flex-direction:column;gap:20px">
 
     <!-- Page-level period bar -->
@@ -37,9 +38,9 @@
           </div>
         </div>
       </DashGroup>
-      <DashGroup icon="smartphone" :tint="JB.semSuccess" title="Устройства" meta="сводка">
+      <DashGroup class="dashboard-device-summary" icon="smartphone" :tint="JB.semSuccess" title="Устройства" meta="сводка">
         <!-- Held — при стратегии hold или пока есть SMS, застрявшие с прошлого hold -->
-        <TransitionGroup tag="div" name="az-tile" move-class="az-tile-move" :class="showHeld ? 'az-grid-4' : 'az-grid-3'" style="flex:1;position:relative" @before-leave="pinTile">
+        <TransitionGroup tag="div" name="az-tile" move-class="az-tile-move" :class="['dashboard-device-tiles', showHeld ? 'az-grid-4' : 'az-grid-3']" style="flex:1;position:relative" @before-leave="pinTile">
           <KpiTile key="online" label="Online" :value="`${devicesOnline} / ${devicesTotal}`" icon="smartphone" :sub="`${devicesTotal - devicesOnline} offline`"/>
           <KpiTile key="queue" label="Total queue" :value="totalQueue" icon="zap" :sub="`across ${devicesWithQueue} devices`"/>
           <KpiTile v-if="showHeld" key="held" label="Held" :value="heldBacklog" icon="clock" sub="ждут возврата якоря"/>
@@ -57,7 +58,7 @@
             <button class="az-link-btn" :title="hotkeyTitle('Все сообщения', 'nav.sms')" @click="$router.push('/sms')">Все сообщения <span class="az-link-arrow">→</span><KeyHint id="nav.sms" style="margin-left:6px"/></button>
           </template>
         </SectionHead>
-        <DashboardRecentSms :recent-sms="recentSms"/>
+        <DashboardRecentSms :recent-sms="recentSms" @open="openSms"/>
       </div>
 
       <div style="display:flex;flex-direction:column;min-height:0">
@@ -71,11 +72,13 @@
     <div class="az-dash-split-mobile">
       <TabStrip v-model="mobileTab" :tabs="mobileTabs"/>
       <div style="display:flex;flex-direction:column;min-height:320px;margin-top:8px;flex:1">
-        <DashboardRecentSms v-if="mobileTab === 'sms'" :recent-sms="recentSms"/>
+        <DashboardRecentSms v-if="mobileTab === 'sms'" :recent-sms="recentSms" @open="openSms"/>
         <DashboardDeviceList v-else :devices="deviceList" @fit="onDevicesFit"/>
       </div>
     </div>
 
+  </div>
+  <SmsDetailDrawer :detail="smsDetail" @close="closeSms" @cancel="cancelSms" @remove="removeSms" @copy="copySms"/>
   </div>
 </template>
 
@@ -95,9 +98,39 @@ import AppIcon from '../components/ui/AppIcon.vue'
 import TabStrip from '../components/ui/TabStrip.vue'
 import DashboardRecentSms from '../components/dashboard/DashboardRecentSms.vue'
 import DashboardDeviceList from '../components/dashboard/DashboardDeviceList.vue'
+import SmsDetailDrawer from '../components/dashboard/SmsDetailDrawer.vue'
+import { getSmsById } from '../api/sms'
+import { useEscLayer } from '../composables/hotkeys'
+import { emitToast } from '../composables/useToast'
 
 const stats = useStatsStore()
 const smsStore = useSmsStore()
+const smsDetail = ref(null)
+let detailRequest = 0
+async function openSms(message) {
+  const request = ++detailRequest
+  smsDetail.value = message
+  try {
+    const full = await getSmsById(message.id)
+    if (request === detailRequest) smsDetail.value = full
+  } catch {
+    if (request === detailRequest) emitToast({ text: 'Не удалось обновить SMS', kind: 'error' })
+  }
+}
+function closeSms() { detailRequest++; smsDetail.value = null }
+useEscLayer(() => !!smsDetail.value, closeSms)
+async function cancelSms(message) {
+  try { await smsStore.cancel(message.id); emitToast({ text: 'Message canceled' }) }
+  catch { emitToast({ text: 'Failed to cancel', kind: 'error' }) }
+}
+async function removeSms(message) {
+  try { await smsStore.remove(message.id); await smsStore.fetchRecent(); emitToast({ text: 'Message deleted' }) }
+  catch { emitToast({ text: 'Failed to delete', kind: 'error' }) }
+}
+function copySms(message) {
+  navigator.clipboard?.writeText(message.message || '')
+  emitToast({ text: 'Text copied to clipboard' })
+}
 
 const mobileTab = ref('sms')
 const mobileTabs = [
