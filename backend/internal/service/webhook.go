@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
@@ -63,6 +64,7 @@ type WebhookRepository interface {
 	FindAllByUserID(ctx context.Context, userID uuid.UUID) ([]*entity.Webhook, error)
 	CountByUserID(ctx context.Context, userID uuid.UUID) (int64, error)
 	Create(ctx context.Context, userID uuid.UUID, url string, events []string) (*entity.Webhook, error)
+	UpdateEvents(ctx context.Context, id, userID uuid.UUID, events []string) (*entity.Webhook, error)
 	SetActive(ctx context.Context, id, userID uuid.UUID, isActive bool) error
 	Delete(ctx context.Context, id, userID uuid.UUID) error
 }
@@ -148,14 +150,10 @@ func (s *WebhookService) Create(ctx context.Context, userID uuid.UUID, rawURL st
 	if err != nil {
 		return nil, err
 	}
-	if len(events) == 0 {
-		return nil, apperr.ErrWebhookNoEvents
+	if err := validateWebhookEvents(events); err != nil {
+		return nil, err
 	}
-	for _, e := range events {
-		if _, ok := webhookEvents[e]; !ok {
-			return nil, apperr.ErrWebhookUnknownEvent
-		}
-	}
+	events = normalizeWebhookEvents(events)
 
 	count, err := s.repo.CountByUserID(ctx, userID)
 	if err != nil {
@@ -174,6 +172,33 @@ func (s *WebhookService) Create(ctx context.Context, userID uuid.UUID, rawURL st
 	}
 
 	return s.repo.Create(ctx, userID, normalized, events)
+}
+
+func validateWebhookEvents(events []string) error {
+	if len(events) == 0 {
+		return apperr.ErrWebhookNoEvents
+	}
+	for _, event := range events {
+		if _, ok := webhookEvents[event]; !ok {
+			return apperr.ErrWebhookUnknownEvent
+		}
+	}
+	return nil
+}
+func normalizeWebhookEvents(events []string) []string {
+	normalized := make([]string, 0, len(events))
+	for _, event := range events {
+		if !slices.Contains(normalized, event) {
+			normalized = append(normalized, event)
+		}
+	}
+	return normalized
+}
+func (s *WebhookService) UpdateEvents(ctx context.Context, id, userID uuid.UUID, events []string) (*entity.Webhook, error) {
+	if err := validateWebhookEvents(events); err != nil {
+		return nil, err
+	}
+	return s.repo.UpdateEvents(ctx, id, userID, normalizeWebhookEvents(events))
 }
 
 func (s *WebhookService) SetActive(ctx context.Context, id, userID uuid.UUID, isActive bool) error {

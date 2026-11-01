@@ -28,7 +28,7 @@
             <table v-else style="width:100%;border-collapse:collapse;font-family:inherit;font-size:12px">
               <thead>
                 <tr style="background:var(--bg-gutter);position:sticky;top:0;z-index:1">
-                  <th :style="thStyle">URL</th>
+                  <th :style="{ ...thStyle, minWidth: '240px', width: '35%' }">URL</th>
                   <th :style="thStyle">СОБЫТИЯ</th>
                   <th :style="thStyle">СТАТУС</th>
                   <th class="hide-mobile" :style="thStyle">ПОСЛЕДНЯЯ ДОСТАВКА</th>
@@ -41,11 +41,12 @@
                 </tr>
                 <tr v-for="w in store.hooks" :key="w.id" v-flash="JSON.stringify(w)"
                   @mouseenter="hovered = w.id" @mouseleave="hovered = null"
-                  :style="{ background: hovered === w.id ? 'var(--row-hover)' : 'transparent' }">
+                  @click="editing = { ...w, events: [...w.events] }"
+                  :style="{ background: hovered === w.id ? 'var(--row-hover)' : 'transparent', cursor: 'pointer' }">
                   <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '12px', wordBreak: 'break-all' }">{{ w.url }}</td>
                   <td :style="tdStyle">
                     <div style="display:flex;flex-wrap:wrap;gap:4px">
-                      <span v-for="e in w.events" :key="e" :style="chipStyle">{{ eventLabel(e) }}</span>
+                      <span v-for="e in w.events" :key="e" :style="chipStyle(e)">{{ eventLabel(e) }}</span>
                     </div>
                   </td>
                   <td :style="tdStyle">
@@ -56,7 +57,7 @@
                   </td>
                   <td class="hide-mobile" :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px', color: 'var(--fg-muted)' }">{{ w.last_status_code ?? '—' }} · {{ ago(w.last_attempt_at) }}</td>
                   <td :style="tdStyle">
-                    <div style="display:flex;gap:4px">
+                    <div style="display:flex;gap:4px" @click.stop>
                       <BaseButton variant="ghost" size="sm" :icon="w.is_active ? 'pause' : 'play'" @click="toggleHook(w)">
                         {{ w.is_active ? 'Пауза' : 'Включить' }}
                       </BaseButton>
@@ -81,6 +82,8 @@
       @confirm="doDelete"
     />
 
+    <WebhookEditModal :open="!!editing" :hook="editing" @close="editing = null"/>
+
     <WebhookCreateModal
       :open="creating"
       :existing-urls="store.hooks.map(h => h.url)"
@@ -100,6 +103,8 @@ import EmptyState from '../components/ui/EmptyState.vue'
 import JbConfirm from '../components/ui/JbConfirm.vue'
 import WebhookHowItWorks from '../components/webhooks/WebhookHowItWorks.vue'
 import WebhookCreateModal from '../components/webhooks/WebhookCreateModal.vue'
+import WebhookEditModal from '../components/webhooks/WebhookEditModal.vue'
+import { webhookEventColor } from '../components/webhooks/eventColor'
 import { emitToast } from '../composables/useToast'
 import { useRowMotion, vFlash } from '../composables/rowMotion'
 import { thStyle, tdStyle } from '../components/ui/tableStyles'
@@ -107,6 +112,7 @@ import { thStyle, tdStyle } from '../components/ui/tableStyles'
 const store = useWebhooksStore()
 
 const creating = ref(false)
+const editing = ref(null)
 const hovered = ref(null)
 const pendingDelete = ref(null)
 const rowMotion = useRowMotion(() => store.hooks.map(w => w.id))
@@ -114,16 +120,16 @@ const rowMotion = useRowMotion(() => store.hooks.map(w => w.id))
 const atLimit = computed(() => store.hooks.length >= WEBHOOK_LIMIT)
 const eventLabel = id => WEBHOOK_EVENTS.find(e => e.id === id)?.label || id
 
-const chipStyle = {
+const chipStyle = id => ({
   display: 'inline-flex',
   alignItems: 'center',
   padding: '2px 8px',
   borderRadius: '999px',
-  background: 'var(--row-hover)',
-  color: 'var(--fg)',
+  background: webhookEventColor(WEBHOOK_EVENTS.find(e => e.id === id)?.group) + '14',
+  color: webhookEventColor(WEBHOOK_EVENTS.find(e => e.id === id)?.group),
   fontSize: '11px',
   whiteSpace: 'nowrap',
-}
+})
 
 // Относительное время считается один раз при отрисовке: колонка не живая,
 // стрима на вебхуки нет, данные обновляются заходом на страницу.

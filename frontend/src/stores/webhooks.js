@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { getWebhooks, toggleWebhook, deleteWebhook } from '../api/webhooks'
+import { getWebhooks, toggleWebhook, deleteWebhook, updateWebhookEvents } from '../api/webhooks'
 
 export const WEBHOOK_LIMIT = 10
 
@@ -30,6 +30,13 @@ export const useWebhooksStore = defineStore('webhooks', () => {
     }
   }
 
+  async function updateEvents(id, events) {
+    const updated = await updateWebhookEvents(id, events)
+    const index = hooks.value.findIndex(h => h.id === id)
+    if (index !== -1) hooks.value[index] = updated
+    return updated
+  }
+
   async function toggle(id, is_active) {
     await toggleWebhook(id, is_active)
     const h = hooks.value.find(h => h.id === id)
@@ -47,5 +54,5 @@ export const useWebhooksStore = defineStore('webhooks', () => {
     error.value = null
   }
 
-  return { hooks, loading, error, fetchHooks, toggle, remove, reset }
+  return { hooks, loading, error, fetchHooks, updateEvents, toggle, remove, reset }
 })

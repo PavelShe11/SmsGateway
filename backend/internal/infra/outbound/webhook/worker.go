@@ -33,14 +33,14 @@ const (
 )
 
 type Delivery struct {
-	ID         uuid.UUID
-	WebhookID  uuid.UUID
-	UserID     uuid.UUID
-	URL        string
-	Event      string
-	Payload    []byte
-	OccurredAt time.Time
-	Attempts   int32
+	ID         uuid.UUID // ID доставки: передаётся в X-Webhook-Delivery и сохраняется при повторах.
+	WebhookID  uuid.UUID // ID настройки вебхука получателя (URL и подписанные события); передаётся в X-Webhook-Id.
+	UserID     uuid.UUID // Владелец подписки; вместе с URL используется для формирования секрета подписи.
+	URL        string    // Адрес получателя, на который отправляется POST.
+	Event      string    // Тип события, например sms:status; передаётся в X-Webhook-Event.
+	Payload    []byte    // JSON-тело запроса, по которому также рассчитывается подпись.
+	OccurredAt time.Time // Время создания записи доставки; Unix-время передаётся в X-Webhook-Timestamp.
+	Attempts   int32     // Номер текущей попытки: Claim увеличивает счётчик до отправки.
 }
 
 // DeliveryStore — очередь глазами воркера. Claim уже инкрементирует attempts:

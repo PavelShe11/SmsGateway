@@ -22,7 +22,7 @@
         <div style="font-size:11px;font-weight:700;color:var(--fg-muted);text-transform:uppercase;letter-spacing:0.06em">доступные события</div>
         <div style="display:flex;flex-wrap:wrap;gap:6px">
           <span v-for="e in WEBHOOK_EVENTS" :key="e.id"
-            :style="{ display: 'inline-flex', alignItems: 'center', height: '26px', padding: '0 10px', borderRadius: '6px', background: groupColor(e.group) + '14', color: groupColor(e.group), fontSize: '12px', fontWeight: 600, whiteSpace: 'nowrap' }">
+            :style="{ display: 'inline-flex', alignItems: 'center', height: '26px', padding: '0 10px', borderRadius: '6px', background: webhookEventColor(e.group) + '14', color: webhookEventColor(e.group), fontSize: '12px', fontWeight: 600, whiteSpace: 'nowrap' }">
             {{ e.label }}
           </span>
         </div>
@@ -34,7 +34,7 @@
 <script setup>
 import AppIcon from '../ui/AppIcon.vue'
 import { WEBHOOK_EVENTS } from '../../stores/webhooks'
-import { JB } from '../../tokens'
+import { webhookEventColor } from './eventColor'
 
 const STEPS = [
   'Укажите HTTPS URL — сервис сделает GET-запрос и проверит, что в ответе есть токен верификации',
@@ -42,6 +42,4 @@ const STEPS = [
   'На ваш URL будут приходить POST-запросы с JSON-телом при каждом событии; тип события и подпись — в заголовках',
 ]
 
-// hex из JB, а не var(): к цвету дописывается alpha ('14')
-const groupColor = g => (g === 'device' ? JB.semSuccess : JB.accent)
 </script>

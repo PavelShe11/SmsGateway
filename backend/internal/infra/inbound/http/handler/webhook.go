@@ -2,8 +2,10 @@ package handler
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"github.com/PavelShe11/SmsGateway/backend/utils/logger"
+	"io"
 	"net/http"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
@@ -19,6 +21,7 @@ type WebhookServiceInterface interface {
 	Credentials(userID uuid.UUID, rawURL string) (string, string, error)
 	Verify(ctx context.Context, userID uuid.UUID, rawURL string) (bool, error)
 	Create(ctx context.Context, userID uuid.UUID, rawURL string, events []string) (*entity.Webhook, error)
+	UpdateEvents(ctx context.Context, id, userID uuid.UUID, events []string) (*entity.Webhook, error)
 	SetActive(ctx context.Context, id, userID uuid.UUID, isActive bool) error
 	Delete(ctx context.Context, id, userID uuid.UUID) error
 }
@@ -312,4 +315,58 @@ func (h *WebhookHandler) Delete(c *gin.Context) {
 		return
 	}
 	c.Status(http.StatusNoContent)
+}
+
+type updateWebhookEventsRequest struct {
+	Events []string `json:"events" binding:"required"`
+}
+
+// UpdateEvents godoc
+//
+// @Summary Изменить события вебхука
+// @Description Обновляет непустой список событий. URL и статус не меняются; неизвестные поля отклоняются. Уже поставленные доставки сохраняются.
+// @Tags webhooks
+// @Accept json
+// @Produce json
+// @Param id path string true "UUID вебхука"
+// @Param request body updateWebhookEventsRequest true "Новый список событий"
+// @Success 200 {object} webhookResponse
+// @Failure 400 {object} common.ErrorResponse
+// @Failure 401 {object} common.ErrorResponse
+// @Failure 404 {object} common.ErrorResponse
+// @Failure 503 {object} common.ErrorResponse
+// @Security sessionAuth
+// @Router /webhooks/{id}/events [put]
+func (h *WebhookHandler) UpdateEvents(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		common.RespondInvalidRequest(c, "invalid id format")
+		return
+	}
+	var req updateWebhookEventsRequest
+	decoder := json.NewDecoder(c.Request.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&req); err != nil {
+		common.RespondInvalidRequest(c, err.Error())
+		return
+	}
+	if err := decoder.Decode(new(any)); err != io.EOF {
+		common.RespondInvalidRequest(c, "expected a single JSON object")
+		return
+	}
+	userIDVal, ok := c.Get("user_id")
+	if !ok {
+		common.RespondUnauthorized(c)
+		return
+	}
+	w, err := h.svc.UpdateEvents(c.Request.Context(), id, userIDVal.(uuid.UUID), req.Events)
+	if errors.Is(err, apperr.ErrWebhookNotFound) {
+		c.JSON(http.StatusNotFound, common.ErrorResponse{Error: err.Error()})
+		return
+	}
+	if err != nil {
+		h.respondErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, webhookToResponse(w))
 }

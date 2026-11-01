@@ -1947,6 +1947,76 @@ const docTemplate = `{
                 }
             }
         },
+        "/webhooks/{id}/events": {
+            "put": {
+                "security": [
+                    {
+                        "sessionAuth": []
+                    }
+                ],
+                "description": "Обновляет непустой список событий. URL и статус не меняются; неизвестные поля отклоняются. Уже поставленные доставки сохраняются.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "webhooks"
+                ],
+                "summary": "Изменить события вебхука",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "UUID вебхука",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Новый список событий",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_infra_inbound_http_handler.updateWebhookEventsRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_infra_inbound_http_handler.webhookResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/ws": {
             "get": {
                 "description": "Устанавливает постоянное WebSocket-соединение с Android-устройством.\nПосле подключения сервер немедленно отправляет все ожидающие SMS-задачи.\n\n**Входящие события (device → server):**\n- ` + "`" + `device:heartbeat` + "`" + ` — обновление статуса устройства (батарея, SIM-карты)\n\n**Исходящие события (server → device):**\n- ` + "`" + `server:config` + "`" + ` — конфигурация сервера (panel_url, version), отправляется первым при подключении\n- ` + "`" + `server:device_state` + "`" + ` — состояние устройства (is_active), отправляется при подключении и при изменении\n- ` + "`" + `task:send_sms` + "`" + ` — задача на отправку SMS\n\n**Формат сообщений:** ` + "`" + `{\"event\":\"\u003cname\u003e\",\"data\":{...}}` + "`" + `",
@@ -2709,6 +2779,20 @@ const docTemplate = `{
             "properties": {
                 "strategy": {
                     "type": "string"
+                }
+            }
+        },
+        "internal_infra_inbound_http_handler.updateWebhookEventsRequest": {
+            "type": "object",
+            "required": [
+                "events"
+            ],
+            "properties": {
+                "events": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },

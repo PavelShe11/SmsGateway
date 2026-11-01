@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"testing"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
@@ -14,8 +15,10 @@ import (
 )
 
 type stubWebhookRepo struct {
-	count   int64
-	created *entity.Webhook
+	count     int64
+	created   *entity.Webhook
+	updated   *entity.Webhook
+	updateErr error
 }
 
 func (s *stubWebhookRepo) FindAllByUserID(context.Context, uuid.UUID) ([]*entity.Webhook, error) {
@@ -117,5 +120,61 @@ func TestNormalizeWebhookURL(t *testing.T) {
 		if _, err := normalizeWebhookURL(bad); !errors.Is(err, apperr.ErrWebhookInvalidURL) {
 			t.Errorf("%q must be rejected, got %v", bad, err)
 		}
+	}
+}
+
+func (s *stubWebhookRepo) UpdateEvents(_ context.Context, id, userID uuid.UUID, events []string) (*entity.Webhook, error) {
+	s.updated = &entity.Webhook{ID: id, UserID: userID, Events: events}
+	return s.updated, s.updateErr
+}
+func TestWebhookService_UpdateEvents(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		events  []string
+		wantErr error
+	}{
+		{"missing", nil, apperr.ErrWebhookNoEvents}, {"empty", []string{}, apperr.ErrWebhookNoEvents},
+		{"unknown", []string{"sms:sent"}, apperr.ErrWebhookUnknownEvent},
+		{"valid", []string{WebhookEventSmsReceived, WebhookEventSmsCreated, WebhookEventSmsReceived}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := &stubWebhookRepo{}
+			svc := NewWebhookService(repo, nil, testSigningKey, zap.NewNop())
+			id := uuid.New()
+			got, err := svc.UpdateEvents(context.Background(), id, testUserID, tc.events)
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("error=%v want=%v", err, tc.wantErr)
+			}
+			if tc.wantErr != nil {
+				if repo.updated != nil {
+					t.Fatal("invalid events reached repo")
+				}
+				return
+			}
+			if got.ID != id || got.UserID != testUserID || !reflect.DeepEqual(got.Events, []string{WebhookEventSmsReceived, WebhookEventSmsCreated}) {
+				t.Fatalf("update=%+v", got)
+			}
+		})
+	}
+	repo := &stubWebhookRepo{updateErr: errors.New("repository failed")}
+	svc := newTestWebhookService(t, repo)
+	if _, err := svc.UpdateEvents(context.Background(), uuid.New(), testUserID, []string{WebhookEventSmsReceived}); !errors.Is(err, repo.updateErr) {
+		t.Fatalf("error=%v", err)
+	}
+}
+func TestWebhookService_CreateNormalizesDuplicateEvents(t *testing.T) {
+	repo := &stubWebhookRepo{}
+	var srv *httptest.Server
+	srv = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(WebhookVerificationToken(testSigningKey, testUserID, srv.URL)))
+	}))
+	defer srv.Close()
+	svc := NewWebhookService(repo, srv.Client(), testSigningKey, zap.NewNop())
+	got, err := svc.Create(context.Background(), testUserID, srv.URL, []string{WebhookEventSmsReceived, WebhookEventSmsCreated, WebhookEventSmsReceived})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got.Events, []string{WebhookEventSmsReceived, WebhookEventSmsCreated}) {
+		t.Fatalf("events=%v", got.Events)
 	}
 }

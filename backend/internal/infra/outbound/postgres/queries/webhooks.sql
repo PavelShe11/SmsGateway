@@ -93,3 +93,8 @@ WHERE id = $1;
 UPDATE webhooks
 SET last_status_code = $2, last_attempt_at = NOW()
 WHERE id = $1;
+
+-- name: UpdateWebhookEvents :one
+UPDATE webhooks SET events = @events::text[]
+WHERE id = @id AND user_id = @user_id
+RETURNING *;

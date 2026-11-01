@@ -14,7 +14,10 @@ import (
 	"go.uber.org/zap"
 )
 
-type fakeWebhookService struct{ createErr error }
+type fakeWebhookService struct {
+	createErr error
+	updateErr error
+}
 
 func (f fakeWebhookService) List(context.Context, uuid.UUID) ([]*entity.Webhook, error) {
 	return nil, nil
@@ -77,5 +80,66 @@ func TestWebhookHandler_RequiresUserID(t *testing.T) {
 	h.List(c)
 	if w.Code != http.StatusUnauthorized {
 		t.Fatalf("want 401 without user_id, got %d", w.Code)
+	}
+}
+
+func (f fakeWebhookService) UpdateEvents(_ context.Context, id, userID uuid.UUID, events []string) (*entity.Webhook, error) {
+	return &entity.Webhook{ID: id, UserID: userID, URL: "https://api.example.com/hook", Events: events}, f.updateErr
+}
+func TestWebhookHandler_UpdateEvents(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for _, tc := range []struct {
+		name, id, body string
+		anonymous      bool
+		err            error
+		status         int
+	}{
+		{name: "success", body: `{"events":["sms:received"]}`, status: 200},
+		{name: "url rejected", body: `{"events":["sms:received"],"url":"https://other.test"}`, status: 400},
+		{name: "status rejected", body: `{"events":["sms:received"],"is_active":false}`, status: 400},
+		{name: "trailing json", body: `{"events":["sms:received"]} {}`, status: 400},
+		{name: "invalid UUID", id: "invalid", body: `{"events":["sms:received"]}`, status: 400},
+		{name: "anonymous", body: `{"events":["sms:received"]}`, anonymous: true, status: 401},
+		{name: "not found or foreign", body: `{"events":["sms:received"]}`, err: apperr.ErrWebhookNotFound, status: 404},
+		{name: "missing events", body: `{}`, err: apperr.ErrWebhookNoEvents, status: 400},
+		{name: "empty events", body: `{"events":[]}`, err: apperr.ErrWebhookNoEvents, status: 400},
+		{name: "unknown event", body: `{"events":["other"]}`, err: apperr.ErrWebhookUnknownEvent, status: 400},
+		{name: "database unavailable", body: `{"events":["sms:received"]}`, err: apperr.ErrDBUnavailable, status: 503},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			id := tc.id
+			if id == "" {
+				id = uuid.NewString()
+			}
+			h := NewWebhookHandler(fakeWebhookService{updateErr: tc.err}, zap.NewNop())
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			c.Params = gin.Params{{Key: "id", Value: id}}
+			c.Request = httptest.NewRequest(http.MethodPut, "/webhooks/"+id+"/events", strings.NewReader(tc.body))
+			if !tc.anonymous {
+				c.Set("user_id", uuid.New())
+			}
+			h.UpdateEvents(c)
+			if w.Code != tc.status {
+				t.Fatalf("status=%d want=%d body=%s", w.Code, tc.status, w.Body.String())
+			}
+			if tc.status == 200 && (!strings.Contains(w.Body.String(), id) || !strings.Contains(w.Body.String(), "sms:received")) {
+				t.Fatal(w.Body.String())
+			}
+		})
+	}
+}
+func TestWebhookHandler_ToggleStatusUnchanged(t *testing.T) {
+	h := NewWebhookHandler(fakeWebhookService{}, zap.NewNop())
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Params = gin.Params{{Key: "id", Value: uuid.NewString()}}
+	c.Request = httptest.NewRequest(http.MethodPatch, "/webhooks/id", strings.NewReader(`{"is_active":false}`))
+	c.Request.Header.Set("Content-Type", "application/json")
+	c.Set("user_id", uuid.New())
+	h.ToggleStatus(c)
+	c.Writer.WriteHeaderNow()
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("status=%d", w.Code)
 	}
 }

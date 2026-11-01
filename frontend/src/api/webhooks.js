@@ -12,6 +12,9 @@ export const verifyWebhook = (url) =>
 export const createWebhook = (url, events) =>
   client.post('/webhooks', { url, events }).then(r => r.data)
 
+export const updateWebhookEvents = (id, events) =>
+  client.put(`/webhooks/${id}/events`, { events }).then(r => r.data)
+
 export const toggleWebhook = (id, is_active) =>
   client.patch(`/webhooks/${id}`, { is_active })
 

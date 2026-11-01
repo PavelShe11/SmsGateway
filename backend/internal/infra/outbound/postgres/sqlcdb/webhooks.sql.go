@@ -291,6 +291,34 @@ func (q *Queries) TouchWebhookLastDelivery(ctx context.Context, arg TouchWebhook
 	return err
 }
 
+const updateWebhookEvents = `-- name: UpdateWebhookEvents :one
+UPDATE webhooks SET events = $1::text[]
+WHERE id = $2 AND user_id = $3
+RETURNING id, user_id, url, events, is_active, last_status_code, last_attempt_at, created_at
+`
+
+type UpdateWebhookEventsParams struct {
+	Events []string  `json:"events"`
+	ID     uuid.UUID `json:"id"`
+	UserID uuid.UUID `json:"user_id"`
+}
+
+func (q *Queries) UpdateWebhookEvents(ctx context.Context, arg UpdateWebhookEventsParams) (Webhook, error) {
+	row := q.db.QueryRowContext(ctx, updateWebhookEvents, pq.Array(arg.Events), arg.ID, arg.UserID)
+	var i Webhook
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Url,
+		pq.Array(&i.Events),
+		&i.IsActive,
+		&i.LastStatusCode,
+		&i.LastAttemptAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const updateWebhookIsActive = `-- name: UpdateWebhookIsActive :exec
 UPDATE webhooks SET is_active = $1 WHERE id = $2 AND user_id = $3
 `

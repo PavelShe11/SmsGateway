@@ -2,6 +2,7 @@ package repo
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
@@ -84,4 +85,15 @@ func (r *WebhookRepo) SetActive(ctx context.Context, id, userID uuid.UUID, isAct
 
 func (r *WebhookRepo) Delete(ctx context.Context, id, userID uuid.UUID) error {
 	return postgres.WrapUnavailable(r.q.DeleteWebhook(ctx, sqlcdb.DeleteWebhookParams{ID: id, UserID: userID}))
+}
+
+func (r *WebhookRepo) UpdateEvents(ctx context.Context, id, userID uuid.UUID, events []string) (*entity.Webhook, error) {
+	row, err := r.q.UpdateWebhookEvents(ctx, sqlcdb.UpdateWebhookEventsParams{ID: id, UserID: userID, Events: events})
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, apperr.ErrWebhookNotFound
+	}
+	if err != nil {
+		return nil, postgres.WrapUnavailable(err)
+	}
+	return mapWebhook(row), nil
 }

@@ -135,6 +135,7 @@ func NewRouter(
 		webhooksGroup.POST("", webhookHandler.Create)
 		webhooksGroup.POST("/credentials", webhookHandler.Credentials)
 		webhooksGroup.POST("/verify", webhookHandler.Verify)
+		webhooksGroup.PUT("/:id/events", webhookHandler.UpdateEvents)
 		webhooksGroup.PATCH("/:id", webhookHandler.ToggleStatus)
 		webhooksGroup.DELETE("/:id", webhookHandler.Delete)
 	}

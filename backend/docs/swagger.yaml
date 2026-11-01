@@ -496,6 +496,15 @@ definitions:
     required:
     - strategy
     type: object
+  internal_infra_inbound_http_handler.updateWebhookEventsRequest:
+    properties:
+      events:
+        items:
+          type: string
+        type: array
+    required:
+    - events
+    type: object
   internal_infra_inbound_http_handler.userSettingsResponse:
     properties:
       balancer_strategy:
@@ -1725,6 +1734,52 @@ paths:
       security:
       - sessionAuth: []
       summary: Поставить вебхук на паузу или снять с неё
+      tags:
+      - webhooks
+  /webhooks/{id}/events:
+    put:
+      consumes:
+      - application/json
+      description: Обновляет непустой список событий. URL и статус не меняются; неизвестные
+        поля отклоняются. Уже поставленные доставки сохраняются.
+      parameters:
+      - description: UUID вебхука
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Новый список событий
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.updateWebhookEventsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_infra_inbound_http_handler.webhookResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      summary: Изменить события вебхука
       tags:
       - webhooks
   /webhooks/credentials:

@@ -45,6 +45,7 @@ var (
 	ErrSimNotOnDevice = errors.New("sim is not installed in the specified device")
 
 	// Webhook
+	ErrWebhookNotFound     = errors.New("webhook not found")
 	ErrWebhookURLTaken     = errors.New("webhook with this url already exists")
 	ErrWebhookNotVerified  = errors.New("webhook url is not verified")
 	ErrWebhookLimitReached = errors.New("webhook limit reached")
