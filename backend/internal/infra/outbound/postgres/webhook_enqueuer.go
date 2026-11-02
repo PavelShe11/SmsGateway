@@ -14,10 +14,10 @@ import (
 
 type WebhookEnqueuer struct{ q *sqlcdb.Queries }
 
-func NewWebhookEnqueuer(db sqlcdb.DBTX) *WebhookEnqueuer { 
+func NewWebhookEnqueuer(db sqlcdb.DBTX) *WebhookEnqueuer {
 	return &WebhookEnqueuer{
 		q: sqlcdb.New(db),
-	} 
+	}
 }
 
 func (e *WebhookEnqueuer) enqueue(ctx context.Context, user uuid.UUID, kind string, id uuid.UUID, event string, payload any) error {
@@ -34,11 +34,11 @@ func (e *WebhookEnqueuer) enqueue(ctx context.Context, user uuid.UUID, kind stri
 		e.q.EnqueueWebhookEvent(
 			ctx,
 			sqlcdb.EnqueueWebhookEventParams{
-				Owner: user,
-				Kind: kind,
+				Owner:    user,
+				Kind:     kind,
 				EntityID: id,
-				Event: event,
-				Payload: body,
+				Event:    event,
+				Payload:  body,
 			},
 		),
 	)
@@ -70,6 +70,7 @@ func (e *WebhookEnqueuer) EnqueueDeviceInfoIfChanged(ctx context.Context, user u
 func smsPayload(s *entity.Sms) map[string]any {
 	p := map[string]any{"id": s.ID.String(), "direction": string(s.Direction), "status": string(s.Status),
 		"created_at": s.CreatedAt.Format(time.RFC3339Nano), "updated_at": s.UpdatedAt.Format(time.RFC3339Nano)}
+	p["status_at"] = s.StatusTime().Format(time.RFC3339Nano)
 	putIfNotNil(p, "error", s.Error)
 	putIfNotNil(p, "device_took_name", s.DeviceTookName)
 	putIfNotNil(p, "sim_took_slot", s.SimTookSlot)
@@ -97,12 +98,12 @@ func devicePayload(d *entity.Device) map[string]any {
 		values = append(values, value)
 	}
 	return map[string]any{
-		"device_id": d.ID.String(),
-		"short_id": d.ShortID,
-		"name": d.Name,
-		"default_sim": d.DefaultSimID,
-		"sim_list": values,
-		"agent_version": d.AgentVersion,
+		"device_id":       d.ID.String(),
+		"short_id":        d.ShortID,
+		"name":            d.Name,
+		"default_sim":     d.DefaultSimID,
+		"sim_list":        values,
+		"agent_version":   d.AgentVersion,
 		"android_version": d.AndroidVersion,
 	}
 }
@@ -119,10 +120,10 @@ func putUUIDIfNotNil(p map[string]any, key string, value *uuid.UUID) {
 	}
 }
 
-func SmsPayloadForTest(s *entity.Sms) map[string]any       { 
-	return smsPayload(s) 
+func SmsPayloadForTest(s *entity.Sms) map[string]any {
+	return smsPayload(s)
 }
 
-func DevicePayloadForTest(d *entity.Device) map[string]any { 
+func DevicePayloadForTest(d *entity.Device) map[string]any {
 	return devicePayload(d)
 }

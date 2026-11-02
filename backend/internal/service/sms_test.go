@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
 
@@ -26,7 +27,7 @@ type fakeSmsRepoForUpdateTook struct {
 func (f *fakeSmsRepoForUpdateTook) FindByID(ctx context.Context, id, userID uuid.UUID) (*entity.Sms, error) {
 	return f.sms, nil
 }
-func (f *fakeSmsRepoForUpdateTook) UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, simTookID *uuid.UUID, status entity.SmsStatus, errMsg *string) (*entity.Sms, error) {
+func (f *fakeSmsRepoForUpdateTook) UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, simTookID *uuid.UUID, status entity.SmsStatus, errMsg *string, statusAt *time.Time) (*entity.Sms, error) {
 	return f.sms, nil
 }
 

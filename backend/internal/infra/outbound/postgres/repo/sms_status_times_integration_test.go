@@ -82,3 +82,73 @@ func TestUpdateSmsDeviceTook_KeepsEarlierEntryTime(t *testing.T) {
 		t.Fatal("sent report must set sent_at")
 	}
 }
+
+func TestStatusAtPreservesDeviceTimeAndIgnoresDatabaseUpdates(t *testing.T) {
+	q, tx := newTestTx(t)
+	userID := insertUser(t, tx)
+	deviceID := insertDevice(t, tx, &userID)
+	smsID := insertPendingSms(t, tx, userID, nil, &deviceID, nil)
+	event := time.Date(2026, 1, 1, 0, 0, 0, 123000000, time.UTC)
+	params := sqlcdb.UpdateSmsDeviceTookParams{DeviceTookID: uuid.NullUUID{UUID: deviceID, Valid: true}, Status: "sent", ID: smsID, StatusAt: sql.NullTime{Time: event, Valid: true}}
+	row, err := q.UpdateSmsDeviceTook(context.Background(), params)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !row.StatusAt.Valid || !row.StatusAt.Time.Equal(event) || row.UpdatedAt.Equal(event) {
+		t.Fatalf("wrong timestamps: %+v", row)
+	}
+	// A repeat report cannot rewrite an existing event time.
+	params.StatusAt.Time = event.Add(time.Hour)
+	row, err = q.UpdateSmsDeviceTook(context.Background(), params)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !row.StatusAt.Time.Equal(event) {
+		t.Fatalf("duplicate changed event time: %v", row.StatusAt)
+	}
+	if _, err := tx.Exec(`UPDATE sms SET updated_at = NOW() WHERE id = $1`, smsID); err != nil {
+		t.Fatal(err)
+	}
+	found, err := q.FindSmsByID(context.Background(), sqlcdb.FindSmsByIDParams{ID: smsID, UserID: userID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !found.StatusAt.Time.Equal(event) {
+		t.Fatal("database update changed event time")
+	}
+	// A new status from a legacy client must not inherit the previous event's time.
+	params.Status = "delivered"
+	params.StatusAt = sql.NullTime{}
+	row, err = q.UpdateSmsDeviceTook(context.Background(), params)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !row.StatusAt.Valid {
+		t.Fatal("legacy report must have server event time")
+	}
+}
+
+func TestIncomingStatusAtBatchKeepsUnknownTimes(t *testing.T) {
+	q, tx := newTestTx(t)
+	userID := insertUser(t, tx)
+	deviceID := insertDevice(t, tx, &userID)
+	event := "2026-01-01T00:00:00.123Z"
+	rows, err := q.CreateIncomingSmsBatch(context.Background(), sqlcdb.CreateIncomingSmsBatchParams{
+		UserID: userID, DeviceTookID: deviceID, Messages: []string{"known", "legacy"}, PhoneNumbers: []string{"+71110000000", "+71110000000"}, SimTookIds: []string{"", ""}, StatusAts: []string{event, ""},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 2 {
+		t.Fatalf("got %d rows", len(rows))
+	}
+	for _, row := range rows {
+		if row.Message == "known" {
+			if !row.StatusAt.Valid || row.StatusAt.Time.UTC().Format(time.RFC3339Nano) != event {
+				t.Fatalf("lost event time: %v", row.StatusAt)
+			}
+		} else if !row.StatusAt.Valid {
+			t.Fatal("legacy incoming must have server event time")
+		}
+	}
+}

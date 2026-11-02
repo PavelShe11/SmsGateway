@@ -15,6 +15,38 @@ class SmsQueueTest {
     val tempFolder = TemporaryFolder()
 
     @Test
+    fun `status times survive restart duplicates and confirmation`() = runTest {
+        val file = tempFolder.newFile("times.json")
+        var queue = SmsQueue.open(file)
+        queue.add("sms-1", "+7000", "hi", statusAt = 1000)
+        queue.confirmSynced("sms-1", SmsStatus.PROCESSING)
+        queue.add("sms-1", "+7000", "hi", statusAt = 2000)
+        assertEquals(1000L, queue.item("sms-1")!!.statusAt)
+        queue.updateStatus("sms-1", SmsStatus.SENT, null, 0, statusAt = 3000)
+        queue.addIncoming(PendingIncomingSms("+7000", "incoming", statusAt = 4000))
+        queue.close()
+
+        queue = SmsQueue.open(file)
+        queue.updateStatus("sms-1", SmsStatus.SENT, null, 0, statusAt = 4500)
+        assertEquals(3000L, queue.item("sms-1")!!.statusAt)
+        assertEquals(4000L, queue.incoming.first().single().statusAt)
+        queue.confirmSynced("sms-1", SmsStatus.SENT)
+        queue.addReport("sms-1", SmsStatus.DELIVERED, null, 0, statusAt = 5000)
+        assertEquals(5000L, queue.item("sms-1")!!.statusAt)
+        queue.close()
+    }
+
+    @Test
+    fun `legacy queue records keep unknown status time`() = runTest {
+        val file = tempFolder.newFile("legacy.json")
+        file.writeText("""{"outgoing":[{"smsId":"old","status":"sent","createdAt":1000}],"incoming":[{"correspondentPhoneNumber":"+7000","message":"hi"}]}""")
+        val queue = SmsQueue.open(file)
+        assertNull(queue.item("old")!!.statusAt)
+        assertNull(queue.incoming.first().single().statusAt)
+        queue.close()
+    }
+
+    @Test
     fun `isEmpty is true only when both outgoing and incoming are empty`() = runTest {
         val queue = SmsQueue.open(tempFolder.newFile("queue.json"))
         assertTrue(queue.isEmpty())
@@ -42,7 +74,9 @@ class SmsQueueTest {
     @Test
     fun `a fresh record is unsynced and confirmation marks it synced`() = runTest {
         val queue = SmsQueue.open(tempFolder.newFile("queue.json"))
+        val before = System.currentTimeMillis()
         queue.add("sms-1", phone = "+7000", text = "hi")
+        assertTrue(queue.item("sms-1")!!.statusAt!! in before..System.currentTimeMillis())
         assertFalse(queue.item("sms-1")!!.synced)
 
         queue.confirmSynced("sms-1", SmsStatus.PROCESSING)

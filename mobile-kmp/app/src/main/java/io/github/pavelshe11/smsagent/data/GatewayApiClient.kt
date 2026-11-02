@@ -15,6 +15,10 @@ import io.ktor.http.isSuccess
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -56,6 +60,7 @@ private data class SmsStatusItem(
     val status: String,
     val error: String? = null,
     @SerialName("sim_slot") val simSlot: Int? = null,
+    @SerialName("status_at") val statusAt: String? = null,
 )
 
 @Serializable
@@ -72,10 +77,16 @@ private data class ReceiveSmsItem(
     val message: String,
     @SerialName("correspondent_phone_number") val correspondentPhoneNumber: String,
     val sim: GatewayWsClient.SimInfo? = null,
+    @SerialName("status_at") val statusAt: String? = null,
 )
 
 @Serializable
 private data class ReceiveSmsRequest(val items: List<ReceiveSmsItem>)
+
+private fun Long.toStatusTime(): String =
+    SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
+        timeZone = TimeZone.getTimeZone("UTC")
+    }.format(Date(this))
 
 @Inject
 class GatewayApiClient(private val http: HttpClient) {
@@ -118,7 +129,7 @@ class GatewayApiClient(private val http: HttpClient) {
     ): Result<Set<String>> = runCatching {
         val response = http.post {
             forAccount(baseUrl, token, "sms", "statuses")
-            setBody(SmsStatusesRequest(items.map { SmsStatusItem(it.smsId, it.status.value, it.error, it.simSlot) }))
+            setBody(SmsStatusesRequest(items.map { SmsStatusItem(it.smsId, it.status.value, it.error, it.simSlot, it.statusAt?.toStatusTime()) }))
         }
         response.throwIfRateLimited()
         check(response.status.isSuccess()) { "HTTP ${response.status.value}" }
@@ -134,7 +145,7 @@ class GatewayApiClient(private val http: HttpClient) {
     ): Result<Unit> = runCatching {
         val response = http.post {
             forAccount(baseUrl, token, "sms", "receive")
-            setBody(ReceiveSmsRequest(items.map { ReceiveSmsItem(it.message, it.correspondentPhoneNumber, it.sim) }))
+            setBody(ReceiveSmsRequest(items.map { ReceiveSmsItem(it.message, it.correspondentPhoneNumber, it.sim, it.statusAt?.toStatusTime()) }))
         }
         response.throwIfRateLimited()
         check(response.status.isSuccess()) { "HTTP ${response.status.value}" }

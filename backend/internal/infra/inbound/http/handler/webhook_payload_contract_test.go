@@ -36,10 +36,10 @@ func TestWebhookPayload_SMSAllowlistAndRestUnchanged(t *testing.T) {
 	s := &entity.Sms{ID: uuid.New(), UserID: uuid.New(), Message: "private", CorrespondentPhoneNumber: "+70000000000",
 		Direction: entity.SmsDirectionOutgoing, Status: entity.SmsStatusSendError, Error: hookPtr("error"),
 		RequestedDeviceID: hookPtr(uuid.New()), RequestedSimID: hookPtr(uuid.New()), AssignedDeviceID: hookPtr(uuid.New()),
-		DeviceTookID: hookPtr(uuid.New()), DeviceTookName: hookPtr("gateway"), SimTookID: hookPtr(uuid.New()), SimTookSlot: hookPtr(int32(0)), CreatedAt: time.Now(), UpdatedAt: time.Now()}
+		DeviceTookID: hookPtr(uuid.New()), DeviceTookName: hookPtr("gateway"), SimTookID: hookPtr(uuid.New()), SimTookSlot: hookPtr(int32(0)), CreatedAt: time.Now(), UpdatedAt: time.Now(), StatusAt: hookPtr(time.Date(2026, 11, 2, 17, 20, 8, 123000000, time.UTC))}
 	hook := hookMap(t, postgres.SmsPayloadForTest(s))
 	rest := hookMap(t, smsToResponse(s))
-	want := []string{"id", "direction", "status", "created_at", "updated_at", "error", "requested_device_id", "requested_sim_id", "assigned_device_id", "device_took_id", "device_took_name", "sim_took_id", "sim_took_slot"}
+	want := []string{"id", "direction", "status", "created_at", "updated_at", "status_at", "error", "requested_device_id", "requested_sim_id", "assigned_device_id", "device_took_id", "device_took_name", "sim_took_id", "sim_took_slot"}
 	sort.Strings(want)
 	if !reflect.DeepEqual(hookKeys(hook), want) {
 		t.Fatalf("wrong webhook keys: %v", hookKeys(hook))
@@ -47,13 +47,16 @@ func TestWebhookPayload_SMSAllowlistAndRestUnchanged(t *testing.T) {
 	if rest["message"] != "private" || rest["correspondent_phone_number"] != "+70000000000" {
 		t.Fatal("REST contract was changed with webhook")
 	}
+	if hook["status_at"] != "2026-11-02T17:20:08.123Z" || rest["status_at"] != hook["status_at"] {
+		t.Fatal("event time lost in webhook/REST")
+	}
 	for _, name := range []string{"message", "correspondent_phone_number"} {
 		if _, ok := hook[name]; ok {
 			t.Fatal("private key leaked: " + name)
 		}
 	}
 	minimal := hookMap(t, postgres.SmsPayloadForTest(&entity.Sms{ID: uuid.New()}))
-	if len(minimal) != 5 {
+	if len(minimal) != 6 {
 		t.Fatalf("nil optional fields should be omitted: %v", hookKeys(minimal))
 	}
 }

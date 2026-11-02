@@ -48,6 +48,19 @@ describe('sms store — fetchSms', () => {
     expect(sms.pagination.total).toBe(30)
   })
 
+  it('учитывает received в общей и отфильтрованной пагинации и сбрасывает счётчик', async () => {
+    getSms.mockResolvedValue(page(10))
+    getSmsCounters.mockResolvedValueOnce({ total: 12, sent: 5, received: 7 })
+    const sms = useSmsStore()
+    await sms.reload()
+    expect(sms.pagination.total).toBe(12)
+    sms.filters.status = ['received']
+    await sms.fetchSms()
+    expect(sms.pagination.total).toBe(7)
+    sms.reset()
+    expect(sms.counters.received).toBe(0)
+  })
+
   it('новый запрос списка и счётчиков отменяет предыдущий', async () => {
     getSms.mockReset().mockResolvedValue(page(10))
     getSmsCounters.mockReset().mockResolvedValue({})

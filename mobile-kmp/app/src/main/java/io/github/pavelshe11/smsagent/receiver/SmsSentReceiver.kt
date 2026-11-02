@@ -18,6 +18,7 @@ class SmsSentReceiver : BroadcastReceiver() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onReceive(context: Context, intent: Intent) {
+        val statusAt = System.currentTimeMillis()
         val ok = resultCode == Activity.RESULT_OK
         val smsId = intent.getStringExtra(SmsBroadcastContract.EXTRA_SMS_ID) ?: return
         val slot = SmsBroadcastContract.resolveActualSlot(context, intent.getIntExtra(SmsBroadcastContract.EXTRA_TO_SIM, -1))
@@ -31,6 +32,7 @@ class SmsSentReceiver : BroadcastReceiver() {
                 if (ok) SmsStatus.SENT else SmsStatus.SEND_ERROR,
                 if (ok) null else "Result code: $resultCode",
                 slot,
+                statusAt = statusAt,
             )
             if (!ok && !appGraph.smsPermissionChecker.isSmsGranted()) {
                 appGraph.gatewayStore.accept(GatewayIntent.StopConnection)

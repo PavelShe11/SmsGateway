@@ -41,4 +41,18 @@ type Sms struct {
 	ToSimSlot *int32
 	CreatedAt time.Time
 	UpdatedAt time.Time
+	// StatusAt is the current event time. Use StatusTime when serializing legacy values.
+	StatusAt *time.Time
+}
+
+// StatusTime returns the event time, falling back to persisted server timestamps
+// for historical records and callers that do not provide an event timestamp.
+func (s *Sms) StatusTime() time.Time {
+	if s.StatusAt != nil {
+		return *s.StatusAt
+	}
+	if !s.UpdatedAt.IsZero() {
+		return s.UpdatedAt
+	}
+	return s.CreatedAt
 }

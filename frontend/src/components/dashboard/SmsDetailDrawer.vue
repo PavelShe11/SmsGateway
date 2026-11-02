@@ -15,6 +15,10 @@
         <div style="padding:14px;flex:1;overflow:auto;display:flex;flex-direction:column;gap:14px">
           <StatusChip :status="detail.status"/>
           <div>
+            <div style="font-size:11px;color:var(--fg-muted);text-transform:uppercase;letter-spacing:0.06em;font-weight:600">Время статуса</div>
+            <div style="font-family:'JetBrains Mono',monospace;color:var(--fg);font-size:13px;font-weight:600;margin-top:2px">{{ formatDate(detail.status_at) }}</div>
+          </div>
+          <div>
             <div style="font-size:11px;color:var(--fg-muted);text-transform:uppercase;letter-spacing:0.06em;font-weight:600">Телефон</div>
             <div style="font-family:'JetBrains Mono',monospace;color:var(--fg);font-size:13px;margin-top:2px">{{ detail.correspondent_phone_number }}</div>
           </div>
@@ -31,6 +35,16 @@
               <div style="font-size:11px;color:var(--fg-muted);text-transform:uppercase;letter-spacing:0.06em;font-weight:600">SIM</div>
               <div style="font-size:12px;color:var(--fg);margin-top:2px">{{ simSlot(detail) }}</div>
               <div v-if="simPhone(detail)" style="font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--fg-muted);margin-top:1px">{{ simPhone(detail) }}</div>
+            </div>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+            <div>
+              <div style="font-size:11px;color:var(--fg-muted);text-transform:uppercase;letter-spacing:0.06em;font-weight:600">Создано</div>
+              <div style="font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--fg-muted);margin-top:2px">{{ formatDate(detail.created_at) }}</div>
+            </div>
+            <div>
+              <div style="font-size:11px;color:var(--fg-muted);text-transform:uppercase;letter-spacing:0.06em;font-weight:600">Запись обновлена</div>
+              <div style="font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--fg-muted);margin-top:2px">{{ formatDate(detail.updated_at) }}</div>
             </div>
           </div>
           <div v-if="detail.error" style="padding:8px;background:rgba(232,64,64,0.08);border:1px solid color-mix(in srgb, var(--sem-error) 33%, transparent);border-radius:4px">
@@ -86,6 +100,13 @@ defineProps({ detail: { type: Object, default: null } })
 defineEmits(['close', 'cancel', 'copy', 'remove'])
 const devicesStore = useDevicesStore()
 const drawerStyle = { width: 'min(400px, 100%)', height: '100%', background: 'var(--bg-card)', borderLeft: '1px solid var(--border-str)', display: 'flex', flexDirection: 'column' }
+function formatDate(ts) {
+  if (!ts) return '—'
+  const date = new Date(typeof ts === 'number' ? ts * 1000 : ts)
+  return date.toLocaleString('ru-RU', {
+    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
+  })
+}
 function deviceName(r) {
   return r.device_took_name || devicesStore.devices.find(d => d.device_id === (r.device_took_id || r.requested_device_id))?.name || ''
 }

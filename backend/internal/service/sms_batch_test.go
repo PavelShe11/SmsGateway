@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
@@ -20,11 +21,12 @@ import (
 // batchRepo отвечает по sms_id: у каждого отчёта своё SMS и своя обновлённая строка.
 type batchRepo struct {
 	SmsRepository
-	order   *callOrder
-	byID    map[uuid.UUID]*entity.Sms // что отдаёт FindByID
-	findErr error
-	written []uuid.UUID // порядок, в котором записаны строки
-	onWrite func()      // вызывается перед записью строки: тест отменяет контекст «посреди записи»
+	order    *callOrder
+	byID     map[uuid.UUID]*entity.Sms // что отдаёт FindByID
+	findErr  error
+	statusAt *time.Time
+	written  []uuid.UUID // порядок, в котором записаны строки
+	onWrite  func()      // вызывается перед записью строки: тест отменяет контекст «посреди записи»
 }
 
 func (r *batchRepo) FindByID(_ context.Context, id, _ uuid.UUID) (*entity.Sms, error) {
@@ -38,7 +40,8 @@ func (r *batchRepo) FindByID(_ context.Context, id, _ uuid.UUID) (*entity.Sms, e
 	return sms, nil
 }
 
-func (r *batchRepo) UpdateDeviceTook(ctx context.Context, id, _ uuid.UUID, _ *uuid.UUID, status entity.SmsStatus, _ *string) (*entity.Sms, error) {
+func (r *batchRepo) UpdateDeviceTook(ctx context.Context, id, _ uuid.UUID, _ *uuid.UUID, status entity.SmsStatus, _ *string, statusAt *time.Time) (*entity.Sms, error) {
+	r.statusAt = statusAt
 	r.order.record("update")
 	if r.onWrite != nil {
 		r.onWrite()
@@ -254,4 +257,18 @@ func TestUpdateDeviceTookBatch_NothingToWriteSkipsTransaction(t *testing.T) {
 
 func (*idWebhooks) EnqueueDeviceInfoIfChanged(context.Context, uuid.UUID, *entity.Device, *entity.Device) error {
 	return nil
+}
+
+func TestUpdateDeviceTookBatchPreservesStatusEventTime(t *testing.T) {
+	f := newBatchFixture()
+	r := f.report(uuid.New(), entity.SmsStatusSent, entity.SmsStatusDelivered)
+	event := time.Date(2026, 11, 2, 17, 20, 8, 123000000, time.UTC)
+	r.StatusAt = &event
+	errs := f.run(t, r)
+	if errs[0] != nil {
+		t.Fatal(errs[0])
+	}
+	if f.repo.statusAt == nil || !f.repo.statusAt.Equal(event) {
+		t.Fatalf("event time lost: %v", f.repo.statusAt)
+	}
 }

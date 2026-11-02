@@ -5,6 +5,7 @@ import (
 	"errors"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
 	"github.com/google/uuid"
@@ -49,7 +50,7 @@ func (r *txSmsRepo) UpdateStatus(context.Context, uuid.UUID, uuid.UUID, entity.S
 	return r.updated, nil
 }
 
-func (r *txSmsRepo) UpdateDeviceTook(context.Context, uuid.UUID, uuid.UUID, *uuid.UUID, entity.SmsStatus, *string) (*entity.Sms, error) {
+func (r *txSmsRepo) UpdateDeviceTook(context.Context, uuid.UUID, uuid.UUID, *uuid.UUID, entity.SmsStatus, *string, *time.Time) (*entity.Sms, error) {
 	r.order.record("update")
 	return r.updated, nil
 }

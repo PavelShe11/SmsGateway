@@ -76,8 +76,8 @@ class SmsRepository(
     }
 
     /** @return true — задача новая и её нужно физически отправить; false — дубль, статус просто досылается заново. */
-    suspend fun enqueue(userId: String, smsId: String, phone: String, text: String): Boolean =
-        queueStorage.forAccount(userId).add(smsId, phone, text)
+    suspend fun enqueue(userId: String, smsId: String, phone: String, text: String, statusAt: Long = System.currentTimeMillis()): Boolean =
+        queueStorage.forAccount(userId).add(smsId, phone, text, statusAt)
 
     suspend fun updateStatus(
         userId: String,
@@ -87,6 +87,7 @@ class SmsRepository(
         simSlot: Int? = null,
         /** Нужен только воссозданной записи — у живой телефон уже есть. */
         phone: String = "",
+        statusAt: Long = System.currentTimeMillis(),
     ) {
         // Аккаунт отдренирован и забыт: отчитываться уже нечем и некуда. Без этой проверки
         // поздний delivered воссоздал бы через addReport файл очереди-сироту без настроек —
@@ -99,22 +100,23 @@ class SmsRepository(
             // Только для ответа оператора: на любом другом статусе отсутствие записи значит
             // чужой или стухший intent, и создавать под него запись нечего.
             if (status == SmsStatus.DELIVERED || status == SmsStatus.DELIVERY_ERROR) {
-                queue.addReport(smsId, status, error, simSlot, phone)
+                queue.addReport(smsId, status, error, simSlot, phone, statusAt)
             }
             return
         }
         if (status.rank <= current.status.rank) return
 
-        queue.updateStatus(smsId, status, error, simSlot)
+        queue.updateStatus(smsId, status, error, simSlot, statusAt)
     }
 
     suspend fun saveIncomingSms(
         userId: String,
         correspondentPhoneNumber: String,
         message: String,
-        simInfo: DeviceInfo.SimInfo?
+        simInfo: DeviceInfo.SimInfo?,
+        statusAt: Long = System.currentTimeMillis(),
     ) {
-        val item = PendingIncomingSms(correspondentPhoneNumber, message, simInfo?.toWire())
+        val item = PendingIncomingSms(correspondentPhoneNumber, message, simInfo?.toWire(), statusAt)
         // Только на диск — в сеть НЕ ходим. Вызывает это ресивер, держащий broadcast через
         // goAsync(), а у SMS_DELIVER/SMS_RECEIVED стоит FLAG_RECEIVER_FOREGROUND, то есть
         // лимит 10 с; недоступный сервер съедает их одним connect-таймаутом и ловит ANR.

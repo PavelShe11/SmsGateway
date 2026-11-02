@@ -65,7 +65,7 @@
                 @click="selected.size === sms.smsList.length ? clearSel() : selectAll()"
               />
             </th>
-            <th :style="thStyle">ВРЕМЯ</th>
+            <th :style="thStyle">ВРЕМЯ СТАТУСА</th>
             <th :style="thStyle">НАПР.</th>
             <th :style="thStyle">СТАТУС</th>
             <th :style="thStyle">ТЕЛЕФОН</th>
@@ -96,7 +96,7 @@
             <td :style="{ ...tdStyle, width: '32px', paddingRight: 0 }">
               <BaseCheckbox :checked="selected.has(r.id)" @click="toggleSel(r.id)"/>
             </td>
-            <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '12px', color: 'var(--fg-muted)', whiteSpace: 'nowrap' }">{{ formatTime(r.created_at) }}</td>
+            <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '12px', color: 'var(--fg-muted)', whiteSpace: 'nowrap' }">{{ formatTime(r.status_at) }}</td>
             <td :style="tdStyle">
               <AppIcon :name="r.direction === 'incoming' ? 'arrowDownLeft' : 'arrowUpRight'" :size="14"
                 :color="r.direction === 'incoming' ? 'var(--sem-info)' : 'var(--fg-muted)'"/>
@@ -346,6 +346,7 @@ const statusTabs = computed(() => [
   { id: 'processing', label: 'Processing', count: sms.counters.processing },
   { id: 'sent',       label: 'Sent',       count: sms.counters.sent },
   { id: 'delivered',  label: 'Delivered',  count: sms.counters.delivered },
+  { id: 'received',   label: 'Received',   count: sms.counters.received },
   { id: 'errors',     label: 'Errors',     count: sms.counters.send_error + sms.counters.delivery_error },
 ])
 

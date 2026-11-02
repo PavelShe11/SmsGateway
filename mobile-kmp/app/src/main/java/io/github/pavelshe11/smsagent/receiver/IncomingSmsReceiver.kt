@@ -32,6 +32,7 @@ class IncomingSmsReceiver : BroadcastReceiver() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onReceive(ctx: Context, intent: Intent) {
+        val statusAt = System.currentTimeMillis()
         if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION &&
             intent.action != Telephony.Sms.Intents.SMS_DELIVER_ACTION) return
 
@@ -58,7 +59,7 @@ class IncomingSmsReceiver : BroadcastReceiver() {
                 val simInfo = resolveSimInfo(ctx, intent)
                 appGraph.systemInboxWriter.writeIfDefault(sender, body, simInfo?.slot)
                 appGraph.storage.activeUserId.first()?.also { userId ->
-                    appGraph.smsRepository.saveIncomingSms(userId, correspondentPhoneNumber = sender, message = body, simInfo = simInfo)
+                    appGraph.smsRepository.saveIncomingSms(userId, correspondentPhoneNumber = sender, message = body, simInfo = simInfo, statusAt = statusAt)
                     Log.d(TAG, "Incoming SMS from $sender saved (slot=${simInfo?.slot})")
                 }
             } finally {

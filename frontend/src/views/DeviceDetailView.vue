@@ -162,7 +162,7 @@
         <table v-if="recentSms.length" :class="['az-fit', { 'az-full': fillRecent && fit.full(visibleSms.length) }]" :style="{ '--row-h': (fillRecent ? fit.rowH : ROW_MIN) + 'px' }" style="min-width:560px;width:100%;border-collapse:collapse;font-family:inherit;font-size:12px">
           <thead>
             <tr>
-              <th :style="thStyle">ВРЕМЯ</th>
+              <th :style="thStyle">ВРЕМЯ СТАТУСА</th>
               <th :style="thStyle">НАПР.</th>
               <th :style="thStyle">СТАТУС</th>
               <th :style="thStyle">ТЕЛЕФОН</th>
@@ -172,7 +172,7 @@
           </thead>
           <TransitionGroup tag="tbody" v-bind="rowMotion">
             <tr v-for="r in visibleSms" :key="r.id" v-flash>
-              <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px', color: 'var(--fg-muted)' }">{{ formatTime(r.created_at) }}</td>
+              <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px', color: 'var(--fg-muted)' }">{{ formatTime(r.status_at) }}</td>
               <td :style="tdStyle">
                 <AppIcon :name="r.direction === 'incoming' ? 'arrowDownLeft' : 'arrowUpRight'" :size="13"
                   :color="r.direction === 'incoming' ? 'var(--sem-info)' : 'var(--fg-muted)'"/>

@@ -2477,6 +2477,9 @@
                 },
                 "sim": {
                     "$ref": "#/definitions/internal_infra_inbound_http_handler.simSnapshotRequest"
+                },
+                "status_at": {
+                    "type": "string"
                 }
             }
         },
@@ -2586,6 +2589,9 @@
                 "processing": {
                     "type": "integer"
                 },
+                "received": {
+                    "type": "integer"
+                },
                 "send_error": {
                     "type": "integer"
                 },
@@ -2642,6 +2648,9 @@
                 "status": {
                     "type": "string"
                 },
+                "status_at": {
+                    "type": "string"
+                },
                 "updated_at": {
                     "type": "string"
                 }
@@ -2667,6 +2676,9 @@
                     "type": "string"
                 },
                 "status": {
+                    "type": "string"
+                },
+                "status_at": {
                     "type": "string"
                 }
             }

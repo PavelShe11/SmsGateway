@@ -22,6 +22,8 @@ type fakeSmsService struct {
 		RequestedSimID    *uuid.UUID
 	}
 	countParams service.ListSmsParams
+	reports     []service.DeviceReport
+	incoming    []service.IncomingItem
 }
 
 func (f *fakeSmsService) Send(ctx context.Context, userID uuid.UUID, message, correspondentPhoneNumber string, requestedDeviceID *uuid.UUID, requestedSimID *uuid.UUID, fromPhoneNumber *string) (uuid.UUID, error) {
@@ -39,6 +41,7 @@ func (f *fakeSmsService) UpdateStatus(ctx context.Context, id, userID uuid.UUID,
 }
 
 func (f *fakeSmsService) UpdateDeviceTookBatch(ctx context.Context, userID, deviceID uuid.UUID, reports []service.DeviceReport) ([]error, error) {
+	f.reports = reports
 	return make([]error, len(reports)), nil
 }
 
@@ -47,6 +50,7 @@ func (f *fakeSmsService) CreateIncoming(ctx context.Context, userID, deviceID uu
 }
 
 func (f *fakeSmsService) CreateIncomingBatch(ctx context.Context, userID, deviceID uuid.UUID, items []service.IncomingItem) error {
+	f.incoming = items
 	return nil
 }
 
@@ -133,5 +137,12 @@ func TestCounters_PassesFilters(t *testing.T) {
 	}
 	if svc.countParams.Search != "111" || svc.countParams.FilterDirection != "outgoing" {
 		t.Fatalf("фильтры должны доехать до счётчиков, got %+v", svc.countParams)
+	}
+}
+
+func TestSmsCountersFromMap_Received(t *testing.T) {
+	got := smsCountersFromMap(map[string]int64{"received": 7, "sent": 5})
+	if got.Received != 7 || got.Sent != 5 || got.Total != 12 {
+		t.Fatalf("unexpected counters: %+v", got)
 	}
 }

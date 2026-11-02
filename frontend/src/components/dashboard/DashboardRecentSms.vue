@@ -3,7 +3,7 @@
     <table v-if="recentSms.length" :class="['az-fit', { 'az-full': fit.full(visibleSms.length) }]" :style="{ '--row-h': fit.rowH + 'px' }" style="width:100%;min-width:580px;border-collapse:collapse;font-family:inherit;font-size:12px">
       <thead>
         <tr style="background:var(--bg-gutter)">
-          <th :style="thStyle">time</th>
+          <th :style="thStyle">status time</th>
           <th :style="thStyle">dir</th>
           <th :style="thStyle">status</th>
           <th :style="thStyle">phone</th>
@@ -16,7 +16,7 @@
           @mouseenter="hovered = r.id" @mouseleave="hovered = null"
           @click="$emit('open', r)"
           :style="{ background: hovered === r.id ? 'var(--row-hover)' : 'transparent', cursor: 'pointer' }">
-          <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px', color: 'var(--fg-muted)', whiteSpace: 'nowrap' }">{{ formatTime(r.created_at) }}</td>
+          <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px', color: 'var(--fg-muted)', whiteSpace: 'nowrap' }">{{ formatTime(r.status_at) }}</td>
           <td :style="tdStyle">
             <AppIcon :name="r.direction === 'incoming' ? 'arrowDownLeft' : 'arrowUpRight'" :size="13"
               :color="r.direction === 'incoming' ? 'var(--sem-info)' : 'var(--fg-muted)'"/>

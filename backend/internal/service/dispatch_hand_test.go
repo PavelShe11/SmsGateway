@@ -5,6 +5,7 @@ import (
 	"errors"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
 	"github.com/google/uuid"
@@ -78,7 +79,7 @@ func (r *handRepo) FindPendingForDevice(context.Context, uuid.UUID, uuid.UUID) (
 func (r *handRepo) ClaimForDevice(context.Context, uuid.UUID, uuid.UUID) (bool, error) {
 	panic("not used")
 }
-func (r *handRepo) UpdateDeviceTook(context.Context, uuid.UUID, uuid.UUID, *uuid.UUID, entity.SmsStatus, *string) (*entity.Sms, error) {
+func (r *handRepo) UpdateDeviceTook(context.Context, uuid.UUID, uuid.UUID, *uuid.UUID, entity.SmsStatus, *string, *time.Time) (*entity.Sms, error) {
 	panic("not used")
 }
 func (r *handRepo) CreateIncoming(context.Context, uuid.UUID, uuid.UUID, *uuid.UUID, string, string) (*entity.Sms, error) {

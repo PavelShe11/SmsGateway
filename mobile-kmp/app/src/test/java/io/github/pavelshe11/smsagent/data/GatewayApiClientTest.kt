@@ -14,6 +14,9 @@ import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -33,6 +36,33 @@ class GatewayApiClientTest {
             token = "t",
             baseUrl = "http://localhost/api",
         )
+
+    @Test
+    fun `status events carry their original UTC time and legacy time stays absent`() = runTest {
+        val bodies = mutableListOf<String>()
+        val client = HttpClient(MockEngine { request ->
+            bodies += (request.body as TextContent).text
+            respond("""{"results":[]}""", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+        }) {
+            install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
+            defaultRequest { contentType(ContentType.Application.Json) }
+        }
+        val api = GatewayApiClient(client)
+        val items = listOf(
+            PendingSmsStatus("new", status = SmsStatus.DELIVERED, statusAt = 1001),
+            PendingSmsStatus("old", status = SmsStatus.SENT),
+        )
+        api.updateSmsStatuses(items, "t", "http://localhost/api").getOrThrow()
+        api.updateSmsStatuses(items, "t", "http://localhost/api").getOrThrow()
+        api.sendSmsAll(listOf(PendingIncomingSms("+7000", "hi", statusAt = 2002)), "t", "http://localhost/api").getOrThrow()
+        assertEquals(bodies[0], bodies[1])
+        val statuses = Json.parseToJsonElement(bodies[0]).jsonObject["items"]!!.jsonArray
+        assertEquals("1970-01-01T00:00:01.001Z", statuses[0].jsonObject["status_at"]!!.jsonPrimitive.content)
+        assertTrue(statuses[1].jsonObject["status_at"] == null)
+        val incoming = Json.parseToJsonElement(bodies[2]).jsonObject["items"]!!.jsonArray.single()
+        assertEquals("1970-01-01T00:00:02.002Z", incoming.jsonObject["status_at"]!!.jsonPrimitive.content)
+        client.close()
+    }
 
     @Test
     fun `everything except rejected counts as confirmed`() = runTest {

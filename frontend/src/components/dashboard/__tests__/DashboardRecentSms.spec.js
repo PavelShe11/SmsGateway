@@ -34,10 +34,22 @@ describe('DashboardRecentSms devices', () => {
 
   it('leaves the device cell empty before automatic assignment', () => {
     const wrapper = mount(DashboardRecentSms, {
-      props: { recentSms: [{ id: 'sms-1', direction: 'outgoing', status: 'pending' }] },
+      props: { recentSms: [{ id: 'sms-1', direction: 'outgoing', status: 'pending', created_at: '2026-11-02T10:00:00Z', updated_at: '2026-11-02T10:00:20Z', status_at: '2026-11-02T10:00:10Z' }] },
     })
-    expect(wrapper.findAll('th').map(th => th.text())).toEqual(['time', 'dir', 'status', 'phone', 'device', 'text'])
+    expect(wrapper.findAll('th').map(th => th.text())).toEqual(['status time', 'dir', 'status', 'phone', 'device', 'text'])
+    expect(wrapper.findAll('td')[0].text()).toBe(new Date('2026-11-02T10:00:10Z').toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' }))
     expect(wrapper.findAll('td')[4].text()).toBe('')
+    wrapper.unmount()
+  })
+})
+
+
+describe('DashboardRecentSms status time', () => {
+  it.each([null, undefined])('does not substitute the DB update time when status time is %s', status_at => {
+    const wrapper = mount(DashboardRecentSms, {
+      props: { recentSms: [{ id: 'sms-1', direction: 'outgoing', status: 'delivered', updated_at: '2026-11-02T10:00:20Z', status_at }] },
+    })
+    expect(wrapper.find('td').text()).toBe('—')
     wrapper.unmount()
   })
 })

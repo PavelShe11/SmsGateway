@@ -17,6 +17,7 @@ class SmsDeliveredReceiver : BroadcastReceiver() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onReceive(context: Context, intent: Intent) {
+        val statusAt = System.currentTimeMillis()
         val ok = resultCode == Activity.RESULT_OK
         val smsId = intent.getStringExtra(SmsBroadcastContract.EXTRA_SMS_ID) ?: return
         val slot = SmsBroadcastContract.resolveActualSlot(context, intent.getIntExtra(SmsBroadcastContract.EXTRA_TO_SIM, -1))
@@ -31,6 +32,7 @@ class SmsDeliveredReceiver : BroadcastReceiver() {
                 if (ok) SmsStatus.DELIVERED else SmsStatus.DELIVERY_ERROR,
                 if (ok) null else "Result code: $resultCode",
                 slot,
+                statusAt = statusAt,
                 phone = phone,
             )
         }

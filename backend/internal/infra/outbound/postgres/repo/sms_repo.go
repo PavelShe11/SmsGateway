@@ -82,6 +82,7 @@ func (r *SmsRepo) Create(ctx context.Context, sms *entity.Sms) (*entity.Sms, err
 		SimTookID:                nullUUIDToPtr(row.SimTookID),
 		CreatedAt:                row.CreatedAt,
 		UpdatedAt:                row.UpdatedAt,
+		StatusAt:                 nullTimeToPtr(row.StatusAt),
 	}, nil
 }
 
@@ -119,6 +120,7 @@ func smsFromRow(row sqlcdb.FindSmsByIDRow) *entity.Sms {
 		SimTookSlot:              nullInt32ToPtr(row.SimTookSlot),
 		CreatedAt:                row.CreatedAt,
 		UpdatedAt:                row.UpdatedAt,
+		StatusAt:                 nullTimeToPtr(row.StatusAt),
 	}
 }
 
@@ -201,6 +203,7 @@ func (r *SmsRepo) List(ctx context.Context, params service.ListSmsParams) ([]*en
 			SimTookSlot:              nullInt32ToPtr(row.SimTookSlot),
 			CreatedAt:                row.CreatedAt,
 			UpdatedAt:                row.UpdatedAt,
+			StatusAt:                 nullTimeToPtr(row.StatusAt),
 		})
 	}
 
@@ -263,6 +266,7 @@ func (r *SmsRepo) FindPendingForDevice(ctx context.Context, userID, deviceID uui
 		ToSimSlot:                nullInt32ToPtr(row.SimSlot),
 		CreatedAt:                row.CreatedAt,
 		UpdatedAt:                row.UpdatedAt,
+		StatusAt:                 nullTimeToPtr(row.StatusAt),
 	}, nil
 }
 
@@ -279,8 +283,9 @@ func (r *SmsRepo) ClaimForDevice(ctx context.Context, smsID, deviceID uuid.UUID)
 
 // UpdateDeviceTook возвращает обновлённую SMS. nil без ошибки — условие запроса не
 // выполнено: SMS этому устройству не выдана, и запись ничего не изменила.
-func (r *SmsRepo) UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, simTookID *uuid.UUID, status entity.SmsStatus, errMsg *string) (*entity.Sms, error) {
+func (r *SmsRepo) UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, simTookID *uuid.UUID, status entity.SmsStatus, errMsg *string, statusAt *time.Time) (*entity.Sms, error) {
 	row, err := r.q.UpdateSmsDeviceTook(ctx, sqlcdb.UpdateSmsDeviceTookParams{
+		StatusAt:     ptrToNullTime(statusAt),
 		DeviceTookID: uuid.NullUUID{UUID: deviceID, Valid: true},
 		SimTookID:    ptrToNullUUID(simTookID),
 		Status:       string(status),
@@ -318,6 +323,7 @@ func (r *SmsRepo) CreateIncoming(ctx context.Context, userID, deviceID uuid.UUID
 		SimTookID:                simID,
 		CreatedAt:                row.CreatedAt,
 		UpdatedAt:                row.UpdatedAt,
+		StatusAt:                 nullTimeToPtr(row.StatusAt),
 	}, nil
 }
 
@@ -378,6 +384,7 @@ func (r *SmsRepo) findForDevice(ctx context.Context, deviceID uuid.UUID, handed 
 			ToSimSlot:                nullInt32ToPtr(row.RequestedSimSlot),
 			CreatedAt:                row.CreatedAt,
 			UpdatedAt:                row.UpdatedAt,
+			StatusAt:                 nullTimeToPtr(row.StatusAt),
 		}
 		if row.HandedAt.Valid {
 			sms.HandedAt = &row.HandedAt.Time
@@ -434,8 +441,12 @@ func (r *SmsRepo) CreateIncomingBatch(ctx context.Context, userID, deviceID uuid
 	messages := make([]string, len(items))
 	phones := make([]string, len(items))
 	simIDs := make([]string, len(items))
+	statusAts := make([]string, len(items))
 
 	for i, item := range items {
+		if item.StatusAt != nil {
+			statusAts[i] = item.StatusAt.Format(time.RFC3339Nano)
+		}
 		messages[i] = item.Message
 		phones[i] = item.Phone
 		if item.SimID != nil {
@@ -449,6 +460,7 @@ func (r *SmsRepo) CreateIncomingBatch(ctx context.Context, userID, deviceID uuid
 		PhoneNumbers: phones,
 		DeviceTookID: deviceID,
 		SimTookIds:   simIDs,
+		StatusAts:    statusAts,
 	})
 	if err != nil {
 		return nil, postgres.WrapUnavailable(err)
@@ -470,6 +482,7 @@ func (r *SmsRepo) CreateIncomingBatch(ctx context.Context, userID, deviceID uuid
 			SimTookID:                nullUUIDToPtr(row.SimTookID),
 			CreatedAt:                row.CreatedAt,
 			UpdatedAt:                row.UpdatedAt,
+			StatusAt:                 nullTimeToPtr(row.StatusAt),
 		}
 	}
 	return created, nil
@@ -521,4 +534,18 @@ func (r *SmsRepo) LockForWebhook(ctx context.Context, id, userID uuid.UUID) erro
 		return apperr.ErrSmsNotFound
 	}
 	return postgres.WrapUnavailable(err)
+}
+
+func ptrToNullTime(t *time.Time) sql.NullTime {
+	if t == nil {
+		return sql.NullTime{}
+	}
+	return sql.NullTime{Time: *t, Valid: true}
+}
+
+func nullTimeToPtr(t sql.NullTime) *time.Time {
+	if !t.Valid {
+		return nil
+	}
+	return &t.Time
 }

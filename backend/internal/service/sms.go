@@ -18,12 +18,14 @@ import (
 )
 
 type IncomingItem struct {
-	Phone   string
-	Message string
-	SimID   *uuid.UUID
+	StatusAt *time.Time
+	Phone    string
+	Message  string
+	SimID    *uuid.UUID
 }
 
 type UpdateDeviceTookParams struct {
+	StatusAt *time.Time
 	SmsID    uuid.UUID
 	UserID   uuid.UUID
 	DeviceID uuid.UUID
@@ -89,7 +91,7 @@ type SmsRepository interface {
 	CountByStatus(ctx context.Context, params ListSmsParams) (map[string]int64, error)
 	// UpdateDeviceTook возвращает обновлённую SMS. nil без ошибки — SMS этому устройству не
 	// выдана, и запись ничего не изменила.
-	UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, simTookID *uuid.UUID, status entity.SmsStatus, errMsg *string) (*entity.Sms, error)
+	UpdateDeviceTook(ctx context.Context, smsID, deviceID uuid.UUID, simTookID *uuid.UUID, status entity.SmsStatus, errMsg *string, statusAt *time.Time) (*entity.Sms, error)
 	CreateIncoming(ctx context.Context, userID, deviceID uuid.UUID, simID *uuid.UUID, phone, message string) (*entity.Sms, error)
 	// CreateIncomingBatch возвращает созданные записи: вебхукам (Task 6) нужно по одному
 	// событию sms:received на каждую, а не признак «что-то создалось».
@@ -419,7 +421,7 @@ func (s *SmsService) UpdateDeviceTook(ctx context.Context, params UpdateDeviceTo
 
 	applied := false
 	err = s.tx.Do(ctx, func(ctx context.Context) error {
-		updated, err := s.smsRepo.UpdateDeviceTook(ctx, params.SmsID, params.DeviceID, simTookID, params.Status, params.Error)
+		updated, err := s.smsRepo.UpdateDeviceTook(ctx, params.SmsID, params.DeviceID, simTookID, params.Status, params.Error, params.StatusAt)
 		if err != nil || updated == nil {
 			// updated == nil — SMS этому устройству не выдана: писать и оповещать нечего.
 			return err
@@ -446,11 +448,12 @@ func (s *SmsService) UpdateDeviceTook(ctx context.Context, params UpdateDeviceTo
 // DeviceReport — отчёт устройства о статусе одной SMS в пачке. Пользователь и устройство
 // общие на всю пачку и передаются в UpdateDeviceTookBatch отдельно.
 type DeviceReport struct {
-	SmsID   uuid.UUID
-	SimSlot *int32
-	SimID   *string
-	Status  entity.SmsStatus
-	Error   *string
+	StatusAt *time.Time
+	SmsID    uuid.UUID
+	SimSlot  *int32
+	SimID    *string
+	Status   entity.SmsStatus
+	Error    *string
 }
 
 // UpdateDeviceTookBatch применяет пачку отчётов одного устройства одной транзакцией: один
@@ -509,7 +512,7 @@ func (s *SmsService) checkDeviceReportBatch(ctx context.Context, userID, deviceI
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		p := UpdateDeviceTookParams{SmsID: r.SmsID, UserID: userID, DeviceID: deviceID, SimSlot: r.SimSlot, SimID: r.SimID, Status: r.Status, Error: r.Error}
+		p := UpdateDeviceTookParams{SmsID: r.SmsID, UserID: userID, DeviceID: deviceID, SimSlot: r.SimSlot, SimID: r.SimID, Status: r.Status, Error: r.Error, StatusAt: r.StatusAt}
 		simTookID, skip, err := s.checkDeviceReport(ctx, p)
 		if errors.Is(err, apperr.ErrDBUnavailable) {
 			return nil, err
@@ -531,7 +534,7 @@ func (s *SmsService) writeDeviceReportBatch(ctx context.Context, userID, deviceI
 	slices.SortFunc(todo, func(a, b deviceReportItem) int { return bytes.Compare(a.params.SmsID[:], b.params.SmsID[:]) })
 	err = s.tx.Do(ctx, func(ctx context.Context) error {
 		for _, it := range todo {
-			updated, err := s.smsRepo.UpdateDeviceTook(ctx, it.params.SmsID, deviceID, it.simTookID, it.params.Status, it.params.Error)
+			updated, err := s.smsRepo.UpdateDeviceTook(ctx, it.params.SmsID, deviceID, it.simTookID, it.params.Status, it.params.Error, it.params.StatusAt)
 			if err != nil {
 				return err
 			}

@@ -191,6 +191,7 @@ type Sm struct {
 	HandedAt                 sql.NullTime   `json:"handed_at"`
 	ProcessingAt             sql.NullTime   `json:"processing_at"`
 	SentAt                   sql.NullTime   `json:"sent_at"`
+	StatusAt                 sql.NullTime   `json:"status_at"`
 }
 
 type SmsStatus struct {

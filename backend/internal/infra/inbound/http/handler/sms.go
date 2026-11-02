@@ -71,11 +71,12 @@ type updateSmsStatusRequest struct {
 }
 
 type smsStatusItem struct {
-	SmsID   string  `json:"sms_id" binding:"required"`
-	Status  string  `json:"status" binding:"required"`
-	Error   *string `json:"error"`
-	SimID   *string `json:"sim_id"`
-	SimSlot *int32  `json:"sim_slot"`
+	StatusAt *time.Time `json:"status_at"`
+	SmsID    string     `json:"sms_id" binding:"required"`
+	Status   string     `json:"status" binding:"required"`
+	Error    *string    `json:"error"`
+	SimID    *string    `json:"sim_id"`
+	SimSlot  *int32     `json:"sim_slot"`
 }
 
 type updateSmsStatusesRequest struct {
@@ -103,6 +104,7 @@ type simSnapshotRequest struct {
 }
 
 type receiveSmsItem struct {
+	StatusAt                 *time.Time          `json:"status_at"`
 	Message                  string              `json:"message" binding:"required"`
 	CorrespondentPhoneNumber string              `json:"correspondent_phone_number" binding:"required"`
 	Sim                      *simSnapshotRequest `json:"sim"`
@@ -141,6 +143,7 @@ type smsResponse struct {
 	SimTookSlot              *int32  `json:"sim_took_slot,omitempty"`
 	CreatedAt                string  `json:"created_at"`
 	UpdatedAt                string  `json:"updated_at"`
+	StatusAt                 *string `json:"status_at"`
 }
 
 type listSmsResponse struct {
@@ -156,6 +159,7 @@ type paginationResponse struct {
 // smsCountersResponse — счётчики SMS по статусам в рамках фильтров запроса (поиск,
 // направление, устройство, даты), кроме фильтра статуса и пагинации.
 type smsCountersResponse struct {
+	Received      int64 `json:"received"`
 	Total         int64 `json:"total"`
 	Pending       int64 `json:"pending"`
 	Processing    int64 `json:"processing"`
@@ -168,6 +172,7 @@ type smsCountersResponse struct {
 
 func smsCountersFromMap(byStatus map[string]int64) smsCountersResponse {
 	r := smsCountersResponse{
+		Received:      byStatus[string(entity.SmsStatusReceived)],
 		Pending:       byStatus[string(entity.SmsStatusPending)],
 		Processing:    byStatus[string(entity.SmsStatusProcessing)],
 		Sent:          byStatus[string(entity.SmsStatusSent)],
@@ -194,6 +199,8 @@ func smsToResponse(s *entity.Sms) smsResponse {
 		CreatedAt:                s.CreatedAt.Format(time.RFC3339),
 		UpdatedAt:                s.UpdatedAt.Format(time.RFC3339),
 	}
+	v := s.StatusTime().Format(time.RFC3339Nano)
+	r.StatusAt = &v
 	if s.RequestedDeviceID != nil {
 		v := s.RequestedDeviceID.String()
 		r.RequestedDeviceID = &v
@@ -350,9 +357,10 @@ func (h *SmsHandler) Receive(c *gin.Context) {
 			}
 		}
 		items = append(items, service.IncomingItem{
-			Phone:   item.CorrespondentPhoneNumber,
-			Message: item.Message,
-			SimID:   simID,
+			StatusAt: item.StatusAt,
+			Phone:    item.CorrespondentPhoneNumber,
+			Message:  item.Message,
+			SimID:    simID,
 		})
 	}
 
@@ -501,11 +509,12 @@ func (h *SmsHandler) UpdateStatuses(c *gin.Context) {
 			continue
 		}
 		reports = append(reports, service.DeviceReport{
-			SmsID:   id,
-			SimSlot: item.SimSlot,
-			SimID:   item.SimID,
-			Status:  entity.SmsStatus(item.Status),
-			Error:   item.Error,
+			SmsID:    id,
+			StatusAt: item.StatusAt,
+			SimSlot:  item.SimSlot,
+			SimID:    item.SimID,
+			Status:   entity.SmsStatus(item.Status),
+			Error:    item.Error,
 		})
 		resultOf = append(resultOf, i)
 	}

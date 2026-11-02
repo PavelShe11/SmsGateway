@@ -11,7 +11,7 @@ export const useSmsStore = defineStore('sms', () => {
   const recentList = ref([])
   const counters = reactive({
     total: 0, pending: 0, processing: 0, sent: 0, delivered: 0,
-    send_error: 0, delivery_error: 0, canceled: 0,
+    send_error: 0, delivery_error: 0, canceled: 0, received: 0,
   })
   const filters = reactive({
     search: '', status: [], date_from: null, date_to: null,
@@ -41,7 +41,7 @@ export const useSmsStore = defineStore('sms', () => {
 
   // Размер выборки (для пагинации) — сумма счётчиков выбранных статусов: счётчики приходят отдельным
   // запросом, а смена страницы или вкладки статуса их не перечитывает.
-  const STATUS_KEYS = ['pending', 'processing', 'sent', 'delivered', 'send_error', 'delivery_error', 'canceled']
+  const STATUS_KEYS = ['pending', 'processing', 'sent', 'delivered', 'send_error', 'delivery_error', 'canceled', 'received']
   function syncTotal() {
     const keys = filters.status.length ? filters.status : STATUS_KEYS
     pagination.total = keys.reduce((n, k) => n + (counters[k] || 0), 0)
@@ -143,7 +143,7 @@ export const useSmsStore = defineStore('sms', () => {
     Object.assign(pagination, { total: 0, page: 1, page_size: 20 })
     Object.assign(counters, {
       total: 0, pending: 0, processing: 0, sent: 0, delivered: 0,
-      send_error: 0, delivery_error: 0, canceled: 0,
+      send_error: 0, delivery_error: 0, canceled: 0, received: 0,
     })
     Object.assign(filters, {
       search: '', status: [], date_from: null, date_to: null,

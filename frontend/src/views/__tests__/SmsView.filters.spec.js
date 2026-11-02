@@ -51,6 +51,21 @@ describe('SmsView — фильтры после возврата на стран
     expect((await controlsAfterReturn({ status: ['send_error', 'delivery_error'] })).tab).toBe('errors')
   })
 
+  it('вкладка Received передаёт фильтр и показывает счётчик', async () => {
+    const sms = useSmsStore()
+    sms.counters.received = 7
+    const wrapper = shallowMount(SmsView, { global: { stubs: { teleport: true } } })
+    await flushPromises()
+    const tabs = wrapper.findComponent(TabStrip)
+    expect(tabs.props('tabs')).toContainEqual({ id: 'received', label: 'Received', count: 7 })
+    tabs.vm.$emit('update:modelValue', 'received')
+    await flushPromises()
+    expect(sms.filters.status).toEqual(['received'])
+    const { getSms } = await import('../../api/sms')
+    expect(getSms).toHaveBeenLastCalledWith(expect.objectContaining({ status: ['received'] }), expect.anything())
+    wrapper.unmount()
+  })
+
   it('без фильтров — всё по умолчанию', async () => {
     expect(await controlsAfterReturn({}))
       .toEqual({ direction: 'all', device: '', search: '', tab: 'all' })

@@ -193,7 +193,8 @@ SIM-карты идентифицируются по UUID, что позволя
 | `sim_id`         | uuid (FK → sims, null)      | Запрошенная SIM-карта при отправке. Если указана — отправка через конкретную SIM (и соответствующее устройство). Если не указана — SIM по умолчанию. |
 | `sim_took_id`    | uuid (FK → sims, null)      | SIM-карта, фактически выполнившая операцию (отправку или получение SMS)                                                                              |
 | `created_at`     | timestamp                   | Дата создания                                                                                                                                        |
-| `updated_at`     | timestamp                   | Дата последнего обновления статуса                                                                                                                   |
+| `updated_at`     | timestamp                   | Дата последнего обновления записи в БД                                                                                                                   |
+| `status_at`      | timestamptz (CHECK NOT NULL) | Время получения текущего статуса: устройство передаёт момент события; для pending/canceled сервер ставит своё время. Отчёты без метки получают серверное время через BEFORE-триггер; исторические записи заполняются сохранёнными временами как приближением. |
 | `processing_at`  | timestamptz (null)          | Когда SMS вошла в `processing`; ставится и при переходе сразу в более поздний статус. Для счётчиков дашборда                                         |
 | `sent_at`        | timestamptz (null)          | Когда SMS вошла в `sent`; ставится и при переходе сразу в `delivered` / `delivery_error`. Для счётчиков дашборда                                     |
 
@@ -393,6 +394,7 @@ erDiagram
         uuid sim_took_id FK
         timestamp created_at
         timestamp updated_at
+        timestamptz status_at
         timestamptz processing_at
         timestamptz sent_at
     }
@@ -480,7 +482,7 @@ erDiagram
 | `devices`              | `token_hash`            | Аутентификация устройства при WebSocket handshake |
 | `devices`              | `user_id`               | Список устройств пользователя                     |
 | `sims`                 | `device_id`             | Список SIM-карт устройства                        |
-| `sms`                  | `user_id`, `created_at` | Список SMS с сортировкой                          |
+| `sms`                  | `user_id`, `created_at` | Фильтрация SMS по времени создания                          |
 | `sms`                  | `status`, `device_id`   | Выборка pending SMS для очереди                   |
 | `sms`                  | `user_id`, `created_at` (частичный, `WHERE direction = 'incoming'`) | Счётчик входящих на дашборде |
 | `sms`                  | `user_id` + `INCLUDE (status, created_at, processing_at, sent_at, updated_at)` (покрывающий, частичный, `WHERE direction = 'outgoing'`) | Счётчики исходящих на дашборде (Index Only Scan) |
@@ -492,3 +494,5 @@ erDiagram
 | `dispatch_tasks`       | `user_id` (UNIQUE, частичный, `WHERE status = 'queued'`) | Не больше одной ожидающей задачи на аккаунт |
 | `dispatch_tasks`       | `next_attempt_at` (частичный, `WHERE status = 'queued'`) | Выборка задач, которые пора забрать в работу |
 | `dispatch_tasks`       | `user_id` (частичный, `WHERE status = 'running'`) | Проверка «у аккаунта уже идёт проход» при заборе |
+
+Список SMS сортируется по `status_at` (`sort_desc=true` — новые события сверху), неизвестное время — в конце; при равенстве используется `id ASC`. Индекс `idx_sms_user_status_at`: `(user_id, status_at DESC NULLS LAST, id)`. Технические изменения выдачи и синхронизация не меняют время текущего статуса.

@@ -32,6 +32,7 @@ data class PendingSmsStatus(
     val synced: Boolean = false,
     /** Слот SIM, с которого фактически ушла SMS; нужен при досылке статуса пачкой. */
     val simSlot: Int? = null,
+    val statusAt: Long? = null,
 )
 
 @Serializable
@@ -39,6 +40,7 @@ data class PendingIncomingSms(
     val correspondentPhoneNumber: String,
     val message: String,
     val sim: GatewayWsClient.SimInfo? = null,
+    val statusAt: Long? = null,
 )
 
 @Serializable
@@ -87,7 +89,7 @@ class SmsQueue private constructor(
     suspend fun isEmpty(): Boolean = store.data.first().let { it.outgoing.isEmpty() && it.incoming.isEmpty() }
 
     /** @return true — запись добавлена; false — smsId уже в очереди (повторная выдача задачи). */
-    suspend fun add(smsId: String, phone: String, text: String): Boolean {
+    suspend fun add(smsId: String, phone: String, text: String, statusAt: Long = System.currentTimeMillis()): Boolean {
         var added = false
         store.updateData { q ->
             val idx = q.outgoing.indexOfFirst { it.smsId == smsId }
@@ -102,12 +104,12 @@ class SmsQueue private constructor(
             // сверх queue_capacity, а остальное — недосланные отчёты, которые уедут при
             // первом же соединении. Вытеснение по переполнению молча уносило самую старую
             // запись, а вместе с ней — защиту от повторной отправки (§17, §18).
-            q.copy(outgoing = listOf(PendingSmsStatus(smsId, phone, text, SmsStatus.PROCESSING)) + q.outgoing)
+            q.copy(outgoing = listOf(PendingSmsStatus(smsId, phone, text, SmsStatus.PROCESSING, statusAt = statusAt)) + q.outgoing)
         }
         return added
     }
 
-    suspend fun updateStatus(smsId: String, status: SmsStatus, error: String?, simSlot: Int?) {
+    suspend fun updateStatus(smsId: String, status: SmsStatus, error: String?, simSlot: Int?, statusAt: Long = System.currentTimeMillis()) {
         store.updateData { q ->
             val idx = q.outgoing.indexOfFirst { it.smsId == smsId }
             if (idx < 0) return@updateData q
@@ -115,6 +117,7 @@ class SmsQueue private constructor(
             // simSlot = null оставляет ранее сохранённый: ресивер не всегда может его разрешить.
             list[idx] = list[idx].copy(
                 status = status,
+                statusAt = if (status == list[idx].status) list[idx].statusAt else statusAt,
                 error = error,
                 simSlot = simSlot ?: list[idx].simSlot,
                 synced = false,
@@ -152,11 +155,11 @@ class SmsQueue private constructor(
      * а оператор ответил позже (§17). Создаём «только отчёт» из данных intent'а и дописываем
      * в ХВОСТ — к самым старым, чтобы она уехала в общем порядке досылки, а не вперёд работы.
      */
-    suspend fun addReport(smsId: String, status: SmsStatus, error: String?, simSlot: Int?, phone: String = "") {
+    suspend fun addReport(smsId: String, status: SmsStatus, error: String?, simSlot: Int?, phone: String = "", statusAt: Long = System.currentTimeMillis()) {
         store.updateData { q ->
             if (q.outgoing.any { it.smsId == smsId }) return@updateData q
             q.copy(outgoing = q.outgoing + PendingSmsStatus(
-                smsId = smsId, phone = phone, status = status, error = error, simSlot = simSlot,
+                smsId = smsId, phone = phone, status = status, error = error, simSlot = simSlot, statusAt = statusAt,
             ))
         }
     }

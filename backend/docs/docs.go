@@ -2483,6 +2483,9 @@ const docTemplate = `{
                 },
                 "sim": {
                     "$ref": "#/definitions/internal_infra_inbound_http_handler.simSnapshotRequest"
+                },
+                "status_at": {
+                    "type": "string"
                 }
             }
         },
@@ -2592,6 +2595,9 @@ const docTemplate = `{
                 "processing": {
                     "type": "integer"
                 },
+                "received": {
+                    "type": "integer"
+                },
                 "send_error": {
                     "type": "integer"
                 },
@@ -2648,6 +2654,9 @@ const docTemplate = `{
                 "status": {
                     "type": "string"
                 },
+                "status_at": {
+                    "type": "string"
+                },
                 "updated_at": {
                     "type": "string"
                 }
@@ -2673,6 +2682,9 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "status": {
+                    "type": "string"
+                },
+                "status_at": {
                     "type": "string"
                 }
             }
