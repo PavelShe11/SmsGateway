@@ -23,12 +23,16 @@ KILL_AT=$((BIND_SEC + 660))
 ID="$NAME-i$INSTANCES-$(date +%Y%m%d-%H%M%S)"
 OUT=perf/results/$ID
 mkdir -p "$OUT"
+mkdir -p perf/results/webhook-stub
 COMPOSE="docker compose -f docker-compose.yaml -f docker-compose.observability.yaml -f docker-compose.loadtest.yaml"
 psqlx() { $COMPOSE exec -T sms-gateway-db psql -U "$DB_USER" -d "$DB_NAME" "$@"; }
 
 $COMPOSE up -d --build --scale sms-gateway-service="$INSTANCES"
 perf/snapshot.sh restore # данные из снимка, pg_stat_statements обнулён, backend перезапущен
 until curl -fs http://localhost/api/health >/dev/null; do sleep 1; done
+export WEBHOOK_SIGNING_KEY
+psqlx -c 'COPY (SELECT id, user_id, url FROM webhooks) TO STDOUT WITH CSV' | python3 perf/webhook-stub/export_secrets.py
+curl -fsS -X POST http://localhost:18080/reset
 
 {
   git rev-parse HEAD
@@ -72,6 +76,7 @@ for ((i = 0; i < DRAIN_MAX; i += 5)); do
   sleep 5
 done
 psqlx -At -v since="$SINCE" -v created="$CREATED" -f - < perf/invariants.sql | tee "$OUT/invariants.txt"
+curl -fsS http://localhost:18080/stats > "$OUT/webhook-receiver.json"
 BAD=$(awk -F'|' '{ s += $2 } END { print s + 0 }' "$OUT/invariants.txt")
 
 echo "k6 exit=$K6_RC, нарушений инвариантов=$BAD, результаты: $OUT"

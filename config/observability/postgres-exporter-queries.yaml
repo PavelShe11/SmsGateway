@@ -23,7 +23,9 @@ sms_gateway_webhook_deliveries:
   query: |
     SELECT
       count(*) AS pending,
-      COALESCE(EXTRACT(EPOCH FROM NOW() - MIN(occurred_at)), 0) AS oldest_pending_seconds
+      COALESCE(EXTRACT(EPOCH FROM clock_timestamp() - MIN(create_at)), 0) AS oldest_pending_seconds,
+      count(*) FILTER (WHERE lease_token IS NOT NULL AND next_attempt_at > clock_timestamp()) AS running,
+      count(*) FILTER (WHERE lease_token IS NULL AND next_attempt_at > clock_timestamp()) AS backoff
     FROM webhook_deliveries
     WHERE delivered_at IS NULL AND failed_at IS NULL
   metrics:
@@ -33,6 +35,12 @@ sms_gateway_webhook_deliveries:
     - oldest_pending_seconds:
         usage: GAUGE
         description: "Отставание вебхуков: возраст самого старого недоставленного события"
+    - running:
+        usage: GAUGE
+        description: "События с действующей арендой"
+    - backoff:
+        usage: GAUGE
+        description: "События, ожидающие повторной попытки"
 
 sms_gateway_sms_active:
   query: |

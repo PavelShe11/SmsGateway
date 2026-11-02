@@ -1145,3 +1145,16 @@ func TestEditDevice_UnrelatedFieldsNeedNoDispatch(t *testing.T) {
 		t.Fatal("состояние ДО апдейта читать незачем: ни is_active, ни queue_capacity не менялись")
 	}
 }
+
+func (r *fakeDeviceRepoUpdateSettings) LockForWebhook(context.Context, uuid.UUID) error { return nil }
+func (r *fakeDeviceRepoUpdateSettings) FindWebhookInfo(_ context.Context, id uuid.UUID) (*entity.Device, error) {
+	if r.before != nil {
+		return whCopy(r.before), nil
+	}
+	return &entity.Device{ID: id}, nil
+}
+func (r *fakeDeviceRepoForDelete) LockForWebhook(context.Context, uuid.UUID) error { return nil }
+func (r *fakeDeviceRepoForSync) LockForWebhook(context.Context, uuid.UUID) error   { return nil }
+func (r *fakeDeviceRepoForSync) FindWebhookInfo(_ context.Context, id uuid.UUID) (*entity.Device, error) {
+	return &entity.Device{ID: id, UserID: r.owners[id]}, nil
+}

@@ -514,3 +514,11 @@ func (r *SmsRepo) FindStaleSimAnchorOwners(ctx context.Context, simID, excludeUs
 	})
 	return v, postgres.WrapUnavailable(err)
 }
+
+func (r *SmsRepo) LockForWebhook(ctx context.Context, id, userID uuid.UUID) error {
+	_, err := r.q.LockSmsForWebhook(ctx, sqlcdb.LockSmsForWebhookParams{ID: id, UserID: userID})
+	if errors.Is(err, sql.ErrNoRows) {
+		return apperr.ErrSmsNotFound
+	}
+	return postgres.WrapUnavailable(err)
+}

@@ -40,6 +40,7 @@ func TestUnbindDevice_PublishesKick(t *testing.T) {
 		simRepo := newFakeSimStoreForSync()
 		userRepo := &fakeUnbindStrategyRepo{strategy: "reassign"}
 		svc := NewDeviceService(DeviceDeps{
+			Tx:         passTx{},
 			DeviceRepo: deviceRepo, SimRepo: simRepo, SmsRepo: smsRepo,
 			UserRepo: userRepo, Signals: signals, Log: zap.NewNop(),
 		})
@@ -118,6 +119,7 @@ func newDeviceServiceForTest(t *testing.T, stubs deviceServiceStubs) *DeviceServ
 		stubs.deviceRepo = &countingDeviceRepo{}
 	}
 	return NewDeviceService(DeviceDeps{
+		Tx:         passTx{},
 		DeviceRepo: stubs.deviceRepo,
 		Signals:    stubs.signals,
 		Notifier:   stubs.notifier,
@@ -191,4 +193,12 @@ func TestPushConfig_UnboundDeviceSendsNothing(t *testing.T) {
 	if notifier.configs != 0 || notifier.states != 0 {
 		t.Fatal("unbound device must not receive config")
 	}
+}
+
+func (r *countingDeviceRepo) LockForWebhook(context.Context, uuid.UUID) error { return nil }
+func (r *countingDeviceRepo) FindWebhookInfo(_ context.Context, id uuid.UUID) (*entity.Device, error) {
+	if r.device != nil {
+		return whCopy(r.device), nil
+	}
+	return &entity.Device{ID: id}, nil
 }

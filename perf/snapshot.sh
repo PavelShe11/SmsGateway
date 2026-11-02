@@ -17,6 +17,14 @@ dump)
   ls -lh "$DUMP"
   ;;
 restore)
+  # Снимок data-only не содержит миграций: проверяем колонку до TRUNCATE.
+  dump_columns=$($COMPOSE exec -T sms-gateway-db pg_restore -f - --data-only --table=webhook_deliveries < "$DUMP" |
+    awk '/^COPY public\.webhook_deliveries / && !found { print; found=1 }')
+  db_columns=$(psqlx -At -c "SELECT string_agg(column_name, ',') FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'webhook_deliveries' AND column_name IN ('occurred_at', 'create_at')")
+  if [[ ( "$dump_columns" != *occurred_at* && "$dump_columns" != *create_at* ) || ( "$dump_columns" == *occurred_at* && "$db_columns" != occurred_at ) || ( "$dump_columns" == *create_at* && "$db_columns" != create_at ) ]]; then
+    echo "ошибка: схема снимка webhook_deliveries несовместима с текущей БД; восстановление отменено до очистки данных" >&2
+    exit 1
+  fi
   $COMPOSE stop sms-gateway-service
   tables=$(psqlx -At -c "SELECT string_agg(quote_ident(tablename), ',') FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'schema_migrations'")
   psqlx -c "TRUNCATE $tables RESTART IDENTITY CASCADE" -c "SELECT pg_stat_statements_reset()"

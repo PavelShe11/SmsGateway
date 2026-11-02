@@ -224,3 +224,7 @@ func TestUpdateDeviceTook_NotAssignedWritesAndNotifiesNothing(t *testing.T) {
 
 	f.wantOrder(t, "begin", "update", "commit")
 }
+
+func (w *txWebhooks) EnqueueDeviceInfoIfChanged(context.Context, uuid.UUID, *entity.Device, *entity.Device) error {
+	return w.err
+}

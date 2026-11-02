@@ -10,7 +10,8 @@ export const WEBHOOK_EVENTS = [
   { id: 'sms:deleted',     label: 'SMS удалено',                 group: 'sms' },
   { id: 'sms:received',    label: 'Входящее SMS',                group: 'sms' },
   { id: 'device:register', label: 'Устройство зарегистрировано', group: 'device' },
-  { id: 'device:delete',   label: 'Устройство удалено',          group: 'device' },
+  { id: 'device:info_updated', label: 'Данные устройства обновлены', group: 'device' },
+  { id: 'device:deleted', label: 'Устройство удалено', group: 'device' },
 ]
 
 export const useWebhooksStore = defineStore('webhooks', () => {

@@ -1,6 +1,27 @@
 package config
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
+
+func TestWebhookBatchSizeCanExceedTwenty(t *testing.T) {
+	t.Setenv("WEBHOOK_SIGNING_KEY", "test")
+	t.Setenv("WEBHOOK_BATCH_SIZE", "75")
+	if got := loadWebhookConfig().BatchSize; got != 75 {
+		t.Fatalf("batch size = %d, want 75", got)
+	}
+}
+
+func TestDispatchConfigFromEnvironment(t *testing.T) {
+	t.Setenv("DISPATCH_WORKER_COUNT", "7")
+	t.Setenv("DISPATCH_POLL_INTERVAL", "250ms")
+	t.Setenv("DISPATCH_LEASE_DURATION", "2m")
+	got := loadDispatchConfig()
+	if got.WorkerCount != 7 || got.PollInterval != 250*time.Millisecond || got.LeaseDuration != 2*time.Minute {
+		t.Fatalf("unexpected dispatch configuration: %+v", got)
+	}
+}
 
 func TestLoadAppConfig_SetsNonEmptyInstanceID(t *testing.T) {
 	cfg := loadAppConfig()

@@ -24,6 +24,7 @@ func TestBindingSessionBound_NotifiesOnlyOnBind(t *testing.T) {
 	db := openTestDB(t)
 	l := listenUserEvents(t)
 	userID, deviceID := seedOwnedDevice(t, db)
+	l.drain() // Удаляем уведомление о создании устройства из подготовки теста.
 	sessionID := seedBindingSession(t, userID)
 
 	// Создание сессии ничего не шлёт.

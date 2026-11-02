@@ -29,6 +29,11 @@ type failedCall struct {
 	retryIn   time.Duration
 }
 
+const (
+	passWorkers  = 4
+	pollInterval = time.Second
+)
+
 func newFakeTaskStore() *fakeTaskStore {
 	return &fakeTaskStore{changed: make(chan struct{}, 64)}
 }
@@ -85,7 +90,7 @@ func (f runnerFunc) RunPass(ctx context.Context, userID uuid.UUID) error { retur
 
 func startedWorker(t *testing.T, store TaskStore, runner PassRunner) *Worker {
 	t.Helper()
-	w := NewWorker(store, runner, zap.NewNop())
+	w := NewWorker(store, runner, zap.NewNop(), passWorkers, pollInterval, time.Minute)
 	t.Cleanup(func() { _ = w.Close(context.Background()) })
 	return w
 }
@@ -270,7 +275,7 @@ func TestWorker_CloseWaitsForInFlightPass(t *testing.T) {
 		<-release
 		passCtxErr = ctx.Err()
 		return nil
-	}), zap.NewNop())
+	}), zap.NewNop(), passWorkers, pollInterval, time.Minute)
 	waitSignal(t, started, "pass never started")
 
 	closed := make(chan error, 1)

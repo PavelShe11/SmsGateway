@@ -493,6 +493,39 @@ func (q *Queries) FindDeviceByIDRaw(ctx context.Context, id uuid.UUID) (FindDevi
 	return i, err
 }
 
+const findDeviceWebhookInfo = `-- name: FindDeviceWebhookInfo :one
+SELECT d.id, d.user_id, d.short_id, COALESCE(ds.name, '')::text AS name,
+       ds.default_sim_id, d.agent_version, d.android_version
+FROM devices d LEFT JOIN device_settings ds
+ON ds.device_id = d.id AND ds.user_id = d.user_id
+WHERE d.id = $1
+`
+
+type FindDeviceWebhookInfoRow struct {
+	ID             uuid.UUID      `json:"id"`
+	UserID         uuid.NullUUID  `json:"user_id"`
+	ShortID        string         `json:"short_id"`
+	Name           string         `json:"name"`
+	DefaultSimID   uuid.NullUUID  `json:"default_sim_id"`
+	AgentVersion   sql.NullString `json:"agent_version"`
+	AndroidVersion sql.NullString `json:"android_version"`
+}
+
+func (q *Queries) FindDeviceWebhookInfo(ctx context.Context, id uuid.UUID) (FindDeviceWebhookInfoRow, error) {
+	row := q.db.QueryRowContext(ctx, findDeviceWebhookInfo, id)
+	var i FindDeviceWebhookInfoRow
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.ShortID,
+		&i.Name,
+		&i.DefaultSimID,
+		&i.AgentVersion,
+		&i.AndroidVersion,
+	)
+	return i, err
+}
+
 const getDeviceStatsSummary = `-- name: GetDeviceStatsSummary :one
 WITH dev AS (
   SELECT id, is_online FROM devices WHERE user_id = $1::uuid
@@ -769,6 +802,17 @@ func (q *Queries) ListDevicesPage(ctx context.Context, arg ListDevicesPageParams
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockDeviceForWebhook = `-- name: LockDeviceForWebhook :one
+SELECT id FROM devices WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockDeviceForWebhook(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRowContext(ctx, lockDeviceForWebhook, id)
+	var id_2 uuid.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
 }
 
 const provisionDeviceSettings = `-- name: ProvisionDeviceSettings :exec

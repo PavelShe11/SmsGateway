@@ -20,21 +20,6 @@ import (
 // Трейсер пакета — им пользуется и delivery.go.
 var tracer = otel.Tracer("github.com/PavelShe11/SmsGateway/backend/internal/infra/inbound/dispatch")
 
-const (
-	// ponytail: размер пула — константа. Каждый воркер на время прохода держит одно
-	// соединение из пула в 20 (postgres.NewDB), так что проходы занимают не больше
-	// пятой его части. Выносить в конфиг вместе с размером пула.
-	passWorkers = 4
-
-	// Тикер подбирает то, что не покрыто толчком: повторы по расписанию, задачи с
-	// истёкшей арендой и поставленные другим инстансом.
-	pollInterval = time.Second
-
-	// Аренда — она же предел длительности прохода: по её истечении проход отменяется,
-	// поэтому исполнитель, у которого задачу перехватили, сам уже не работает.
-	leaseFor = time.Minute
-)
-
 // retryDelays — пауза перед следующей попыткой после провала попытки n. Предела числа
 // попыток нет: после конца списка действует последнее значение.
 var retryDelays = []time.Duration{
@@ -65,9 +50,11 @@ type PassRunner interface {
 // Worker исполняет задачи на проход фиксированным пулом: число одновременных проходов
 // на инстансе не зависит от частоты триггеров.
 type Worker struct {
-	store  TaskStore
-	runner PassRunner
-	log    *zap.Logger
+	store        TaskStore
+	runner       PassRunner
+	log          *zap.Logger
+	pollInterval time.Duration
+	leaseFor     time.Duration
 
 	wake   chan struct{}
 	ctx    context.Context
@@ -76,17 +63,19 @@ type Worker struct {
 }
 
 // NewWorker создаёт воркер и сразу запускает пул и тикер.
-func NewWorker(store TaskStore, runner PassRunner, log *zap.Logger) *Worker {
+func NewWorker(store TaskStore, runner PassRunner, log *zap.Logger, workerCount int, pollInterval, leaseFor time.Duration) *Worker {
 	ctx, cancel := context.WithCancel(context.Background())
 	w := &Worker{
-		store:  store,
-		runner: runner,
-		log:    log.Named("dispatch-worker"),
-		wake:   make(chan struct{}, passWorkers),
-		ctx:    ctx,
-		cancel: cancel,
+		store:        store,
+		runner:       runner,
+		log:          log.Named("dispatch-worker"),
+		pollInterval: pollInterval,
+		leaseFor:     leaseFor,
+		wake:         make(chan struct{}, workerCount),
+		ctx:          ctx,
+		cancel:       cancel,
 	}
-	for range passWorkers {
+	for range workerCount {
 		w.wg.Add(1)
 		go w.loop()
 	}
@@ -113,7 +102,7 @@ func (w *Worker) nudge() {
 
 func (w *Worker) tick() {
 	defer w.wg.Done()
-	ticker := time.NewTicker(pollInterval)
+	ticker := time.NewTicker(w.pollInterval)
 	defer ticker.Stop()
 	for {
 		select {
@@ -145,7 +134,7 @@ func (w *Worker) runOne() bool {
 	// инстанса, иначе она висела бы в running до истечения аренды.
 	ctx := context.WithoutCancel(w.ctx)
 
-	task, err := w.store.Claim(ctx, leaseFor)
+	task, err := w.store.Claim(ctx, w.leaseFor)
 	if err != nil {
 		w.log.Warn("claim dispatch task failed", zap.Error(err))
 		return false
@@ -155,6 +144,12 @@ func (w *Worker) runOne() bool {
 	}
 	w.nudge() // в таблице может быть ещё — будим соседа, пока сами заняты проходом
 
+	err = w.runPass(ctx, task)
+	w.recordTaskResult(ctx, task, err)
+	return true
+}
+
+func (w *Worker) runPass(ctx context.Context, task *entity.DispatchTask) error {
 	// Проход — свой трейс со ссылкой на трейс триггера, а не дочерний спан: задача одна на
 	// несколько триггеров, и родителем прохода ни один из них не является.
 	passCtx, span := tracer.Start(ctx, "dispatch.pass",
@@ -164,9 +159,9 @@ func (w *Worker) runOne() bool {
 			attribute.String("user_id", task.UserID.String()),
 			attribute.Int("attempt", int(task.Attempts)),
 		))
-	passCtx, cancel := context.WithTimeout(passCtx, leaseFor)
+	passCtx, cancel := context.WithTimeout(passCtx, w.leaseFor)
 	start := time.Now()
-	err = w.runner.RunPass(passCtx, task.UserID)
+	err := w.runner.RunPass(passCtx, task.UserID)
 	cancel()
 	result := "ok"
 	if err != nil {
@@ -185,17 +180,23 @@ func (w *Worker) runOne() bool {
 			zap.Duration("retry_in", retryIn),
 			zap.Error(err),
 		}, logger.Trace(passCtx)...)...)
-		if err := w.store.Fail(ctx, task.ID, err.Error(), retryIn); err != nil {
+	}
+	return err
+}
+
+func (w *Worker) recordTaskResult(ctx context.Context, task *entity.DispatchTask, passErr error) {
+	if passErr != nil {
+		retryIn := retryDelay(task.Attempts)
+		if err := w.store.Fail(ctx, task.ID, passErr.Error(), retryIn); err != nil {
 			// Строка останется running и вернётся в работу по истечении аренды.
 			w.log.Warn("record dispatch task failure failed", zap.Error(err))
 		}
-		return true
+		return
 	}
 	if err := w.store.Complete(ctx, task.ID); err != nil {
 		// То же: по истечении аренды проход повторится — он идемпотентен.
 		w.log.Warn("complete dispatch task failed", zap.Error(err))
 	}
-	return true
 }
 
 func (w *Worker) Close(ctx context.Context) error {

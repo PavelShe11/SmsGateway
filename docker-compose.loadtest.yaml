@@ -1,8 +1,12 @@
 # Надстройка для нагрузочных прогонов (perf/run.sh поднимает стенд с этим файлом третьим).
 services:
   webhook-stub:
-    image: mccutchen/go-httpbin:2.26.0
+    build: ./perf/webhook-stub
     restart: unless-stopped
+    ports:
+      - "127.0.0.1:18080:8080"
+    volumes:
+      - ./perf/results/webhook-stub:/data
     networks:
       - shared-network
 

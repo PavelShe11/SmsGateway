@@ -16,6 +16,8 @@ import (
 )
 
 type DeviceRepository interface {
+	LockForWebhook(context.Context, uuid.UUID) error
+	FindWebhookInfo(context.Context, uuid.UUID) (*entity.Device, error)
 	FindAllByUserID(ctx context.Context, userID uuid.UUID) ([]*entity.Device, error)
 	FindPage(ctx context.Context, userID uuid.UUID, status, search string, limit, offset int32) ([]*entity.Device, error)
 	CountByStatus(ctx context.Context, userID uuid.UUID, search string) (entity.DeviceCounts, error)
@@ -163,19 +165,6 @@ func NewDeviceService(d DeviceDeps) *DeviceService {
 	}
 }
 
-// emitWebhook ставит событие в очередь доставки. Ошибка логируется и не
-// прерывает операцию — по той же причине: операция уже состоялась. webhooks == nil в
-// тестах, которым доставка не важна — тогда ставить нечего.
-func (s *DeviceService) emitWebhook(ctx context.Context, userID uuid.UUID, event string, device *entity.Device) {
-	if s.webhooks == nil {
-		return
-	}
-	if err := s.webhooks.EnqueueDevice(ctx, userID, event, device); err != nil {
-		logger.Ctx(ctx, s.log).Warn("enqueue webhook delivery failed",
-			zap.String("event", event), zap.String("user_id", userID.String()), zap.Error(err))
-	}
-}
-
 func (s *DeviceService) ListDevices(ctx context.Context, userID uuid.UUID) ([]*entity.Device, error) {
 	return s.deviceRepo.FindAllByUserID(ctx, userID)
 }
@@ -225,7 +214,7 @@ const (
 // места и требует прохода диспетчеризации (триггеры 4 и 5, §5 docs/sms-dispatch-design.md).
 // Сам проход отсюда не запускается: SmsService — сервис того же слоя, и звать его вправе
 // только вызывающая сторона этажом выше (см. DeviceSmsDispatcher в handler/devices.go).
-func (s *DeviceService) EditDevice(ctx context.Context, id, userID uuid.UUID, isActive *bool, defaultSimID *string, name *string, queueCapacity *int32, balancerWeight *int32) (bool, error) {
+func (s *DeviceService) editDeviceWrite(ctx context.Context, id, userID uuid.UUID, isActive *bool, defaultSimID *string, name *string, queueCapacity *int32, balancerWeight *int32) (bool, error) {
 	if queueCapacity != nil && (*queueCapacity < minQueueCapacity || *queueCapacity > maxQueueCapacity) {
 		return false, apperr.ErrInvalidQueueCapacity
 	}
@@ -272,12 +261,7 @@ func (s *DeviceService) EditDevice(ctx context.Context, id, userID uuid.UUID, is
 	// подключённый к соседнему инстансу, ничего бы не получил. Отдельного сигнала на
 	// каждое поле нет: телефон принимает оба события независимо, и лишнее — это одно
 	// сообщение в сокет, а не ветка в протоколе.
-	if isActive != nil || queueCapacity != nil || name != nil {
-		if err := s.signals.Publish(ctx, SignalConfig, id); err != nil {
-			logger.Ctx(ctx, s.log).Warn("publish config signal failed",
-				zap.String("device_id", id.String()), zap.Error(err))
-		}
-	}
+
 	// balancerWeight намеренно не уходит устройству ни через SendConfig, ни через
 	// SendDeviceState: это настройка сервера, до мобильного приложения она не доходит
 	// вовсе (§4 docs/sms-dispatch-design.md).
@@ -330,7 +314,7 @@ func (s *DeviceService) releaseSim(ctx context.Context, simID, fromDeviceID, use
 // устройстве, каскадно освобождаются той же стратегией — устройство может сломаться и
 // никогда больше не прислать heartbeat, поэтому явная отвязка — единственный
 // детерминированный способ освободить их для другого аккаунта (см. Architecture плана).
-func (s *DeviceService) UnbindDevice(ctx context.Context, deviceID, userID uuid.UUID) error {
+func (s *DeviceService) unbindDeviceWrite(ctx context.Context, deviceID, userID uuid.UUID) error {
 	// Снимок берётся до отвязки: обеим веткам ниже (физическое удаление и просто
 	// снятие владельца) нужно тело для device:delete, а после мутации строка либо
 	// исчезла, либо принадлежит уже другому запросу.
@@ -357,6 +341,7 @@ func (s *DeviceService) UnbindDevice(ctx context.Context, deviceID, userID uuid.
 	for _, sim := range sims {
 		if err := s.releaseSim(ctx, sim.ID, deviceID, userID, strategy); err != nil {
 			logger.Ctx(ctx, s.log).Error("release sim on device unbind failed", zap.String("sim_id", sim.ID.String()), zap.Error(err))
+			return err
 		}
 	}
 
@@ -369,23 +354,13 @@ func (s *DeviceService) UnbindDevice(ctx context.Context, deviceID, userID uuid.
 		if err := s.deviceRepo.Delete(ctx, deviceID, userID); err != nil {
 			return err
 		}
-		if err := s.signals.Publish(ctx, SignalKick, deviceID); err != nil {
-			logger.Ctx(ctx, s.log).Warn("publish kick signal failed",
-				zap.String("device_id", deviceID.String()), zap.Error(err))
-		}
-		s.emitWebhook(ctx, userID, WebhookEventDeviceDelete, snapshot)
-		return nil
+		return s.enqueueDeviceWebhook(ctx, userID, WebhookEventDeviceDeleted, snapshot)
 	}
 
 	if err := s.deviceRepo.SetOwner(ctx, deviceID, nil); err != nil {
 		return err
 	}
-	if err := s.signals.Publish(ctx, SignalKick, deviceID); err != nil {
-		logger.Ctx(ctx, s.log).Warn("publish kick signal failed",
-			zap.String("device_id", deviceID.String()), zap.Error(err))
-	}
-	s.emitWebhook(ctx, userID, WebhookEventDeviceDelete, snapshot)
-	return nil
+	return s.enqueueDeviceWebhook(ctx, userID, WebhookEventDeviceDeleted, snapshot)
 }
 
 // GetBindingStatus возвращает сессию привязки пользователя: по BoundDeviceID видно,
@@ -426,12 +401,14 @@ func (s *DeviceService) BindDeviceByID(ctx context.Context, bindingID uuid.UUID,
 		if err != nil {
 			return err
 		}
-		return s.bindingRepo.MarkBound(ctx, session.ID, device.ID)
+		if err := s.bindingRepo.MarkBound(ctx, session.ID, device.ID); err != nil {
+			return err
+		}
+		return s.enqueueDeviceWebhook(ctx, userID, WebhookEventDeviceRegister, device)
 	})
 	if err != nil {
 		return nil, "", nil, err
 	}
-	s.emitWebhook(ctx, userID, WebhookEventDeviceRegister, device)
 	return device, plainToken, staleOwners, nil
 }
 
@@ -548,7 +525,7 @@ func (s *DeviceService) FindByToken(ctx context.Context, token string) (*entity.
 // чтобы обнаружить физически вынутые SIM и освободить их (releaseSim, Task 2). Панель читает
 // актуальный список SIM напрямую из таблицы sims (живой подзапрос в FindDeviceByID и т.п.),
 // поэтому здесь ничего кэшировать в devices не нужно — источник истины один.
-func (s *DeviceService) UpdateHeartbeat(ctx context.Context, deviceID uuid.UUID, battery int32, isCharging bool, simList []entity.SimInfo, agentVersion, androidVersion *string) ([]uuid.UUID, error) {
+func (s *DeviceService) updateHeartbeatWrite(ctx context.Context, deviceID uuid.UUID, battery int32, isCharging bool, simList []entity.SimInfo, agentVersion, androidVersion *string) ([]uuid.UUID, error) {
 	userID, err := s.deviceRepo.FindUserIDByDeviceID(ctx, deviceID)
 	if err != nil {
 		return nil, err
@@ -558,22 +535,14 @@ func (s *DeviceService) UpdateHeartbeat(ctx context.Context, deviceID uuid.UUID,
 		// Устройство отвязано (userID == nil) — SIM синк пропускаем: их уже освободила отвязка.
 		staleOwners, err = s.syncSims(ctx, deviceID, *userID, simList)
 		if err != nil {
-			logger.Ctx(ctx, s.log).Error("sim sync failed", zap.Error(err))
+			return nil, err
 		}
 	}
-	online, err := s.deviceRepo.UpdateHeartbeat(ctx, deviceID, battery, isCharging, agentVersion, androidVersion)
+	_, err = s.deviceRepo.UpdateHeartbeat(ctx, deviceID, battery, isCharging, agentVersion, androidVersion)
 	if err != nil {
 		return nil, err
 	}
-	if !online {
-		// Heartbeat пришёл по живому сокету, а в БД устройство offline: строку сняли мимо
-		// этого соединения (pg_cron счёл инстанс мёртвым) либо Connect не записался.
-		// В online ведёт один путь — Connect, поэтому сокет рвётся, и агент входит заново.
-		if err := s.signals.Publish(ctx, SignalKick, deviceID); err != nil {
-			logger.Ctx(ctx, s.log).Warn("publish kick signal failed",
-				zap.String("device_id", deviceID.String()), zap.Error(err))
-		}
-	}
+
 	return staleOwners, nil
 }
 
@@ -592,7 +561,10 @@ func (s *DeviceService) syncSims(ctx context.Context, deviceID, userID uuid.UUID
 		return nil, err
 	}
 
-	confirmed, staleOwners := s.confirmSims(ctx, deviceID, userID, simList, before)
+	confirmed, staleOwners, err := s.confirmSims(ctx, deviceID, userID, simList, before)
+	if err != nil {
+		return nil, err
+	}
 
 	var strategy string
 	for _, old := range before {
@@ -608,6 +580,7 @@ func (s *DeviceService) syncSims(ctx context.Context, deviceID, userID uuid.UUID
 		}
 		if err := s.releaseSim(ctx, old.ID, deviceID, userID, strategy); err != nil {
 			logger.Ctx(ctx, s.log).Error("release sim failed", zap.String("sim_id", old.ID.String()), zap.Error(err))
+			return nil, err
 		}
 	}
 
@@ -624,7 +597,7 @@ func (s *DeviceService) syncSims(ctx context.Context, deviceID, userID uuid.UUID
 // before в syncSims строится по этому множеству, а не повторным чтением БД: SIM, которая
 // просто отсутствует в simList, никаким Upsert'ом не трогается и осталась бы с тем же
 // device_id при повторном GetByDeviceID — диф не заметил бы её пропажу.
-func (s *DeviceService) confirmSims(ctx context.Context, deviceID, userID uuid.UUID, simList []entity.SimInfo, before []entity.Sim) (map[uuid.UUID]bool, []uuid.UUID) {
+func (s *DeviceService) confirmSims(ctx context.Context, deviceID, userID uuid.UUID, simList []entity.SimInfo, before []entity.Sim) (map[uuid.UUID]bool, []uuid.UUID, error) {
 	beforeIDs := make(map[uuid.UUID]bool, len(before))
 	for _, sim := range before {
 		beforeIDs[sim.ID] = true
@@ -635,8 +608,7 @@ func (s *DeviceService) confirmSims(ctx context.Context, deviceID, userID uuid.U
 	for _, sim := range simList {
 		upserted, err := s.claimOrUpsertSim(ctx, deviceID, userID, sim)
 		if err != nil {
-			logger.Ctx(ctx, s.log).Warn("upsert sim failed", zap.Int("slot", sim.Slot), zap.Error(err))
-			continue
+			return nil, nil, err
 		}
 		if upserted == nil {
 			continue // чужая SIM, заявка отклонена — запись не трогаем
@@ -653,7 +625,7 @@ func (s *DeviceService) confirmSims(ctx context.Context, deviceID, userID uuid.U
 		}
 		staleOwners = append(staleOwners, owners...)
 	}
-	return confirmed, staleOwners
+	return confirmed, staleOwners, nil
 }
 
 // claimOrUpsertSim решает claim/reject для одной присланной карты и, если она не чужая,
@@ -694,7 +666,7 @@ func (s *DeviceService) claimOrUpsertSim(ctx context.Context, deviceID, userID u
 // раз в 30 секунд, поэтому не зависит от промежуточного окна устаревания таблицы sims.
 // Возвращает nil, nil, если резолвить не удалось (устройство отвязано, SIM чужая) —
 // вызывающий код уже трактует отсутствующий sim_took_id как "неизвестно".
-func (s *DeviceService) ClaimSimForIncomingSms(ctx context.Context, deviceID uuid.UUID, sim entity.SimInfo) (*uuid.UUID, error) {
+func (s *DeviceService) claimSimForIncomingSmsWrite(ctx context.Context, deviceID uuid.UUID, sim entity.SimInfo) (*uuid.UUID, error) {
 	userID, err := s.deviceRepo.FindUserIDByDeviceID(ctx, deviceID)
 	if err != nil || userID == nil {
 		return nil, err

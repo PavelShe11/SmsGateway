@@ -75,7 +75,7 @@ WHERE w.id = d.webhook_id AND d.id IN (
     LIMIT $1
     FOR UPDATE OF d2 SKIP LOCKED
 )
-RETURNING d.id, d.event, d.payload, d.occurred_at, d.attempts, w.id AS webhook_id, w.user_id, w.url;
+RETURNING d.id, d.event, d.payload, d.create_at AS occurred_at, d.attempts, w.id AS webhook_id, w.user_id, w.url;
 
 -- name: MarkWebhookDeliveryDone :exec
 UPDATE webhook_deliveries
@@ -98,3 +98,22 @@ WHERE id = $1;
 UPDATE webhooks SET events = @events::text[]
 WHERE id = @id AND user_id = @user_id
 RETURNING *;
+
+-- name: EnqueueWebhookEvent :exec
+SELECT enqueue_webhook_event(@owner::uuid, @kind::text, @entity_id::uuid,
+    @event::text, @payload::jsonb);
+
+-- name: ClaimWebhookPacketIDs :one
+SELECT claim_webhook_packet(@max_events::integer)::uuid[] AS ids;
+
+-- name: LoadWebhookPacket :many
+SELECT d.id, d.webhook_id, d.entity_type, d.entity_id, d.event, d.payload,
+       d.create_at, d.attempts, COALESCE(d.lease_token, '00000000-0000-0000-0000-000000000000'::uuid) AS token, w.user_id, w.url
+FROM webhook_deliveries d JOIN webhooks w ON w.id = d.webhook_id
+WHERE d.id = ANY(@ids::uuid[])
+ORDER BY d.entity_type, d.entity_id, d.create_at, webhook_event_priority(d.event), d.id;
+
+-- name: FinishWebhookGroup :one
+SELECT finish_webhook_group(@webhook_id::uuid, @kind::text, @entity_id::uuid,
+    @token::uuid, @ids::uuid[], @success::boolean, sqlc.narg('status')::integer,
+    @delays::double precision[])::boolean AS applied;

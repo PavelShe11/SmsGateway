@@ -1105,6 +1105,22 @@ func (q *Queries) ListSms(ctx context.Context, arg ListSmsParams) ([]ListSmsRow,
 	return items, nil
 }
 
+const lockSmsForWebhook = `-- name: LockSmsForWebhook :one
+SELECT id FROM sms WHERE id = $1 AND user_id = $2 FOR UPDATE
+`
+
+type LockSmsForWebhookParams struct {
+	ID     uuid.UUID `json:"id"`
+	UserID uuid.UUID `json:"user_id"`
+}
+
+func (q *Queries) LockSmsForWebhook(ctx context.Context, arg LockSmsForWebhookParams) (uuid.UUID, error) {
+	row := q.db.QueryRowContext(ctx, lockSmsForWebhook, arg.ID, arg.UserID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const lockUserDispatch = `-- name: LockUserDispatch :exec
 SELECT pg_advisory_xact_lock(('x' || substr(replace($1::text, '-', ''), 1, 16))::bit(64)::bigint)
 `

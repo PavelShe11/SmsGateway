@@ -15,28 +15,31 @@ import (
 	"go.uber.org/zap"
 )
 
-// Виды событий. Значение — то, что уезжает в X-Webhook-Event, поэтому имена
+// Виды событий. Значение передаётся в поле event каждого элемента пакета, поэтому имена
 // здесь часть внешнего контракта и меняются только с версией API.
 //
 // sms:created, а не sms:sent: "sent" уже занят статусом в жизненном цикле SMS, и
 // событие с таким именем приезжало бы к клиенту вместе с телом, где status =
 // pending, — прямое противоречие в одном запросе.
 const (
-	WebhookEventSmsCreated     = "sms:created"
-	WebhookEventSmsStatus      = "sms:status"
-	WebhookEventSmsDeleted     = "sms:deleted"
-	WebhookEventSmsReceived    = "sms:received"
-	WebhookEventDeviceRegister = "device:register"
-	WebhookEventDeviceDelete   = "device:delete"
+	WebhookEventSmsCreated        = "sms:created"
+	WebhookEventSmsStatus         = "sms:status"
+	WebhookEventSmsDeleted        = "sms:deleted"
+	WebhookEventSmsReceived       = "sms:received"
+	WebhookEventDeviceRegister    = "device:register"
+	WebhookEventDeviceDeleted     = "device:deleted"
+	WebhookEventDeviceInfoUpdated = "device:info_updated"
+	WebhookEventDeviceDelete      = WebhookEventDeviceDeleted
 )
 
 var webhookEvents = map[string]struct{}{
-	WebhookEventSmsCreated:     {},
-	WebhookEventSmsStatus:      {},
-	WebhookEventSmsDeleted:     {},
-	WebhookEventSmsReceived:    {},
-	WebhookEventDeviceRegister: {},
-	WebhookEventDeviceDelete:   {},
+	WebhookEventSmsCreated:        {},
+	WebhookEventSmsStatus:         {},
+	WebhookEventSmsDeleted:        {},
+	WebhookEventSmsReceived:       {},
+	WebhookEventDeviceRegister:    {},
+	WebhookEventDeviceDeleted:     {},
+	WebhookEventDeviceInfoUpdated: {},
 }
 
 // webhookLimit — потолок подписок на аккаунт. Ограничение не про место в базе:
@@ -58,6 +61,7 @@ const verifyBodyLimit = 64 << 10
 type WebhookEnqueuer interface {
 	EnqueueSms(ctx context.Context, userID uuid.UUID, event string, sms *entity.Sms) error
 	EnqueueDevice(ctx context.Context, userID uuid.UUID, event string, device *entity.Device) error
+	EnqueueDeviceInfoIfChanged(context.Context, uuid.UUID, *entity.Device, *entity.Device) error
 }
 
 type WebhookRepository interface {

@@ -41,7 +41,7 @@ WHERE w.id = d.webhook_id AND d.id IN (
     LIMIT $1
     FOR UPDATE OF d2 SKIP LOCKED
 )
-RETURNING d.id, d.event, d.payload, d.occurred_at, d.attempts, w.id AS webhook_id, w.user_id, w.url
+RETURNING d.id, d.event, d.payload, d.create_at AS occurred_at, d.attempts, w.id AS webhook_id, w.user_id, w.url
 `
 
 type ClaimWebhookDeliveriesRow struct {
@@ -85,6 +85,17 @@ func (q *Queries) ClaimWebhookDeliveries(ctx context.Context, limit int32) ([]Cl
 		return nil, err
 	}
 	return items, nil
+}
+
+const claimWebhookPacketIDs = `-- name: ClaimWebhookPacketIDs :one
+SELECT claim_webhook_packet($1::integer)::uuid[] AS ids
+`
+
+func (q *Queries) ClaimWebhookPacketIDs(ctx context.Context, maxEvents int32) ([]uuid.UUID, error) {
+	row := q.db.QueryRowContext(ctx, claimWebhookPacketIDs, maxEvents)
+	var ids []uuid.UUID
+	err := row.Scan(pq.Array(&ids))
+	return ids, err
 }
 
 const countWebhooksByUserID = `-- name: CountWebhooksByUserID :one
@@ -198,6 +209,30 @@ func (q *Queries) EnqueueWebhookDeliveries(ctx context.Context, arg EnqueueWebho
 	return err
 }
 
+const enqueueWebhookEvent = `-- name: EnqueueWebhookEvent :exec
+SELECT enqueue_webhook_event($1::uuid, $2::text, $3::uuid,
+    $4::text, $5::jsonb)
+`
+
+type EnqueueWebhookEventParams struct {
+	Owner    uuid.UUID       `json:"owner"`
+	Kind     string          `json:"kind"`
+	EntityID uuid.UUID       `json:"entity_id"`
+	Event    string          `json:"event"`
+	Payload  json.RawMessage `json:"payload"`
+}
+
+func (q *Queries) EnqueueWebhookEvent(ctx context.Context, arg EnqueueWebhookEventParams) error {
+	_, err := q.db.ExecContext(ctx, enqueueWebhookEvent,
+		arg.Owner,
+		arg.Kind,
+		arg.EntityID,
+		arg.Event,
+		arg.Payload,
+	)
+	return err
+}
+
 const findAllWebhooksByUserID = `-- name: FindAllWebhooksByUserID :many
 SELECT id, user_id, url, events, is_active, last_status_code, last_attempt_at, created_at FROM webhooks WHERE user_id = $1 ORDER BY created_at DESC
 `
@@ -220,6 +255,96 @@ func (q *Queries) FindAllWebhooksByUserID(ctx context.Context, userID uuid.UUID)
 			&i.LastStatusCode,
 			&i.LastAttemptAt,
 			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const finishWebhookGroup = `-- name: FinishWebhookGroup :one
+SELECT finish_webhook_group($1::uuid, $2::text, $3::uuid,
+    $4::uuid, $5::uuid[], $6::boolean, $7::integer,
+    $8::double precision[])::boolean AS applied
+`
+
+type FinishWebhookGroupParams struct {
+	WebhookID uuid.UUID     `json:"webhook_id"`
+	Kind      string        `json:"kind"`
+	EntityID  uuid.UUID     `json:"entity_id"`
+	Token     uuid.UUID     `json:"token"`
+	Ids       []uuid.UUID   `json:"ids"`
+	Success   bool          `json:"success"`
+	Status    sql.NullInt32 `json:"status"`
+	Delays    []float64     `json:"delays"`
+}
+
+func (q *Queries) FinishWebhookGroup(ctx context.Context, arg FinishWebhookGroupParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, finishWebhookGroup,
+		arg.WebhookID,
+		arg.Kind,
+		arg.EntityID,
+		arg.Token,
+		pq.Array(arg.Ids),
+		arg.Success,
+		arg.Status,
+		pq.Array(arg.Delays),
+	)
+	var applied bool
+	err := row.Scan(&applied)
+	return applied, err
+}
+
+const loadWebhookPacket = `-- name: LoadWebhookPacket :many
+SELECT d.id, d.webhook_id, d.entity_type, d.entity_id, d.event, d.payload,
+       d.create_at, d.attempts, COALESCE(d.lease_token, '00000000-0000-0000-0000-000000000000'::uuid) AS token, w.user_id, w.url
+FROM webhook_deliveries d JOIN webhooks w ON w.id = d.webhook_id
+WHERE d.id = ANY($1::uuid[])
+ORDER BY d.entity_type, d.entity_id, d.create_at, webhook_event_priority(d.event), d.id
+`
+
+type LoadWebhookPacketRow struct {
+	ID         uuid.UUID       `json:"id"`
+	WebhookID  uuid.UUID       `json:"webhook_id"`
+	EntityType string          `json:"entity_type"`
+	EntityID   uuid.UUID       `json:"entity_id"`
+	Event      string          `json:"event"`
+	Payload    json.RawMessage `json:"payload"`
+	CreateAt   time.Time       `json:"create_at"`
+	Attempts   int32           `json:"attempts"`
+	Token      uuid.NullUUID   `json:"token"`
+	UserID     uuid.UUID       `json:"user_id"`
+	Url        string          `json:"url"`
+}
+
+func (q *Queries) LoadWebhookPacket(ctx context.Context, ids []uuid.UUID) ([]LoadWebhookPacketRow, error) {
+	rows, err := q.db.QueryContext(ctx, loadWebhookPacket, pq.Array(ids))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LoadWebhookPacketRow
+	for rows.Next() {
+		var i LoadWebhookPacketRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.WebhookID,
+			&i.EntityType,
+			&i.EntityID,
+			&i.Event,
+			&i.Payload,
+			&i.CreateAt,
+			&i.Attempts,
+			&i.Token,
+			&i.UserID,
+			&i.Url,
 		); err != nil {
 			return nil, err
 		}

@@ -55,4 +55,23 @@ describe('WebhooksView', () => {
     expect(store.hooks).toHaveLength(WEBHOOK_LIMIT - 1)
     expect(wrapper.text()).not.toContain('Достигнут лимит')
   })
+
+  it('обновляет последнюю доставку без анимации строки, но анимирует изменение подписки', async () => {
+    const wrapper = mount(WebhooksView, { global: { stubs: { transitionGroup: false } } })
+    const store = useWebhooksStore()
+    await flushPromises()
+    store.hooks = [hook(0)]
+    await wrapper.vm.$nextTick()
+
+    store.hooks[0].last_attempt_at = Math.floor(Date.now() / 1000)
+    store.hooks[0].last_status_code = 204
+    await wrapper.vm.$nextTick()
+    const row = wrapper.findAll('tr').find(element => element.text().includes('api.example.com/h0'))
+    expect(row.text()).toContain('204')
+    expect(row.classes()).not.toContain('az-flash')
+
+    store.hooks[0].is_active = false
+    await wrapper.vm.$nextTick()
+    expect(row.classes()).toContain('az-flash')
+  })
 })

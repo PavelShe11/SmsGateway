@@ -6,6 +6,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -19,6 +20,7 @@ type Config struct {
 	HTTP      HTTPConfig
 	RateLimit RateLimitConfig
 	Webhook   WebhookConfig
+	Dispatch  DispatchConfig
 
 	Observability ObservabilityConfig
 }
@@ -76,6 +78,15 @@ type WebhookConfig struct {
 	// и секрет, и приёмники начнут отбрасывать доставки как неподписанные.
 	SigningKey           []byte
 	AllowPrivateNetworks bool
+	PollInterval         time.Duration
+	BatchSize            int32
+	WorkerCount          int
+}
+
+type DispatchConfig struct {
+	WorkerCount   int
+	PollInterval  time.Duration
+	LeaseDuration time.Duration
 }
 
 func Load() *Config {
@@ -98,9 +109,26 @@ func Load() *Config {
 		HTTP:      loadHTTPConfig(),
 		RateLimit: loadRateLimitConfig(),
 		Webhook:   loadWebhookConfig(),
+		Dispatch:  loadDispatchConfig(),
 
 		Observability: loadObservabilityConfig(),
 	}
+}
+
+func loadDispatchConfig() DispatchConfig {
+	workers := getEnvInt("DISPATCH_WORKER_COUNT", 4)
+	if workers < 1 {
+		workers = 4
+	}
+	interval, err := time.ParseDuration(getEnv("DISPATCH_POLL_INTERVAL", "1s"))
+	if err != nil || interval <= 0 {
+		interval = time.Second
+	}
+	lease, err := time.ParseDuration(getEnv("DISPATCH_LEASE_DURATION", "1m"))
+	if err != nil || lease <= 0 {
+		lease = time.Minute
+	}
+	return DispatchConfig{WorkerCount: workers, PollInterval: interval, LeaseDuration: lease}
 }
 
 func loadHTTPConfig() HTTPConfig {
@@ -248,9 +276,24 @@ func loadRateLimitConfig() RateLimitConfig {
 // умолчанию у корня подписи означало бы, что подпись подделывает любой, кто
 // читал исходники.
 func loadWebhookConfig() WebhookConfig {
+	batchSize, err := strconv.ParseInt(getEnv("WEBHOOK_BATCH_SIZE", "20"), 10, 32)
+	if err != nil || batchSize < 1 {
+		batchSize = 20
+	}
+	workerCount := getEnvInt("WEBHOOK_WORKER_COUNT", 4)
+	if workerCount < 1 {
+		workerCount = 4
+	}
+	pollInterval, err := time.ParseDuration(getEnv("WEBHOOK_POLL_INTERVAL", "1s"))
+	if err != nil || pollInterval <= 0 {
+		pollInterval = time.Second
+	}
 	return WebhookConfig{
 		SigningKey:           []byte(requireEnv("WEBHOOK_SIGNING_KEY")),
 		AllowPrivateNetworks: os.Getenv("WEBHOOK_ALLOW_PRIVATE_NETWORKS") == "true",
+		PollInterval:         pollInterval,
+		BatchSize:            int32(batchSize),
+		WorkerCount:          workerCount,
 	}
 }
 

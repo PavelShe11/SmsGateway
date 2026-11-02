@@ -251,3 +251,7 @@ func TestUpdateDeviceTookBatch_NothingToWriteSkipsTransaction(t *testing.T) {
 		t.Fatalf("errs=%v calls=%v", errs, f.order.calls)
 	}
 }
+
+func (*idWebhooks) EnqueueDeviceInfoIfChanged(context.Context, uuid.UUID, *entity.Device, *entity.Device) error {
+	return nil
+}

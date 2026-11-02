@@ -229,10 +229,13 @@ type WebhookDelivery struct {
 	WebhookID      uuid.UUID       `json:"webhook_id"`
 	Event          string          `json:"event"`
 	Payload        json.RawMessage `json:"payload"`
-	OccurredAt     time.Time       `json:"occurred_at"`
+	CreateAt       time.Time       `json:"create_at"`
 	Attempts       int32           `json:"attempts"`
 	NextAttemptAt  time.Time       `json:"next_attempt_at"`
 	DeliveredAt    sql.NullTime    `json:"delivered_at"`
 	FailedAt       sql.NullTime    `json:"failed_at"`
 	LastStatusCode sql.NullInt32   `json:"last_status_code"`
+	EntityType     string          `json:"entity_type"`
+	EntityID       uuid.UUID       `json:"entity_id"`
+	LeaseToken     uuid.NullUUID   `json:"lease_token"`
 }

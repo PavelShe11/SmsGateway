@@ -134,3 +134,11 @@ func TestSmsService_CreateIncomingBatch_EmitsPerMessage(t *testing.T) {
 		t.Fatalf("want %d sms:received events, got %d", len(items), len(spy.sms))
 	}
 }
+
+func (r *enqueuerSmsRepo) LockForWebhook(ctx context.Context, id, user uuid.UUID) error {
+	_, err := r.FindByID(ctx, id, user)
+	return err
+}
+func (*spyEnqueuer) EnqueueDeviceInfoIfChanged(context.Context, uuid.UUID, *entity.Device, *entity.Device) error {
+	return nil
+}

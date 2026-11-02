@@ -44,19 +44,10 @@ func WebhookSigningSecret(signingKey []byte, userID uuid.UUID, url string) strin
 	return "whsec_" + deriveWebhookValue(signingKey, webhookSignNamespace, userID, url)
 }
 
-// SignWebhookPayload собирает подписываемую строку из служебных заголовков и
-// сырого тела.
-//
-// Заголовки входят в подпись намеренно: приёмник роутит по X-Webhook-Event и
-// дедуплицирует по X-Webhook-Delivery, то есть принимает на них решения. Подпиши
-// мы одно тело — эти заголовки остались бы неподписанными и подменяемыми.
-func SignWebhookPayload(secret, timestamp, event, delivery string, body []byte) string {
+// SignWebhookPayload signs the timestamp and exact request body.
+func SignWebhookPayload(secret, timestamp string, body []byte) string {
 	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write([]byte(timestamp))
-	mac.Write([]byte{'.'})
-	mac.Write([]byte(event))
-	mac.Write([]byte{'.'})
-	mac.Write([]byte(delivery))
 	mac.Write([]byte{'.'})
 	mac.Write(body)
 	return "sha256=" + hex.EncodeToString(mac.Sum(nil))

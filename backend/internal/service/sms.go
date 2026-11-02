@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/PavelShe11/SmsGateway/backend/utils/logger"
 	"slices"
+	"sort"
 	"time"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/apperr"
@@ -75,6 +76,7 @@ type DeviceLookup interface {
 }
 
 type SmsRepository interface {
+	LockForWebhook(context.Context, uuid.UUID, uuid.UUID) error
 	Create(ctx context.Context, sms *entity.Sms) (*entity.Sms, error)
 	FindByID(ctx context.Context, id, userID uuid.UUID) (*entity.Sms, error)
 	// UpdateStatus возвращает SMS уже с новым статусом: тело вебхука собирается из
@@ -170,15 +172,6 @@ type SmsService struct {
 
 func NewSmsService(tx Transactor, smsRepo SmsRepository, sender SmsSender, simFinder SimFinder, deviceLookup DeviceLookup, webhooks WebhookEnqueuer, tasks DispatchTaskEnqueuer, log *zap.Logger) *SmsService {
 	return &SmsService{tx: tx, smsRepo: smsRepo, sender: sender, simFinder: simFinder, deviceLookup: deviceLookup, webhooks: webhooks, tasks: tasks, log: log.Named("sms-service")}
-}
-
-// emitWebhook ставит событие в очередь доставки вне транзакции. Ошибка логируется и не
-// прерывает операцию — по той же причине: операция уже состоялась.
-func (s *SmsService) emitWebhook(ctx context.Context, userID uuid.UUID, event string, sms *entity.Sms) {
-	if err := s.enqueueWebhook(ctx, userID, event, sms); err != nil {
-		logger.Ctx(ctx, s.log).Warn("enqueue webhook delivery failed",
-			zap.String("event", event), zap.String("user_id", userID.String()), zap.Error(err))
-	}
 }
 
 // enqueueWebhook ставит событие в очередь доставки и возвращает ошибку: внутри транзакции
@@ -382,17 +375,19 @@ func (s *SmsService) canCancel(ctx context.Context, sms *entity.Sms) error {
 
 // Delete удаляет SMS.
 func (s *SmsService) Delete(ctx context.Context, id, userID uuid.UUID) error {
-	// Снимок берётся заранее: после DELETE отдавать в теле вебхука уже нечего,
-	// а именно этот случай дозапросом по REST у клиента не закрывается.
-	snapshot, err := s.smsRepo.FindByID(ctx, id, userID)
-	if err != nil {
-		return err
-	}
-	if err := s.smsRepo.Delete(ctx, id, userID); err != nil {
-		return err
-	}
-	s.emitWebhook(ctx, userID, WebhookEventSmsDeleted, snapshot)
-	return nil
+	return s.tx.Do(ctx, func(ctx context.Context) error {
+		if err := s.smsRepo.LockForWebhook(ctx, id, userID); err != nil {
+			return err
+		}
+		snapshot, err := s.smsRepo.FindByID(ctx, id, userID)
+		if err != nil {
+			return err
+		}
+		if err = s.smsRepo.Delete(ctx, id, userID); err != nil {
+			return err
+		}
+		return s.enqueueWebhook(ctx, userID, WebhookEventSmsDeleted, snapshot)
+	})
 }
 
 // List возвращает страницу SMS. Общее число записей выборки берётся из CountByStatus: отдельный COUNT(*)
@@ -632,12 +627,18 @@ func (s *SmsService) resolveSimTookID(ctx context.Context, deviceID uuid.UUID, s
 }
 
 // CreateIncoming создаёт запись входящего SMS.
-func (s *SmsService) CreateIncoming(ctx context.Context, userID, deviceID uuid.UUID, simID *uuid.UUID, phone, message string) (*entity.Sms, error) {
-	sms, err := s.smsRepo.CreateIncoming(ctx, userID, deviceID, simID, phone, message)
+func (s *SmsService) CreateIncoming(ctx context.Context, userID, deviceID uuid.UUID, simID *uuid.UUID, phone, message string) (sms *entity.Sms, err error) {
+	err = s.tx.Do(ctx, func(ctx context.Context) error {
+		var e error
+		sms, e = s.smsRepo.CreateIncoming(ctx, userID, deviceID, simID, phone, message)
+		if e != nil {
+			return e
+		}
+		return s.enqueueWebhook(ctx, userID, WebhookEventSmsReceived, sms)
+	})
 	if err != nil {
 		return nil, err
 	}
-	s.emitWebhook(ctx, userID, WebhookEventSmsReceived, sms)
 	return sms, nil
 }
 
@@ -648,12 +649,17 @@ func (s *SmsService) CreateIncoming(ctx context.Context, userID, deviceID uuid.U
 // на SMS: схлопывание здесь означало бы потерю сообщений, потому что вебхук везёт
 // сущность, а не «перечитай всё».
 func (s *SmsService) CreateIncomingBatch(ctx context.Context, userID, deviceID uuid.UUID, items []IncomingItem) error {
-	created, err := s.smsRepo.CreateIncomingBatch(ctx, userID, deviceID, items)
-	if err != nil {
-		return err
-	}
-	for _, sms := range created {
-		s.emitWebhook(ctx, userID, WebhookEventSmsReceived, sms)
-	}
-	return nil
+	return s.tx.Do(ctx, func(ctx context.Context) error {
+		created, err := s.smsRepo.CreateIncomingBatch(ctx, userID, deviceID, items)
+		if err != nil {
+			return err
+		}
+		sort.Slice(created, func(i, j int) bool { return created[i].ID.String() < created[j].ID.String() })
+		for _, sms := range created {
+			if err = s.enqueueWebhook(ctx, userID, WebhookEventSmsReceived, sms); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }

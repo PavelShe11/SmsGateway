@@ -47,28 +47,3 @@ func TestWebhookCredentials_DifferByUserAndURL(t *testing.T) {
 		t.Fatal("token must depend on url")
 	}
 }
-
-// Заголовки входят в подпись именно затем, чтобы их подмена её ломала: приёмник
-// роутит по event и дедуплицирует по delivery, то есть принимает на них решения.
-func TestSignWebhookPayload_CoversHeaders(t *testing.T) {
-	const (
-		secret = "whsec_test"
-		ts     = "1790249472"
-		event  = "sms:status"
-		id     = "5e9a1c72-8b40-4f16-a3d9-71c2e08f4b13"
-	)
-	body := []byte(`{"id":"3a81f4c6"}`)
-	base := SignWebhookPayload(secret, ts, event, id, body)
-
-	for name, got := range map[string]string{
-		"timestamp": SignWebhookPayload(secret, "1790249999", event, id, body),
-		"event":     SignWebhookPayload(secret, ts, "sms:deleted", id, body),
-		"delivery":  SignWebhookPayload(secret, ts, event, "00000000-0000-0000-0000-000000000000", body),
-		"body":      SignWebhookPayload(secret, ts, event, id, []byte(`{"id":"tampered"}`)),
-		"secret":    SignWebhookPayload("whsec_other", ts, event, id, body),
-	} {
-		if got == base {
-			t.Fatalf("signature must change when %s changes", name)
-		}
-	}
-}

@@ -39,7 +39,7 @@
                 <tr v-if="store.loading && !store.hooks.length" key="loading">
                   <td colspan="5" style="padding:24px;text-align:center;color:var(--fg-muted);font-family:'JetBrains Mono',monospace">// загрузка...</td>
                 </tr>
-                <tr v-for="w in store.hooks" :key="w.id" v-flash="JSON.stringify(w)"
+                <tr v-for="w in store.hooks" :key="w.id" v-flash="JSON.stringify([w.url, w.events, w.is_active])"
                   @mouseenter="hovered = w.id" @mouseleave="hovered = null"
                   @click="editing = { ...w, events: [...w.events] }"
                   :style="{ background: hovered === w.id ? 'var(--row-hover)' : 'transparent', cursor: 'pointer' }">

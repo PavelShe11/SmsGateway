@@ -232,7 +232,7 @@ SIM-карты идентифицируются по UUID, что позволя
 | `id`               | uuid (PK)                         | Идентификатор                                                                |
 | `user_id`          | uuid (FK → users, ON DELETE CASCADE) | Владелец подписки                                                         |
 | `url`              | text                              | HTTPS-адрес приёмника (нормализован: без фрагмента и userinfo)               |
-| `events`           | text[]                            | Подписанные виды событий (`sms:created`, `device:delete` и т.д.)             |
+| `events`           | text[]                            | Подписанные виды событий (`sms:created`, `device:deleted` и т.д.)             |
 | `is_active`        | boolean, default `true`           | Пауза: `false` — новые доставки для подписки не ставятся в очередь          |
 | `last_status_code` | integer (nullable)                | HTTP-код последней попытки доставки (успешной или нет)                      |
 | `last_attempt_at`  | timestamptz (nullable)            | Время последней попытки доставки                                            |
@@ -250,21 +250,21 @@ SIM-карты идентифицируются по UUID, что позволя
 
 ### webhook_deliveries — Очередь доставки вебхуков
 
-| Поле               | Тип                                     | Описание                                                             |
-|--------------------|-------------------------------------------|------------------------------------------------------------------------|
-| `id`               | uuid (PK)                                 | Идентификатор попытки доставки — уезжает приёмнику как `X-Webhook-Delivery` |
-| `webhook_id`       | uuid (FK → webhooks, ON DELETE CASCADE)   | Подписка, которой принадлежит доставка                                 |
-| `event`            | text                                       | Вид события — уезжает приёмнику как `X-Webhook-Event`                  |
-| `payload`          | jsonb                                      | Тело запроса (совпадает с REST-ответом по сущности)                    |
-| `occurred_at`      | timestamptz, default `NOW()`              | Момент события — уезжает приёмнику как `X-Webhook-Timestamp`           |
-| `attempts`         | integer, default `0`                      | Счётчик попыток доставки                                                |
-| `next_attempt_at`  | timestamptz, default `NOW()`              | Момент, когда доставку можно забирать в работу снова                   |
-| `delivered_at`     | timestamptz (nullable)                    | Момент успешной доставки (`2xx`); `NULL` — ещё не доставлена            |
-| `failed_at`        | timestamptz (nullable)                    | Момент, когда доставка окончательно признана неудавшейся (ретраи исчерпаны) |
-| `last_status_code` | integer (nullable)                        | HTTP-код последней попытки по этой доставке                            |
+| Поле | Тип | Описание |
+|---|---|---|
+| `id` | uuid (PK) | Стабильный `delivery_id` события, в том числе при повторной доставке |
+| `webhook_id` | uuid (FK → webhooks, ON DELETE CASCADE) | Подписка |
+| `entity_type`, `entity_id` | text, uuid | Тип (`sms` или `device`) и ID сущности для группировки |
+| `event` | text | Тип события |
+| `payload` | jsonb | Разрешённый снимок для вебхука, отличный от REST-представления |
+| `create_at` | timestamptz | Время регистрации события |
+| `lease_token` | uuid (nullable) | Токен аренды, защищает запись результата от устаревшего воркера |
+| `attempts` | integer | Число попыток |
+| `next_attempt_at` | timestamptz | Срок повтора или истечения аренды |
+| `delivered_at`, `failed_at` | timestamptz (nullable) | Время успеха или окончательной ошибки |
+| `last_status_code` | integer (nullable) | HTTP-код последней попытки |
 
-> Строка создаётся только для подписок, у которых `is_active = true` и событие входит в `events` —
-> пауза подписки не откладывает доставку "на потом", а просто не создаёт для неё строк вовсе.
+Группы по `(webhook_id, entity_type, entity_id)` вычисляются из очереди; отдельных таблиц групп или пакетов нет. Короткая транзакционная advisory-блокировка координирует постановку, захват и результат. Частичные индексы ускоряют выборку и обеспечивают уникальность ожидающих обновлений. Новые доставки создаются только для активных подписок на событие; уже поставленные записи сохраняются при редактировании подписки с учётом вытеснения устаревших обновлений.
 
 ---
 
@@ -422,7 +422,10 @@ erDiagram
         uuid webhook_id FK
         text event
         jsonb payload
-        timestamptz occurred_at
+        text entity_type
+        uuid entity_id
+        timestamptz create_at
+        uuid lease_token
         integer attempts
         timestamptz next_attempt_at
         timestamptz delivered_at
@@ -485,7 +488,7 @@ erDiagram
 | `api_keys`             | `key_hash`              | Аутентификация по API-ключу                       |
 | `webhooks`             | `user_id`, `url` (UNIQUE) | Уникальность подписки и вывод токена/секрета из пары (аккаунт, URL) |
 | `webhooks`             | `user_id`               | Список подписок аккаунта                          |
-| `webhook_deliveries`   | `next_attempt_at` (частичный, `WHERE delivered_at IS NULL AND failed_at IS NULL`) | Выборка доставок, которые пора забрать в работу |
+| `webhook_deliveries` | Частичные индексы готовности и групп, уникальность ожидающих обновлений | Выборка и объединение событий очереди |
 | `dispatch_tasks`       | `user_id` (UNIQUE, частичный, `WHERE status = 'queued'`) | Не больше одной ожидающей задачи на аккаунт |
 | `dispatch_tasks`       | `next_attempt_at` (частичный, `WHERE status = 'queued'`) | Выборка задач, которые пора забрать в работу |
 | `dispatch_tasks`       | `user_id` (частичный, `WHERE status = 'running'`) | Проверка «у аккаунта уже идёт проход» при заборе |

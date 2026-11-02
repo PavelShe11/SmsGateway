@@ -21,9 +21,6 @@ func TestAdapters_DeadDBGivesErrDBUnavailable(t *testing.T) {
 				return nil
 			})
 		},
-		"WebhookEnqueuer.EnqueueDevice": func(*testing.T) error {
-			return NewWebhookEnqueuer(NewTxDB(db)).EnqueueDevice(ctx, id, "device:online", &entity.Device{ID: id})
-		},
 		"SignalPublisher.Publish": func(*testing.T) error {
 			return NewSignalPublisher(sqlx.NewDb(db, "pgx")).Publish(ctx, "dispatch", id)
 		},
@@ -33,5 +30,13 @@ func TestAdapters_DeadDBGivesErrDBUnavailable(t *testing.T) {
 				t.Fatalf("got %v, want apperr.ErrDBUnavailable", err)
 			}
 		})
+	}
+}
+
+func TestWebhookEnqueuer_RequiresTransaction(t *testing.T) {
+	db := deadDB(t)
+	id := uuid.New()
+	if err := NewWebhookEnqueuer(NewTxDB(db)).EnqueueDevice(context.Background(), id, "device:deleted", &entity.Device{ID: id}); err == nil || err.Error() != "webhook enqueue requires service transaction" {
+		t.Fatalf("got %v, want transaction requirement", err)
 	}
 }

@@ -278,3 +278,5 @@ func TestDispatchForDevice_UnboundGetsNothing(t *testing.T) {
 		t.Fatal("для отвязанного устройства задача на проход ставиться не должна")
 	}
 }
+
+func (*handRepo) LockForWebhook(context.Context, uuid.UUID, uuid.UUID) error { return nil }

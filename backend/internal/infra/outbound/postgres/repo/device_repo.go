@@ -464,3 +464,44 @@ func (r *DeviceRepo) GetMinBatteryDevice(ctx context.Context, userID uuid.UUID) 
 		Battery: int32(row.Battery),
 	}, nil
 }
+
+func (r *DeviceRepo) FindWebhookInfo(ctx context.Context, id uuid.UUID) (*entity.Device, error) {
+	row, err := r.q.FindDeviceWebhookInfo(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, apperr.ErrNotFound
+	}
+	if err != nil {
+		return nil, postgres.WrapUnavailable(err)
+	}
+	d := &entity.Device{
+		ID: row.ID,
+		UserID: nullUUIDToPtr(row.UserID),
+		ShortID: row.ShortID,
+		Name: row.Name,
+		DefaultSimID: nullUUIDToPtr(row.DefaultSimID),
+		AgentVersion: nullStringToPtr(row.AgentVersion),
+		AndroidVersion: nullStringToPtr(row.AndroidVersion),
+		SimList: make([]entity.SimInfo, 0),
+	}
+	sims, err := r.q.GetSimsByDeviceID(ctx, uuid.NullUUID{UUID: id, Valid: true})
+	if err != nil {
+		return nil, postgres.WrapUnavailable(err)
+	}
+	for _, sim := range sims {
+		slot := 0
+		if sim.Slot.Valid {
+			slot = int(sim.Slot.Int32)
+		}
+		d.SimList = append(d.SimList, entity.SimInfo{ID: sim.ID.String(), Slot: slot, Operator: sim.Operator,
+			CarrierID: nullInt32ToPtr(sim.CarrierID), PhoneNumber: nullStringToPtr(sim.PhoneNumber)})
+	}
+	return d, nil
+}
+
+func (r *DeviceRepo) LockForWebhook(ctx context.Context, id uuid.UUID) error {
+	_, err := r.q.LockDeviceForWebhook(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return apperr.ErrNotFound
+	}
+	return postgres.WrapUnavailable(err)
+}

@@ -70,3 +70,13 @@ var (
 func GaugeFunc(name, help string, f func() float64) {
 	promauto.NewGaugeFunc(prometheus.GaugeOpts{Name: name, Help: help}, f)
 }
+
+var WebhookEvents = promauto.NewCounterVec(prometheus.CounterOpts{
+	Name: "sms_gateway_webhook_events_total",
+	Help: "События в HTTP-попытках: success, retry, give_up; success не является числом уникальных событий.",
+}, []string{"result"})
+var WebhookBatchSize = promauto.NewHistogram(prometheus.HistogramOpts{
+	Name:    "sms_gateway_webhook_batch_size",
+	Help:    "Количество событий в отправленном HTTP-пакете.",
+	Buckets: []float64{1, 2, 5, 10, 15, 20},
+})

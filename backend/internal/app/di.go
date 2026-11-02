@@ -38,20 +38,20 @@ type diContainer struct {
 	metricsStarted bool
 	tracingStarted bool
 
-	userRepo            *repo.UserRepo
-	otpRepo             *repo.OtpRepo
-	sessionRepo         *repo.SessionRepo
-	smsRepo             *repo.SmsRepo
-	simRepo             *repo.SimRepo
-	apiKeyRepo          *repo.ApiKeyRepo
-	deviceRepo          *repo.DeviceRepo
-	bindingSessionRepo  *repo.BindingSessionRepo
-	deviceSessionRepo   *repo.DeviceSessionRepo
-	dispatchRepo        *repo.DispatchRepo
-	dispatchTaskRepo    *repo.DispatchTaskRepo
-	instanceRepo        *repo.InstanceRepo
-	webhookRepo         *repo.WebhookRepo
-	webhookDeliveryRepo *repo.WebhookDeliveryRepo
+	userRepo           *repo.UserRepo
+	otpRepo            *repo.OtpRepo
+	sessionRepo        *repo.SessionRepo
+	smsRepo            *repo.SmsRepo
+	simRepo            *repo.SimRepo
+	apiKeyRepo         *repo.ApiKeyRepo
+	deviceRepo         *repo.DeviceRepo
+	bindingSessionRepo *repo.BindingSessionRepo
+	deviceSessionRepo  *repo.DeviceSessionRepo
+	dispatchRepo       *repo.DispatchRepo
+	dispatchTaskRepo   *repo.DispatchTaskRepo
+	instanceRepo       *repo.InstanceRepo
+	webhookRepo        *repo.WebhookRepo
+	webhookPacketRepo  *repo.WebhookPacketRepo
 
 	instanceHeartbeat *postgres.InstanceHeartbeat
 	webhookWorker     *webhook.Worker
@@ -252,14 +252,12 @@ func (d *diContainer) WebhookRepo() *repo.WebhookRepo {
 	return d.webhookRepo
 }
 
-func (d *diContainer) WebhookDeliveryRepo() *repo.WebhookDeliveryRepo {
-	if d.webhookDeliveryRepo == nil {
-		d.webhookDeliveryRepo = repo.NewWebhookDeliveryRepo(d.TxDB())
+func (d *diContainer) WebhookPacketRepo() *repo.WebhookPacketRepo {
+	if d.webhookPacketRepo == nil {
+		d.webhookPacketRepo = repo.NewWebhookPacketRepo(d.TxDB())
 	}
-	return d.webhookDeliveryRepo
+	return d.webhookPacketRepo
 }
-
-// ── Фоновые циклы ────────────────────────────────────────────────────────────
 
 func (d *diContainer) InstanceHeartbeat() *postgres.InstanceHeartbeat {
 	if d.instanceHeartbeat == nil {
@@ -273,7 +271,17 @@ func (d *diContainer) InstanceHeartbeat() *postgres.InstanceHeartbeat {
 func (d *diContainer) WebhookWorker() *webhook.Worker {
 	if d.webhookWorker == nil {
 		d.webhookWorker = webhook.NewWorker(
-			d.WebhookDeliveryRepo(), d.WebhookClient(), d.Config().Webhook.SigningKey, d.Logger())
+			service.NewWebhookDeliveryService(
+				d.TxManager(),
+				d.WebhookPacketRepo(),
+			),
+			d.WebhookClient(),
+			d.Config().Webhook.SigningKey,
+			d.Logger(),
+			d.Config().Webhook.PollInterval,
+			d.Config().Webhook.BatchSize,
+			d.Config().Webhook.WorkerCount,
+		)
 		closer.Add("webhook-worker", d.webhookWorker.Close)
 	}
 	return d.webhookWorker
@@ -291,7 +299,8 @@ func (d *diContainer) WebhookWorker() *webhook.Worker {
 func (d *diContainer) DispatchWorker() *dispatch.Worker {
 	if d.dispatchWorker == nil {
 		runner := d.DispatchService()
-		d.dispatchWorker = dispatch.NewWorker(d.DispatchTaskRepo(), runner, d.Logger())
+		cfg := d.Config().Dispatch
+		d.dispatchWorker = dispatch.NewWorker(d.DispatchTaskRepo(), runner, d.Logger(), cfg.WorkerCount, cfg.PollInterval, cfg.LeaseDuration)
 		closer.Add("dispatch-worker", d.dispatchWorker.Close)
 	}
 	return d.dispatchWorker

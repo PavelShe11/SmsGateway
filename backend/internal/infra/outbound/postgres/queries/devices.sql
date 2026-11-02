@@ -267,3 +267,13 @@ WHERE d.user_id = $1 AND d.is_online = true AND ds.is_active = true
     WHERE i.id = d.online_instance_id AND i.last_seen_at > NOW() - INTERVAL '45 seconds'
   ))
 ORDER BY d.id ASC;
+
+-- name: FindDeviceWebhookInfo :one
+SELECT d.id, d.user_id, d.short_id, COALESCE(ds.name, '')::text AS name,
+       ds.default_sim_id, d.agent_version, d.android_version
+FROM devices d LEFT JOIN device_settings ds
+ON ds.device_id = d.id AND ds.user_id = d.user_id
+WHERE d.id = @id;
+
+-- name: LockDeviceForWebhook :one
+SELECT id FROM devices WHERE id = @id FOR UPDATE;
