@@ -50,18 +50,18 @@
     </div>
 
     <!-- Recent SMS + Devices list (desktop) -->
-    <div class="az-grid-2-1 az-dash-split-desktop" style="flex:1;min-height:0">
-      <div style="display:flex;flex-direction:column;min-height:0">
+    <div class="az-grid-2-1 az-dash-split-desktop" style="flex:1;min-height:0;grid-template-columns:minmax(0,2fr) minmax(0,1fr)">
+      <div style="display:flex;flex-direction:column;min-width:0;min-height:0">
         <SectionHead>
           Recent SMS
           <template #right>
             <button class="az-link-btn" :title="hotkeyTitle('Все сообщения', 'nav.sms')" @click="$router.push('/sms')">Все сообщения <span class="az-link-arrow">→</span><KeyHint id="nav.sms" style="margin-left:6px"/></button>
           </template>
         </SectionHead>
-        <DashboardRecentSms :recent-sms="recentSms" @open="openSms"/>
+        <DashboardRecentSms :recent-sms="recentSms" :devices="devicesStore.devices" @open="openSms"/>
       </div>
 
-      <div style="display:flex;flex-direction:column;min-height:0">
+      <div style="display:flex;flex-direction:column;min-width:0;min-height:0">
         <!-- высота как у заголовка Recent SMS: кнопка 26px + отступ 8px -->
         <SectionHead style="min-height:34px">Устройства</SectionHead>
         <DashboardDeviceList :devices="deviceList" @fit="onDevicesFit"/>
@@ -72,7 +72,7 @@
     <div class="az-dash-split-mobile">
       <TabStrip v-model="mobileTab" :tabs="mobileTabs"/>
       <div style="display:flex;flex-direction:column;min-height:320px;margin-top:8px;flex:1">
-        <DashboardRecentSms v-if="mobileTab === 'sms'" :recent-sms="recentSms" @open="openSms"/>
+        <DashboardRecentSms v-if="mobileTab === 'sms'" :recent-sms="recentSms" :devices="devicesStore.devices" @open="openSms"/>
         <DashboardDeviceList v-else :devices="deviceList" @fit="onDevicesFit"/>
       </div>
     </div>
@@ -84,6 +84,7 @@
 
 <script setup>
 import { ref, computed } from 'vue'
+import { useDevicesStore } from '../stores/devices'
 import { useStatsStore } from '../stores/stats'
 import { useSmsStore } from '../stores/sms'
 import { useScreenData } from '../composables/useScreenData'
@@ -103,6 +104,7 @@ import { getSmsById } from '../api/sms'
 import { useEscLayer } from '../composables/hotkeys'
 import { emitToast } from '../composables/useToast'
 
+const devicesStore = useDevicesStore()
 const stats = useStatsStore()
 const smsStore = useSmsStore()
 const smsDetail = ref(null)
@@ -196,6 +198,13 @@ useScreenData({
   kinds: ['device', 'sms'],
   hasData: () => stats.devices != null,
   load: () => stats.fetchDevices(),
+})
+
+useScreenData({
+  key: 'devices:all',
+  kinds: ['device', 'sms'],
+  hasData: () => devicesStore.devices.length > 0,
+  load: async () => { await devicesStore.fetchDevices(); return !devicesStore.error },
 })
 
 // Список устройств сообщает, сколько строк влезает: запрашиваем ровно столько.

@@ -39,8 +39,7 @@ function getToastStyle(t) {
     minWidth: '240px',
     maxWidth: '360px',
     padding: '10px 14px',
-    background: 'var(--bg-card)',
-    border: '1px solid var(--border-str)',
+    border: '0.5px solid var(--border-str)',
     borderLeft: `3px solid ${colorFor(t.kind)}`,
     borderRadius: '4px',
     fontFamily: 'inherit',
@@ -56,6 +55,20 @@ function getToastStyle(t) {
 </script>
 
 <style scoped>
+.toast-item {
+  background: var(--bg-card);
+}
+
+@supports ((backdrop-filter: blur(12px)) or (-webkit-backdrop-filter: blur(12px))) {
+  .toast-item {
+    background: color-mix(in srgb, var(--bg-card) 55%, transparent);
+    -webkit-backdrop-filter: blur(12px) saturate(150%);
+    backdrop-filter: blur(12px) saturate(150%);
+    outline: 0.5px solid color-mix(in srgb, var(--fg) 18%, transparent);
+    outline-offset: -0.5px;
+  }
+}
+
 .toast-close {
   flex-shrink: 0;
   width: 18px;

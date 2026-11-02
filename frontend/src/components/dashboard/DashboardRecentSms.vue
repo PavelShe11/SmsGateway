@@ -1,13 +1,14 @@
 <template>
-  <div ref="wrapEl" style="flex:1;min-height:220px;background:var(--bg-card);border:1px solid var(--border-sub);border-radius:10px;overflow-x:auto;overflow-y:hidden">
-    <table v-if="recentSms.length" :class="['az-fit', { 'az-full': fit.full(visibleSms.length) }]" :style="{ '--row-h': fit.rowH + 'px' }" style="width:100%;border-collapse:collapse;font-family:inherit;font-size:12px">
+  <div ref="wrapEl" style="flex:1;min-width:0;min-height:220px;background:var(--bg-card);border:1px solid var(--border-sub);border-radius:10px;overflow-x:auto;overflow-y:hidden">
+    <table v-if="recentSms.length" :class="['az-fit', { 'az-full': fit.full(visibleSms.length) }]" :style="{ '--row-h': fit.rowH + 'px' }" style="width:100%;min-width:580px;border-collapse:collapse;font-family:inherit;font-size:12px">
       <thead>
         <tr style="background:var(--bg-gutter)">
           <th :style="thStyle">time</th>
           <th :style="thStyle">dir</th>
           <th :style="thStyle">status</th>
           <th :style="thStyle">phone</th>
-          <th :style="thStyle">text</th>
+          <th :style="thStyle">device</th>
+          <th :style="{ ...thStyle, minWidth: '60px' }">text</th>
         </tr>
       </thead>
       <TransitionGroup tag="tbody" v-bind="rowMotion">
@@ -27,6 +28,9 @@
             </span>
           </td>
           <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '12px', color: 'var(--fg)', whiteSpace: 'nowrap' }">{{ r.correspondent_phone_number }}</td>
+          <td :style="tdStyle">
+            <button v-if="deviceId(r)" :style="deviceLinkStyle" @click.stop="$router.push('/devices/' + deviceId(r))">{{ deviceName(r) || deviceId(r).slice(0, 8) }}</button>
+          </td>
           <td class="az-flex" :style="{ ...tdStyle, color: 'var(--fg-muted)' }">{{ r.message }}</td>
         </tr>
       </TransitionGroup>
@@ -44,7 +48,7 @@ import AppIcon from '../ui/AppIcon.vue'
 import EmptyState from '../ui/EmptyState.vue'
 import { thStyle, tdStyle } from '../ui/tableStyles'
 
-const props = defineProps({ recentSms: { type: Array, required: true } })
+const props = defineProps({ recentSms: { type: Array, required: true }, devices: { type: Array, default: () => [] } })
 defineEmits(['open'])
 
 const hovered = ref(null)
@@ -53,6 +57,15 @@ const wrapEl = ref(null)
 const fit = useFitRows(wrapEl)
 const visibleSms = computed(() => props.recentSms.slice(0, fit.count))
 const rowMotion = useRowMotion(() => visibleSms.value.map(r => r.id))
+
+const deviceLinkStyle = {
+  background: 'transparent', border: 'none', padding: 0, cursor: 'pointer',
+  color: 'var(--accent)', fontSize: '12px', fontFamily: 'inherit', whiteSpace: 'nowrap',
+}
+const deviceId = r => r.device_took_id || r.requested_device_id || ''
+function deviceName(r) {
+  return r.device_took_name || props.devices.find(d => d.device_id === deviceId(r))?.name || ''
+}
 
 function formatTime(ts) {
   if (!ts) return '—'
