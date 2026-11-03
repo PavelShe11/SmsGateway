@@ -16,7 +16,7 @@ import BaseButton from './BaseButton.vue'
 
 defineProps({
   open:         { type: Boolean, default: false },
-  title:        { type: String, default: 'Confirm' },
+  title:        { type: String, default: 'Подтверждение' },
   body:         { type: String, default: '' },
   confirmLabel: { type: String, default: 'Подтвердить' },
   cancelLabel:  { type: String, default: 'Отмена' },

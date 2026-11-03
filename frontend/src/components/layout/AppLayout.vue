@@ -4,8 +4,9 @@
     <div style="flex:1;display:flex;min-height:0;overflow:hidden">
 
       <!-- Desktop sidebar -->
-      <div class="az-sidebar-desktop" style="display:flex">
+      <div class="az-sidebar-desktop" :style="{ display: 'flex', position: 'relative', flexShrink: 0, width: sidebarWidth + 'px' }">
         <AppSidebar @open-settings="settingsOpen = true"/>
+        <ResizeHandle v-model="sidebarWidth" :min="180" :max="360" label="Ширина левой панели" style="position:absolute;right:-4px;top:0;bottom:0;width:8px"/>
       </div>
 
       <!-- Mobile drawer -->
@@ -98,6 +99,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { useDevicesStore } from '../../stores/devices'
 import { useStatsStore } from '../../stores/stats'
 import AppSidebar from './AppSidebar.vue'
+import ResizeHandle from '../ui/ResizeHandle.vue'
+import { useStoredNumber } from '../../composables/useStoredNumber'
 import AppIcon from '../ui/AppIcon.vue'
 import HkButton from '../hotkeys/HkButton.vue'
 import KeyHint from '../hotkeys/KeyHint.vue'
@@ -115,6 +118,7 @@ const statsStore = useStatsStore()
 useChangeTracking()
 const settingsOpen = ref(false)
 const drawerOpen = ref(false)
+const sidebarWidth = useStoredNumber('layout.sidebarWidth', 220, 180, 360)
 
 const topbarEl = ref(null)
 const topbarW  = ref(1000)

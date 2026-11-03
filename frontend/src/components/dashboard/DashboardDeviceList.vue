@@ -20,7 +20,7 @@
           <div style="font-size:13px;font-weight:600;color:var(--fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ d.name }}</div>
           <div style="font-size:11px;color:var(--fg-muted);font-family:'JetBrains Mono',monospace;margin-top:2px">
             <span>{{ d.is_online ? 'online' : `offline · ${timeAgo(d.last_online_date)}` }}</span>
-            <span v-if="displayQueue[d.device_id] > 0" style="color:var(--sem-warning)"> · {{ displayQueue[d.device_id] }} queued</span>
+            <span v-if="displayQueue[d.device_id] > 0" style="color:var(--sem-warning)"> · {{ displayQueue[d.device_id] }} в очереди</span>
           </div>
         </div>
         <span :style="{ fontFamily: '\'JetBrains Mono\', monospace', fontSize: '12px', color: batteryColor(d.is_online ? d.battery : null) }">
@@ -28,7 +28,7 @@
         </span>
       </div>
     </TransitionGroup>
-    <EmptyState v-else text="// no devices bound" hint="Connect a device from the Devices tab."/>
+    <EmptyState v-else text="// нет привязанных устройств" hint="Подключите устройство на вкладке «Устройства»."/>
   </div>
 </template>
 
@@ -89,11 +89,11 @@ function batteryColor(b) {
 }
 
 function timeAgo(ts) {
-  if (!ts) return 'never'
+  if (!ts) return 'ещё не подключалось'
   const sec = Math.floor(Date.now() / 1000) - ts
-  if (sec < 60) return 'just now'
-  if (sec < 3600) return `${Math.floor(sec / 60)} min ago`
-  if (sec < 86400) return `${Math.floor(sec / 3600)} h ago`
-  return `${Math.floor(sec / 86400)} days ago`
+  if (sec < 60) return 'только что'
+  if (sec < 3600) return `${Math.floor(sec / 60)} мин назад`
+  if (sec < 86400) return `${Math.floor(sec / 3600)} ч назад`
+  return `${Math.floor(sec / 86400)} дн назад`
 }
 </script>

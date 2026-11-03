@@ -24,7 +24,7 @@ export const useDevicesStore = defineStore('devices', () => {
     try {
       devices.value = await getDevices()
     } catch (e) {
-      error.value = e.response?.data?.error || 'Failed to load devices'
+      error.value = 'Не удалось загрузить устройства'
     } finally {
       loading.value = false
     }
@@ -43,7 +43,7 @@ export const useDevicesStore = defineStore('devices', () => {
       const data = await getDevicesPage(params, pageAbort.signal)
       if (seq === pageSeq) page.value = data
     } catch (e) {
-      if (seq === pageSeq && !isCancel(e)) error.value = e.response?.data?.error || 'Failed to load devices'
+      if (seq === pageSeq && !isCancel(e)) error.value = 'Не удалось загрузить устройства'
     } finally {
       if (seq === pageSeq) pageLoading.value = false
     }

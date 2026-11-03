@@ -28,24 +28,24 @@
 
     <div class="dashboard-summary" style="display:grid;gap:16px">
       <DashGroup class="dashboard-incoming-summary" icon="arrowDownLeft" :tint="JB.semInfo" title="Входящие" >
-        <KpiTile label="Received" :value="incomingCount.toLocaleString()" icon="inbox" :loading="stats.incomingSkeleton" />
+        <KpiTile label="Получено" :value="incomingCount.toLocaleString()" icon="inbox" :loading="stats.incomingSkeleton" />
       </DashGroup>
       <DashGroup class="dashboard-device-summary" icon="smartphone" :tint="JB.semSuccess" title="Устройства" meta="сводка">
         <!-- Held — при стратегии hold или пока есть SMS, застрявшие с прошлого hold -->
         <TransitionGroup tag="div" name="az-tile" move-class="az-tile-move" :class="['dashboard-device-tiles', showHeld ? 'az-grid-4' : 'az-grid-3']" style="flex:1;position:relative" @before-leave="pinTile">
-          <KpiTile key="online" label="Online" :value="`${devicesOnline} / ${devicesTotal}`" icon="smartphone" :sub="`${devicesTotal - devicesOnline} offline`"/>
-          <KpiTile key="queue" label="Total queue" :value="totalQueue" icon="zap" :sub="`across ${devicesWithQueue} devices`"/>
-          <KpiTile v-if="showHeld" key="held" label="Held" :value="heldBacklog" icon="clock" sub="ждут возврата якоря"/>
-          <KpiTile key="battery" label="Min battery" :value="minBatteryDisplay" icon="battery" :sub="minBatteryDevice"/>
+          <KpiTile key="online" label="Online" :value="`${devicesOnline} / ${devicesTotal}`" icon="smartphone" :sub="`Offline: ${devicesTotal - devicesOnline}`"/>
+          <KpiTile key="queue" label="Общая очередь" :value="totalQueue" icon="zap" :sub="`Устройств с очередью: ${devicesWithQueue}`"/>
+          <KpiTile v-if="showHeld" key="held" label="Удержано" :value="heldBacklog" icon="clock" sub="ждут возврата якоря"/>
+          <KpiTile key="battery" label="Мин. заряд" :value="minBatteryDisplay" icon="battery" :sub="minBatteryDevice"/>
         </TransitionGroup>
       </DashGroup>
     </div>
 
     <!-- Recent SMS + Devices list (desktop) -->
-    <div class="az-grid-2-1 az-dash-split-desktop" style="flex:1;min-height:0;grid-template-columns:minmax(0,2fr) minmax(0,1fr)">
+    <div class="az-grid-2-1 az-dash-split-desktop" :style="{ flex: 1, minHeight: 0, gap: 0, gridTemplateColumns: `minmax(0,${smsWidth}fr) 16px minmax(0,${100 - smsWidth}fr)` }">
       <div style="display:flex;flex-direction:column;min-width:0;min-height:0">
         <SectionHead>
-          Recent SMS
+          Последние SMS
           <template #right>
             <button class="az-link-btn" :title="hotkeyTitle('Все сообщения', 'nav.sms')" @click="$router.push('/sms')">Все сообщения <span class="az-link-arrow">→</span><KeyHint id="nav.sms" style="margin-left:6px"/></button>
           </template>
@@ -53,6 +53,7 @@
         <DashboardRecentSms :recent-sms="recentSms" :devices="devicesStore.devices" @open="openSms"/>
       </div>
 
+      <ResizeHandle v-model="smsWidth" :min="30" :max="80" percent label="Ширина списка SMS относительно устройств"/>
       <div style="display:flex;flex-direction:column;min-width:0;min-height:0">
         <!-- высота как у заголовка Recent SMS: кнопка 26px + отступ 8px -->
         <SectionHead style="min-height:34px">Устройства</SectionHead>
@@ -84,6 +85,8 @@ import { STATUS_META, JB } from '../tokens'
 import KeyHint from '../components/hotkeys/KeyHint.vue'
 import { hotkeyTitle } from '../composables/hotkeys'
 import KpiTile from '../components/ui/KpiTile.vue'
+import ResizeHandle from '../components/ui/ResizeHandle.vue'
+import { useStoredNumber } from '../composables/useStoredNumber'
 import DashGroup from '../components/ui/DashGroup.vue'
 import SectionHead from '../components/ui/SectionHead.vue'
 import PeriodSwitch from '../components/ui/PeriodSwitch.vue'
@@ -100,6 +103,7 @@ const devicesStore = useDevicesStore()
 const stats = useStatsStore()
 const smsStore = useSmsStore()
 const smsDetail = ref(null)
+const smsWidth = useStoredNumber('layout.dashboardSmsWidth', 100 * 2 / 3, 30, 80)
 let detailRequest = 0
 async function openSms(message) {
   const request = ++detailRequest
@@ -114,29 +118,29 @@ async function openSms(message) {
 function closeSms() { detailRequest++; smsDetail.value = null }
 useEscLayer(() => !!smsDetail.value, closeSms)
 async function cancelSms(message) {
-  try { await smsStore.cancel(message.id); emitToast({ text: 'Message canceled' }) }
-  catch { emitToast({ text: 'Failed to cancel', kind: 'error' }) }
+  try { await smsStore.cancel(message.id); emitToast({ text: 'Сообщение отменено' }) }
+  catch { emitToast({ text: 'Не удалось отменить', kind: 'error' }) }
 }
 async function removeSms(message) {
-  try { await smsStore.remove(message.id); await smsStore.fetchRecent(); emitToast({ text: 'Message deleted' }) }
-  catch { emitToast({ text: 'Failed to delete', kind: 'error' }) }
+  try { await smsStore.remove(message.id); await smsStore.fetchRecent(); emitToast({ text: 'Сообщение удалено' }) }
+  catch { emitToast({ text: 'Не удалось удалить', kind: 'error' }) }
 }
 function copySms(message) {
   navigator.clipboard?.writeText(message.message || '')
-  emitToast({ text: 'Text copied to clipboard' })
+  emitToast({ text: 'Текст скопирован в буфер обмена' })
 }
 
 const mobileTab = ref('sms')
 const mobileTabs = [
-  { id: 'sms',  label: 'Recent SMS' },
+  { id: 'sms',  label: 'Последние SMS' },
   { id: 'devs', label: 'Устройства' },
 ]
 
 const periodOptions = [
-  { value: '24h', label: '24h' },
-  { value: '7d',  label: '7d' },
-  { value: '30d', label: '30d' },
-  { value: 'all', label: 'all' },
+  { value: '24h', label: '24 ч' },
+  { value: '7d',  label: '7 дн' },
+  { value: '30d', label: '30 дн' },
+  { value: 'all', label: 'Всё время' },
 ]
 
 const statusOrder = ['pending', 'canceled', 'processing', 'sent', 'delivered', 'send_error', 'delivery_error']

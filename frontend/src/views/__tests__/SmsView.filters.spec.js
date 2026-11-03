@@ -57,7 +57,7 @@ describe('SmsView — фильтры после возврата на стран
     const wrapper = shallowMount(SmsView, { global: { stubs: { teleport: true } } })
     await flushPromises()
     const tabs = wrapper.findComponent(TabStrip)
-    expect(tabs.props('tabs')).toContainEqual({ id: 'received', label: 'Received', count: 7 })
+    expect(tabs.props('tabs')).toContainEqual({ id: 'received', label: 'Получено', count: 7 })
     tabs.vm.$emit('update:modelValue', 'received')
     await flushPromises()
     expect(sms.filters.status).toEqual(['received'])

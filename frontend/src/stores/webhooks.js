@@ -25,7 +25,7 @@ export const useWebhooksStore = defineStore('webhooks', () => {
     try {
       hooks.value = await getWebhooks()
     } catch (e) {
-      error.value = e.response?.data?.error || 'Failed to load webhooks'
+      error.value = 'Не удалось загрузить вебхуки'
     } finally {
       loading.value = false
     }

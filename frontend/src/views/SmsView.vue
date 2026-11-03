@@ -342,12 +342,12 @@ const deviceFilterOptions = computed(() => [
 
 const statusTabs = computed(() => [
   { id: 'all',        label: 'Все',        count: sms.counters.total },
-  { id: 'pending',    label: 'Pending',    count: sms.counters.pending },
-  { id: 'processing', label: 'Processing', count: sms.counters.processing },
-  { id: 'sent',       label: 'Sent',       count: sms.counters.sent },
-  { id: 'delivered',  label: 'Delivered',  count: sms.counters.delivered },
-  { id: 'received',   label: 'Received',   count: sms.counters.received },
-  { id: 'errors',     label: 'Errors',     count: sms.counters.send_error + sms.counters.delivery_error },
+  { id: 'pending',    label: 'В ожидании',    count: sms.counters.pending },
+  { id: 'processing', label: 'В обработке', count: sms.counters.processing },
+  { id: 'sent',       label: 'Отправлено',       count: sms.counters.sent },
+  { id: 'delivered',  label: 'Доставлено',  count: sms.counters.delivered },
+  { id: 'received',   label: 'Получено',   count: sms.counters.received },
+  { id: 'errors',     label: 'Ошибки',     count: sms.counters.send_error + sms.counters.delivery_error },
 ])
 
 const deviceLinkStyle = {
@@ -425,33 +425,33 @@ async function handleSend() {
     await sms.send(payload)
     phoneNumber.value = ''
     messageText.value = ''
-    emitToast({ text: 'Message queued' })
+    emitToast({ text: 'Сообщение добавлено в очередь' })
   } catch {
-    emitToast({ text: 'Failed to send message', kind: 'error' })
+    emitToast({ text: 'Не удалось отправить сообщение', kind: 'error' })
   }
 }
 
 async function cancel(r) {
   try {
     await sms.cancel(r.id)
-    emitToast({ text: 'Message canceled' })
+    emitToast({ text: 'Сообщение отменено' })
   } catch {
-    emitToast({ text: 'Failed to cancel', kind: 'error' })
+    emitToast({ text: 'Не удалось отменить', kind: 'error' })
   }
 }
 
 async function remove(r) {
   try {
     await sms.remove(r.id)
-    emitToast({ text: 'Message deleted' })
+    emitToast({ text: 'Сообщение удалено' })
   } catch {
-    emitToast({ text: 'Failed to delete', kind: 'error' })
+    emitToast({ text: 'Не удалось удалить', kind: 'error' })
   }
 }
 
 function copyText(r) {
   navigator.clipboard?.writeText(r.message || '')
-  emitToast({ text: 'Text copied to clipboard' })
+  emitToast({ text: 'Текст скопирован в буфер обмена' })
 }
 
 

@@ -221,7 +221,7 @@ function formatLastUsed(ts) {
 function copyKey() {
   if (store.newKeyValue) {
     navigator.clipboard?.writeText(store.newKeyValue)
-    emitToast({ text: 'Key copied to clipboard' })
+    emitToast({ text: 'Ключ скопирован в буфер обмена' })
   }
 }
 
@@ -237,7 +237,7 @@ async function handleCreate() {
     newName.value = ''
     emitToast({ text: 'API key created' })
   } catch {
-    emitToast({ text: 'Failed to create key', kind: 'error' })
+    emitToast({ text: 'Не удалось создать ключ', kind: 'error' })
   }
 }
 
@@ -249,9 +249,9 @@ function cancelCreate() {
 async function toggleKey(k) {
   try {
     await store.toggle(k.id, !k.is_active)
-    emitToast({ text: k.is_active ? 'Key activated' : 'Key revoked' })
+    emitToast({ text: k.is_active ? 'Ключ активирован' : 'Ключ отозван' })
   } catch {
-    emitToast({ text: 'Failed to update key', kind: 'error' })
+    emitToast({ text: 'Не удалось обновить ключ', kind: 'error' })
   }
 }
 
@@ -260,9 +260,9 @@ async function doDelete() {
   const name = pendingDelete.value.name
   try {
     await store.remove(pendingDelete.value.id)
-    emitToast({ text: `Key «${name}» deleted` })
+    emitToast({ text: `Ключ «${name}» удалён` })
   } catch {
-    emitToast({ text: 'Failed to delete', kind: 'error' })
+    emitToast({ text: 'Не удалось удалить', kind: 'error' })
   }
   pendingDelete.value = null
 }

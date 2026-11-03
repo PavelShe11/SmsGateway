@@ -56,7 +56,7 @@ async function save() {
     emitToast({ text: `Вебхук «${props.hook.url}» обновлён` })
     emit('close')
   } catch (e) {
-    error.value = e.response?.data?.error || 'Не удалось сохранить события вебхука'
+    error.value = 'Не удалось сохранить события вебхука'
   } finally {
     saving.value = false
   }

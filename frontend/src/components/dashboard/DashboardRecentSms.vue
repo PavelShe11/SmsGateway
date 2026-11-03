@@ -3,12 +3,12 @@
     <table v-if="recentSms.length" :class="['az-fit', { 'az-full': fit.full(visibleSms.length) }]" :style="{ '--row-h': fit.rowH + 'px' }" style="width:100%;min-width:580px;border-collapse:collapse;font-family:inherit;font-size:12px">
       <thead>
         <tr style="background:var(--bg-gutter)">
-          <th :style="thStyle">status time</th>
-          <th :style="thStyle">dir</th>
-          <th :style="thStyle">status</th>
-          <th :style="thStyle">phone</th>
-          <th :style="thStyle">device</th>
-          <th :style="{ ...thStyle, minWidth: '60px' }">text</th>
+          <th :style="thStyle">Время статуса</th>
+          <th :style="thStyle">Направление</th>
+          <th :style="thStyle">Статус</th>
+          <th :style="thStyle">Телефон</th>
+          <th :style="thStyle">Устройство</th>
+          <th :style="{ ...thStyle, minWidth: '60px' }">Текст</th>
         </tr>
       </thead>
       <TransitionGroup tag="tbody" v-bind="rowMotion">
@@ -35,7 +35,7 @@
         </tr>
       </TransitionGroup>
     </table>
-    <EmptyState v-else text="// no recent messages" hint="Send your first SMS from the SMS tab."/>
+    <EmptyState v-else text="// нет последних сообщений" hint="Отправьте первое SMS на вкладке «SMS»."/>
   </div>
 </template>
 

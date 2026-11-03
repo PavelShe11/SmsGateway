@@ -127,7 +127,7 @@
           <SectionHead>
             SIM карты
             <template v-if="!d.is_online && (d.sim_list || []).length" #right>
-              <span style="font-size:10px;color:var(--fg-disabled);font-family:'JetBrains Mono',monospace">last known</span>
+              <span style="font-size:10px;color:var(--fg-disabled);font-family:'JetBrains Mono',monospace">последние данные</span>
             </template>
           </SectionHead>
           <div :style="{ display:'flex', flexDirection:'column', gap:'8px', opacity: d.is_online ? 1 : 0.5 }">
@@ -384,7 +384,7 @@ const simSummary = computed(() => {
 
 function simTooltip(s) {
   const parts = []
-  if (s.carrier_id != null) parts.push(`Carrier ID: ${s.carrier_id}`)
+  if (s.carrier_id != null) parts.push(`ID оператора: ${s.carrier_id}`)
   return parts.join('\n')
 }
 

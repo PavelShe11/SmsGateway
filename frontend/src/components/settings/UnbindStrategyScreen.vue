@@ -7,7 +7,7 @@
       <div v-else>
         <SectionHead italic="стратегия">Отвязка устройств и SIM</SectionHead>
         <div style="font-size:13px;color:var(--fg-muted);line-height:1.55;margin-bottom:14px">
-          Что делать с ещё не отправленными (pending) SMS, когда устройство отвязывается от аккаунта
+          Что делать с ещё не отправленными SMS, когда устройство отвязывается от аккаунта
           или SIM физически покидает его (переезжает на другое устройство/аккаунт). Одна стратегия
           применяется и к устройствам, и к SIM.
         </div>
@@ -29,7 +29,7 @@
 
         <div v-if="strategy === 'hold'" style="display:flex;align-items:flex-start;gap:12px;padding:14px 0;border-top:1px solid var(--border-sub);margin-top:14px;flex-wrap:wrap">
           <div style="flex:1 1 160px">
-            <div style="font-size:13px;font-weight:600;color:var(--fg)">Деградировать до Reassign</div>
+            <div style="font-size:13px;font-weight:600;color:var(--fg)">Переназначать при смене аккаунта</div>
             <div style="font-size:12px;color:var(--fg-muted);margin-top:2px">Если устройство/SIM закрепится за другим аккаунтом — уйти через любое доступное вместо бессрочного ожидания.</div>
           </div>
           <BaseToggle :modelValue="holdDegrade" :disabled="savingHoldDegrade" @update:modelValue="handleHoldDegradeToggle"/>
@@ -51,9 +51,9 @@ import { emitToast } from '../../composables/useToast'
 const emit = defineEmits(['changed'])
 
 const STRATS = [
-  { id: 'reassign', label: 'Reassign', icon: 'shuffle', desc: 'SMS сразу отвязывается от устройства и SIM — уйдёт через любое другое доступное.' },
-  { id: 'cancel',   label: 'Cancel',   icon: 'ban',     desc: 'SMS сразу помечается отменённой (canceled), отправка не состоится.' },
-  { id: 'hold',     label: 'Hold',     icon: 'pause',   desc: 'SMS удерживается за устройством/SIM и ждёт их возврата; уйдёт через другое доступное только если якорь окончательно перешёл к другому аккаунту.' },
+  { id: 'reassign', label: 'Переназначить', icon: 'shuffle', desc: 'SMS сразу отвязывается от устройства и SIM — уйдёт через любое другое доступное.' },
+  { id: 'cancel',   label: 'Отменить',   icon: 'ban',     desc: 'SMS сразу помечается отменённой, отправка не состоится.' },
+  { id: 'hold',     label: 'Удерживать',     icon: 'pause',   desc: 'SMS удерживается за устройством/SIM и ждёт их возврата; уйдёт через другое доступное только если якорь окончательно перешёл к другому аккаунту.' },
 ]
 
 const loading = ref(true)

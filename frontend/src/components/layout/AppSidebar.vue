@@ -1,5 +1,5 @@
 <template>
-  <aside ref="root" style="width:220px;flex-shrink:0;background:var(--bg-base);border-right:1px solid var(--border-sub);display:flex;flex-direction:column;height:100%;position:relative">
+  <aside ref="root" style="width:100%;min-width:0;flex-shrink:0;background:var(--bg-base);border-right:1px solid var(--border-sub);display:flex;flex-direction:column;height:100%;position:relative">
 
     <!-- Account popup trigger (top) -->
     <div ref="popupWrap" style="padding:6px 8px;height:48px;box-sizing:border-box;border-bottom:1px solid var(--border-sub);position:relative">
@@ -68,7 +68,7 @@
     <div style="flex:1"/>
 
     <!-- Подпись -->
-    <div style="height:26px;margin-bottom:8px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;letter-spacing:0.08em;color:var(--fg-disabled)">by PavelShe11</div>
+    <div style="height:26px;margin-bottom:8px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;letter-spacing:0.08em;color:var(--fg-disabled)">Автор: PavelShe11</div>
 
     <JbConfirm
       :open="confirmLogout"
@@ -217,10 +217,10 @@ async function doLogout() {
   confirmLogout.value = false
   try {
     await auth.signOut()
-    emitToast({ text: 'Signed out' })
+    emitToast({ text: 'Вы вышли из аккаунта' })
     router.push('/auth')
   } catch {
-    emitToast({ text: 'Sign out failed', kind: 'error' })
+    emitToast({ text: 'Не удалось выйти из аккаунта', kind: 'error' })
   }
 }
 </script>

@@ -33,7 +33,7 @@
             >
               <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px">
                 <AppIcon :name="s.icon" :size="18" :color="activeCard === s.id ? '#FF6400' : 'var(--fg-muted)'"/>
-                <span v-if="s.hasState" style="font-size:9px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;padding:2px 7px;border-radius:4px;background:var(--bg-editor);color:var(--fg-muted);flex-shrink:0">state</span>
+                <span v-if="s.hasState" style="font-size:9px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;padding:2px 7px;border-radius:4px;background:var(--bg-editor);color:var(--fg-muted);flex-shrink:0">с состоянием</span>
               </div>
               <div>
                 <div :style="{ fontFamily: '\'JetBrains Mono\', monospace', fontSize:'13px', fontWeight:700, color: activeCard === s.id ? '#FF6400' : '#FFFFFF', marginBottom:'5px' }">{{ s.label }}</div>
@@ -154,7 +154,7 @@ const STRATS = [
   { id: 'random',       label: 'Random',       icon: 'shuffle',   desc: 'Случайный выбор среди доступных онлайн-устройств. Состояние не нужно.', hasState: false },
   { id: 'round_robin',  label: 'Round-Robin',  icon: 'rotateCcw', desc: 'Устройства выбираются циклически по очереди. Состояние хранится на сервере.', hasState: true },
   { id: 'weighted',     label: 'Weighted RR',  icon: 'layers',    desc: 'Round-Robin с весами устройств — режим ровности выбирается ниже.', hasState: true },
-  { id: 'least_loaded', label: 'Least Loaded', icon: 'activity',  desc: 'Выбирается устройство с наименьшим числом pending SMS.', hasState: false },
+  { id: 'least_loaded', label: 'Least Loaded', icon: 'activity',  desc: 'Выбирается устройство с наименьшим числом SMS в ожидании.', hasState: false },
 ]
 
 const WEIGHTED_MODES = [

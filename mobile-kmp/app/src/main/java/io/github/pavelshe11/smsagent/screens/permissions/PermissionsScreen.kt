@@ -163,7 +163,7 @@ private fun PageContent(child: PermissionsComponent.Child, canFinish: Boolean) {
             title = "Уведомления",
             description = "Статус фоновой работы будет отображаться в шторке уведомлений без необходимости открывать приложение.",
             actionLabel = "Разрешить уведомления",
-            consequence = "статус online / offline будет виден только внутри приложения.",
+            consequence = "статус «online / offline» будет виден только внутри приложения.",
         )
         is PermissionsComponent.Child.Default -> DefaultScreen(child.component)
         is PermissionsComponent.Child.Review -> ReviewScreen(child.component, canFinish)

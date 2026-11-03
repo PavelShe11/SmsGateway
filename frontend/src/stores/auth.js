@@ -23,7 +23,7 @@ export const useAuthStore = defineStore('auth', () => {
       codeExpiresAt.value = res.data?.expires_at ?? null
       return true
     } catch (e) {
-      error.value = e.response?.data?.error || 'Failed to send code'
+      error.value = 'Не удалось отправить код'
       return false
     } finally {
       loading.value = false
@@ -40,7 +40,7 @@ export const useAuthStore = defineStore('auth', () => {
       isAuthenticated.value = true
       return true
     } catch (e) {
-      error.value = e.response?.data?.error || 'Invalid or expired code'
+      error.value = 'Код неверен или срок его действия истёк'
       return false
     } finally {
       loading.value = false

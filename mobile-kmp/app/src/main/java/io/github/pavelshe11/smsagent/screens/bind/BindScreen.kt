@@ -207,7 +207,7 @@ private fun ErrorDialog(message: String, onDismiss: () -> Unit) {
         icon = { Icon(Icons.Outlined.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
         title = { Text("Ошибка") },
         text = { Text(message) },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("OK") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("ОК") } },
     )
 }
 
@@ -239,7 +239,7 @@ private fun BindHeader() {
                     append("Откройте веб-панель, нажмите ")
                 }
                 withStyle(SpanStyle(fontWeight = FontWeight.W700, color = colors.onSurface)) {
-                    append("\"Connect device\"")
+                    append("«Подключить устройство»")
                 }
                 withStyle(SpanStyle(color = colors.onSurfaceVariant)) {
                     append(" и используйте ссылку или QR-код.")

@@ -14,7 +14,7 @@ export const useApiKeysStore = defineStore('apiKeys', () => {
     try {
       keys.value = await getApiKeys()
     } catch (e) {
-      error.value = e.response?.data?.error || 'Failed to load keys'
+      error.value = 'Не удалось загрузить ключи'
     } finally {
       loading.value = false
     }

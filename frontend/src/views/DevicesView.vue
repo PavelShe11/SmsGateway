@@ -259,9 +259,9 @@ function formatLastSeen(ts, isOnline) {
 async function toggleActive(d) {
   try {
     await store.updateDevice(d.device_id, { is_active: !d.is_active })
-    emitToast({ text: `Device ${!d.is_active ? 'activated' : 'deactivated'}` })
+    emitToast({ text: `Устройство ${!d.is_active ? 'активировано' : 'деактивировано'}` })
   } catch {
-    emitToast({ text: 'Failed to update device', kind: 'error' })
+    emitToast({ text: 'Не удалось обновить устройство', kind: 'error' })
   }
 }
 
