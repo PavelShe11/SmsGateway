@@ -55,11 +55,15 @@ table { border-collapse: collapse; width: 100%; position: relative; } /* отн�
 .az-grid-1-2  { display: grid; grid-template-columns: 1fr 2fr;        gap: 16px; }
 .az-grid-2-1  { display: grid; grid-template-columns: 2fr 1fr;        gap: 16px; }
 .az-send-grid { display: grid; grid-template-columns: 240px 1fr 200px 140px auto; gap: 8px; align-items: flex-start; }
-.dashboard-device-summary { container-type: inline-size; }
-.dashboard-device-tiles { min-width: 0; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.dashboard-device-tiles.az-grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-@container (max-width: 620px) {
-  .dashboard-device-tiles, .dashboard-device-tiles.az-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.dashboard-page { container: dashboard / inline-size; }
+.dashboard-summary { grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); align-items: stretch; }
+.dashboard-incoming-summary > header { flex-wrap: wrap; }
+.dashboard-incoming-summary > .kpi-tile { flex: 1; }
+.dashboard-device-summary { container: device-summary / inline-size; }
+.dashboard-device-summary .dashboard-device-tiles { min-width: 0; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.dashboard-device-summary .dashboard-device-tiles.az-grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@container device-summary (max-width: 400px) {
+  .dashboard-device-summary .dashboard-device-tiles, .dashboard-device-summary .dashboard-device-tiles.az-grid-4 { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 1100px) {
@@ -72,6 +76,37 @@ table { border-collapse: collapse; width: 100%; position: relative; } /* отн�
   .az-grid-1-2, .az-grid-2-1, .az-grid-2 { grid-template-columns: 1fr; }
   .az-send-grid { grid-template-columns: 1fr; }
   .hide-mobile { display: none !important; }
+}
+
+/* Use the available page width, including sidebar and application zoom. */
+@container dashboard (max-width: 620px) {
+  .dashboard-summary { grid-template-columns: minmax(0, 1fr); }
+  .dashboard-incoming-summary {
+    flex-direction: row !important;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .dashboard-summary .dashboard-incoming-summary > .kpi-tile {
+    display: block;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    flex: 0 1 auto;
+    text-align: right;
+  }
+  .dashboard-incoming-summary .kpi-label,
+  .dashboard-incoming-summary .kpi-detail { display: none !important; }
+}
+
+/* Seven statuses fill both rows rather than leaving an empty fourth cell. */
+@media (min-width: 821px) and (max-width: 1100px) {
+  .dashboard-outgoing-tiles { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .dashboard-outgoing-tiles > * { grid-column: span 3; }
+  .dashboard-outgoing-tiles > :nth-child(n + 5) { grid-column: span 4; }
+}
+@media (max-width: 820px) {
+  .dashboard-outgoing-tiles > :last-child { grid-column: 1 / -1; }
 }
 
 /* Layout switches */

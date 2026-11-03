@@ -1,6 +1,6 @@
 <template>
   <div style="flex:1;min-height:0;position:relative;overflow:hidden;display:flex;flex-direction:column">
-  <div class="az-page" style="flex:1;overflow-y:auto;overflow-x:hidden;background:var(--bg-page);color:var(--fg);display:flex;flex-direction:column;gap:20px">
+  <div class="az-page dashboard-page" style="flex:1;overflow-y:auto;overflow-x:hidden;background:var(--bg-page);color:var(--fg);display:flex;flex-direction:column;gap:20px">
 
     <!-- Page-level period bar -->
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 12px;background:var(--bg-card);border:1px solid var(--border-str);border-radius:12px">
@@ -11,8 +11,8 @@
       <PeriodSwitch hint-left :modelValue="stats.period" :options="periodOptions" @update:modelValue="stats.setPeriod($event)"/>
     </div>
 
-    <DashGroup icon="arrowUpRight" :tint="JB.accent" title="Исходящие" :meta="`по статусам · ${stats.period}`">
-      <div class="az-grid-7">
+    <DashGroup icon="arrowUpRight" :tint="JB.accent" title="Исходящие" meta="по статусам">
+      <div class="az-grid-7 dashboard-outgoing-tiles">
         <KpiTile
           v-for="s in statusKpis"
           :key="s.id"
@@ -26,17 +26,9 @@
       </div>
     </DashGroup>
 
-    <div class="az-grid-1-2">
-      <DashGroup icon="arrowDownLeft" :tint="JB.semInfo" title="Входящие" :meta="stats.period">
-        <div style="flex:1;background:var(--bg-card);border:1px solid var(--border-sub);border-radius:10px;padding:14px 16px;min-height:80px;box-sizing:border-box;display:flex;flex-direction:column;gap:6px">
-          <div style="font-size:11px;font-weight:700;color:var(--fg-muted);text-transform:uppercase;letter-spacing:0.05em;display:flex;align-items:center;gap:5px">
-            <AppIcon name="inbox" :size="12" color="currentColor"/> Received in {{ stats.period }}
-          </div>
-          <div style="font-family:'JetBrains Mono',monospace;font-size:22px;font-weight:700;color:var(--fg);line-height:1;letter-spacing:-0.02em;font-feature-settings:'tnum'">
-            <span v-if="stats.incomingSkeleton" class="az-skel" style="width:56px;height:20px"/>
-            <template v-else>{{ incomingCount.toLocaleString() }}</template>
-          </div>
-        </div>
+    <div class="dashboard-summary" style="display:grid;gap:16px">
+      <DashGroup class="dashboard-incoming-summary" icon="arrowDownLeft" :tint="JB.semInfo" title="Входящие" >
+        <KpiTile label="Received" :value="incomingCount.toLocaleString()" icon="inbox" :loading="stats.incomingSkeleton" />
       </DashGroup>
       <DashGroup class="dashboard-device-summary" icon="smartphone" :tint="JB.semSuccess" title="Устройства" meta="сводка">
         <!-- Held — при стратегии hold или пока есть SMS, застрявшие с прошлого hold -->
