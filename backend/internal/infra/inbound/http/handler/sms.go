@@ -199,8 +199,10 @@ func smsToResponse(s *entity.Sms) smsResponse {
 		CreatedAt:                s.CreatedAt.Format(time.RFC3339),
 		UpdatedAt:                s.UpdatedAt.Format(time.RFC3339),
 	}
-	v := s.StatusTime().Format(time.RFC3339Nano)
-	r.StatusAt = &v
+	if s.StatusAt != nil {
+		v := s.StatusAt.Format(time.RFC3339Nano)
+		r.StatusAt = &v
+	}
 	if s.RequestedDeviceID != nil {
 		v := s.RequestedDeviceID.String()
 		r.RequestedDeviceID = &v
@@ -344,12 +346,16 @@ func (h *SmsHandler) Receive(c *gin.Context) {
 			if item.Sim.PhoneNumber != "" {
 				phoneNumber = &item.Sim.PhoneNumber
 			}
-			resolved, err := h.simClaimer.ClaimSimForIncomingSms(c.Request.Context(), device.ID, entity.SimInfo{
-				Slot:        int(item.Sim.Slot),
-				Operator:    item.Sim.Operator,
-				CarrierID:   item.Sim.CarrierID,
-				PhoneNumber: phoneNumber,
-			})
+			resolved, err := h.simClaimer.ClaimSimForIncomingSms(
+				c.Request.Context(),
+				device.ID,
+				entity.SimInfo{
+					Slot:        int(item.Sim.Slot),
+					Operator:    item.Sim.Operator,
+					CarrierID:   item.Sim.CarrierID,
+					PhoneNumber: phoneNumber,
+				},
+			)
 			if err != nil {
 				logger.Ctx(c.Request.Context(), h.log).Warn("claim sim for incoming sms failed", zap.Error(err))
 			} else {
