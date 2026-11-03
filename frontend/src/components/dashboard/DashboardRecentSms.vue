@@ -4,7 +4,7 @@
       <thead>
         <tr style="background:var(--bg-gutter)">
           <th :style="thStyle">Время статуса</th>
-          <th :style="thStyle">Направление</th>
+          <th :style="thStyle">Напр</th>
           <th :style="thStyle">Статус</th>
           <th :style="thStyle">Телефон</th>
           <th :style="thStyle">Устройство</th>

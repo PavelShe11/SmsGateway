@@ -1,5 +1,6 @@
 <template>
-  <div class="az-page" style="flex:1;display:flex;flex-direction:column;background:var(--bg-page);color:var(--fg);min-height:0;position:relative">
+  <div style="flex:1;display:flex;flex-direction:column;min-height:0;position:relative;overflow:hidden">
+  <div class="az-page" style="flex:1;display:flex;flex-direction:column;background:var(--bg-page);color:var(--fg);min-height:0;overflow-y:auto">
 
     <!-- Send form -->
     <div style="padding:14px 16px;background:var(--bg-card);border:1px solid var(--border-sub);border-radius:10px;flex-shrink:0;display:flex;flex-direction:column;gap:8px">
@@ -37,7 +38,7 @@
       </div>
     </div>
 
-    <div class="az-table-card">
+    <div class="az-table-card" style="flex:1 0 auto">
     <!-- Filter row -->
     <div class="az-filter-row" style="display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--border-sub)">
       <BaseInput v-model="searchQuery" icon="search" placeholder="Поиск по номеру или тексту..." :style="{ width: '240px' }" hotkey="sms.search"/>
@@ -51,7 +52,7 @@
     <TabStrip v-model="statusTab" :tabs="statusTabs"/>
 
     <!-- Table -->
-    <div ref="tableContainer" style="flex:1;min-height:0;overflow-x:auto;overflow-y:hidden;background:var(--bg-editor)">
+    <div ref="tableContainer" style="flex:1;min-height:420px;overflow-x:auto;overflow-y:hidden;background:var(--bg-editor)">
       <EmptyState v-if="!sms.smsList.length && !sms.loading"
         text="// нет сообщений по этим фильтрам"
         hint="Попробуйте сбросить поиск или фильтр по статусу."/>
@@ -149,6 +150,7 @@
     />
     </div>
 
+  </div>
     <SmsDetailDrawer :detail="detail" @close="closeDetail" @cancel="cancel" @remove="remove" @copy="copyText"/>
   </div>
 </template>

@@ -1,6 +1,6 @@
 <template>
   <span v-if="meta" :style="dotStyle">
-    <span :style="{ width: '6px', height: '6px', borderRadius: '50%', background: meta.color, flexShrink: 0 }"/>
+    <AppIcon :name="meta.icon" :size="fs + 1" :color="meta.color" aria-hidden="true"/>
     <span :style="{ color: meta.color, fontSize: fs + 'px', fontWeight: 600 }">{{ meta.label }}</span>
   </span>
 </template>
@@ -8,6 +8,7 @@
 <script setup>
 import { computed } from 'vue'
 import { STATUS_META } from '../../tokens.js'
+import AppIcon from './AppIcon.vue'
 
 const props = defineProps({
   status: { type: String, required: true },

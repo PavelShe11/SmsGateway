@@ -1,13 +1,10 @@
 <template>
   <!-- Видна и на единственной странице (в макете v9 пряталась): иначе при смене фильтра таблица
        меняет высоту, useFitRows пересчитывает число строк, и страница запрашивается второй раз. -->
-  <div style="display:flex;align-items:center;gap:6px;padding:8px 16px;border-top:1px solid var(--border-sub);background:var(--bg-card);flex-shrink:0">
-    <span style="font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--fg-muted)">
-      {{ total ? `${from}–${to}` : 0 }} <span style="color:var(--fg-disabled)">из</span> {{ total }}
-    </span>
-    <span style="flex:1"/>
+  <div class="pagination" style="display:flex;align-items:center;gap:6px;padding:8px 16px;border-top:1px solid var(--border-sub);background:var(--bg-card);flex-shrink:0">
+    <div ref="controls" class="pagination-controls">
     <div style="display:inline-flex;gap:2px">
-      <KeyHint id="page.prev" class="az-rk" style="align-self:center;margin-right:6px"/>
+      <KeyHint v-if="width >= 450" id="page.prev" class="az-rk" style="align-self:center;margin-right:6px"/>
       <HkButton hk="page.prev" title="Предыдущая" :disabled="page <= 1" :style="navBtnStyle(page <= 1)" @click="$emit('page', page - 1)">
         <AppIcon name="chevronLeft" :size="13" color="currentColor"/>
       </HkButton>
@@ -15,6 +12,8 @@
         <span v-if="p === '…'" :style="ellipsisStyle">…</span>
         <button
           v-else
+          :aria-current="p === page ? 'page' : undefined"
+          :aria-label="`Страница ${p}`"
           :style="pageBtnStyle(p === page)"
           @click="$emit('page', p)"
         >{{ p }}</button>
@@ -22,13 +21,17 @@
       <HkButton hk="page.next" title="Следующая" :disabled="page >= totalPages" :style="navBtnStyle(page >= totalPages)" @click="$emit('page', page + 1)">
         <AppIcon name="chevronRight" :size="13" color="currentColor"/>
       </HkButton>
-      <KeyHint id="page.next" class="az-rk" style="align-self:center;margin-left:6px"/>
+      <KeyHint v-if="width >= 450" id="page.next" class="az-rk" style="align-self:center;margin-left:6px"/>
     </div>
+    </div>
+    <span class="pagination-count" style="white-space:nowrap;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--fg-muted)">
+      {{ total ? `${from}–${to}` : 0 }} <span style="color:var(--fg-disabled)">из</span> {{ total }}
+    </span>
   </div>
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
 import AppIcon from './AppIcon.vue'
 import HkButton from '../hotkeys/HkButton.vue'
 import KeyHint from '../hotkeys/KeyHint.vue'
@@ -42,17 +45,30 @@ const props = defineProps({
 
 defineEmits(['page'])
 
+const controls = ref(null)
+const width = ref(0)
+// Семь номеров, два многоточия и две стрелки с промежутками; учитываем разрядность номеров.
+const compact = computed(() => width.value < 7 * Math.max(26, 14 + String(props.totalPages).length * 7) + 4 * 26 + 20)
+let observer
+onMounted(() => {
+  if (typeof ResizeObserver === 'undefined') return
+  observer = new ResizeObserver(([entry]) => { width.value = entry.contentRect.width })
+  observer.observe(controls.value)
+})
+onBeforeUnmount(() => observer?.disconnect())
+
 const from = computed(() => (props.page - 1) * props.pageSize + 1)
 const to   = computed(() => Math.min(props.page * props.pageSize, props.total))
 
-// Первые 2 страницы, троеточие, окно из 3 вокруг текущей (пред./тек./след.),
-// троеточие, последние 2 страницы — с автосхлопыванием троеточий, когда
-// группы соприкасаются или накладываются друг на друга.
+// На узкой панели оставляем две группы; на широкой — начало, текущее окно и конец.
 const pages = computed(() => {
   const total = props.totalPages
   const cur = props.page
   const keep = new Set()
-  for (const n of [1, 2, cur - 1, cur, cur + 1, total - 1, total]) {
+  const candidates = compact.value
+    ? (cur <= 3 ? [1, 2, 3, cur + 1, total] : [1, cur - 1, cur, cur + 1])
+    : [1, 2, cur - 1, cur, cur + 1, total - 1, total]
+  for (const n of candidates) {
     if (n >= 1 && n <= total) keep.add(n)
   }
   const sorted = [...keep].sort((a, b) => a - b)
@@ -109,3 +125,13 @@ const ellipsisStyle = {
   color: 'var(--fg-disabled)',
 }
 </script>
+
+<style scoped>
+.pagination-controls { display: flex; justify-content: flex-end; flex: 1; min-width: 0; }
+.pagination-count { order: -1; }
+@media (max-width: 820px) {
+  .pagination { flex-direction: column; }
+  .pagination-controls { width: 100%; justify-content: center; flex: none; }
+  .pagination-count { order: 0; }
+}
+</style>

@@ -68,7 +68,7 @@
     <div style="flex:1"/>
 
     <!-- Подпись -->
-    <div style="height:26px;margin-bottom:8px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;letter-spacing:0.08em;color:var(--fg-disabled)">Автор: PavelShe11</div>
+    <div style="height:26px;margin-bottom:8px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;letter-spacing:0.08em;color:var(--fg-disabled)">by PavelShe11</div>
 
     <JbConfirm
       :open="confirmLogout"
