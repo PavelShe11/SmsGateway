@@ -208,14 +208,10 @@ private class GatewayExecutor(
     private val smsPermissionChecker: SmsPermissionChecker,
 ) : CoroutineExecutor<GatewayIntent, GatewayAction, GatewayState, GatewayMsg, GatewayLabel>() {
 
-    private val mutex = Mutex()
+    private val connectionMutex = Mutex()
 
-    /**
-     * Признак «следующий детач — мой». Снимается не в unbind(), а в обработчике детача:
-     * AccountDetached приходит асинхронно и легко обгоняет finally, так что сброс по месту
-     * погасил бы признак не тому детачу, и своя же отвязка показалась бы ещё раз на привязке.
-     */
-    private var unbindInitiatedLocally = false
+    // Маркер потребляет событие отвязки; finally локальной операции может выполниться раньше.
+    private var suppressNextDetachNotice = false
 
     override fun executeAction(action: GatewayAction) {
         when (action) {
@@ -227,28 +223,13 @@ private class GatewayExecutor(
             is GatewayAction.IncomingQueueChanged -> dispatch(GatewayMsg.IncomingQueueUpdated(action.items))
             is GatewayAction.PanelUrlChanged -> dispatch(GatewayMsg.PanelUrlUpdated(action.url))
             is GatewayAction.SendingEnabledChanged -> dispatch(GatewayMsg.SendingEnabledUpdated(action.isEnabled))
-            is GatewayAction.ConnectionStatusChanged -> {
-                dispatch(GatewayMsg.ConnectionChanged(action.isConnected))
-                restartSyncWorker(action.isConnected)
-            }
+            is GatewayAction.ConnectionStatusChanged ->
+                onConnectionStatusChanged(action.isConnected)
             is GatewayAction.ConnectionRequestedRestored -> if (action.value) startConnection()
             is GatewayAction.QueueCapacityChanged -> dispatch(GatewayMsg.QueueCapacityUpdated(action.capacity))
             is GatewayAction.ResumeDraining -> launchDrainWorker(action.userId)
             is GatewayAction.AccountDetached -> scope.launch {
-                stopConnection()
-                if (unbindInitiatedLocally) {
-                    unbindInitiatedLocally = false
-                    return@launch
-                }
-                if (!action.wasBound) return@launch
-                // Отвязали из панели: ждать нечего, всё уже случилось — снекбар открывается
-                // сразу разрывом цепи, без крутилки.
-                // ponytail: фиксированный показ по таймеру. Пользователя в этот момент может
-                // не быть в приложении — агент живёт сервисом, и 401 прилетает когда угодно;
-                // upgrade — держать фазу, пока экран привязки её реально не покажет.
-                dispatch(GatewayMsg.UnbindPhaseChanged(UnbindPhase.DETACHED))
-                delay(DETACHED_NOTICE_DWELL)
-                dispatch(GatewayMsg.UnbindPhaseChanged(UnbindPhase.NONE))
+                onAccountDetached(action.wasBound)
             }
         }
     }
@@ -257,12 +238,12 @@ private class GatewayExecutor(
         when (intent) {
             GatewayIntent.StartConnection -> startConnection()
             GatewayIntent.StopConnection -> scope.launch { stopConnection() }
-            is GatewayIntent.SaveServerUrl -> scope.launch { saveServerUrl(intent.url) }
+            is GatewayIntent.SaveServerUrl -> scope.launch { saveServerUrlAndReconnect(intent.url) }
             is GatewayIntent.UpdateUrlDraft -> {
                 dispatch(GatewayMsg.UrlDraftUpdated(intent.url))
                 dispatch(GatewayMsg.UrlErrorUpdated(null))
             }
-            GatewayIntent.Unbind -> scope.launch { unbind() }
+            GatewayIntent.Unbind -> scope.launch { unbindLocally() }
         }
     }
 
@@ -271,39 +252,44 @@ private class GatewayExecutor(
         dispatch(GatewayMsg.ConnectionRequestedChanged(true))
         scope.launch { storage.saveConnectionRequested(true) }
         scope.launch(Dispatchers.Default) {
-            mutex.withLock {
-                if (wsClient.status.value == Status.CONNECTED) return@withLock
-                var attempt = 0
-                // Цикл живёт ровно столько, сколько взведён флаг, а гасит его и «Отключиться»,
-                // и onDestroy сервиса — то есть сессия не переживает смерть сервиса.
-                while (state().connectionRequested) {
-                    val account = accountRepository.activeSettingsOrNull()
-                    val riskAccepted = storage.riskAccepted.first()
-                    val smsGranted = smsPermissionChecker.isSmsGranted()
-                    if (account == null || account.deviceToken.isEmpty() || account.serverUrl.isEmpty() || !riskAccepted || !smsGranted) {
-                        delay(5_000.milliseconds)
-                        continue
-                    }
-                    var connectedAt: TimeMark? = null
-                    try {
-                        // Настройки перечитываются каждым витком — этого и хватает, чтобы смена
-                        // адреса в настройках подхватилась после разрыва текущей сессии.
-                        wsClient.connect(account.serverUrl, account.deviceToken)
-                        connectedAt = TimeSource.Monotonic.markNow()
-                        wsClient.status.first { it == Status.DISABLE }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        // connection lost — wait before reconnecting
-                    } finally {
-                        // сервер разорвал живое соединение (например, переподключение из панели) —
-                        // начинаем отсчёт задержек заново, чтобы вернуться почти мгновенно
-                        if ((connectedAt?.elapsedNow() ?: 0.seconds) >= STABLE_CONNECTION) attempt = 0
-                    }
-                    delay(RECONNECT_DELAYS[attempt.coerceAtMost(RECONNECT_DELAYS.lastIndex)].milliseconds)
-                    attempt++
+            connectionMutex.withLock {
+                if (wsClient.status.value != Status.CONNECTED) {
+                    runConnectionLoop()
                 }
             }
+        }
+    }
+
+    private suspend fun runConnectionLoop() {
+        var attempt = 0
+        // Цикл живёт ровно столько, сколько взведён флаг, а гасит его и «Отключиться»,
+        // и onDestroy сервиса — то есть сессия не переживает смерть сервиса.
+        while (state().connectionRequested) {
+            val account = accountRepository.activeSettingsOrNull()
+            val riskAccepted = storage.riskAccepted.first()
+            val smsGranted = smsPermissionChecker.isSmsGranted()
+            if (account == null || account.deviceToken.isEmpty() || account.serverUrl.isEmpty() || !riskAccepted || !smsGranted) {
+                delay(5_000.milliseconds)
+                continue
+            }
+            var connectedAt: TimeMark? = null
+            try {
+                // Настройки перечитываются каждым витком — этого и хватает, чтобы смена
+                // адреса в настройках подхватилась после разрыва текущей сессии.
+                wsClient.connect(account.serverUrl, account.deviceToken)
+                connectedAt = TimeSource.Monotonic.markNow()
+                wsClient.status.first { it == Status.DISABLE }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // connection lost — wait before reconnecting
+            } finally {
+                // сервер разорвал живое соединение (например, переподключение из панели) —
+                // начинаем отсчёт задержек заново, чтобы вернуться почти мгновенно
+                if ((connectedAt?.elapsedNow() ?: 0.seconds) >= STABLE_CONNECTION) attempt = 0
+            }
+            delay(RECONNECT_DELAYS[attempt.coerceAtMost(RECONNECT_DELAYS.lastIndex)].milliseconds)
+            attempt++
         }
     }
 
@@ -314,8 +300,10 @@ private class GatewayExecutor(
      */
     private var syncJob: Job? = null
 
-    private fun restartSyncWorker(isConnected: Boolean) {
+    private fun onConnectionStatusChanged(isConnected: Boolean) {
+        dispatch(GatewayMsg.ConnectionChanged(isConnected))
         syncJob?.cancel()
+        syncJob = null
         if (!isConnected) return
         syncJob = scope.launch(Dispatchers.IO) {
             syncTriggers(smsRepository.activeOutgoing, smsRepository.activeIncoming, retry = SYNC_RETRY)
@@ -334,7 +322,7 @@ private class GatewayExecutor(
         wsClient.disconnect()
     }
 
-    private suspend fun saveServerUrl(url: String) {
+    private suspend fun saveServerUrlAndReconnect(url: String) {
         val error = validateUrl(url)
         if (error != null) {
             withContext(Dispatchers.Main) {
@@ -348,16 +336,29 @@ private class GatewayExecutor(
             dispatch(GatewayMsg.UrlErrorUpdated(null))
             dispatch(GatewayMsg.UrlDraftUpdated(trimmed))
         }
-        // Рвём текущую сессию: цикл на следующем витке перечитает настройки и подключится
-        // уже по новому адресу — поэтому stopConnection/startConnection здесь не нужны.
+        // Существующий цикл перечитает адрес; отключённый шлюз сам не запустится.
         wsClient.disconnect()
     }
 
-    private suspend fun unbind() {
+    private suspend fun onAccountDetached(wasBound: Boolean) {
+        stopConnection()
+        if (suppressNextDetachNotice) {
+            suppressNextDetachNotice = false
+            return
+        }
+        if (!wasBound) return
+
+        // shortcut: уведомление исчезает по таймеру, менять при отдельной доработке показа.
+        dispatch(GatewayMsg.UnbindPhaseChanged(UnbindPhase.DETACHED))
+        delay(DETACHED_NOTICE_DWELL)
+        dispatch(GatewayMsg.UnbindPhaseChanged(UnbindPhase.NONE))
+    }
+
+    private suspend fun unbindLocally() {
         val userId = storage.activeUserId.first() ?: return
         // Отвязка занимает до UNBIND_NOTIFY_TIMEOUT и всё это время экран стоит мёртвый —
         // флаг поднимает снекбар с крутилкой, пока навигация не сменит экран на привязку.
-        unbindInitiatedLocally = true
+        suppressNextDetachNotice = true
         dispatch(GatewayMsg.UnbindPhaseChanged(UnbindPhase.IN_PROGRESS))
         try {
             stopConnection()
