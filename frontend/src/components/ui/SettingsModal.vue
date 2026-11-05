@@ -3,9 +3,9 @@
     <Transition name="settings-fade" @after-leave="onAfterLeave">
       <div v-if="open" @click="$emit('close')" :style="overlayStyle">
         <div @click.stop :style="cardStyle" class="settings-card" data-hk-layer="modal">
-          <div :style="headerStyle">
-            <div style="display:flex;align-items:baseline;gap:8px">
-              <span style="font-size:12px;font-style:italic;color:var(--fg-muted);font-weight:500">настройки</span>
+          <div :style="headerStyle" class="settings-header">
+            <div class="settings-title">
+              <span style="font-size:14px;font-style:normal;color:var(--fg-muted);font-weight:500">настройки</span>
               <span style="font-size:18px;font-weight:900;color:var(--fg);letter-spacing:-0.02em">{{ activeTabTitle }}</span>
             </div>
             <span style="display:inline-flex;align-items:center;gap:6px">
@@ -17,8 +17,8 @@
             </button>
             </span>
           </div>
-          <TabStrip v-model="activeTab" :tabs="tabs" style="padding-left:16px"/>
-          <div :style="bodyStyle" @transitionend="e => { if (e.propertyName === 'height') animating = false }">
+          <TabStrip class="settings-tabs" v-model="activeTab" :tabs="tabs" style="padding-left:16px"/>
+          <div class="settings-body" :style="bodyStyle">
             <div ref="innerEl" :key="activeTab" :style="innerStyle">
               <BalancingScreen
                 v-if="activeTab === 'balancing'"
@@ -72,17 +72,10 @@ const changes = reactive({ balancing: null, weights: null, unbind: null, default
 const SPRING = 'linear(0, 0.021 2.5%, 0.0745 5%, 0.1486 7.5%, 0.2342 10%, 0.3245 12.5%, 0.4145 15%, 0.5007 17.5%, 0.5808 20%, 0.6535 22.5%, 0.7181 25%, 0.7745 27.5%, 0.8229 30%, 0.8638 32.5%, 0.8979 35%, 0.9257 37.5%, 0.9482 40%, 0.966 42.5%, 0.9797 45%, 0.9902 47.5%, 0.9979 50%, 1.0034 52.5%, 1.0071 55%, 1.0094 57.5%, 1.0106 60%, 1.0111 62.5%, 1.011 65%, 1.0104 67.5%, 1.0097 70%, 1.0087 72.5%, 1.0077 75%, 1.0067 77.5%, 1.0058 80%, 1.0049 82.5%, 1.004 85%, 1.0033 87.5%, 1.0026 90%, 1.0021 92.5%, 1.0016 95%, 1.0012 97.5%, 1)'
 const innerEl = ref(null)
 const bodyH = ref(null)
-const animating = ref(false)
-let animTimer = null
 
 function measure() {
   const nh = innerEl.value?.offsetHeight
   if (nh == null) return
-  if (bodyH.value != null && Math.abs(bodyH.value - nh) > 1) {
-    animating.value = true
-    clearTimeout(animTimer)
-    animTimer = setTimeout(() => { animating.value = false }, 900) // страховка, если transitionend не придёт
-  }
   bodyH.value = nh
 }
 const ro = new ResizeObserver(measure)
@@ -90,12 +83,11 @@ watch(innerEl, (el, prev) => {
   if (prev) ro.unobserve(prev)
   if (el) { ro.observe(el); measure() }
 }, { flush: 'post' })
-onBeforeUnmount(() => { ro.disconnect(); clearTimeout(animTimer) })
+onBeforeUnmount(() => ro.disconnect())
 
 const bodyStyle = computed(() => ({
   height: bodyH.value != null ? bodyH.value + 'px' : 'auto',
-  maxHeight: 'calc(88vh - 100px)',
-  overflowY: animating.value ? 'hidden' : 'auto',
+  overflowY: 'auto',
   overflowX: 'hidden',
   background: 'var(--bg-page)',
   transition: `height 720ms ${SPRING}`,
@@ -105,7 +97,6 @@ const innerStyle = { animation: `az-tab-in 600ms ${SPRING} both` }
 
 function onAfterLeave() {
   bodyH.value = null
-  animating.value = false
   const parts = [changes.balancing, changes.weights, changes.unbind, changes.defaults].filter(Boolean)
   if (parts.length) {
     emitToast({ text: ['Настройки сохранены', ...parts.map(p => `· ${p}`)].join('\n') })
@@ -129,12 +120,8 @@ const overlayStyle = {
 }
 
 const cardStyle = {
-  width: '820px',
-  maxWidth: '94vw',
-  maxHeight: '88vh',
   background: 'var(--bg-card)',
   border: '1px solid var(--border-str)',
-  borderRadius: '12px',
   boxShadow: '0 28px 80px rgba(0,0,0,0.75)',
   display: 'flex',
   flexDirection: 'column',
@@ -168,6 +155,50 @@ const closeBtnStyle = {
 </script>
 
 <style scoped>
+.settings-card {
+  width: 820px;
+  max-width: 94vw;
+  max-height: 88dvh;
+  border-radius: 12px;
+}
+.settings-tabs :deep(button) { font-size: 14px !important; }
+.settings-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.settings-body {
+  min-height: 0;
+  scrollbar-gutter: stable;
+  overscroll-behavior-y: contain;
+}
+@media (max-width: 600px) {
+  .settings-card {
+    width: 100%;
+    max-width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+    box-sizing: border-box;
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .settings-title {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+  .settings-header { gap: 12px; }
+  .settings-header button { min-width: 44px; min-height: 44px; }
+  .settings-tabs :deep(button) { min-height: 44px; }
+  .settings-body :deep(input[type="number"]) { font-size: 16px !important; }
+  .settings-body {
+    flex: 1;
+    max-height: none;
+  }
+}
+
 .settings-fade-enter-active,
 .settings-fade-leave-active {
   transition: opacity 140ms ease;

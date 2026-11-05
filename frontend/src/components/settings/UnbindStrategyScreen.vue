@@ -2,16 +2,15 @@
   <div style="flex:1;display:flex;flex-direction:column;background:var(--bg-page);color:var(--fg);min-height:0">
     <div style="flex:1;overflow:auto;padding:20px;display:flex;flex-direction:column;gap:16px">
 
-      <div v-if="loading" style="font-size:13px;color:var(--fg-muted)">Загрузка...</div>
+      <div v-if="loading" style="font-size:15px;color:var(--fg-muted)">Загрузка...</div>
 
       <div v-else>
-        <SectionHead italic="стратегия">Отвязка устройств и SIM</SectionHead>
-        <div style="font-size:13px;color:var(--fg-muted);line-height:1.55;margin-bottom:14px">
+        <div style="font-size:15px;color:var(--fg);line-height:1.65;margin-bottom:14px">
           Что делать с ещё не отправленными SMS, когда устройство отвязывается от аккаунта
           или SIM физически покидает его (переезжает на другое устройство/аккаунт). Одна стратегия
           применяется и к устройствам, и к SIM.
         </div>
-        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px">
+        <div class="strategy-grid">
           <button
             v-for="s in STRATS"
             :key="s.id"
@@ -21,16 +20,16 @@
           >
             <AppIcon :name="s.icon" :size="18" :color="strategy === s.id ? '#FF6400' : 'var(--fg-muted)'"/>
             <div>
-              <div :style="{ fontFamily: '\'JetBrains Mono\', monospace', fontSize:'13px', fontWeight:700, color: strategy === s.id ? '#FF6400' : '#FFFFFF', marginBottom:'5px' }">{{ s.label }}</div>
-              <div style="font-size:12px;color:var(--fg-muted);line-height:1.55;text-align:left">{{ s.desc }}</div>
+              <div :style="{ fontFamily: 'inherit', fontSize:'15px', fontWeight:700, color: strategy === s.id ? '#FF6400' : '#FFFFFF', marginBottom:'5px' }">{{ s.label }}</div>
+              <div style="font-size:14px;color:var(--fg);line-height:1.65;text-align:left">{{ s.desc }}</div>
             </div>
           </button>
         </div>
 
         <div v-if="strategy === 'hold'" style="display:flex;align-items:flex-start;gap:12px;padding:14px 0;border-top:1px solid var(--border-sub);margin-top:14px;flex-wrap:wrap">
           <div style="flex:1 1 160px">
-            <div style="font-size:13px;font-weight:600;color:var(--fg)">Переназначать при смене аккаунта</div>
-            <div style="font-size:12px;color:var(--fg-muted);margin-top:2px">Если устройство/SIM закрепится за другим аккаунтом — уйти через любое доступное вместо бессрочного ожидания.</div>
+            <div style="font-size:15px;font-weight:600;color:var(--fg)">Переназначать при смене аккаунта</div>
+            <div style="font-size:14px;color:var(--fg-muted);margin-top:2px">Если устройство/SIM закрепится за другим аккаунтом — уйти через любое доступное вместо бессрочного ожидания.</div>
           </div>
           <BaseToggle :modelValue="holdDegrade" :disabled="savingHoldDegrade" @update:modelValue="handleHoldDegradeToggle"/>
         </div>
@@ -42,7 +41,6 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
-import SectionHead from '../ui/SectionHead.vue'
 import AppIcon from '../ui/AppIcon.vue'
 import BaseToggle from '../ui/BaseToggle.vue'
 import { getUserSettings, updateUnbindStrategy, updateHoldDegradeToReassign } from '../../api/user'
@@ -120,3 +118,14 @@ function strategyCardStyle(active) {
   }
 }
 </script>
+
+<style scoped>
+.strategy-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (max-width: 600px) {
+  .strategy-grid { grid-template-columns: minmax(0, 1fr); }
+}
+</style>

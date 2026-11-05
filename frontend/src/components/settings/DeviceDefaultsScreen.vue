@@ -2,11 +2,10 @@
   <div style="flex:1;display:flex;flex-direction:column;background:var(--bg-page);color:var(--fg);min-height:0">
     <div style="flex:1;overflow:auto;padding:20px;display:flex;flex-direction:column;gap:16px">
 
-      <div v-if="loading" style="font-size:13px;color:var(--fg-muted)">Загрузка...</div>
+      <div v-if="loading" style="font-size:15px;color:var(--fg-muted)">Загрузка...</div>
 
       <div v-else>
-        <SectionHead italic="слепок">Настройки новых устройств</SectionHead>
-        <div style="font-size:13px;color:var(--fg-muted);line-height:1.55;margin-bottom:14px">
+        <div style="font-size:15px;color:var(--fg);line-height:1.65;margin-bottom:14px">
           С какими значениями заводится устройство, впервые привязанное к этому аккаунту.
           Уже привязанные устройства не затрагиваются — их настройки правятся на карточке
           устройства и сохраняются даже после отвязки.
@@ -35,7 +34,6 @@
 
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
-import SectionHead from '../ui/SectionHead.vue'
 import { getUserSettings, updateDeviceDefaults } from '../../api/user'
 import { emitToast } from '../../composables/useToast'
 
@@ -80,11 +78,11 @@ const rowStyle = {
   gap: '16px', padding: '14px 16px', borderRadius: '12px',
   background: 'var(--bg-card)', border: '1.5px solid var(--border-sub)', cursor: 'pointer',
 }
-const labelStyle = { fontSize: '13px', color: 'var(--fg)', lineHeight: 1.5 }
-const hintStyle = { fontSize: '12px', color: 'var(--fg-muted)' }
+const labelStyle = { fontSize: '15px', color: 'var(--fg)', lineHeight: 1.5 }
+const hintStyle = { fontSize: '14px', color: 'var(--fg-muted)' }
 const inputStyle = {
   width: '80px', padding: '6px 8px', borderRadius: '8px',
   background: 'var(--bg-editor)', border: '1.5px solid var(--border-sub)', color: 'var(--fg)',
-  fontFamily: "'JetBrains Mono', monospace", fontSize: '13px', textAlign: 'right',
+  fontFamily: "'JetBrains Mono', monospace", fontSize: '15px', textAlign: 'right',
 }
 </script>

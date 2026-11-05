@@ -2,15 +2,15 @@
   <div style="flex:1;display:flex;flex-direction:column;background:var(--bg-page);color:var(--fg);min-height:0">
     <div style="flex:1;overflow:auto;padding:20px;display:flex;flex-direction:column;gap:16px">
 
-      <div v-if="loading" style="font-size:13px;color:var(--fg-muted)">Загрузка...</div>
+      <div v-if="loading" style="font-size:15px;color:var(--fg-muted)">Загрузка...</div>
 
       <template v-else>
         <!-- Edge case banners -->
-        <div v-if="noDevs" style="padding:11px 16px;border-radius:10px;background:rgba(232,64,64,0.08);border:1px solid rgba(232,64,64,0.25);display:flex;align-items:center;gap:10px;font-size:13px;color:var(--sem-error)">
+        <div v-if="noDevs" style="padding:11px 16px;border-radius:10px;background:rgba(232,64,64,0.08);border:1px solid rgba(232,64,64,0.25);display:flex;align-items:center;gap:10px;font-size:15px;color:var(--sem-error)">
           <AppIcon name="alertTriangle" :size="14" color="currentColor"/>
           <span><strong>Нет онлайн-устройств.</strong> Балансировщик не сможет выбрать устройство для отправки.</span>
         </div>
-        <div v-else-if="singleDev" style="padding:11px 16px;border-radius:10px;background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.25);display:flex;align-items:center;gap:10px;font-size:13px;color:var(--sem-warning)">
+        <div v-else-if="singleDev" style="padding:11px 16px;border-radius:10px;background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.25);display:flex;align-items:center;gap:10px;font-size:15px;color:var(--sem-warning)">
           <AppIcon name="info" :size="14" color="currentColor"/>
           <span>Только одно устройство онлайн — балансировка не имеет эффекта.</span>
         </div>
@@ -18,12 +18,11 @@
         <!-- Strategy cards -->
         <div>
           <SectionHead italic="стратегия">
-            Балансировка устройств
             <template #right>
               <CycleKeys group="opt" :ids="STRATS.map(x => x.id)" :model-value="activeCard" @update:model-value="handleSelect"/>
             </template>
           </SectionHead>
-          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px">
+          <div class="strategy-grid">
             <button
               v-for="s in STRATS"
               :key="s.id"
@@ -33,11 +32,11 @@
             >
               <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px">
                 <AppIcon :name="s.icon" :size="18" :color="activeCard === s.id ? '#FF6400' : 'var(--fg-muted)'"/>
-                <span v-if="s.hasState" style="font-size:9px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;padding:2px 7px;border-radius:4px;background:var(--bg-editor);color:var(--fg-muted);flex-shrink:0">с состоянием</span>
+                <span v-if="s.hasState" style="font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;padding:2px 7px;border-radius:4px;background:var(--bg-editor);color:var(--fg-muted);flex-shrink:0">с состоянием</span>
               </div>
               <div>
-                <div :style="{ fontFamily: '\'JetBrains Mono\', monospace', fontSize:'13px', fontWeight:700, color: activeCard === s.id ? '#FF6400' : '#FFFFFF', marginBottom:'5px' }">{{ s.label }}</div>
-                <div style="font-size:12px;color:var(--fg-muted);line-height:1.55;text-align:left">{{ s.desc }}</div>
+                <div :style="{ fontFamily: 'inherit', fontSize:'15px', fontWeight:700, color: activeCard === s.id ? '#FF6400' : '#FFFFFF', marginBottom:'5px' }">{{ s.label }}</div>
+                <div style="font-size:14px;color:var(--fg);line-height:1.65;text-align:left">{{ s.desc }}</div>
               </div>
             </button>
           </div>
@@ -47,8 +46,8 @@
         <div v-if="showModes" style="background:var(--bg-card);border:1px solid var(--border-sub);border-radius:10px;padding:16px">
           <SectionHead>Режим Weighted RR</SectionHead>
           <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
-            <PeriodSwitch :modelValue="weightedMode" :options="modeOptions" @update:modelValue="handleMode"/>
-            <span style="font-size:12px;color:var(--fg-muted);font-family:'JetBrains Mono',monospace">{{ activeModeHint }}</span>
+            <PeriodSwitch class="weighted-mode" :modelValue="weightedMode" :options="modeOptions" @update:modelValue="handleMode"/>
+            <span style="font-size:14px;color:var(--fg-muted);font-family:'JetBrains Mono',monospace">{{ activeModeHint }}</span>
           </div>
         </div>
 
@@ -57,15 +56,15 @@
           <SectionHead>
             Веса устройств
             <template #right>
-              <span style="font-size:12px;color:var(--fg-muted)">Сумма: <span style="font-family:'JetBrains Mono',monospace;font-weight:700;color:var(--fg)">{{ totalWeight }}</span></span>
+              <span style="font-size:14px;color:var(--fg-muted)">Сумма: <span style="font-family:'JetBrains Mono',monospace;font-weight:700;color:var(--fg)">{{ totalWeight }}</span></span>
             </template>
           </SectionHead>
-          <div style="font-size:13px;color:var(--fg-muted);margin-bottom:12px">Вес = сколько SMS подряд уходит через устройство до перехода к следующему. Изменения применяются кнопкой «Сохранить веса». Вес можно менять и в карточке устройства.</div>
+          <div style="font-size:15px;color:var(--fg-muted);margin-bottom:12px">Вес = сколько SMS подряд уходит через устройство до перехода к следующему. Изменения применяются кнопкой «Сохранить веса». Вес можно менять и в карточке устройства.</div>
 
           <div style="display:flex;align-items:center;gap:12px;padding-bottom:14px;margin-bottom:12px;border-bottom:1px solid var(--border-sub)">
             <div style="flex:1">
-              <div style="font-size:13px;font-weight:600">Вес по умолчанию для новых устройств</div>
-              <div style="font-size:12px;color:var(--fg-muted);margin-top:2px">Применяется при первой привязке телефона к этому аккаунту.</div>
+              <div style="font-size:15px;font-weight:600">Вес по умолчанию для новых устройств</div>
+              <div style="font-size:14px;color:var(--fg-muted);margin-top:2px">Применяется при первой привязке телефона к этому аккаунту.</div>
             </div>
             <BaseInput
               type="number"
@@ -86,11 +85,11 @@
             full
             style="margin-bottom:8px"
           />
-          <div v-if="!pagedDevs.length" style="font-size:13px;color:var(--fg-muted);padding:10px 0">Ничего не найдено.</div>
-          <div v-for="(d, i) in pagedDevs" :key="d.device_id" :style="{ display:'flex', alignItems:'center', gap:'12px', padding:'10px 0', borderTop: i === 0 ? 'none' : '1px solid var(--row-hover)' }">
-            <div style="width:220px;flex-shrink:0;display:flex;align-items:center;gap:8px">
+          <div v-if="!pagedDevs.length" style="font-size:15px;color:var(--fg-muted);padding:10px 0">Ничего не найдено.</div>
+          <div v-for="(d, i) in pagedDevs" :key="d.device_id" class="weight-row" :style="{ display:'flex', alignItems:'center', gap:'12px', padding:'10px 0', borderTop: i === 0 ? 'none' : '1px solid var(--row-hover)' }">
+            <div class="weight-device">
               <span :style="{ width:'7px', height:'7px', borderRadius:'50%', background: d.is_online ? 'var(--sem-success)' : 'var(--fg-disabled)', flexShrink:0 }"/>
-              <span style="font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ d.name }}</span>
+              <span style="font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ d.name }}</span>
               <span v-if="!d.is_online" style="font-size:11px;color:var(--fg-muted);flex-shrink:0">offline</span>
             </div>
             <BaseInput
@@ -102,11 +101,11 @@
               @update:modelValue="v => onWeightInput(d.device_id, v)"
               :style="{ width: '68px' }"
             />
-            <div style="flex:1;display:flex;align-items:center;gap:10px">
+            <div class="weight-share">
               <div style="flex:1;height:6px;background:var(--row-hover);border-radius:3px;overflow:hidden">
                 <div :style="{ height:'100%', width: weightPct(d) + '%', background: '#FF6400', borderRadius:'3px', transition:'width 150ms' }"/>
               </div>
-              <span style="font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:700;color:var(--fg-muted);width:36px;text-align:right;flex-shrink:0">{{ weightPct(d) }}%</span>
+              <span style="font-family:'JetBrains Mono',monospace;font-size:14px;font-weight:700;color:var(--fg-muted);width:36px;text-align:right;flex-shrink:0">{{ weightPct(d) }}%</span>
             </div>
           </div>
 
@@ -351,3 +350,26 @@ defineExpose({
   deviceDefaults, onDefaultWeightInput,
 })
 </script>
+
+<style scoped>
+.weighted-mode :deep(button) { font-family: inherit !important; font-size: 14px !important; }
+.weighted-mode :deep(div) { min-height: 36px; }
+.weight-device { width: 220px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.weight-share { flex: 1; display: flex; align-items: center; gap: 10px; }
+.strategy-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (max-width: 820px) {
+  .strategy-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .strategy-grid { grid-template-columns: minmax(0, 1fr); }
+  .weight-row { flex-wrap: wrap; }
+  .weight-device { width: auto; flex: 1; }
+  .weight-share { flex-basis: 100%; }
+  .weight-row :deep(input) { font-size: 16px; }
+
+}
+</style>
