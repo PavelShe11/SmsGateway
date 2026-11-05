@@ -13,7 +13,7 @@ describe('WebhookEditModal', () => {
     const hook = { id: '1', url: 'https://example.com', events: ['sms:received'] }
     const store = useWebhooksStore()
     store.hooks = [hook]
-    const wrapper = mount(WebhookEditModal, { props: { open: true, hook } })
+    const wrapper = mount(WebhookEditModal, { global: { stubs: { JbModal: { template: '<div><slot /></div>' } } }, props: { open: true, hook } })
     const boxes = wrapper.findAll('[role=checkbox]')
     expect(wrapper.text()).toContain(hook.url)
     await boxes[0].trigger('click')

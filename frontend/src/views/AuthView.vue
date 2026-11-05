@@ -1,6 +1,6 @@
 <template>
-  <div style="width:100%;height:100%;background:var(--bg-page);color:var(--fg);display:flex;align-items:center;justify-content:center;font-family:'Manrope',system-ui,sans-serif">
-    <div style="background:var(--bg-card);border:1px solid var(--border-str);border-radius:12px;padding:28px 28px 24px;width:100%;max-width:400px;box-sizing:border-box;box-shadow:0 20px 60px rgba(0,0,0,0.6)">
+  <div class="auth-viewport" :style="{ '--auth-height': `${viewportHeight}px`, '--auth-top': `${viewportTop}px` }">
+    <div class="auth-card" style="background:var(--bg-card);border:1px solid var(--border-str);border-radius:12px;padding:28px 28px 24px;width:100%;max-width:400px;box-sizing:border-box;box-shadow:0 20px 60px rgba(0,0,0,0.6)">
 
       <!-- Logo -->
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:24px">
@@ -36,7 +36,7 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import EmailStep from '../components/auth/EmailStep.vue'
@@ -48,6 +48,26 @@ const router = useRouter()
 const auth = useAuthStore()
 
 const step = ref('email')
+const viewport = window.visualViewport
+const viewportHeight = ref(viewport?.height ?? window.innerHeight)
+const viewportTop = ref(viewport?.offsetTop ?? 0)
+function updateViewport() {
+  viewportHeight.value = viewport?.height ?? window.innerHeight
+  viewportTop.value = viewport?.offsetTop ?? 0
+}
+
+onMounted(() => {
+  viewport?.addEventListener('resize', updateViewport)
+  viewport?.addEventListener('scroll', updateViewport)
+  window.addEventListener('resize', updateViewport)
+  updateViewport()
+})
+
+onUnmounted(() => {
+  viewport?.removeEventListener('resize', updateViewport)
+  viewport?.removeEventListener('scroll', updateViewport)
+  window.removeEventListener('resize', updateViewport)
+})
 
 async function handleEmailSubmit(email) {
   const ok = await auth.requestCode(email)
@@ -70,6 +90,25 @@ function goBack() {
 </script>
 
 <style scoped>
+.auth-viewport {
+  position: fixed;
+  top: calc(var(--auth-top) / var(--app-scale));
+  left: 0;
+  width: 100%;
+  height: calc(var(--auth-height) / var(--app-scale));
+  overflow-y: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-page);
+  color: var(--fg);
+  transition: height 240ms ease-out;
+}
+.auth-card {
+  flex-shrink: 0;
+  margin: auto;
+}
+
 .slide-enter-active,
 .slide-leave-active {
   transition: opacity 0.2s ease, transform 0.2s ease;
@@ -81,5 +120,13 @@ function goBack() {
 .slide-leave-to {
   opacity: 0;
   transform: translateX(-20px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-viewport,
+  .slide-enter-active,
+  .slide-leave-active {
+    transition: none;
+  }
 }
 </style>

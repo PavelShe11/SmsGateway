@@ -1,20 +1,29 @@
 <template>
   <div style="display:flex;flex-direction:column;gap:12px">
-    <div @paste.prevent="onPaste" style="display:flex;gap:6px">
-        <input
-          v-for="(_, i) in 6"
-          :key="i"
-          :ref="el => { if (el) inputs[i] = el }"
-          v-model="digits[i]"
-          type="text"
-          inputmode="numeric"
-          maxlength="1"
-          :disabled="loading"
-          :style="getInputStyle(i)"
-          @input="onInput(i, $event)"
-          @keydown.backspace="onBackspace(i)"
-        />
+    <div class="otp-code">
+      <div aria-hidden="true" style="display:flex;gap:6px">
+        <div v-for="(_, i) in 6" :key="i" :style="getInputStyle(i)">
+          <span class="otp-digit" :class="{ 'otp-caret': focused && i === activeDigit }">{{ digits[i] }}</span>
+        </div>
       </div>
+      <input
+        ref="input"
+        class="otp-input"
+        :value="code"
+        type="text"
+        inputmode="numeric"
+        autocomplete="one-time-code"
+        aria-label="Код подтверждения из 6 цифр"
+        :disabled="loading"
+        @focus="focused = true"
+        @blur="focused = false"
+        @select="updateSelection"
+        @click="updateSelection"
+        @keyup="updateSelection"
+        @input="onInput"
+        @keydown.enter="submit"
+      />
+    </div>
 
       <p v-if="error" style="color:var(--sem-error);font-size:11px;font-family:'JetBrains Mono',monospace;display:flex;align-items:center;gap:5px;margin:0">
         <AppIcon name="alertTriangle" :size="11" color="currentColor"/> {{ error }}
@@ -54,8 +63,15 @@ const props = defineProps({
 
 const emit = defineEmits(['submit', 'back', 'resend'])
 
-const digits = ref(Array(6).fill(''))
-const inputs = ref([])
+const code = ref('')
+const digits = computed(() => Array.from({ length: 6 }, (_, i) => code.value[i] ?? ''))
+const input = ref(null)
+const focused = ref(false)
+const activeDigit = ref(0)
+
+function updateSelection() {
+  activeDigit.value = Math.min(input.value?.selectionStart ?? code.value.length, 5)
+}
 
 function secondsUntil(unixTs) {
   if (!unixTs) return 120
@@ -71,7 +87,7 @@ watch(() => props.expiresAt, (val) => {
 let timer = null
 
 onMounted(() => {
-  inputs.value[0]?.focus()
+  input.value?.focus({ preventScroll: true })
   timer = setInterval(() => {
     if (resendCooldown.value > 0) resendCooldown.value--
   }, 1000)
@@ -86,7 +102,9 @@ function getInputStyle(i) {
     flex: 1,
     minWidth: 0,
     height: '52px',
-    textAlign: 'center',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
     background: 'var(--bg-editor)',
     border: `1px solid ${props.error ? 'var(--sem-error)' : (digits.value[i] ? 'var(--border-str)' : 'var(--border-sub)')}`,
     borderRadius: '4px',
@@ -98,23 +116,10 @@ function getInputStyle(i) {
   }
 }
 
-function onInput(index, event) {
-  const val = event.target.value.replace(/\D/g, '')
-  digits.value[index] = val.slice(-1)
-  if (val && index < 5) inputs.value[index + 1]?.focus()
-}
-
-function onBackspace(index) {
-  if (!digits.value[index] && index > 0) {
-    digits.value[index - 1] = ''
-    inputs.value[index - 1]?.focus()
-  }
-}
-
-function onPaste(event) {
-  const text = (event.clipboardData?.getData('text') || '').replace(/\D/g, '').slice(0, 6)
-  text.split('').forEach((char, i) => { digits.value[i] = char })
-  inputs.value[Math.min(text.length, 5)]?.focus()
+function onInput(event) {
+  code.value = event.target.value.replace(/\D/g, '').slice(0, 6)
+  event.target.value = code.value
+  updateSelection()
 }
 
 function submit() {
@@ -126,3 +131,39 @@ function formatCd(s) {
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
 }
 </script>
+
+<style scoped>
+.otp-code {
+  position: relative;
+  border-radius: 4px;
+}
+.otp-digit {
+  position: relative;
+}
+.otp-caret::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  right: -1px;
+  height: 1em;
+  width: 1px;
+  background: currentColor;
+  animation: caret-blink 1s step-end infinite;
+}
+@keyframes caret-blink {
+  50% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .otp-caret::after { animation: none; }
+}
+.otp-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  font-size: 22px;
+  cursor: text;
+}
+</style>

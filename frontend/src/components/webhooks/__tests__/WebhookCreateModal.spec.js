@@ -11,7 +11,7 @@ vi.mock('../../../api/webhooks', () => ({
 
 const URL = 'https://api.example.com/hook'
 
-const openModal = () => mount(WebhookCreateModal, { props: { open: true, existingUrls: [] } })
+const openModal = () => mount(WebhookCreateModal, { global: { stubs: { JbModal: { template: '<div><slot /></div>' } } }, props: { open: true, existingUrls: [] } })
 
 async function goToStep2(wrapper, verified) {
   verifyWebhook.mockResolvedValueOnce({ verified })
@@ -24,7 +24,7 @@ describe('WebhookCreateModal', () => {
   beforeEach(() => vi.clearAllMocks())
 
   it('дубликат URL отбивается на первом шаге, до выдачи токена', async () => {
-    const wrapper = mount(WebhookCreateModal, { props: { open: true, existingUrls: [URL] } })
+    const wrapper = mount(WebhookCreateModal, { global: { stubs: { JbModal: { template: '<div><slot /></div>' } } }, props: { open: true, existingUrls: [URL] } })
     wrapper.vm.url = URL
     await wrapper.vm.submitUrl()
 

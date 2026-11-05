@@ -117,7 +117,7 @@ table { border-collapse: collapse; width: 100%; position: relative; } /* отн�
   .az-filter-row      { flex-wrap: wrap !important; }
   .az-filter-row > *  { flex: 1 1 auto; }
   .az-dash-split-desktop { display: none !important; }
-  .az-dash-split-mobile  { display: flex !important; flex-direction: column !important; flex: 1; min-height: 0; }
+  .az-dash-split-mobile  { display: flex !important; flex-direction: column !important; flex: 1 0 auto; min-height: auto; }
 }
 @media (min-width: 821px) {
   .az-sidebar-mobile, .az-backdrop-mobile { display: none !important; }
