@@ -81,7 +81,7 @@ interface AppGraph {
             }
         }
         install(WebSockets) {
-            pingInterval = 20_000
+            pingInterval = 1_000
             contentConverter = KotlinxWebsocketSerializationConverter(Json { ignoreUnknownKeys = true })
         }
         install(ContentNegotiation) {

@@ -85,6 +85,9 @@ func (ws *Ws) Disconnect(deviceID uuid.UUID, conn *websocket.Conn) bool {
 	}
 	entry.conn.Close()
 	delete(ws.conns, deviceID)
+	if conn == nil {
+		ws.log.Info("ws forced close", zap.String("device_id", deviceID.String()), zap.String("conn_id", entry.connID.String()), zap.String("reason", "kick"))
+	}
 	return true
 }
 
@@ -131,6 +134,7 @@ func (ws *Ws) CloseAll() []Connection {
 	out := make([]Connection, 0, len(ws.conns))
 	for deviceID, entry := range ws.conns {
 		entry.conn.Close()
+		ws.log.Info("ws forced close", zap.String("device_id", deviceID.String()), zap.String("conn_id", entry.connID.String()), zap.String("reason", "shutdown"))
 		out = append(out, Connection{DeviceID: deviceID, ConnID: entry.connID, UserID: entry.userID})
 	}
 	ws.conns = make(map[uuid.UUID]*wsConn)
@@ -179,21 +183,23 @@ func (ws *Ws) writePing(deviceID uuid.UUID) error {
 // Serve владеет полным циклом чтения одного соединения: keepalive-пинг +
 // блокирующий read loop с диспетчеризацией по обработчикам, зарегистрированным
 // через On. Возвращается, когда чтение обрывается.
-func (ws *Ws) Serve(ctx context.Context, deviceID uuid.UUID, conn *websocket.Conn) {
+func (ws *Ws) Serve(ctx context.Context, deviceID uuid.UUID, conn *websocket.Conn, connID uuid.UUID) {
+	log := ws.log.With(zap.String("device_id", deviceID.String()), zap.String("conn_id", connID.String()))
 	stop := make(chan struct{})
-	go ws.pingLoop(deviceID, stop)
+	go ws.pingLoop(deviceID, stop, log)
 
-	ws.readLoop(ctx, conn, deviceID)
+	ws.readLoop(ctx, conn, deviceID, log)
 	close(stop)
 }
 
-func (ws *Ws) pingLoop(deviceID uuid.UUID, stop <-chan struct{}) {
+func (ws *Ws) pingLoop(deviceID uuid.UUID, stop <-chan struct{}, log *zap.Logger) {
 	ticker := time.NewTicker(pingInterval)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-ticker.C:
 			if err := ws.writePing(deviceID); err != nil {
+				log.Warn("ws ping failed", zap.Error(err))
 				return
 			}
 		case <-stop:
@@ -202,9 +208,11 @@ func (ws *Ws) pingLoop(deviceID uuid.UUID, stop <-chan struct{}) {
 	}
 }
 
-func (ws *Ws) readLoop(ctx context.Context, conn *websocket.Conn, deviceID uuid.UUID) {
+func (ws *Ws) readLoop(ctx context.Context, conn *websocket.Conn, deviceID uuid.UUID, log *zap.Logger) {
+	var lastPong time.Time
 	conn.SetReadDeadline(time.Now().Add(pongWait))
 	conn.SetPongHandler(func(string) error {
+		lastPong = time.Now()
 		conn.SetReadDeadline(time.Now().Add(pongWait))
 		return nil
 	})
@@ -212,6 +220,11 @@ func (ws *Ws) readLoop(ctx context.Context, conn *websocket.Conn, deviceID uuid.
 	for {
 		_, raw, err := conn.ReadMessage()
 		if err != nil {
+			fields := []zap.Field{zap.Error(err), zap.Bool("pong_received", !lastPong.IsZero())}
+			if !lastPong.IsZero() {
+				fields = append(fields, zap.Duration("since_last_pong", time.Since(lastPong)))
+			}
+			log.Info("ws read closed", fields...)
 			return
 		}
 

@@ -41,7 +41,7 @@ import kotlin.time.Duration.Companion.milliseconds
 // получил бы свой экземпляр: сервис подключал бы один, а стор смотрел бы на status другого.
 @Inject
 @SingleIn(AppGraph::class)
-class GatewayWsClient(
+class GatewayWsClient (
     private val http: HttpClient,
     private val handler: GatewayWsHandler,
     private val deviceInfo: DeviceInfo,
@@ -138,7 +138,7 @@ class GatewayWsClient(
                     } catch (ex: CancellationException) {
                         throw ex
                     } catch (ex: Exception) {
-                        Log.d(TAG, "WS closed: ${ex.message}")
+                        Log.e(TAG, "WS closed: ${ex.message}", ex)
                     } finally {
                         mutex.withLock {
                             session = null

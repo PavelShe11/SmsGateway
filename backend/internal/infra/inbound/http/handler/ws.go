@@ -4,6 +4,7 @@ import (
 	"context"
 	"github.com/PavelShe11/SmsGateway/backend/utils/logger"
 	"net/http"
+	"time"
 
 	"github.com/PavelShe11/SmsGateway/backend/internal/config"
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
@@ -116,15 +117,19 @@ func (h *WsHandler) ServeWS(c *gin.Context) {
 	// connID — та же роль, что у указателя *websocket.Conn в controller.Disconnect,
 	// только выраженная значением, которое видно из другого процесса.
 	connID := uuid.New()
+	log := logger.Ctx(c.Request.Context(), h.log).With(zap.String("device_id", device.ID.String()), zap.String("conn_id", connID.String()))
+	openedAt := time.Now()
+	log.Info("ws opened")
 	h.controller.Register(device.ID, conn, session.UserID, connID)
 
 	ctx := c.Request.Context()
 	if err := h.deviceSvc.Connect(ctx, device, session.UserID, connID); err != nil {
-		logger.Ctx(c.Request.Context(), h.log).Error("device connect failed", zap.String("device_id", device.ID.String()), zap.Error(err))
+		log.Error("device connect failed", zap.Error(err))
 	}
 	h.smsSvc.DispatchForDevice(ctx, device)
 
-	h.controller.Serve(ctx, device.ID, conn)
+	h.controller.Serve(ctx, device.ID, conn, connID)
+	log.Info("ws closed", zap.Duration("duration", time.Since(openedAt)))
 
 	// Реестр к этому моменту мог опустеть без нас (kick при отвязке, CloseAll при
 	// остановке) или уже держать новое соединение этого устройства. На снятие онлайна
@@ -133,6 +138,6 @@ func (h *WsHandler) ServeWS(c *gin.Context) {
 	// Соединение уже разорвано, и request-контекст к этому моменту может быть
 	// отменён — снятие онлайна не должно зависеть от его живости.
 	if _, err := h.deviceSvc.Disconnect(context.WithoutCancel(ctx), device.ID, connID); err != nil {
-		logger.Ctx(c.Request.Context(), h.log).Error("device disconnect failed", zap.String("device_id", device.ID.String()), zap.Error(err))
+		log.Error("device disconnect failed", zap.Error(err))
 	}
 }

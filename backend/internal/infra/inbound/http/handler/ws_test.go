@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 )
 
 func TestWsHandler_ServeWS_NoDeviceInContext_Returns401(t *testing.T) {
@@ -57,11 +58,15 @@ func TestWsHandler_ServeWS_DisconnectsAfterKick(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	userID, deviceID := uuid.New(), uuid.New()
 	svc := &fakeWsDeviceService{connected: make(chan struct{}), disconnected: make(chan uuid.UUID, 1)}
-	ctrl := controller.NewWs(zap.NewNop())
-	h := NewWsHandler(svc, noopWsSmsDispatcher{}, ctrl, &config.Config{}, zap.NewNop())
+	core, logs := observer.New(zap.InfoLevel)
+	log := zap.New(core)
+	ctrl := controller.NewWs(log)
+	h := NewWsHandler(svc, noopWsSmsDispatcher{}, ctrl, &config.Config{}, log)
 
 	r := gin.New()
+	finished := make(chan struct{})
 	r.GET("/ws", func(c *gin.Context) {
+		defer close(finished)
 		c.Set("device", &entity.Device{ID: deviceID, UserID: &userID})
 		c.Set("device_session", &entity.DeviceSession{DeviceID: deviceID, UserID: userID})
 		h.ServeWS(c)
@@ -87,5 +92,38 @@ func TestWsHandler_ServeWS_DisconnectsAfterKick(t *testing.T) {
 	case <-svc.disconnected:
 	case <-time.After(2 * time.Second):
 		t.Fatal("online must be cleared after kick, but DeviceService.Disconnect was not called")
+	}
+	select {
+	case <-finished:
+	case <-time.After(2 * time.Second):
+		t.Fatal("handler did not finish")
+	}
+	opened := logs.FilterMessage("ws opened").All()
+	if len(opened) != 1 {
+		t.Fatalf("expected one opening log, got %d", len(opened))
+	}
+	connID := opened[0].ContextMap()["conn_id"]
+	if connID == nil || connID == "" {
+		t.Fatal("opening log has no conn_id")
+	}
+	for _, message := range []string{"ws opened", "ws forced close", "ws read closed", "ws closed"} {
+		entries := logs.FilterMessage(message).All()
+		if len(entries) != 1 {
+			t.Fatalf("expected one %q log, got %d", message, len(entries))
+		}
+		fields := entries[0].ContextMap()
+		if fields["device_id"] != deviceID.String() || fields["conn_id"] != connID {
+			t.Fatalf("%q has incorrect connection identity: %v", message, fields)
+		}
+	}
+	read := logs.FilterMessage("ws read closed").All()[0].ContextMap()
+	if read["error"] == nil || read["pong_received"] != false {
+		t.Fatalf("missing read error or incorrect pong state: %v", read)
+	}
+	if logs.FilterMessage("ws forced close").All()[0].ContextMap()["reason"] != "kick" {
+		t.Fatal("forced close log has no kick reason")
+	}
+	if logs.FilterMessage("ws closed").All()[0].ContextMap()["duration"] == nil {
+		t.Fatal("closing log has no duration")
 	}
 }
