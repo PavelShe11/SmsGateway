@@ -2,7 +2,7 @@
   <div v-if="open" :style="overlayStyle" @click.self="$emit('close')">
     <div :style="modalStyle" data-hk-layer="modal" @click.stop>
       <div v-if="title" style="padding:14px 18px;border-bottom:1px solid var(--border-sub);display:flex;align-items:center;justify-content:space-between;font-size:14px;font-weight:700;color:var(--fg)">
-        <span>{{ title }}</span>
+        <span style="display:flex;align-items:center;gap:8px"><slot name="header-start"/>{{ title }}</span>
         <span style="display:inline-flex;align-items:center;gap:6px">
           <KeyHint id="esc"/>
           <button title="Закрыть (Esc)" @click="$emit('close')" style="border:none;background:transparent;color:var(--fg-muted);cursor:pointer;padding:4px;border-radius:6px;display:inline-flex">

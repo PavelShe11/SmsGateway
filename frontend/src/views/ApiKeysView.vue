@@ -1,5 +1,5 @@
 <template>
-  <div class="az-page" style="flex:1;display:flex;flex-direction:column;background:var(--bg-page);color:var(--fg);min-height:0">
+  <div class="az-page api-keys-page" style="flex:1;display:flex;flex-direction:column;background:var(--bg-page);color:var(--fg);min-height:0">
 
     <div class="az-page-head">
       <div style="font-size:13px;color:var(--fg-muted)">Используйте для отправки SMS через HTTP API.</div>
@@ -11,15 +11,17 @@
 
     <div class="az-table-card">
       <!-- Inline create -->
-      <div v-if="creating" style="padding:10px 16px;border-bottom:1px solid var(--border-sub);background:rgba(255,100,0,0.04);display:flex;align-items:center;gap:8px">
-        <AppIcon name="key" :size="14" color="#FF6400"/>
-        <BaseInput v-model="newName" placeholder="Название ключа" :style="{ flex: 1, maxWidth: '400px' }" @enter="handleCreate"/>
-        <BaseButton variant="primary" :disabled="!newName" @click="handleCreate">Создать</BaseButton>
-        <BaseButton variant="secondary" @click="cancelCreate">Отмена</BaseButton>
+      <div v-if="creating" class="api-key-create" style="padding:10px 16px;border-bottom:1px solid var(--border-sub);background:rgba(255,100,0,0.04);display:flex;align-items:center;gap:8px">
+        <AppIcon class="hide-mobile" name="key" :size="14" color="#FF6400"/>
+        <BaseInput class="api-key-name" v-model="newName" aria-label="Название ключа" placeholder="Название ключа" :style="{ flex: 1, maxWidth: '400px' }" @enter="handleCreate"/>
+        <div class="api-key-create-actions">
+          <BaseButton variant="primary" :disabled="!newName" @click="handleCreate">Создать</BaseButton>
+          <BaseButton variant="secondary" @click="cancelCreate">Отмена</BaseButton>
+        </div>
       </div>
 
       <!-- Table -->
-      <div ref="tableWrap" style="flex:1;min-height:0;overflow-x:auto;overflow-y:hidden;background:var(--bg-editor)">
+      <div ref="tableWrap" class="api-keys-table" style="flex:1;min-height:0;overflow-x:auto;overflow-y:hidden;background:var(--bg-editor)">
         <EmptyState v-if="!store.keys.length"
           text="// ещё нет ключей"
           hint="Нажмите «Создать ключ», чтобы создать первый."/>
@@ -279,3 +281,17 @@ useScreenData({
   load: async () => { await store.fetchKeys(); return !store.error },
 })
 </script>
+
+<style scoped>
+.api-key-create-actions { display: flex; gap: 8px; }
+@media (max-width: 820px) {
+  .api-keys-page { overflow-y: auto; }
+  .az-page-head { flex-direction: column; align-items: stretch; }
+  .az-page-head > :last-child { flex-wrap: wrap; }
+  .az-table-card { flex-shrink: 0; min-height: 320px; }
+  .api-keys-table { min-height: 240px !important; }
+  .api-key-create { flex-direction: column; align-items: stretch !important; flex-shrink: 0; padding: 12px !important; gap: 10px !important; }
+  .api-key-name { width: 100%; max-width: none !important; flex: none !important; }
+  .api-key-create-actions { justify-content: flex-end; flex-direction: row-reverse; }
+}
+</style>

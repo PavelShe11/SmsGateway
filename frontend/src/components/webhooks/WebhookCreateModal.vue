@@ -19,6 +19,9 @@
 
   <!-- Шаг 2: токен + секрет + проверка + события -->
   <JbModal v-else :open="open" title="Создание вебхука" :width="600" @close="$emit('close')">
+    <template #header-start>
+      <BaseButton variant="ghost" icon="arrowLeft" hotkey="ctx.back" aria-label="Назад" title="Назад" @click="back"/>
+    </template>
     <div style="padding:18px;display:flex;flex-direction:column;gap:16px;max-height:70vh;overflow:auto">
       <div style="padding:12px;background:rgba(59,130,246,0.06);border:1px solid rgba(59,130,246,0.2);border-radius:8px;display:flex;gap:10px">
         <AppIcon name="info" :size="14" color="#3B82F6" style="margin-top:2px;flex-shrink:0"/>
@@ -31,9 +34,11 @@
       <WebhookSecretField label="секрет подписи" :value="secret" toast="Секрет скопирован" hint="Храните в конфиге, не публикуйте. Им проверяется подпись каждого запроса."/>
 
       <div :style="statusBoxStyle">
-        <AppIcon :name="statusMeta.icon" :size="14" :color="statusMeta.color" style="flex-shrink:0"/>
-        <div style="flex:1;min-width:0;font-size:12px;line-height:1.5;white-space:pre-line" :style="{ color: check === 'idle' ? 'var(--fg-muted)' : statusMeta.color }">{{ statusMeta.text }}</div>
-        <BaseButton v-if="!verified" variant="secondary" size="sm" icon="refresh" hotkey="ctx.retry" :disabled="check === 'checking' || cooldown > 0" @click="runCheck">
+        <div style="display:flex;align-items:flex-start;gap:10px">
+          <AppIcon :name="statusMeta.icon" :size="14" :color="statusMeta.color" style="flex-shrink:0;margin-top:2px"/>
+          <div style="min-width:0;font-size:12px;line-height:1.5;white-space:pre-line;overflow-wrap:anywhere" :style="{ color: check === 'idle' ? 'var(--fg-muted)' : statusMeta.color }">{{ statusMeta.text }}</div>
+        </div>
+        <BaseButton v-if="!verified" variant="secondary" size="sm" icon="refresh" hotkey="ctx.retry" style="width:100%;justify-content:center" :disabled="check === 'checking' || cooldown > 0" @click="runCheck">
           {{ cooldown > 0 ? `Проверить снова · ${cooldown} с` : 'Проверить снова' }}
         </BaseButton>
       </div>
@@ -56,7 +61,6 @@
       </div>
     </div>
     <div style="padding:12px 16px;border-top:1px solid var(--border-sub);display:flex;gap:8px;align-items:center">
-      <BaseButton variant="ghost" icon="arrowLeft" hotkey="ctx.back" @click="back">Назад</BaseButton>
       <span style="flex:1"/>
       <BaseButton variant="secondary" hotkey="esc" @click="$emit('close')">Отмена</BaseButton>
       <BaseButton variant="primary" icon="webhook" hotkey="ctx.primary" :disabled="!verified || events.size === 0" @click="submit">Создать вебхук</BaseButton>
@@ -197,7 +201,7 @@ const statusBoxStyle = computed(() => ({
   border: `1px solid ${check.value === 'ok' ? 'rgba(62,207,106,0.35)' : check.value === 'failed' ? 'rgba(245,158,11,0.3)' : 'var(--row-hover)'}`,
   borderRadius: '8px',
   display: 'flex',
-  alignItems: 'center',
+  flexDirection: 'column',
   gap: '10px',
 }))
 </script>

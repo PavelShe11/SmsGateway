@@ -28,7 +28,7 @@
         <!-- Content panel (flat) -->
         <div class="az-content-panel" style="flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--bg-page);overflow:hidden;position:relative">
           <!-- Topbar -->
-          <div ref="topbarEl" style="height:48px;flex-shrink:0;background:var(--bg-base);border-bottom:1px solid var(--border-sub);display:flex;align-items:center;padding:0 20px;gap:10px;min-width:0;overflow:hidden">
+          <div ref="topbarEl" class="az-topbar" style="height:48px;flex-shrink:0;background:var(--bg-base);border-bottom:1px solid var(--border-sub);display:flex;align-items:center;padding:0 20px;gap:10px;min-width:0;overflow:hidden">
             <button class="az-menu-btn" @click="drawerOpen = !drawerOpen"
               style="display:none;width:32px;height:32px;border:none;background:transparent;border-radius:8px;align-items:center;justify-content:center;color:var(--fg);flex-shrink:0;cursor:pointer"
               @mouseenter="e => e.currentTarget.style.background = 'var(--row-hover)'"
@@ -38,11 +38,11 @@
             <!-- device-detail breadcrumb: [←] / Title ... [shortId] [●online] [actions] -->
             <template v-if="topbar.shortId">
               <HkButton hk="ctx.back" class="az-back-crumb" title="Назад к списку устройств" aria-label="Назад: устройства" @click="router.push('/devices')">
-                <AppIcon name="chevronLeft" :size="15" color="currentColor"/>устройства<KeyHint id="ctx.back" class="az-rk" style="margin-left:6px"/>
+                <AppIcon name="chevronLeft" :size="15" color="currentColor"/><span class="az-back-label">устройства<KeyHint id="ctx.back" class="az-rk" style="margin-left:6px"/></span>
               </HkButton>
               <span class="az-crumb-sep" style="color:var(--fg-disabled);font-size:17px;font-weight:300;flex-shrink:0">/</span>
               <div id="az-topbar-title" style="flex:1 1 60px;min-width:0;overflow:hidden"/>
-              <span style="font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:600;color:var(--fg-muted);flex-shrink:0;white-space:nowrap">{{ topbar.shortId }}</span>
+              <span class="az-device-short-id" style="font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:600;color:var(--fg-muted);flex-shrink:0;white-space:nowrap">{{ topbar.shortId }}</span>
               <span v-if="topbar.isOnline !== null" style="display:inline-flex;align-items:center;gap:5px;flex-shrink:0">
                 <span :style="{ width:'7px', height:'7px', borderRadius:'50%', flexShrink:0, background: topbar.isOnline ? 'var(--sem-success)' : 'var(--fg-muted)' }"/>
                 <span v-if="topbarW >= 580" :style="{ fontFamily:'\'JetBrains Mono\',monospace', fontSize:'12px', fontWeight:600, color: topbar.isOnline ? 'var(--sem-success)' : 'var(--fg-muted)', whiteSpace:'nowrap' }">{{ topbar.isOnline ? 'online' : 'offline' }}</span>

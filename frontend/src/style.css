@@ -231,3 +231,19 @@ table { border-collapse: collapse; width: 100%; position: relative; } /* отн�
 .az-gpending .az-nav-kh { color: var(--fg-muted) !important; }
 .az-gpending .az-kh-then { color: var(--accent); font-weight: 700; }
 @media (max-width: 820px), (hover: none) { .az-kh { display: none !important; } }
+
+/* Match the panel width after sidebar resizing and application zoom. */
+.az-content-panel { container: app-panel / inline-size; }
+.device-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 820px) {
+  .device-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container app-panel (max-width: 580px) {
+  .az-topbar { padding-inline: 12px !important; gap: 8px !important; }
+  .az-back-label, .az-crumb-sep, .device-refresh-label,
+  .device-refresh .az-kh { display: none !important; }
+  .az-back-crumb { padding-inline: 8px; }
+}
+@container app-panel (max-width: 400px) {
+  .az-device-short-id { display: none; }
+}

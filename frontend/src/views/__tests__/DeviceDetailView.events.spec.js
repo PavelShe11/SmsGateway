@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { shallowMount } from '@vue/test-utils'
+import { shallowMount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 
 const handlers = {}
@@ -47,5 +47,30 @@ describe('DeviceDetailView — push-обновления', () => {
     await new Promise(r => setTimeout(r))
 
     expect(getDevice).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('DeviceDetailView — прямое открытие', () => {
+  it('монтирует заголовок и действия вместе с оболочкой и завершает загрузку', async () => {
+    setActivePinia(createPinia())
+    const host = document.createElement('div')
+    document.body.append(host)
+    let wrapper
+    try {
+      wrapper = shallowMount({
+        components: { DeviceDetailView },
+        template: '<div><div id="az-topbar-title"/><div id="az-topbar-extra"/><DeviceDetailView/></div>',
+      }, {
+        attachTo: host,
+        global: { stubs: { DeviceDetailView: false, teleport: false } },
+      })
+      await flushPromises()
+      expect(document.querySelector('#az-topbar-extra [aria-label="Обновить"]')).not.toBeNull()
+      expect(wrapper.text()).not.toContain('// загрузка...')
+      expect(document.querySelector('#az-topbar-title span')).not.toBeNull()
+    } finally {
+      wrapper?.unmount()
+      host.remove()
+    }
   })
 })

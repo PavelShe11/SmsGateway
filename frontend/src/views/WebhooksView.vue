@@ -1,10 +1,10 @@
 <template>
-  <div class="az-page" style="flex:1;display:flex;flex-direction:column;background:var(--bg-page);color:var(--fg);min-height:0">
+  <div class="az-page" style="flex:1;display:flex;flex-direction:column;background:var(--bg-page);color:var(--fg);min-height:0;overflow-y:auto">
 
-    <div class="az-page-head">
+    <div class="az-page-head webhooks-head">
       <div style="font-size:13px;color:var(--fg-muted)">События в реальном времени на ваш сервер при изменениях SMS и устройств.</div>
-      <div style="display:flex;align-items:center;gap:10px;flex-shrink:0">
-        <span v-if="atLimit" style="font-size:12px;color:var(--fg-muted);display:inline-flex;align-items:center;gap:5px">
+      <div class="webhooks-actions" style="display:flex;align-items:center;gap:10px;flex-shrink:0">
+        <span v-if="atLimit" class="webhooks-limit" style="font-size:12px;color:var(--fg-muted);display:inline-flex;align-items:center;gap:5px">
           <AppIcon name="info" :size="12" color="currentColor"/>Достигнут лимит {{ WEBHOOK_LIMIT }} вебхуков — удалите ненужный
         </span>
         <BaseButton variant="secondary" icon="refresh" hotkey="webhooks.refresh" @click="refresh">Обновить</BaseButton>
@@ -12,7 +12,7 @@
       </div>
     </div>
 
-    <div style="flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:12px">
+    <div style="flex-shrink:0;display:flex;flex-direction:column;gap:12px">
       <WebhookHowItWorks/>
 
       <div style="background:var(--bg-card);border:1px solid var(--border-sub);border-radius:10px;overflow:hidden;flex-shrink:0">
@@ -182,3 +182,12 @@ useScreenData({
   load: async () => { await store.fetchHooks(); return !store.error },
 })
 </script>
+
+<style scoped>
+@media (max-width: 820px) {
+  .webhooks-head { flex-direction: column; align-items: stretch; }
+  .webhooks-actions { flex-wrap: wrap; }
+  .webhooks-limit { flex-basis: 100%; }
+  .webhooks-limit svg { flex-shrink: 0; }
+}
+</style>

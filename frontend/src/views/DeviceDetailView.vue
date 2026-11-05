@@ -1,7 +1,7 @@
 <template>
   <div style="flex:1;display:flex;flex-direction:column;background:var(--bg-page);color:var(--fg);min-height:0">
 
-    <Teleport to="#az-topbar-title">
+    <Teleport defer to="#az-topbar-title">
       <input v-if="nameEditing" ref="nameInputEl" v-model="nameDraft" maxlength="255"
         style="width:100%;height:28px;box-sizing:border-box;background:var(--bg-input);border:1px solid #FF6400;border-radius:6px;padding:0 8px;font-size:16px;font-weight:800;color:var(--fg);letter-spacing:-0.02em;outline:none;font-family:inherit"
         @blur="commitName" @keyup.enter="$event.target.blur()" @keyup.esc="cancelNameEdit"
@@ -13,18 +13,18 @@
       >{{ displayName }}</span>
     </Teleport>
 
-    <Teleport to="#az-topbar-extra">
-      <BaseButton variant="secondary" icon="refresh" hotkey="device.refresh" @click="refresh">Обновить</BaseButton>
+    <Teleport defer to="#az-topbar-extra">
+      <BaseButton class="device-refresh" variant="secondary" icon="refresh" hotkey="device.refresh" aria-label="Обновить" @click="refresh"><span class="device-refresh-label">Обновить</span></BaseButton>
     </Teleport>
 
-    <div v-if="!d" style="flex:1;padding:24px;font-family:'JetBrains Mono',monospace;color:var(--fg-muted)">
+    <div v-if="!d" class="az-page" style="flex:1;font-family:'JetBrains Mono',monospace;color:var(--fg-muted)">
       // загрузка...
     </div>
 
-    <div v-else style="flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:20px;display:flex;flex-direction:column;gap:16px">
+    <div v-else class="az-page" style="flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column">
 
       <!-- KPI strip -->
-      <div class="az-grid-3">
+      <div class="device-kpis">
         <KpiTile
           label="Батарея"
           :value="d.is_online ? `${d.battery}%` : '—'"
@@ -38,6 +38,7 @@
           icon="layers"
         />
         <KpiTile
+          class="hide-mobile"
           label="SIM карты"
           :value="String((d.sim_list || []).length || '—')"
           :sub="simSummary"
