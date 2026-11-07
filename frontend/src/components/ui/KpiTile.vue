@@ -2,9 +2,9 @@
   <div class="kpi-tile" :aria-busy="loading || null">
     <div class="kpi-label" style="display:flex;align-items:center;gap:6px;font-size:11px;font-weight:600;color:var(--fg-muted);text-transform:uppercase;letter-spacing:0.05em">
       <AppIcon v-if="icon" :name="icon" :size="12" color="currentColor" :stroke="1.6"/>
-      {{ label }}
+      <span>{{ label }}</span>
     </div>
-    <div class="kpi-value" style="font-family:'JetBrains Mono',monospace;font-size:22px;font-weight:700;color:var(--fg);line-height:1;letter-spacing:-0.02em;font-feature-settings:'tnum';min-height:22px;overflow-wrap:anywhere">
+    <div class="kpi-value" style="font-family:'JetBrains Mono',monospace;font-size:22px;font-weight:700;color:var(--fg);line-height:1;letter-spacing:-0.02em;font-feature-settings:'tnum';min-height:22px">
       <span v-if="loading" class="az-skel" style="width:56px;height:20px"/>
       <slot v-else name="value">{{ value }}</slot>
     </div>
@@ -37,6 +37,16 @@ defineProps({
 </script>
 
 <style scoped>
+.kpi-label,
+.kpi-label > span,
+.kpi-value,
+.kpi-detail > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kpi-label > svg { flex-shrink: 0; }
 .kpi-tile {
   position: relative;
   display: flex;

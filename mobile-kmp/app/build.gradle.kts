@@ -5,6 +5,17 @@ plugins {
     alias(libs.plugins.metro)
 }
 
+val releaseBuild = providers.gradleProperty("releaseBuild").orNull == "true"
+val releaseVersionName = providers.gradleProperty("versionName").orNull
+val releaseVersionCode = providers.gradleProperty("versionCode").orNull?.toInt()
+fun signingEnv(name: String): String = providers.environmentVariable(name).orNull
+    ?.takeIf { it.isNotBlank() } ?: error("Missing $name for release signing")
+
+if (releaseBuild) {
+    require(releaseVersionName?.matches(Regex("[1-9][0-9]*\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)")) == true)
+    require(releaseVersionCode != null && releaseVersionCode in 1..2100000000)
+}
+
 android {
     namespace = "io.github.pavelshe11.smsagent"
     compileSdk {
@@ -15,14 +26,29 @@ android {
         applicationId = "io.github.pavelshe11.smsagent"
         minSdk = 23
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = releaseVersionCode ?: 1
+        versionName = releaseVersionName ?: "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (releaseBuild) {
+            create("release") {
+                storeFile = file(signingEnv("KEYSTORE_PATH"))
+                require(storeFile!!.isFile) { "Release keystore does not exist" }
+                storePassword = signingEnv("KEYSTORE_PASSWORD")
+                keyAlias = signingEnv("KEY_ALIAS")
+                keyPassword = signingEnv("KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (releaseBuild) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

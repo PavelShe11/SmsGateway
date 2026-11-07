@@ -24,3 +24,8 @@ certs/
 # Load testing
 perf/snapshot/
 perf/results/*/
+
+.release/
+dist-release/
+*.jks
+*.keystore

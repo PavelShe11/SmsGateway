@@ -1,0 +1,73 @@
+name: Checks
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+  workflow_call:
+    inputs:
+      component:
+        type: string
+        default: all
+permissions:
+  contents: read
+jobs:
+  manifest:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          python3 scripts/release.py check
+          python3 scripts/release.py table > /tmp/compatibility.md
+          diff -u docs/compatibility.md /tmp/compatibility.md
+  android:
+    if: inputs.component == '' || inputs.component == 'all' || inputs.component == 'android'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - working-directory: mobile-kmp
+        run: >-
+          ./gradlew --no-daemon :app:testDebugUnitTest
+          :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease
+  backend:
+    if: inputs.component == '' || inputs.component == 'all' || inputs.component == 'backend'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - run: bash scripts/ci-backend.sh
+  frontend:
+    if: inputs.component == '' || inputs.component == 'all' || inputs.component == 'frontend'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '25.9.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - working-directory: frontend
+        run: |
+          npm ci
+          npm test
+          npm run build
+      - run: docker build --target final -t ci-frontend ./frontend

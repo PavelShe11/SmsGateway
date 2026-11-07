@@ -1,0 +1,21 @@
+name: Publish GitHub release
+on:
+  workflow_call:
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-payload
+          path: dist-release
+      - name: Complete release without replacing assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/publish-release.py finish
