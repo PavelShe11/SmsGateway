@@ -1,9 +1,9 @@
 name: Checks
 on:
   pull_request:
-    branches: [master]
+    branches: [dev, master]
   push:
-    branches: [master]
+    branches: [dev, master]
   workflow_call:
     inputs:
       component:
