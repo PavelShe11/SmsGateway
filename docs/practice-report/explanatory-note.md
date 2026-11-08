@@ -51,89 +51,89 @@
 
 # **Содержание**
 
-[Реферат [3](#реферат)](#реферат)
+[Реферат](#реферат)
 
-[Введение [4](#введение)](#введение)
+[Введение](#введение)
 
-[1 Информация о месте прохождения практики [5](#информация-о-месте-прохождения-практики)](#информация-о-месте-прохождения-практики)
+[1 Информация о месте прохождения практики](#информация-о-месте-прохождения-практики)
 
-[2 Информация о должности, перечень должностных обязанностей [6](#информация-о-должности-перечень-должностных-обязанностей)](#информация-о-должности-перечень-должностных-обязанностей)
+[2 Информация о должности, перечень должностных обязанностей](#информация-о-должности-перечень-должностных-обязанностей)
 
-[3 Описание профессиональной деятельности организации [7](#описание-профессиональной-деятельности-организации)](#описание-профессиональной-деятельности-организации)
+[3 Описание профессиональной деятельности организации](#описание-профессиональной-деятельности-организации)
 
-[4 Обоснование необходимости в достижении поставленной цели [9](#обоснование-необходимости-в-достижении-поставленной-цели)](#обоснование-необходимости-в-достижении-поставленной-цели)
+[4 Обоснование необходимости в достижении поставленной цели](#обоснование-необходимости-в-достижении-поставленной-цели)
 
-[4.1 Предметная область и актуальность [9](#предметная-область-и-актуальность)](#предметная-область-и-актуальность)
+[4.1 Предметная область и актуальность](#предметная-область-и-актуальность)
 
-[4.2 Анализ существующих решений [9](#анализ-существующих-решений)](#анализ-существующих-решений)
+[4.2 Анализ существующих решений](#анализ-существующих-решений)
 
-[4.3 Предлагаемое решение [10](#предлагаемое-решение)](#предлагаемое-решение)
+[4.3 Предлагаемое решение](#предлагаемое-решение)
 
-[5 Общие требования к функциональному поведению системы [11](#общие-требования-к-функциональному-поведению-системы)](#общие-требования-к-функциональному-поведению-системы)
+[5 Общие требования к функциональному поведению системы](#общие-требования-к-функциональному-поведению-системы)
 
-[5.1 Участники системы [11](#участники-системы)](#участники-системы)
+[5.1 Участники системы](#участники-системы)
 
-[5.2 Жизненный цикл SMS-сообщения [11](#жизненный-цикл-sms-сообщения)](#жизненный-цикл-sms-сообщения)
+[5.2 Жизненный цикл SMS-сообщения](#жизненный-цикл-sms-сообщения)
 
-[5.3 Механизм очереди и гарантии доставки задач [12](#механизм-очереди-и-гарантии-доставки-задач)](#механизм-очереди-и-гарантии-доставки-задач)
+[5.3 Механизм очереди и гарантии доставки задач](#механизм-очереди-и-гарантии-доставки-задач)
 
-[5.4 Беспарольная аутентификация [12](#беспарольная-аутентификация)](#беспарольная-аутентификация)
+[5.4 Беспарольная аутентификация](#беспарольная-аутентификация)
 
-[6 Концептуальное проектирование информационной системы [14](#концептуальное-проектирование-информационной-системы)](#концептуальное-проектирование-информационной-системы)
+[6 Концептуальное проектирование информационной системы](#концептуальное-проектирование-информационной-системы)
 
-[6.1 Архитектура бэкенда [14](#архитектура-бэкенда)](#архитектура-бэкенда)
+[6.1 Архитектура бэкенда](#архитектура-бэкенда)
 
-[6.2 Схема базы данных [14](#схема-базы-данных)](#схема-базы-данных)
+[6.2 Схема базы данных](#схема-базы-данных)
 
-[6.4 Индексы [18](#индексы)](#индексы)
+[6.4 Индексы](#индексы)
 
-[7 Описание функциональных требований [20](#описание-функциональных-требований)](#описание-функциональных-требований)
+[7 Описание функциональных требований](#описание-функциональных-требований)
 
-[7.1 Сценарий 1: Вход в систему [20](#сценарий-1-вход-в-систему)](#сценарий-1-вход-в-систему)
+[7.1 Сценарий 1: Вход в систему](#сценарий-1-вход-в-систему)
 
-[7.2 Сценарий 2: Привязка Android-устройства [22](#сценарий-2-привязка-android-устройства)](#сценарий-2-привязка-android-устройства)
+[7.2 Сценарий 2: Привязка Android-устройства](#сценарий-2-привязка-android-устройства)
 
-[7.3 Сценарий 3: Отправка SMS через веб-панель [24](#сценарий-3-отправка-sms-через-веб-панель)](#сценарий-3-отправка-sms-через-веб-панель)
+[7.3 Сценарий 3: Отправка SMS через веб-панель](#сценарий-3-отправка-sms-через-веб-панель)
 
-[7.4 Сценарий 4: Получение входящих SMS [27](#сценарий-4-получение-входящих-sms)](#сценарий-4-получение-входящих-sms)
+[7.4 Сценарий 4: Получение входящих SMS](#сценарий-4-получение-входящих-sms)
 
-[7.5 Сценарий 5: Использование REST API с API-ключом [27](#сценарий-5-использование-rest-api-с-api-ключом)](#сценарий-5-использование-rest-api-с-api-ключом)
+[7.5 Сценарий 5: Использование REST API с API-ключом](#сценарий-5-использование-rest-api-с-api-ключом)
 
-[8 Описание пользовательского интерфейса веб-панели [30](#описание-пользовательского-интерфейса-веб-панели)](#описание-пользовательского-интерфейса-веб-панели)
+[8 Описание пользовательского интерфейса веб-панели](#описание-пользовательского-интерфейса-веб-панели)
 
-[8.1 Общая структура интерфейса [30](#общая-структура-интерфейса)](#общая-структура-интерфейса)
+[8.1 Общая структура интерфейса](#общая-структура-интерфейса)
 
-[8.2 Раздел «Панель управления» [30](#раздел-панель-управления)](#раздел-панель-управления)
+[8.2 Раздел «Панель управления»](#раздел-панель-управления)
 
-[8.3 Раздел SMS [31](#раздел-sms)](#раздел-sms)
+[8.3 Раздел SMS](#раздел-sms)
 
-[8.4 Раздел «Устройства» [33](#раздел-устройства)](#раздел-устройства)
+[8.4 Раздел «Устройства»](#раздел-устройства)
 
-[8.5 Раздел «API-ключи» [35](#раздел-api-ключи)](#раздел-api-ключи)
+[8.5 Раздел «API-ключи»](#раздел-api-ключи)
 
-[9 Архитектура Android-агента [36](#архитектура-android-агента-1)](#архитектура-android-агента-1)
+[9 Архитектура Android-агента](#архитектура-android-агента-1)
 
-[9.1 Общая структура приложения [36](#общая-структура-приложения)](#общая-структура-приложения)
+[9.1 Общая структура приложения](#общая-структура-приложения)
 
-[9.2 Foreground Service — непрерывное соединение [36](#foreground-service-непрерывное-соединение)](#foreground-service-непрерывное-соединение)
+[9.2 Foreground Service — непрерывное соединение](#foreground-service-непрерывное-соединение)
 
-[9.3 GatewayStore — управление состоянием и соединением [37](#gatewaystore-управление-состоянием-и-соединением)](#gatewaystore-управление-состоянием-и-соединением)
+[9.3 GatewayStore — управление состоянием и соединением](#gatewaystore-управление-состоянием-и-соединением)
 
-[9.4 GatewayWsClient — WebSocket-клиент [38](#gatewaywsclient-websocket-клиент-1)](#gatewaywsclient-websocket-клиент-1)
+[9.4 GatewayWsClient — WebSocket-клиент](#gatewaywsclient-websocket-клиент-1)
 
-[9.5 Полный WebSocket-протокол [39](#полный-websocket-протокол)](#полный-websocket-протокол)
+[9.5 Полный WebSocket-протокол](#полный-websocket-протокол)
 
-[9.6 SmsSender — физическая отправка SMS [40](#smssender-физическая-отправка-sms)](#smssender-физическая-отправка-sms)
+[9.6 SmsSender — физическая отправка SMS](#smssender-физическая-отправка-sms)
 
-[9.7 IncomingSmsReceiver — перехват входящих SMS [41](#incomingsmsreceiver-перехват-входящих-sms)](#incomingsmsreceiver-перехват-входящих-sms)
+[9.7 IncomingSmsReceiver — перехват входящих SMS](#incomingsmsreceiver-перехват-входящих-sms)
 
-[9.8 SmsQueue — буферизация при отсутствии связи [42](#smsqueue-буферизация-при-отсутствии-связи)](#smsqueue-буферизация-при-отсутствии-связи)
+[9.8 SmsQueue — буферизация при отсутствии связи](#smsqueue-буферизация-при-отсутствии-связи)
 
-[9.9 UI приложения-агента [42](#ui-приложения-агента)](#ui-приложения-агента)
+[9.9 UI приложения-агента](#ui-приложения-агента)
 
-[Заключение [46](#заключение)](#заключение)
+[Заключение](#заключение)
 
-[Список использованной литературы [47](#список-использованной-литературы)](#список-использованной-литературы)
+[Список использованной литературы](#список-использованной-литературы)
 
 **\**
 
@@ -159,9 +159,6 @@
 
 Основные характеристики — клиент-серверная архитектура, постоянное двустороннее соединение по WebSocket, очередь задач с подтверждением доставки, REST API для интеграции, поддержка нескольких подключённых Android-устройств одновременно.
 
-\
--
-
 <a id="введение"></a>
 
 ## **Введение**
@@ -174,9 +171,6 @@
 
 График практики охватил период с 2 по 27 марта 2025 года. На начальном этапе (2–5 марта) была проведена аналитическая работа: изучены аналоги, сформулированы требования, составлено техническое задание и спроектирована схема базы данных. С 6 по 19 марта выполнялась разработка серверной части. С 20 по 25 марта — разработка веб-панели. Последние два дня (26–27 марта) были посвящены разработке мобильного приложения-агента и итоговому тестированию системы.
 
-\
--
-
 <a id="информация-о-месте-прохождения-практики"></a>
 
 ## 1 Информация о месте прохождения практики
@@ -188,9 +182,6 @@
 ОГРН: 1247700298592.
 
 Формат работы: удалённо.
-
-\
--
 
 <a id="информация-о-должности-перечень-должностных-обязанностей"></a>
 
@@ -209,9 +200,6 @@
 4.  Разработка мобильного приложения-агента (Mobile) — разработка Android-приложения на Kotlin с использованием Jetpack Compose и архитектуры MVI; реализация WebSocket-клиента, Foreground Service для работы в фоне, интеграции с Android SMS API (SmsManager, BroadcastReceiver, SubscriptionManager, PendingIntent \[13-17\]).
 
 5.  Тестирование и интеграция — проверка взаимодействия всех компонентов системы, отладка end-to-end сценариев отправки и получения SMS.
-
-\
--
 
 <a id="описание-профессиональной-деятельности-организации"></a>
 
@@ -232,9 +220,6 @@
 - Менеджмент — включает директорат, бухгалтерию и отдел кадров; отвечает за административное и финансовое управление компанией.
 - Маркетинг — занимается продвижением продуктов и услуг компании.
 - Реализация проектов — основное производственное направление, включающее управление проектами, UX/UI-дизайн, аналитику и SEO-оптимизацию.
-
-\
--
 
 <a id="обоснование-необходимости-в-достижении-поставленной-цели"></a>
 
@@ -289,9 +274,6 @@ SMS (Short Message Service) остаётся одним из наиболее н
 
 Проект представляет значительный исследовательский и практический интерес как дипломная работа, поскольку охватывает широкий спектр инженерных дисциплин: проектирование распределённой системы, разработку WebSocket-протокола реального времени, работу с низкоуровневыми Android API, проектирование реляционных баз данных, разработку REST API и пользовательских интерфейсов.
 
-\
--
-
 <a id="общие-требования-к-функциональному-поведению-системы"></a>
 
 ## 5 Общие требования к функциональному поведению системы
@@ -314,7 +296,20 @@ Android-агент — смартфон с установленным прило
 
 Каждое исходящее SMS проходит через строго определённую цепочку статусов. Понимание этой цепочки принципиально важно для понимания всей системы:
 
-![Диаграмма состояний SMS-сообщения](explanatory-note-assets/media/image2.png)
+```mermaid
+stateDiagram-v2
+    [*] --> pending: POST /sms/send\n(пользователь / REST API)
+    pending --> processing: устройство подтвердило приём задачи\nPOST /sms/statuses\nstatus=processing
+    pending --> canceled: пользователь отменяет\nPATCH /sms/{id}\nstatus=canceled\n[только пока handed_at пуст]
+    processing --> sent: устройство передало оператору\nPOST /sms/statuses\nstatus=sent
+    processing --> send_error: SmsManager вернул ошибку\nPOST /sms/statuses\nstatus=send_error
+    sent --> delivered: callback от оператора\nPOST /sms/statuses\nstatus=delivered
+    sent --> delivery_error: callback от оператора\nPOST /sms/statuses\nstatus=delivery_error
+    canceled --> [*]
+    delivered --> [*]
+    delivery_error --> [*]
+    send_error --> [*]
+```
 
 2.  Диаграмма состояний SMS-сообщения
 
@@ -349,9 +344,6 @@ Android-агент — смартфон с установленным прило
 
 OTP-код действителен 2 минуты, хранится в базе данных в виде bcrypt-хеша (не в открытом виде), и удаляется после использования или истечения срока. Устаревшие коды автоматически очищаются фоновым заданием pg_cron \[5\].
 
-\
--
-
 <a id="концептуальное-проектирование-информационной-системы"></a>
 
 ## 6 Концептуальное проектирование информационной системы
@@ -362,7 +354,14 @@ OTP-код действителен 2 минуты, хранится в базе
 
 Серверная часть построена по принципу чистой архитектуры (Clean Architecture), при которой бизнес-логика полностью изолирована от инфраструктуры. Зависимости всегда направлены внутрь — к ядру системы.
 
-<img src="explanatory-note-assets/media/image3.png" style="width:4.54589in;height:3.19747in" />
+```mermaid
+flowchart TB
+    inbound["Inbound<br/>(HTTP handlers, WebSocket router)"]
+    service["Service layer<br/>AuthService / SmsService / DeviceService<br/>ApiKeyService / StatsService<br/>(бизнес-логика, не знает об HTTP/WS)"]
+    outbound["Outbound<br/>(Postgres/sqlc репозитории,<br/>Email-отправитель, WS-хаб)"]
+    inbound -->|вызывает методы| service
+    service -->|вызывает методы| outbound
+```
 
 3.  Архитектура серверной части
 
@@ -484,7 +483,193 @@ OTP-код действителен 2 минуты, хранится в базе
 
 ### 6.3 ER-диаграмма
 
-<img src="explanatory-note-assets/media/image4.png" style="width:6.49236in;height:3.88889in" />
+```mermaid
+erDiagram
+    instances {
+        text id PK
+        timestamptz last_seen_at
+    }
+    users {
+        uuid id PK
+        varchar email UK
+        timestamp created_at
+    }
+    otp_sessions {
+        uuid id PK
+        uuid user_id FK
+        varchar code_hash
+        timestamp expires_at
+        timestamp created_at
+    }
+    sessions {
+        uuid id PK
+        uuid user_id FK
+        varchar token_hash UK
+        timestamp expires_at
+        timestamp created_at
+    }
+    devices {
+        uuid id PK
+        uuid user_id FK
+        varchar short_id
+        varchar android_id
+        integer battery
+        boolean is_charging
+        boolean is_online
+        uuid online_conn_id
+        text online_instance_id
+        varchar agent_version
+        varchar android_version
+        timestamp last_online_at
+        timestamp created_at
+    }
+    user_device_defaults {
+        uuid user_id PK, FK
+        boolean is_active
+        integer queue_capacity
+        integer balancer_weight
+    }
+    api_keys {
+        uuid id PK
+        uuid user_id FK
+        varchar name
+        varchar key_hash
+        boolean is_active
+        timestamp created_at
+    }
+    dispatch_tasks {
+        uuid id PK
+        uuid user_id FK
+        text status
+        integer attempts
+        timestamptz next_attempt_at
+        timestamptz lease_until
+        text last_error
+        timestamptz created_at
+        timestamptz failed_at
+        text traceparent
+    }
+    webhooks {
+        uuid id PK
+        uuid user_id FK
+        text url
+        text_array events
+        boolean is_active
+        integer last_status_code
+        timestamptz last_attempt_at
+        timestamptz created_at
+    }
+    device_binding_sessions {
+        uuid id PK
+        uuid user_id FK
+        timestamp expires_at
+        uuid bound_device_id FK
+        timestamp created_at
+    }
+    sims {
+        uuid id PK
+        uuid device_id FK
+        integer slot
+        text operator
+    }
+    balancer_smooth_weight {
+        uuid device_id PK, FK
+        integer current_weight
+        timestamptz updated_at
+    }
+    device_sessions {
+        uuid id PK
+        uuid device_id FK
+        uuid user_id FK
+        varchar token_hash UK
+        timestamp created_at
+    }
+    balancer_round_robin {
+        uuid user_id PK, FK
+        uuid last_device_id FK
+        timestamptz updated_at
+    }
+    balancer_native_weight {
+        uuid user_id PK, FK
+        uuid last_device_id FK
+        integer current_count
+        timestamptz updated_at
+    }
+    sms_statuses {
+        varchar name PK
+    }
+    webhook_deliveries {
+        uuid id PK
+        uuid webhook_id FK
+        text event
+        jsonb payload
+        text entity_type
+        uuid entity_id
+        timestamptz create_at
+        uuid lease_token
+        integer attempts
+        timestamptz next_attempt_at
+        timestamptz delivered_at
+        timestamptz failed_at
+        integer last_status_code
+    }
+    device_settings {
+        uuid device_id PK, FK
+        uuid user_id PK, FK
+        varchar name
+        boolean is_active
+        uuid default_sim_id FK
+        integer queue_capacity
+        integer balancer_weight
+        timestamp created_at
+    }
+    sms {
+        uuid id PK
+        uuid user_id FK
+        text message
+        varchar correspondent_phone_number
+        enum direction
+        varchar status FK
+        uuid requested_device_id FK
+        uuid assigned_device_id FK
+        uuid device_took_id FK
+        uuid requested_sim_id FK
+        uuid sim_took_id FK
+        timestamp created_at
+        timestamp updated_at
+        timestamptz status_at
+        timestamptz processing_at
+        timestamptz sent_at
+    }
+    users ||--o{ otp_sessions : " "
+    users ||--o{ sessions : " "
+    users ||--o{ device_binding_sessions : " "
+    users ||--o{ device_sessions : " "
+    users ||--o{ device_settings : " "
+    users ||--o{ sms : " "
+    users ||--o{ api_keys : " "
+    users ||--o{ dispatch_tasks : " "
+    users ||--o{ webhooks : " "
+    users |o--o{ devices : " "
+    users ||--o| user_device_defaults : " "
+    users ||--|| balancer_round_robin : " "
+    users ||--|| balancer_native_weight : " "
+    devices |o--o{ device_binding_sessions : "bound_device_id"
+    devices ||--o{ device_sessions : " "
+    devices ||--o{ device_settings : " "
+    devices ||--o{ sims : " "
+    devices ||--o| balancer_smooth_weight : " "
+    devices |o--o{ balancer_round_robin : "last_device_id"
+    devices |o--o{ balancer_native_weight : "last_device_id"
+    sims |o--o{ device_settings : "default_sim_id"
+    devices |o--o{ sms : "requested_device_id"
+    devices |o--o{ sms : "assigned_device_id"
+    devices |o--o{ sms : "device_took_id"
+    sims |o--o{ sms : "requested_sim_id"
+    sims |o--o{ sms : "sim_took_id"
+    sms_statuses ||--o{ sms : "status"
+    webhooks ||--o{ webhook_deliveries : " "
+```
 
 4.  ER-диаграмма базы данных
 
@@ -508,9 +693,6 @@ OTP-код действителен 2 минуты, хранится в базе
 | `sms` | `(``user_id``, ``created_at``)` | Список SMS с сортировкой |
 | `sms` | `(``status``, ``device_id``)` | Выборка pending SMS для очереди |
 | `api_keys` | `key_hash` | Аутентификация по API-ключу |
-
-\
--
 
 <a id="описание-функциональных-требований"></a>
 
@@ -570,7 +752,21 @@ Content-Type: application/json
 
 Диаграмма потока аутентификации:
 
-<img src="explanatory-note-assets/media/image7.png" style="width:4.00065in;height:3.47337in" />
+```mermaid
+sequenceDiagram
+    participant B as Браузер
+    participant S as Сервер
+    participant E as Email (SMTP)
+    B->>S: POST /auth/send-code
+    Note right of S: Создать OTP-хеш<br/>Сохранить в БД
+    S->>E: Отправить код
+    Note over B,E: доставка
+    S->>B: 200 OK
+    Note over B: пользователь вводит код из email
+    B->>S: POST /auth/verify-code
+    Note right of S: Проверить хеш OTP<br/>Создать сессию<br/>Удалить OTP
+    S->>B: 200 OK + Set-Cookie (session=...)
+```
 
 7.  Сценарий привязки Android-устройства
 
@@ -625,7 +821,23 @@ HTTP/1.1 200 OK
 
 Диаграмма привязки устройства:
 
-<img src="explanatory-note-assets/media/image8.png" style="width:4.19137in;height:5.07515in" />
+```mermaid
+sequenceDiagram
+    participant W as Веб-панель
+    participant S as Сервер
+    participant A as Android-агент
+    W->>S: POST /devices/connect-link
+    Note right of S: Создать binding session (10 мин)
+    S->>W: {id, url}
+    Note over W: показ QR / ссылки
+    Note over W,A: пользователь сканирует QR
+    A->>S: GET /connect/{id}<br/>Accept: app/json
+    Note right of S: Создать Device<br/>Сгенерировать device_token<br/>Инвалидировать binding_session
+    S->>A: {device_token, api_url}
+    Note right of A: Сохранить token локально
+    A->>S: WS: /ws?token=...
+    Note over S,A: WS-подключение (heartbeat каждые 30 сек)
+```
 
 8.  Форма отправки SMS в веб-панели
 
@@ -685,7 +897,23 @@ Cookie: session=...
 
 Диаграмма отправки SMS:
 
-<img src="explanatory-note-assets/media/image9.png" style="width:6.45647in;height:7.59197in" />
+```mermaid
+sequenceDiagram
+    participant W as Веб-панель
+    participant S as Сервер
+    participant D as Устройство
+    participant O as Оператор
+    W->>S: POST /sms/send
+    Note right of S: Запись в БД<br/>status=pending
+    S->>W: {sms_id, ...}
+    S->>D: WS: task:send_sms
+    D->>S: PATCH /sms/:id<br/>status=processing
+    D->>O: SmsManager<br/>sendTextMessage
+    O->>D: PendingIntent<br/>ACTION_SENT
+    D->>S: PATCH /sms/:id<br/>status=sent
+    O->>D: PendingIntent<br/>ACTION_DELIVERED
+    D->>S: PATCH /sms/:id<br/>status=delivered
+```
 
 9.  Сценарий получения входящих SMS**\**
 
@@ -757,13 +985,13 @@ Content-Type: application/json
 
 Middleware `ApiKeyAuth` на каждый запрос:
 
-1\. Извлекает ключ из заголовка `X-``Api``-Key`.
+1. Извлекает ключ из заголовка `X-``Api``-Key`.
 
-2\. Находит активные ключи пользователя в БД.
+2. Находит активные ключи пользователя в БД.
 
-3\. Проверяет bcrypt-совпадение.
+3. Проверяет bcrypt-совпадение.
 
-4\. При совпадении устанавливает пользователя в контекст запроса и обновляет `last_used_at`.
+4. При совпадении устанавливает пользователя в контекст запроса и обновляет `last_used_at`.
 
 Параллельно работает middleware `SessionAuth` для браузерных запросов (cookie). Оба middleware поддерживаются на всех защищённых эндпоинтах.
 
@@ -905,7 +1133,15 @@ Middleware `ApiKeyAuth` на каждый запрос:
 
 Android-приложение написано на Kotlin с использованием Jetpack Compose (декларативный UI). Архитектура Presentation Layer — MVI (Model-View-Intent) через библиотеку MVIKotlin \[10\]. Навигация между экранами реализована через Decompose \[11\]. Dependency Injection — через Metro DI.
 
-<img src="explanatory-note-assets/media/image16.png" style="width:6.72847in;height:1.94583in" />
+```mermaid
+flowchart TB
+    activity[MainActivity] --- root[RootComponent]
+    root --- bind["BindScreen<br/>(если устройство не привязано)"]
+    root --- main[MainScreen]
+    main --- home["HomeScreen<br/>(главный экран)"]
+    main --- settings["SettingsScreen<br/>(настройки)"]
+    main --- unbind["UnbindConfirm<br/>(диалог отвязки)"]
+```
 
 16. Архитектура Android-приложения
 
@@ -1029,7 +1265,32 @@ val router = WsRouter()
 
 ### 9.5 Полный WebSocket-протокол
 
-<img src="explanatory-note-assets/media/image17.png" style="width:6.58149in;height:8.35032in" />
+```mermaid
+sequenceDiagram
+    participant S as Сервер
+    participant A as Агент
+    A->>S: WS handshake, X-Device-Token
+    S->>A: server:config<br/>{panel_url, version}
+    Note right of A: Сохранить panel_url
+    S->>A: server:device_state<br/>{is_active: true/false}
+    Note right of A: Обновить UI
+    Note over S,A: если есть pending SMS в очереди
+    S->>A: task:send_sms<br/>{sms_id, phone, message, to_sim}
+    Note right of A: SmsSender.send()
+    A->>S: PATCH /sms/:id<br/>status=processing
+    Note right of A: отправка через SmsManager
+    A->>S: PATCH /sms/:id<br/>status=sent
+    A->>S: PATCH /sms/:id<br/>status=delivered
+    Note over S,A: каждые 30 секунд
+    A->>S: device:heartbeat<br/>{battery, is_charging, sim_list,<br/>agent_version, android_version}
+    Note over S,A: при изменении настроек
+    S->>A: server:device_state
+    Note over S,A: при нажатии «Перезапустить»
+    S->>A: command:restart
+    Note right of A: WS disconnect()
+    Note over S,A: переподключение через 5 сек
+    A->>S: WS-подключение
+```
 
 17. WebSocket-протокол обмена сообщениями
 
@@ -1225,9 +1486,6 @@ return subscriptionManager.activeSubscriptionInfoList
 
 Красная кнопка «Отвязать устройство» удаляет сохранённые `device_token` и `server_url`, останавливает сервис и возвращает приложение на экран привязки. Под кнопкой — предупреждение: «Устройство будет отвязано. Очередь SMS будет отменена».
 
-\
--
-
 <a id="заключение"></a>
 
 ## **Заключение**
@@ -1245,9 +1503,6 @@ return subscriptionManager.activeSubscriptionInfoList
 - Обеспечение безопасности: хранение всех чувствительных данных (токены, коды, ключи) исключительно в виде bcrypt-хешей.
 
 Платформа готова к использованию в качестве основы для дипломной работы. В перспективе планируется расширение системы: реализация стратегий балансировки SMS-нагрузки по нескольким устройствам (round-robin, weighted, least-loaded), настройка политики поведения при удалении устройства, поддержка Webhook для push-уведомлений о входящих SMS во внешние системы.
-
-\
--
 
 <a id="список-использованной-литературы"></a>
 
