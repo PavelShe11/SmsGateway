@@ -712,7 +712,7 @@ erDiagram
 
 Пользователь открывает веб-панель и видит форму с единственным полем — email. Система сообщает, что если аккаунта не существует, он будет создан автоматически. Нажав кнопку “Send code”, клиент отправляет запрос:
 
-```http
+```json
 POST /api/auth/send-code
 Content-Type: application/json
 
@@ -733,7 +733,7 @@ Content-Type: application/json
 
 После ввода всех цифр и нажатия “Verify and continue” клиент отправляет запрос:
 
-```http
+```json
 POST /api/auth/verify-code
 Content-Type: application/json
 
@@ -782,7 +782,7 @@ POST /api/devices/connect-link
 Authorization: Cookie session=...
 ```
 
-```http
+```json
 HTTP/1.1 200 OK
 
 {
@@ -847,7 +847,7 @@ sequenceDiagram
 
 После нажатия кнопки «Отправить» выполняется запрос:
 
-```http
+```json
 POST /api/sms/send
 Content-Type: application/json
 Cookie: session=...
@@ -917,7 +917,7 @@ sequenceDiagram
 
 3\. Асинхронно отправляет данные на сервер.
 
-```http
+```json
 POST /api/sms/receive
 X-Device-Token: dtkn_f8a2c...
 Content-Type: application/json
@@ -947,7 +947,7 @@ Content-Type: application/json
 
 Ключ передаётся в HTTP-заголовке при каждом запросе:
 
-```http
+```json
 POST /api/sms/send
 X-Api-Key: sk_live_f8a2c9d1...
 Content-Type: application/json
@@ -1126,27 +1126,19 @@ flowchart TB
 
 Ключевое требование к агенту — работа в фоновом режиме при свёрнутом приложении. Для этого реализован `GatewayForegroundService`:
 
+```kotlin
 class GatewayForegroundService : Service() {
-
-override fun onCreate() {
-
-super.onCreate()
-
-createNotificationChannel()
-
-startForeground(NOTIFICATION_ID, buildNotification())
-
-appGraph.gatewayStore.accept(GatewayStore.Intent.StartConnection)
-
+    override fun onCreate() {
+        super.onCreate()
+        createNotificationChannel()
+        startForeground(NOTIFICATION_ID, buildNotification())
+        appGraph.gatewayStore.accept(GatewayStore.Intent.StartConnection)
+    }
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        return START_STICKY // перезапускается при принудительном завершении
+    }
 }
-
-override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-
-return START_STICKY // перезапускается при принудительном завершении
-
-}
-
-}
+```
 
 `START_STICKY` — флаг, указывающий Android перезапустить сервис, если он был принудительно завершён системой из-за нехватки памяти. При перезапуске сервиса автоматически восстанавливается WebSocket-соединение.
 
@@ -1160,41 +1152,30 @@ return START_STICKY // перезапускается при принудите�
 
 Состояние (State):
 
+```kotlin
 data class State(
-
-val isConnected: Boolean = false,
-
-val panelUrl: String = "",
-
-val isSendingEnabled: Boolean = true,
-
-val queueCount: Int = 0,
-
-val serverUrl: String = "",
-
+    val isConnected: Boolean = false,
+    val panelUrl: String = "",
+    val isSendingEnabled: Boolean = true,
+    val queueCount: Int = 0,
+    val serverUrl: String = "",
 )
+```
 
 Логика подключения (`startConnection`): 1. Читает `device_token` и `server_url` из `AppStorage`. 2. Устанавливает WebSocket-соединение через `GatewayWsClient`. 3. Регистрирует обработчики входящих событий через `WsRouter`. 4. После подключения запускает синхронизацию локальной очереди (`smsRepository.syncAll``()`). 5. Запускает цикл heartbeat: каждые 30 секунд отправляет `device:heartbeat` с телеметрией. 6. При обрыве — ждёт 5 секунд и переподключается.
 
+```kotlin
 while (wsClient.status.value == Status.CONNECTED) {
-
-wsClient.send(Command.Heartbeat(
-
-battery = deviceInfo.getBatteryLevel(),
-
-isCharging = deviceInfo.isCharging(),
-
-simList = deviceInfo.getSimList(),
-
-agentVersion = deviceInfo.getAppVersion(),
-
-androidVersion = deviceInfo.getAndroidVersion(),
-
-))
-
-delay(30_000)
-
+    wsClient.send(Command.Heartbeat(
+        battery = deviceInfo.getBatteryLevel(),
+        isCharging = deviceInfo.isCharging(),
+        simList = deviceInfo.getSimList(),
+        agentVersion = deviceInfo.getAppVersion(),
+        androidVersion = deviceInfo.getAndroidVersion(),
+    ))
+    delay(30_000)
 }
+```
 
 <a id="gatewaywsclient-websocket-клиент-1"></a>
 
@@ -1202,19 +1183,17 @@ delay(30_000)
 
 Низкоуровневый клиент на базе Ktor \[12\]. Аутентификация передаётся в HTTP-заголовке при установке соединения:
 
+```kotlin
 session = http.webSocketSession {
-
-url(apiUrl)
-
-url { appendPathSegments("ws") }
-
-header("X-Device-Token", token)
-
+    url(apiUrl)
+    url { appendPathSegments("ws") }
+    header("X-Device-Token", token)
 }
+```
 
 Входящие фреймы разбираются как JSON. Каждое сообщение имеет структуру:
 
-```jsonc
+```json
 {
   "event": "task:send_sms",
   "data": { ... }
@@ -1223,15 +1202,13 @@ header("X-Device-Token", token)
 
 `WsRouter` диспетчеризирует сообщения по имени события. Обработчики регистрируются в виде лямбда-функций:
 
+```kotlin
 val router = WsRouter()
-
-.on("task:send_sms") { data -\> smsSender.send(...) }
-
-.on("server:config") { data -\> storage.savePanelUrl(...) }
-
-.on("server:device_state") { data -\> dispatch(SendingEnabledUpdated(...)) }
-
-.on("command:restart") { \_ -\> wsClient.disconnect() }
+    .on("task:send_sms") { data -> smsSender.send(...) }
+    .on("server:config") { data -> storage.savePanelUrl(...) }
+    .on("server:device_state") { data -> dispatch(SendingEnabledUpdated(...)) }
+    .on("command:restart") { _ -> wsClient.disconnect() }
+```
 
 Если соединение разрывается (исключение при чтении фрейма), вызывается колбэк `onClose``(``)`, который инициирует переподключение в `GatewayStore`.
 
@@ -1278,23 +1255,17 @@ sequenceDiagram
 
 Поддержка Multi-SIM:
 
+```kotlin
 private fun resolveSmsManager(toSim: Int): SmsManager {
-
-val default = context.getSystemService(SmsManager::class.java)!!
-
-if (toSim \< 0) return default *// -1 или -2 → системный по умолчанию*
-
-*// Находим подписку по номеру слота*
-
-val sub = subscriptionManager.activeSubscriptionInfoList
-
-?.firstOrNull { it.simSlotIndex == toSim }
-
-?: return default
-
-return default.createForSubscriptionId(sub.subscriptionId)
-
+    val default = context.getSystemService(SmsManager::class.java)!!
+    if (toSim < 0) return default // -1 или -2 → системный по умолчанию
+    // Находим подписку по номеру слота
+    val sub = subscriptionManager.activeSubscriptionInfoList
+        ?.firstOrNull { it.simSlotIndex == toSim }
+        ?: return default
+    return default.createForSubscriptionId(sub.subscriptionId)
 }
+```
 
 Значение поля `to_sim` в задаче от сервера: - `-2` — использовать системную SIM по умолчанию. - `-1` — случайная активная SIM. - `0`, `1`, … — конкретный слот.
 
@@ -1302,51 +1273,36 @@ return default.createForSubscriptionId(sub.subscriptionId)
 
 Это ключевой механизм Android для асинхронного отслеживания результата отправки SMS. При вызове `sendTextMessage``(``)` передаются два `PendingIntent`:
 
+```kotlin
 val sentIntent = PendingIntent.getBroadcast(
-
-context, smsId.hashCode(),
-
-Intent("SMS_SENT.\$smsId").setPackage(packageName),
-
-FLAG_IMMUTABLE or FLAG_ONE_SHOT
-
+    context, smsId.hashCode(),
+    Intent("SMS_SENT.$smsId").setPackage(packageName),
+    FLAG_IMMUTABLE or FLAG_ONE_SHOT
 )
-
 val deliveredIntent = PendingIntent.getBroadcast(
-
-context, smsId.hashCode() + 1,
-
-Intent("SMS_DELIVERED.\$smsId").setPackage(packageName),
-
-FLAG_IMMUTABLE or FLAG_ONE_SHOT
-
+    context, smsId.hashCode() + 1,
+    Intent("SMS_DELIVERED.$smsId").setPackage(packageName),
+    FLAG_IMMUTABLE or FLAG_ONE_SHOT
 )
-
 smsManager.sendTextMessage(phoneNumber, null, message, sentIntent, deliveredIntent)
+```
 
 Android вызывает `sentIntent` когда SMS передано базовой станции оператора. Код результата `RESULT_OK` означает успех, любой другой — ошибку. Android вызывает `deliveredIntent` когда оператор подтверждает доставку конечному устройству.
 
 Для каждого SMS динамически регистрируются анонимные `BroadcastReceiver`, которые перехватывают эти события:
 
+```kotlin
 val sentReceiver = object : BroadcastReceiver() {
-
-override fun onReceive(ctx: Context, intent: Intent) {
-
-ctx.unregisterReceiver(this) *// одноразовый*
-
-val ok = resultCode == Activity.RESULT_OK
-
-scope.launch {
-
-smsRepository.reportSmsStatus(smsId,
-
-if (ok) "sent" else "send_error", ...)
-
+    override fun onReceive(ctx: Context, intent: Intent) {
+        ctx.unregisterReceiver(this) // одноразовый
+        val ok = resultCode == Activity.RESULT_OK
+        scope.launch {
+            smsRepository.reportSmsStatus(smsId,
+                if (ok) "sent" else "send_error", ...)
+        }
+    }
 }
-
-}
-
-}
+```
 
 Каждый receiver снимается с регистрации сразу после срабатывания — он одноразовый.
 
@@ -1354,29 +1310,20 @@ if (ok) "sent" else "send_error", ...)
 
 ### 9.7 IncomingSmsReceiver — перехват входящих SMS
 
+```kotlin
 class IncomingSmsReceiver : BroadcastReceiver() {
-
-override fun onReceive(context: Context, intent: Intent) {
-
-if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
-
-val messages = Telephony.Sms.Intents.getMessagesFromIntent(intent)
-
-val sender = messages.first().displayOriginatingAddress
-
-val body = messages.joinToString("") { it.messageBody }
-
-val simSlot = resolveSimSlot(context, intent)
-
-scope.launch {
-
-smsRepository.reportIncomingSms(sender, body, simSlot)
-
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
+        val messages = Telephony.Sms.Intents.getMessagesFromIntent(intent)
+        val sender = messages.first().displayOriginatingAddress
+        val body = messages.joinToString("") { it.messageBody }
+        val simSlot = resolveSimSlot(context, intent)
+        scope.launch {
+            smsRepository.reportIncomingSms(sender, body, simSlot)
+        }
+    }
 }
-
-}
-
-}
+```
 
 `SMS_RECEIVED_ACTION` — системное широковещательное событие Android. Для его получения необходимо разрешение `RECEIVE_SMS`, а сам receiver объявлен в `AndroidManifest.xml` с соответствующим `intent-filter`.
 
@@ -1384,15 +1331,13 @@ smsRepository.reportIncomingSms(sender, body, simSlot)
 
 Определение слота SIM-карты, принявшей сообщение:
 
+```kotlin
 private fun resolveSimSlot(context: Context, intent: Intent): Int? {
-
-val subId = intent.getIntExtra(SubscriptionManager.EXTRA_SUBSCRIPTION_INDEX, -1)
-
-return subscriptionManager.activeSubscriptionInfoList
-
-?.firstOrNull { it.subscriptionId == subId }?.simSlotIndex
-
+    val subId = intent.getIntExtra(SubscriptionManager.EXTRA_SUBSCRIPTION_INDEX, -1)
+    return subscriptionManager.activeSubscriptionInfoList
+        ?.firstOrNull { it.subscriptionId == subId }?.simSlotIndex
 }
+```
 
 <a id="smsqueue-буферизация-при-отсутствии-связи"></a>
 
