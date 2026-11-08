@@ -712,15 +712,14 @@ erDiagram
 
 Пользователь открывает веб-панель и видит форму с единственным полем — email. Система сообщает, что если аккаунта не существует, он будет создан автоматически. Нажав кнопку “Send code”, клиент отправляет запрос:
 
+```http
 POST /api/auth/send-code
-
 Content-Type: application/json
 
 {
-
-"email": "user@example.com"
-
+  "email": "user@example.com"
 }
+```
 
 Сервер выполняет следующую логику: 1. Проверяет, существует ли пользователь с данным email. Если нет — создаёт новую запись в таблице `users`. 2. Генерирует случайный 6-значный числовой код. 3. Сохраняет bcrypt-хеш кода в таблице `otp_codes` с временем истечения `now``(``) + 2 ``minutes`. 4. Отправляет код на email через SMTP (gomail) \[7\].
 
@@ -734,17 +733,15 @@ Content-Type: application/json
 
 После ввода всех цифр и нажатия “Verify and continue” клиент отправляет запрос:
 
+```http
 POST /api/auth/verify-code
-
 Content-Type: application/json
 
 {
-
-"email": "user@example.com",
-
-"code": "482910"
-
+  "email": "user@example.com",
+  "code": "482910"
 }
+```
 
 Сервер проверяет: 1. Существование актуального (не истёкшего) кода для данного пользователя. 2. Соответствие введённого кода хранимому хешу через bcrypt. 3. При успехе — генерирует новый случайный токен сессии, сохраняет его bcrypt-хеш в таблице `sessions` (expires_at = now() + 30 дней), устанавливает `HttpOnly`-cookie. 4. Удаляет использованный OTP-код.
 
@@ -780,19 +777,19 @@ sequenceDiagram
 
 Пользователь переходит в раздел «Устройства» и нажимает кнопку “Connect device”. Выполняется запрос:
 
+```http
 POST /api/devices/connect-link
-
 Authorization: Cookie session=...
+```
 
+```http
 HTTP/1.1 200 OK
 
 {
-
-"id": "a3f9c1d2-...",
-
-"url": "https://connect.example.com/a3f9c1d2-..."
-
+  "id": "a3f9c1d2-...",
+  "url": "https://connect.example.com/a3f9c1d2-..."
 }
+```
 
 Сервер создаёт запись в `device_binding_sessions` с временем истечения 10 минут. В ответ возвращается UUID этой сессии и ссылка вида `https://connect.example.com/{id}`.
 
@@ -809,13 +806,12 @@ HTTP/1.1 200 OK
 
 Наличие заголовка `Accept``: ``application``/``json` сигнализирует серверу, что запрос выполняется мобильным приложением (а не браузером). Сервер: 1. Находит запись в `device_binding_sessions` по UUID из пути. 2. Проверяет, что она не истекла и не использована. 3. Создаёт новую запись в таблице `devices`, генерирует `device_token`, сохраняет его bcrypt-хеш. 4. Немедленно помечает сессию как использованную (удаляет). 5. Возвращает `device_token` и `api_url`.
 
+```json
 {
-
-"device_token": "dtkn_f8a2c...",
-
-"api_url": "https://api.example.com"
-
+  "device_token": "dtkn_f8a2c...",
+  "api_url": "https://api.example.com"
 }
+```
 
 Приложение сохраняет `device_token` и `api_url` в `AppStorage` (SharedPreferences). Экран переключается с `BindScreen` на главный экран `HomeScreen`. С этого момента устройство постоянно поддерживает WebSocket-соединение с сервером.
 
@@ -851,47 +847,35 @@ sequenceDiagram
 
 После нажатия кнопки «Отправить» выполняется запрос:
 
+```http
 POST /api/sms/send
-
 Content-Type: application/json
-
 Cookie: session=...
 
 {
-
-"phone_number": "+79301234567",
-
-"message": "Текст сообщения",
-
-"device_id": null,
-
-"sim_id": null
-
+  "phone_number": "+79301234567",
+  "message": "Текст сообщения",
+  "device_id": null,
+  "sim_id": null
 }
+```
 
 Если `device_id` не указан, сервер выбирает любое доступное онлайн-устройство пользователя. Создаётся запись в таблице `sms` со статусом `pending`.
 
 Сразу после создания записи сервер проверяет наличие онлайн-устройств и отправляет задачу ближайшему из них по WebSocket:
 
+```json
 {
-
-"event": "task:send_sms",
-
-"data": {
-
-"sms_id": "uuid-...",
-
-"phone_number": "+79301234567",
-
-"message": "Текст сообщения",
-
-"to_sim": -2,
-
-"sim_id": null
-
+  "event": "task:send_sms",
+  "data": {
+    "sms_id": "uuid-...",
+    "phone_number": "+79301234567",
+    "message": "Текст сообщения",
+    "to_sim": -2,
+    "sim_id": null
+  }
 }
-
-}
+```
 
 Устройство получает задачу, отмечает SMS как `processing` и вызывает `SmsManager.sendTextMessage``()`.
 
@@ -933,25 +917,19 @@ sequenceDiagram
 
 3\. Асинхронно отправляет данные на сервер.
 
+```http
 POST /api/sms/receive
-
 X-Device-Token: dtkn_f8a2c...
-
 Content-Type: application/json
 
-\[
-
-{
-
-"phone_number": "+79261234567",
-
-"message": "Текст входящего сообщения",
-
-"sim_slot": 0
-
-}
-
-\]
+[
+  {
+    "phone_number": "+79261234567",
+    "message": "Текст входящего сообщения",
+    "sim_slot": 0
+  }
+]
+```
 
 Эндпоинт принимает массив сообщений (пакетный приём), что позволяет эффективно обработать несколько сообщений, пришедших одновременно. Сервер создаёт записи в таблице `sms` с `direction`` = ``incoming` и финальным статусом.
 
@@ -969,19 +947,16 @@ Content-Type: application/json
 
 Ключ передаётся в HTTP-заголовке при каждом запросе:
 
+```http
 POST /api/sms/send
-
 X-Api-Key: sk_live_f8a2c9d1...
-
 Content-Type: application/json
 
 {
-
-"phone_number": "+79301234567",
-
-"message": "Уведомление из системы"
-
+  "phone_number": "+79301234567",
+  "message": "Уведомление из системы"
 }
+```
 
 Middleware `ApiKeyAuth` на каждый запрос:
 
@@ -1239,13 +1214,12 @@ header("X-Device-Token", token)
 
 Входящие фреймы разбираются как JSON. Каждое сообщение имеет структуру:
 
+```jsonc
 {
-
-"event": "task:send_sms",
-
-"data": { ... }
-
+  "event": "task:send_sms",
+  "data": { ... }
 }
+```
 
 `WsRouter` диспетчеризирует сообщения по имени события. Обработчики регистрируются в виде лямбда-функций:
 
