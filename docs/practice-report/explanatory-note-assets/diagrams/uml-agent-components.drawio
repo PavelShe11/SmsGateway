@@ -1,0 +1,144 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="Electron" version="27.0.5">
+  <diagram id="uml-agent-components" name="UML: компоненты Android-агента">
+    <mxGraphModel grid="1" gridSize="10" page="0" background="#ffffff" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="boundary" value="&lt;b&gt;Android-агент&lt;/b&gt;" vertex="1" parent="1" style="shape=component;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=16;fontColor=#111111;fillColor=#ffffff;strokeColor=#333333;strokeWidth=1.5;spacing=12;shape=swimlane;startSize=40;horizontal=1;align=left;spacingLeft=16;fillColor=none;dashed=0;fontSize=20;">
+          <mxGeometry as="geometry" x="20" y="20" width="1260" height="970" />
+        </mxCell>
+        <mxCell id="ui" value="&lt;b&gt;Интерфейс и навигация&lt;/b&gt;&lt;br/&gt;MainActivity, Decompose,&lt;br/&gt;Compose, BindStore" vertex="1" parent="1" style="shape=component;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=16;fontColor=#111111;fillColor=#ffffff;strokeColor=#333333;strokeWidth=1.5;spacing=12;">
+          <mxGeometry as="geometry" x="70" y="100" width="300" height="120" />
+        </mxCell>
+        <mxCell id="fg" value="&lt;b&gt;Фоновый сервис&lt;/b&gt;&lt;br/&gt;GatewayForegroundService" vertex="1" parent="1" style="shape=component;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=16;fontColor=#111111;fillColor=#ffffff;strokeColor=#333333;strokeWidth=1.5;spacing=12;">
+          <mxGeometry as="geometry" x="500" y="100" width="300" height="120" />
+        </mxCell>
+        <mxCell id="store" value="&lt;b&gt;Управление состоянием&lt;/b&gt;&lt;br/&gt;GatewayStore" vertex="1" parent="1" style="shape=component;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=16;fontColor=#111111;fillColor=#ffffff;strokeColor=#333333;strokeWidth=1.5;spacing=12;">
+          <mxGeometry as="geometry" x="500" y="320" width="300" height="120" />
+        </mxCell>
+        <mxCell id="ws" value="&lt;b&gt;WebSocket-взаимодействие&lt;/b&gt;&lt;br/&gt;GatewayWsClient,&lt;br/&gt;GatewayWsHandler, WsRouter" vertex="1" parent="1" style="shape=component;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=16;fontColor=#111111;fillColor=#ffffff;strokeColor=#333333;strokeWidth=1.5;spacing=12;">
+          <mxGeometry as="geometry" x="940" y="320" width="300" height="120" />
+        </mxCell>
+        <mxCell id="repos" value="&lt;b&gt;Доступ к данным&lt;/b&gt;&lt;br/&gt;AccountRepository,&lt;br/&gt;SmsRepository" vertex="1" parent="1" style="shape=component;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=16;fontColor=#111111;fillColor=#ffffff;strokeColor=#333333;strokeWidth=1.5;spacing=12;">
+          <mxGeometry as="geometry" x="500" y="560" width="300" height="120" />
+        </mxCell>
+        <mxCell id="sms" value="&lt;b&gt;Обработка SMS&lt;/b&gt;&lt;br/&gt;SmsSender, приёмники SMS,&lt;br/&gt;SystemInboxWriter" vertex="1" parent="1" style="shape=component;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=16;fontColor=#111111;fillColor=#ffffff;strokeColor=#333333;strokeWidth=1.5;spacing=12;">
+          <mxGeometry as="geometry" x="940" y="560" width="300" height="120" />
+        </mxCell>
+        <mxCell id="local" value="&lt;b&gt;Локальное хранение&lt;/b&gt;&lt;br/&gt;AppStorage, настройки аккаунтов,&lt;br/&gt;SmsQueue / DataStore" vertex="1" parent="1" style="shape=component;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=16;fontColor=#111111;fillColor=#ffffff;strokeColor=#333333;strokeWidth=1.5;spacing=12;">
+          <mxGeometry as="geometry" x="70" y="820" width="300" height="120" />
+        </mxCell>
+        <mxCell id="rest" value="&lt;b&gt;REST-взаимодействие&lt;/b&gt;&lt;br/&gt;GatewayApiClient" vertex="1" parent="1" style="shape=component;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=16;fontColor=#111111;fillColor=#ffffff;strokeColor=#333333;strokeWidth=1.5;spacing=12;">
+          <mxGeometry as="geometry" x="500" y="820" width="300" height="120" />
+        </mxCell>
+        <mxCell id="android" value="&lt;b&gt;SMS API Android&lt;/b&gt;&lt;br/&gt;SmsManager, BroadcastReceiver,&lt;br/&gt;системное хранилище SMS" vertex="1" parent="1" style="shape=component;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=16;fontColor=#111111;fillColor=#ffffff;strokeColor=#333333;strokeWidth=1.5;spacing=12;">
+          <mxGeometry as="geometry" x="940" y="1060" width="300" height="120" />
+        </mxCell>
+        <mxCell id="server" value="&lt;b&gt;Сервер SMS Gateway&lt;/b&gt;&lt;br/&gt;REST API и WebSocket" vertex="1" parent="1" style="shape=component;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=16;fontColor=#111111;fillColor=#ffffff;strokeColor=#333333;strokeWidth=1.5;spacing=12;">
+          <mxGeometry as="geometry" x="500" y="1060" width="300" height="120" />
+        </mxCell>
+        <mxCell id="e1" value="" edge="1" parent="1" source="ui" target="store" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;dashPattern=6 4;endArrow=open;endFill=0;strokeColor=#828282;strokeWidth=1.4;exitX=1;exitY=0.5;entryX=0;entryY=0.5;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="430" y="160" />
+              <mxPoint x="430" y="380" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e2" value="" edge="1" parent="1" source="fg" target="store" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;dashPattern=6 4;endArrow=open;endFill=0;strokeColor=#828282;strokeWidth=1.4;exitX=0.5;exitY=1;entryX=0.5;entryY=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e3" value="" edge="1" parent="1" source="store" target="ws" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;dashPattern=6 4;endArrow=open;endFill=0;strokeColor=#828282;strokeWidth=1.4;exitX=1;exitY=0.5;entryX=0;entryY=0.5;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e4" value="" edge="1" parent="1" source="store" target="repos" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;dashPattern=6 4;endArrow=open;endFill=0;strokeColor=#828282;strokeWidth=1.4;exitX=0.5;exitY=1;entryX=0.5;entryY=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e5" value="" edge="1" parent="1" source="ws" target="sms" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;dashPattern=6 4;endArrow=open;endFill=0;strokeColor=#828282;strokeWidth=1.4;exitX=0.5;exitY=1;entryX=0.5;entryY=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e6" value="" edge="1" parent="1" source="sms" target="repos" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;dashPattern=6 4;endArrow=open;endFill=0;strokeColor=#828282;strokeWidth=1.4;exitX=0;exitY=0.75;entryX=1;entryY=0.75;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e7" value="" edge="1" parent="1" source="repos" target="rest" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;dashPattern=6 4;endArrow=open;endFill=0;strokeColor=#828282;strokeWidth=1.4;exitX=0.5;exitY=1;entryX=0.5;entryY=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e8" value="" edge="1" parent="1" source="repos" target="local" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;dashPattern=6 4;endArrow=open;endFill=0;strokeColor=#828282;strokeWidth=1.4;exitX=0;exitY=0.85;entryX=0.5;entryY=0;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="220" y="662" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e9" value="" edge="1" parent="1" source="rest" target="server" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;dashPattern=6 4;endArrow=open;endFill=0;strokeColor=#828282;strokeWidth=1.4;exitX=0.5;exitY=1;entryX=0.5;entryY=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e10" value="" edge="1" parent="1" source="sms" target="android" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;dashPattern=6 4;endArrow=open;endFill=0;strokeColor=#828282;strokeWidth=1.4;exitX=0.5;exitY=1;entryX=0.5;entryY=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="e11" value="" edge="1" parent="1" source="ws" target="server" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;dashPattern=6 4;endArrow=open;endFill=0;strokeColor=#828282;strokeWidth=1.4;exitX=1;exitY=0.5;entryX=1;entryY=0.75;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="1320" y="380" />
+              <mxPoint x="1320" y="1260" />
+              <mxPoint x="850" y="1260" />
+              <mxPoint x="850" y="1150" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e12" value="" edge="1" parent="1" source="ui" target="repos" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;dashPattern=6 4;endArrow=open;endFill=0;strokeColor=#828282;strokeWidth=1.4;exitX=0.5;exitY=1;entryX=0;entryY=0.5;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="220" y="620" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e13" value="" edge="1" parent="1" source="ws" target="repos" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;dashPattern=6 4;endArrow=open;endFill=0;strokeColor=#828282;strokeWidth=1.4;exitX=0;exitY=0.75;entryX=1;entryY=0.25;">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="870" y="410" />
+              <mxPoint x="870" y="590" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="label_start" value="Запуск / стоп" vertex="1" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=14;fontColor=#828282;fillColor=none;strokeColor=none;labelBackgroundColor=none;rotation=270;">
+          <mxGeometry as="geometry" x="627.0" y="258" width="96" height="24" />
+        </mxCell>
+        <mxCell id="label_connect" value="Подключение" vertex="1" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=14;fontColor=#828282;fillColor=none;strokeColor=none;labelBackgroundColor=none;">
+          <mxGeometry as="geometry" x="810.0" y="346" width="120" height="24" />
+        </mxCell>
+        <mxCell id="label_sync" value="Синхронизация" vertex="1" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=14;fontColor=#828282;fillColor=none;strokeColor=none;labelBackgroundColor=none;rotation=270;">
+          <mxGeometry as="geometry" x="618.0" y="488" width="114" height="24" />
+        </mxCell>
+        <mxCell id="label_tasks" value="Задания" vertex="1" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=14;fontColor=#828282;fillColor=none;strokeColor=none;labelBackgroundColor=none;rotation=270;">
+          <mxGeometry as="geometry" x="1065.0" y="488" width="100" height="24" />
+        </mxCell>
+        <mxCell id="label_statuses" value="Статусы SMS" vertex="1" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=14;fontColor=#828282;fillColor=none;strokeColor=none;labelBackgroundColor=none;">
+          <mxGeometry as="geometry" x="810.0" y="616" width="120" height="24" />
+        </mxCell>
+        <mxCell id="label_rest" value="Вызывает API" vertex="1" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=14;fontColor=#828282;fillColor=none;strokeColor=none;labelBackgroundColor=none;rotation=270;">
+          <mxGeometry as="geometry" x="615.0" y="738" width="120" height="24" />
+        </mxCell>
+        <mxCell id="label_local" value="Читает и сохраняет" vertex="1" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=14;fontColor=#828282;fillColor=none;strokeColor=none;labelBackgroundColor=none;">
+          <mxGeometry as="geometry" x="235.0" y="628" width="230" height="24" />
+        </mxCell>
+        <mxCell id="label_http" value="HTTP" vertex="1" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=14;fontColor=#828282;fillColor=none;strokeColor=none;labelBackgroundColor=none;rotation=270;">
+          <mxGeometry as="geometry" x="645" y="1013" width="60" height="24" />
+        </mxCell>
+        <mxCell id="label_sms" value="Использует SMS API" vertex="1" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=14;fontColor=#828282;fillColor=none;strokeColor=none;labelBackgroundColor=none;rotation=270;">
+          <mxGeometry as="geometry" x="995.0" y="858" width="240" height="24" />
+        </mxCell>
+        <mxCell id="label_ws" value="WebSocket" vertex="1" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=14;fontColor=#828282;fillColor=none;strokeColor=none;labelBackgroundColor=none;rotation=270;">
+          <mxGeometry as="geometry" x="1270.0" y="788" width="150" height="24" />
+        </mxCell>
+        <mxCell id="label_binding" value="Привязка" vertex="1" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=14;fontColor=#828282;fillColor=none;strokeColor=none;labelBackgroundColor=none;">
+          <mxGeometry as="geometry" x="290.0" y="586" width="120" height="24" />
+        </mxCell>
+        <mxCell id="label_config" value="Конфигурация" vertex="1" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Arial;fontSize=14;fontColor=#828282;fillColor=none;strokeColor=none;labelBackgroundColor=none;rotation=270;">
+          <mxGeometry as="geometry" x="820.0" y="488" width="150" height="24" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
