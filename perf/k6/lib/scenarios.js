@@ -1,6 +1,6 @@
 import { P, PHONES, PANEL_ACCOUNTS, num, envStr } from './profile.js';
 
-export const TEST = envStr('TEST', 'smoke'); // smoke | load | soak | spike | stress | scalability
+export const TEST = envStr('TEST', 'smoke'); // smoke | load | soak | spike | failover | stress | scalability
 const RATE = P.smsPerMin;
 
 // Привязка устройств; с этой секунды идёт отправка.
@@ -32,6 +32,7 @@ const STEPS = {
   load: loadSteps(600),
   soak: loadSteps(4 * 3600),
   spike: loadSteps(1200),
+  failover: [{ name: 'plateau', dur: 90, rate: 0 }],
   stress: stressSteps(true),
   scalability: stressSteps(false),
 }[TEST];
@@ -43,7 +44,7 @@ export const HOLD_SEC = BIND_SEC + TOTAL + P.drainSec;
 // Метки времени от старта теста: имя ступени попадает в теги метрик.
 // Всплеск — на 5-й минуте плато, kill — на 10-й; дальше 10 минут на восстановление.
 export const BURST_AT = num('SPIKE_BURST_AT', BIND_SEC + 360);
-export const KILL_AT = num('SPIKE_KILL_AT', BIND_SEC + 660);
+export const KILL_AT = num('SPIKE_KILL_AT', BIND_SEC + (TEST === 'failover' ? 30 : 660));
 const STAGES = [];
 let at = BIND_SEC;
 for (const s of STEPS) {
@@ -56,7 +57,7 @@ const OVERLAY =
         { name: 'burst', from: BURST_AT, to: BURST_AT + 120 },
         { name: 'kill', from: KILL_AT, to: KILL_AT + 300 },
       ]
-    : [];
+    : TEST === 'failover' ? [{ name: 'kill', from: KILL_AT, to: HOLD_SEC }] : [];
 export function stageAt(sec) {
   for (const s of [...OVERLAY, ...STAGES]) if (sec >= s.from && sec < s.to) return s.name;
   return sec < BIND_SEC ? 'bind' : 'drain';
@@ -104,28 +105,48 @@ if (TEST === 'spike') {
     rate: num('SPIKE_SMS', 5000) / 10,
     timeUnit: '1s',
     duration: '10s',
-    preAllocatedVUs: 200,
-    maxVUs: 1000,
+    preAllocatedVUs: num('SPIKE_VUS', 1000),
+    maxVUs: num('SPIKE_VUS', 1000),
   };
 }
 // Телефоны и генератор можно развести по разным процессам k6: ROLES=phones или ROLES=sender,panel,burst.
-const roles = envStr('ROLES', 'phones,sender,panel,burst').split(',');
+const roles = envStr('ROLES', TEST === 'failover' ? 'phones,panel' : 'phones,sender,panel,burst').split(',');
 export const scenarios = Object.fromEntries(Object.entries(all).filter(([k]) => roles.includes(k)));
 
 const slo = {
   'sms_e2e_ms{stage:plateau}': ['p(95)<1000', 'p(99)<3000'],
-  'http_req_duration{name:sms_send}': ['p(95)<200'],
-  'http_req_duration{name:sms_statuses}': ['p(95)<200'],
-  'http_req_duration{name:sms_list}': ['p(95)<500'],
-  http_req_failed: ['rate<0.001'],
-  ws_connect_failed: ['count==0'],
+  'http_req_duration{name:sms_send,stage:plateau}': ['p(95)<200'],
+  'http_req_duration{name:sms_statuses,stage:plateau}': ['p(95)<200'],
+  'http_req_duration{name:sms_list,stage:plateau}': ['p(95)<500'],
+  'http_req_failed{stage:plateau}': ['rate<0.001'],
+  ...(TEST === 'spike' ? { 'ws_connect_failed{stage:plateau}': ['count==0'] } : { ws_connect_failed: ['count==0'] }),
   ws_drops: ['count==0'],
 };
 if (TEST === 'spike') delete slo.ws_drops; // обрывы после docker kill — предмет проверки, а не провал
+if (TEST === 'spike') {
+  for (const stage of ['bind', 'ramp', 'burst', 'drain']) {
+    slo[`ws_connect_failed{stage:${stage}}`] = ['count==0'];
+  }
+}
 export const thresholds = {
   handout_conflict: ['count==0'],
   duplicate_send: ['count==0'],
   phone_detached: ['count==0'],
   ws_handler_error: ['count==0'],
-  ...(TEST === 'stress' || TEST === 'scalability' ? {} : slo),
+  ...(TEST === 'failover'
+    ? { bind_failed: ['count==0'], ws_drops: ['count>0'], ws_connected_at_end: ['rate==1'] }
+    : TEST === 'stress' || TEST === 'scalability' ? {} : slo),
 };
+
+// Пустые пороги добавляют срезы в summary, не вводя новых критериев успешности.
+for (const stage of new Set(['bind', 'ramp', ...STAGES.map((s) => s.name), ...OVERLAY.map((s) => s.name), 'drain'])) {
+  for (const name of ['sms_send', 'sms_statuses', 'sms_receive', 'sms_list']) {
+    thresholds[`http_req_duration{name:${name},stage:${stage}}`] ??= [];
+  }
+  for (const metric of ['http_req_failed', 'ws_connect_failed', 'ws_drops', 'ws_reconnect_ms']) {
+    thresholds[`${metric}{stage:${stage}}`] ??= [];
+  }
+}
+for (const scenario of ['sender', 'burst'].filter((name) => scenarios[name])) {
+  thresholds[`dropped_iterations{scenario:${scenario}}`] = [];
+}

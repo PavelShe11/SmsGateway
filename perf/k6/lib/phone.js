@@ -1,10 +1,10 @@
 import ws from 'k6/ws';
 import exec from 'k6/execution';
 import { sleep } from 'k6';
-import { Counter, Trend } from 'k6/metrics';
+import { Counter, Trend, Rate } from 'k6/metrics';
 import { WS_URL, P, PHONES, rnd, sentAtOf, phoneNumber, smsText } from './profile.js';
 import { bindDevice, postStatuses, receiveSms, retryAfterMs } from './api.js';
-import { stageAt, HOLD_SEC } from './scenarios.js';
+import { stageAt, HOLD_SEC, TEST } from './scenarios.js';
 
 export const e2e = new Trend('sms_e2e_ms', true);
 const tasksReceived = new Counter('tasks_received');
@@ -25,6 +25,7 @@ const duplicateSend = new Counter('duplicate_send');
 // Исключение в обработчике сокета — ошибка самого эмулятора, а не связи: k6 рвёт сокет, и без
 // счётчика это выглядело бы как обрыв.
 const handlerError = new Counter('ws_handler_error');
+const connectedAtEnd = new Rate('ws_connected_at_end');
 
 const nowStage = () => stageAt(exec.instance.currentTestRunDuration / 1000);
 
@@ -201,6 +202,7 @@ export function phone() {
   let detached = false;
   let droppedAt = 0;
   let attempt = 0;
+  let connected = false;
 
   while (!detached && Date.now() < deadline) {
     let opened = false;
@@ -250,7 +252,7 @@ export function phone() {
         socket.on('open', () => {
           opened = true;
           openedAt = Date.now();
-          if (droppedAt) wsReconnect.add(Date.now() - droppedAt);
+          if (droppedAt) wsReconnect.add(Date.now() - droppedAt, { stage: nowStage() });
           droppedAt = 0;
           agent.abortPass();
           socket.send(heartbeat);
@@ -278,7 +280,10 @@ export function phone() {
             tasksRedelivered.add(1);
           }
           const times = agent.take(m.data);
-          if (times && !first) duplicateSend.add(1);
+          if (times && !first) {
+            duplicateSend.add(1);
+            console.warn(`duplicate_send sms_id=${id} device=${idx} stage=${nowStage()}`);
+          }
           if (times) times.forEach(wake);
           requestSync();
         });
@@ -292,19 +297,24 @@ export function phone() {
         console.warn(`ws handler error: ${e}`);
       }
     }
+    connected = opened && closedByUs;
+    if (TEST === 'failover' && !opened) {
+      console.warn(`ws_connect_failed device=${idx} stage=${nowStage()} status=${res ? res.status : 0}`);
+    }
     if (res && res.status === 401) {
       detached = true;
-      wsConnectFailed.add(1);
+      wsConnectFailed.add(1, { stage: nowStage() });
     }
     if (detached || closedByUs || Date.now() >= deadline) break;
     // Сюда попали, если сокет закрыли не мы.
     if (!droppedAt) droppedAt = Date.now();
-    if (!handlerFailed) opened ? wsDrops.add(1) : wsConnectFailed.add(1);
+    if (!handlerFailed) opened ? wsDrops.add(1, { stage: nowStage() }) : wsConnectFailed.add(1, { stage: nowStage() });
     if (opened && Date.now() - openedAt >= P.stableSec * 1000) attempt = 0;
     sleep(P.reconnectMs[Math.min(attempt, P.reconnectMs.length - 1)] / 1000);
     attempt++;
   }
 
+  if (TEST === 'failover') connectedAtEnd.add(connected);
   if (detached) {
     phoneDetached.add(1);
     agent.drain(deadline);

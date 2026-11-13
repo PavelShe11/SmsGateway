@@ -22,9 +22,12 @@ const PARAMS = {
   holdSec: HOLD_SEC,
   stages: STEP_TABLE,
   spike: TEST === 'spike' ? { burstAt: BURST_AT, killAt: KILL_AT } : null,
+  failover: TEST === 'failover' ? { killAt: KILL_AT } : null,
   instances: envStr('LT_INSTANCES', '?'),
   userRps: envStr('LT_USER_RPS', '?'),
   traceRatio: envStr('LT_TRACE_RATIO', '?'),
+  traceMode: envStr('LT_TRACE_MODE', 'sampled'),
+  spikeVus: TEST === 'spike' ? scenarios.burst?.preAllocatedVUs : null,
 };
 
 export function setup() {

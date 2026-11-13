@@ -39,7 +39,7 @@ down-obs:
 
 LT = $(OBS) -f docker-compose.loadtest.yaml
 
-.PHONY: perf-up perf-seed perf-snapshot perf-smoke perf-load perf-soak perf-spike perf-stress-prod perf-stress-free perf-scalability
+.PHONY: perf-up perf-seed perf-snapshot perf-smoke perf-load perf-soak perf-spike perf-failover perf-stress-prod perf-stress-free perf-scalability
 perf-up:
 	docker compose $(LT) up -d --build --scale sms-gateway-service=$(or $(INSTANCES),2)
 
@@ -49,7 +49,7 @@ perf-seed:
 perf-snapshot:
 	perf/snapshot.sh dump
 
-perf-smoke perf-load perf-soak perf-spike perf-stress-prod perf-stress-free:
+perf-smoke perf-load perf-soak perf-spike perf-failover perf-stress-prod perf-stress-free:
 	perf/run.sh $(subst perf-,,$@) $(INSTANCES)
 
 perf-scalability:

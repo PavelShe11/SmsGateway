@@ -24,6 +24,19 @@ services:
       WEBHOOK_ALLOW_PRIVATE_NETWORKS: "true"
       # При доле 1,0 трассировка сама грузит backend и Tempo.
       OTEL_TRACES_SAMPLER_ARG: ${LT_TRACE_RATIO:-0.01}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${LT_OTLP_ENDPOINT:-http://tempo:4318}
+
+  # Включается run.sh только для LT_TRACE_MODE=problems.
+  perf-traces:
+    image: grafana/alloy:v1.20.1
+    profiles: ["tracing"]
+    command: ["run", "/etc/alloy/traces.alloy"]
+    volumes:
+      - ./config/observability/perf-traces.alloy:/etc/alloy/traces.alloy:ro
+    depends_on:
+      - tempo
+    networks:
+      - shared-network
 
   k6:
     image: grafana/k6:1.1.0

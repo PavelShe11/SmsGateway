@@ -7,7 +7,6 @@ services:
       - .env
     ports:
       - "80:80"
-      - "443:443"
     labels:
       - "traefik.enable=true"
       - "traefik.http.middlewares.dashboard.basicauth.users=${BASIC_AUTH_USER_PASS}"
@@ -34,7 +33,10 @@ services:
       - "traefik.http.services.sms-gateway-api.loadbalancer.serversTransport=api-transport@file"
       - "traefik.http.services.sms-gateway-api.loadbalancer.server.port=${SERVER_PORT}"
       - "traefik.http.services.sms-gateway-api.loadbalancer.healthcheck.path=/health"
-      - "traefik.http.services.sms-gateway-api.loadbalancer.healthcheck.interval=10s"
+      - "traefik.http.services.sms-gateway-api.loadbalancer.healthcheck.interval=2s"
+      - "traefik.http.services.sms-gateway-api.loadbalancer.healthcheck.timeout=1s"
+      - "traefik.http.services.sms-gateway-api.loadbalancer.passivehealthcheck.maxFailedAttempts=3"
+      - "traefik.http.services.sms-gateway-api.loadbalancer.passivehealthcheck.failureWindow=10s"
       - "traefik.http.services.sms-gateway-api.loadbalancer.strategy=p2c"
     environment:
       SERVER_PORT: ${SERVER_PORT}
