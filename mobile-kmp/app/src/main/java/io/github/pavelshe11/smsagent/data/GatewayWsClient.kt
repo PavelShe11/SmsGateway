@@ -6,32 +6,34 @@ import dev.zacsweers.metro.SingleIn
 import io.github.pavelshe11.smsagent.di.AppGraph
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.websocket.DefaultClientWebSocketSession
-import io.ktor.client.plugins.websocket.sendSerialized
-import io.ktor.client.plugins.websocket.webSocket
 import io.ktor.client.plugins.websocket.webSocketSession
 import io.ktor.client.request.header
 import io.ktor.client.request.url
-import io.ktor.http.URLBuilder
 import io.ktor.http.URLProtocol
 import io.ktor.http.appendPathSegments
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import io.ktor.websocket.Frame
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -47,8 +49,6 @@ class GatewayWsClient (
     private val deviceInfo: DeviceInfo,
 ) {
 
-    val router: WsRouter = handler.buildRouter()
-
     private val json = Json { ignoreUnknownKeys = true }
 
     private companion object {
@@ -57,10 +57,15 @@ class GatewayWsClient (
 
     val status: StateFlow<Status> get() = _status.asStateFlow()
     private val _status = MutableStateFlow(Status.DISABLE)
+    private val _ready = MutableStateFlow(false)
+    val ready: StateFlow<Boolean> get() = _ready.asStateFlow()
 
     private val coroutineScope = CoroutineScope(SupervisorJob())
 
     private var session: DefaultClientWebSocketSession? = null
+    private var sessionJob: Job? = null
+    private var generation = 0L
+    private val connectMutex = Mutex()
 
     private val mutex = Mutex()
 
@@ -92,6 +97,9 @@ class GatewayWsClient (
         val wsMessage: WsMessage<Command> get() = WsMessage(event, this)
 
         @Serializable
+        data object Ready : Command { override val event = "device:ready" }
+
+        @Serializable
         data class Heartbeat(
             val battery: Int,
             @SerialName("is_charging")
@@ -110,68 +118,134 @@ class GatewayWsClient (
     suspend fun connect(
         apiUrl: String,
         token: String,
-    ) {
-        mutex.withLock {
-            if (session?.isActive == true) {
-                return
+        synchronizeBeforeReady: suspend () -> Unit,
+        isCurrentAccount: suspend () -> Boolean,
+        userId: String,
+    ) = connectMutex.withLock {
+        if (!isCurrentAccount()) return@withLock
+        disconnect()
+        val expectedGeneration = mutex.withLock { generation }
+        val opened = http.webSocketSession {
+            url(apiUrl)
+            url {
+                protocol = if (protocol == URLProtocol.HTTPS) URLProtocol.WSS else URLProtocol.WS
+                appendPathSegments("ws", encodeSlash = true)
             }
+            header("X-Device-Token", token)
+        }
+        if (!isCurrentAccount()) {
+            opened.cancel()
+            return@withLock
+        }
+        mutex.withLock {
+            if (generation != expectedGeneration) {
+                opened.cancel()
+                return@withLock
+            }
+            _ready.value = false
+            session = opened
+            val job = coroutineScope.launch(start = CoroutineStart.LAZY) {
+                runSession(opened, synchronizeBeforeReady, isCurrentAccount, userId)
+            }
+            sessionJob = job
+            _status.value = Status.CONNECTED
+            job.start()
+        }
+        Unit
+    }
 
-            session = http.webSocketSession {
-                url(apiUrl)
-                url {
-                    protocol = if (protocol == URLProtocol.HTTPS) URLProtocol.WSS else URLProtocol.WS
-                    appendPathSegments("ws", encodeSlash = true)
-                }
-                header("X-Device-Token", token)
-            }.apply {
-                coroutineScope.launch {
+    internal suspend fun runSession(
+        opened: DefaultClientWebSocketSession,
+        synchronizeBeforeReady: suspend () -> Unit,
+        isCurrentAccount: suspend () -> Boolean = { true },
+        userId: String,
+    ) {
+        val router = handler.buildRouter(userId)
+        try {
+            coroutineScope {
+                launch { runHeartbeat(opened) }
+                launch {
                     try {
-                        for (frame in incoming) {
-                            Log.d(TAG, "<- $frame")
-                            if (frame !is Frame.Text) continue
-                            val text = String(frame.data, Charsets.UTF_8)
-                            runCatching {
-                                val msg = json.decodeFromString<IncomingWsMessage>(text)
-                                router.route(msg, this@GatewayWsClient)
-                            }.onFailure { Log.w(TAG, "Failed to parse WS message: $text", it) }
-                        }
+                        synchronizeBeforeReady()
                     } catch (ex: CancellationException) {
-                        throw ex
-                    } catch (ex: Exception) {
-                        Log.e(TAG, "WS closed: ${ex.message}", ex)
-                    } finally {
-                        mutex.withLock {
-                            session = null
-                            _status.update { Status.DISABLE }
+                        currentCoroutineContext().ensureActive()
+                        throw IllegalStateException("Readiness synchronization cancelled", ex)
+                    }
+                    currentCoroutineContext().ensureActive()
+                    check(isCurrentAccount()) { "Account changed" }
+                    sendTo(opened, Command.Ready)
+                    mutex.withLock { if (session === opened) _ready.value = true }
+                }
+                try {
+                    for (frame in opened.incoming) {
+                        currentCoroutineContext().ensureActive()
+                        if (frame !is Frame.Text) continue
+                        if (!isCurrentAccount()) throw CancellationException("Account changed")
+                        try {
+                            router.route(json.decodeFromString<IncomingWsMessage>(String(frame.data, Charsets.UTF_8)), this@GatewayWsClient)
+                        } catch (ex: CancellationException) {
+                            throw ex
+                        } catch (ex: Exception) {
+                            Log.w(TAG, "Failed to handle WS message", ex)
                         }
+                    }
+                } finally {
+                    coroutineContext.cancelChildren()
+                }
+            }
+        } catch (ex: CancellationException) {
+            throw ex
+        } catch (ex: Exception) {
+            Log.e(TAG, "WS closed: ${ex.message}", ex)
+        } finally {
+            opened.cancel()
+            withContext(NonCancellable) {
+                mutex.withLock {
+                    if (session === opened) {
+                        session = null
+                        sessionJob = null
+                        _ready.value = false
+                        _status.value = Status.DISABLE
                     }
                 }
             }
-            _status.update { Status.CONNECTED }
-            coroutineScope.launch { runHeartbeat() }
-            Log.d(TAG, "new ws session")
         }
     }
 
     suspend fun disconnect() {
-        mutex.withLock {
-            if (_status.value == Status.DISABLE) {
-                return@withLock
-            }
-            session?.cancel()
-            session = null
-            _status.update { Status.DISABLE }
+        val (opened, job) = mutex.withLock {
+            val previous = session to sessionJob
+            generation++
+            _ready.value = false
+            _status.value = Status.DISABLE
+            previous
         }
+        // A reconnect command is handled inside this job; never join ourselves.
+        val caller = currentCoroutineContext().job
+        val ownSession = job?.contains(caller) == true
+        opened?.cancel()
+        job?.cancel()
+        if (job != null && !ownSession) job.join()
     }
+
+    private fun Job.contains(other: Job): Boolean = this === other || children.any { it.contains(other) }
 
     suspend fun send(command: Command) {
-        Log.d(TAG, "-> ${command.wsMessage}")
-        session?.sendSerialized(command.wsMessage)
+        val opened = mutex.withLock { session } ?: return
+        sendTo(opened, command)
     }
 
-    private suspend fun runHeartbeat() {
-        while (status.value == Status.CONNECTED) {
-            send(
+    private suspend fun sendTo(opened: DefaultClientWebSocketSession, command: Command) {
+        val payload = when (command) {
+            Command.Ready -> json.encodeToString(WsMessage("device:ready", emptyMap<String, String>()))
+            is Command.Heartbeat -> json.encodeToString(WsMessage(command.event, command))
+        }
+        opened.send(Frame.Text(payload))
+    }
+
+    private suspend fun runHeartbeat(opened: DefaultClientWebSocketSession) {
+        while (currentCoroutineContext().isActive) {
+            sendTo(opened,
                 Command.Heartbeat(
                     battery = deviceInfo.getBatteryLevel(),
                     isCharging = deviceInfo.isCharging(),

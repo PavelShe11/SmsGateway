@@ -131,6 +131,7 @@ private sealed interface GatewayAction {
     data class QueueCapacityChanged(val capacity: Int) : GatewayAction
     data class ResumeDraining(val userId: String) : GatewayAction
     data class AccountDetached(val wasBound: Boolean) : GatewayAction
+    data object AccountChanged : GatewayAction
 }
 
 private class GatewayBootstrapper(
@@ -187,7 +188,12 @@ private class GatewayBootstrapper(
             // отдаёт null первой же эмиссией, и без этого оно каждый запуск сообщало бы
             // пользователю, что устройство только что отвязали.
             var wasBound = false
+            var previousUserId: String? = null
             storage.activeUserId.collect { activeUserId ->
+                if (previousUserId != null && activeUserId != null && previousUserId != activeUserId) {
+                    dispatch(GatewayAction.AccountChanged)
+                }
+                previousUserId = activeUserId
                 if (activeUserId == null) dispatch(GatewayAction.AccountDetached(wasBound))
                 wasBound = activeUserId != null
                 // accountIds читает filesDir — не на главном потоке, на котором живёт scope.
@@ -209,6 +215,7 @@ private class GatewayExecutor(
 ) : CoroutineExecutor<GatewayIntent, GatewayAction, GatewayState, GatewayMsg, GatewayLabel>() {
 
     private val connectionMutex = Mutex()
+    @Volatile private var connectionEpoch = 0L
 
     // Маркер потребляет событие отвязки; finally локальной операции может выполниться раньше.
     private var suppressNextDetachNotice = false
@@ -228,6 +235,7 @@ private class GatewayExecutor(
             is GatewayAction.ConnectionRequestedRestored -> if (action.value) startConnection()
             is GatewayAction.QueueCapacityChanged -> dispatch(GatewayMsg.QueueCapacityUpdated(action.capacity))
             is GatewayAction.ResumeDraining -> launchDrainWorker(action.userId)
+            GatewayAction.AccountChanged -> scope.launch { wsClient.disconnect() }
             is GatewayAction.AccountDetached -> scope.launch {
                 onAccountDetached(action.wasBound)
             }
@@ -250,22 +258,25 @@ private class GatewayExecutor(
     private fun startConnection() {
         if (state().connectionRequested) return
         dispatch(GatewayMsg.ConnectionRequestedChanged(true))
+        val epoch = ++connectionEpoch
         scope.launch { storage.saveConnectionRequested(true) }
         scope.launch(Dispatchers.Default) {
             connectionMutex.withLock {
                 if (wsClient.status.value != Status.CONNECTED) {
-                    runConnectionLoop()
+                    runConnectionLoop(epoch)
                 }
             }
         }
     }
 
-    private suspend fun runConnectionLoop() {
+    private suspend fun runConnectionLoop(epoch: Long) {
         var attempt = 0
         // Цикл живёт ровно столько, сколько взведён флаг, а гасит его и «Отключиться»,
         // и onDestroy сервиса — то есть сессия не переживает смерть сервиса.
-        while (state().connectionRequested) {
-            val account = accountRepository.activeSettingsOrNull()
+        while (state().connectionRequested && connectionEpoch == epoch) {
+            val userId = storage.activeUserId.first()
+            val account = userId?.let { accountRepository.settingsForAccount(it) }
+            if (!state().connectionRequested || connectionEpoch != epoch) return
             val riskAccepted = storage.riskAccepted.first()
             val smsGranted = smsPermissionChecker.isSmsGranted()
             if (account == null || account.deviceToken.isEmpty() || account.serverUrl.isEmpty() || !riskAccepted || !smsGranted) {
@@ -276,7 +287,31 @@ private class GatewayExecutor(
             try {
                 // Настройки перечитываются каждым витком — этого и хватает, чтобы смена
                 // адреса в настройках подхватилась после разрыва текущей сессии.
-                wsClient.connect(account.serverUrl, account.deviceToken)
+                val isCurrentAccount: suspend () -> Boolean = {
+                    state().connectionRequested && connectionEpoch == epoch &&
+                        storage.activeUserId.first() == userId &&
+                        accountRepository.settingsForAccount(userId!!).let {
+                            it.serverUrl == account.serverUrl && it.deviceToken == account.deviceToken
+                        } && state().connectionRequested && connectionEpoch == epoch
+                }
+                if (!isCurrentAccount()) continue
+                wsClient.connect(account.serverUrl, account.deviceToken, synchronizeBeforeReady = {
+                    while (true) {
+                        if (!isCurrentAccount()) throw CancellationException("Account changed")
+                        val result = smsRepository.synchronizeBeforeReady(userId!!)
+                        val error = result.exceptionOrNull()
+                        if (error is CancellationException) throw error
+                        if (error is UnauthorizedException) {
+                            if (storage.activeUserId.first() == userId) storage.saveActiveUserId(null)
+                            throw error
+                        }
+                        if (result.isSuccess) {
+                            if (!isCurrentAccount()) throw CancellationException("Account changed")
+                            break
+                        }
+                        delay(SYNC_RETRY)
+                    }
+                }, isCurrentAccount = isCurrentAccount, userId = userId!!)
                 connectedAt = TimeSource.Monotonic.markNow()
                 wsClient.status.first { it == Status.DISABLE }
             } catch (e: CancellationException) {
@@ -306,17 +341,18 @@ private class GatewayExecutor(
         syncJob = null
         if (!isConnected) return
         syncJob = scope.launch(Dispatchers.IO) {
+            val userId = storage.activeUserId.first() ?: return@launch
+            wsClient.ready.first { it }
             syncTriggers(smsRepository.activeOutgoing, smsRepository.activeIncoming, retry = SYNC_RETRY)
                 .collect {
-                    // userId на каждом проходе, а не один раз на старте: аккаунт мог
-                    // смениться, пока сессия жива.
-                    val userId = storage.activeUserId.first() ?: return@collect
+                    if (storage.activeUserId.first() != userId) return@collect
                     smsRepository.syncAll(userId)
                 }
         }
     }
 
     private suspend fun stopConnection() {
+        connectionEpoch++
         storage.saveConnectionRequested(false)
         dispatch(GatewayMsg.ConnectionRequestedChanged(false))
         wsClient.disconnect()

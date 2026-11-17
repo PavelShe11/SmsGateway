@@ -65,10 +65,11 @@ class GatewayApiClientTest {
     }
 
     @Test
-    fun `everything except rejected counts as confirmed`() = runTest {
+    fun `only known successful outcomes count as confirmed`() = runTest {
         val body = """{"results":[
             {"sms_id":"a","result":"applied"},{"sms_id":"b","result":"conflict"},
-            {"sms_id":"c","result":"already_handed"},{"sms_id":"d","result":"rejected"}]}"""
+            {"sms_id":"c","result":"already_handed"},{"sms_id":"d","result":"rejected"},
+            {"sms_id":"e","result":"future_result"},{"sms_id":"f","result":"not_found"}]}"""
         assertEquals(setOf("a", "b", "c"), postStatuses(HttpStatusCode.OK, body).getOrThrow())
     }
 

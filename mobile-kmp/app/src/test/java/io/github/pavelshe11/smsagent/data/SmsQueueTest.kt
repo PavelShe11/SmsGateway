@@ -1,5 +1,7 @@
 package io.github.pavelshe11.smsagent.data
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.encodeToString
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -13,6 +15,21 @@ import org.junit.rules.TemporaryFolder
 class SmsQueueTest {
     @get:Rule
     val tempFolder = TemporaryFolder()
+
+    @Test
+    fun `legacy processing queue keeps identity and time and writes on_device`() = runTest {
+        val file = tempFolder.newFile("legacy-processing.json")
+        file.writeText("""{"outgoing":[{"smsId":"old","status":"processing","createdAt":1000,"statusAt":1200,"synced":true}]}""")
+        val queue = SmsQueue.open(file)
+        val item = queue.item("old")!!
+        assertEquals(SmsStatus.ON_DEVICE, item.status)
+        assertEquals(0, item.status.rank)
+        assertTrue(item.status.isPending)
+        assertEquals(1200L, item.statusAt)
+        assertTrue(item.synced)
+        assertEquals("\"on_device\"", Json.encodeToString(item.status))
+        queue.close()
+    }
 
     @Test
     fun `status times survive restart duplicates and confirmation`() = runTest {

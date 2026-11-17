@@ -29,7 +29,6 @@ import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.KotlinxWebsocketSerializationConverter
 import io.ktor.serialization.kotlinx.json.*
 import kotlinx.serialization.json.Json
-import okhttp3.Interceptor
 
 @SingleIn(AppGraph::class)
 @DependencyGraph

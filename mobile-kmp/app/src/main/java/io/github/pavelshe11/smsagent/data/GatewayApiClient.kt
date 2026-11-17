@@ -119,7 +119,7 @@ class GatewayApiClient(private val http: HttpClient) {
     }
 
     /**
-     * @return id SMS, которые досылать больше не нужно: всё, кроме rejected. conflict и
+     * @return id SMS с известным подтверждённым исходом. conflict и
      * already_handed — как 409 у PATCH: сервер уже в более позднем состоянии.
      */
     suspend fun updateSmsStatuses(
@@ -134,7 +134,7 @@ class GatewayApiClient(private val http: HttpClient) {
         response.throwIfRateLimited()
         check(response.status.isSuccess()) { "HTTP ${response.status.value}" }
         response.body<SmsStatusesResponse>().results
-            .filter { it.result != "rejected" }
+            .filter { it.result in setOf("applied", "conflict", "already_handed") }
             .mapTo(mutableSetOf()) { it.smsId }
     }
 

@@ -14,6 +14,9 @@ import io.github.pavelshe11.smsagent.data.SmsQueueStorage
 import io.github.pavelshe11.smsagent.data.SmsStatus
 import io.github.pavelshe11.smsagent.data.UnauthorizedException
 import io.github.pavelshe11.smsagent.di.AppGraph
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -135,6 +138,16 @@ class SmsRepository(
      */
     suspend fun flush(userId: String): Result<Unit> = lockFor(userId).withLock { flushLocked(userId) }
 
+    /** Only outgoing acknowledgements form the connection's readiness barrier. */
+    suspend fun synchronizeBeforeReady(userId: String): Result<Unit> = lockFor(userId).withLock {
+        do {
+            currentCoroutineContext().ensureActive()
+            val result = flushLocked(userId)
+            if (result.isFailure) return@withLock result
+        } while (queueStorage.forAccount(userId).outgoing.first().any { !it.synced })
+        Result.success(Unit)
+    }
+
     // WHY: входящие обязаны идти под тем же локом, что и статусы — sync-воркер просыпается и по
     // изменению очереди, и по таймеру, а два одновременных прохода отправили бы один и тот же
     // префикс incoming дважды, то есть развели бы на сервере дубли SMS.
@@ -167,9 +180,13 @@ class SmsRepository(
                 apiClient.updateSmsStatuses(chunk, token = account.deviceToken, baseUrl = account.serverUrl)
             }.getOrElse { e ->
                 // Сеть или сбой сервера — следующие пачки упадут так же; повторит sync-воркер.
-                return if (e is UnauthorizedException) Result.failure(e) else Result.success(Unit)
+                if (e is CancellationException) throw e
+                return Result.failure(e)
             }
             chunk.filter { it.smsId in confirmed }.forEach { queue.confirmSynced(it.smsId, it.status) }
+            if (chunk.any { it.smsId !in confirmed }) {
+                return Result.failure(IllegalStateException("Unconfirmed SMS statuses"))
+            }
         }
         return Result.success(Unit)
     }

@@ -54,6 +54,7 @@ class GatewayStoreTest {
         every { accounts.activeSettings } returns settings
         every { accounts.accountIds } answers { accountIds }
         coEvery { accounts.activeSettingsOrNull() } coAnswers { settings.value }
+        coEvery { accounts.settingsForAccount(any()) } coAnswers { settings.value!! }
         coEvery { accounts.updateActive(any()) } coAnswers {
             settings.value = firstArg<(AccountSettings) -> AccountSettings>()(settings.value!!)
         }
@@ -66,7 +67,9 @@ class GatewayStoreTest {
         coEvery { sms.isQueueEmpty(any()) } returns true
         coEvery { sms.flush(any()) } returns Result.success(Unit)
         every { ws.status } returns status
-        coEvery { ws.connect(any(), any()) } coAnswers { status.value = GatewayWsClient.Status.CONNECTED }
+        every { ws.ready } returns MutableStateFlow(true)
+        coEvery { sms.synchronizeBeforeReady(any()) } returns Result.success(Unit)
+        coEvery { ws.connect(any(), any(), any(), any(), any()) } coAnswers { status.value = GatewayWsClient.Status.CONNECTED }
         coEvery { ws.disconnect() } coAnswers { status.value = GatewayWsClient.Status.DISABLE }
         every { device.getAppVersion() } returns "1.0"
         every { permissions.isSmsGranted() } answers { granted }
@@ -122,6 +125,63 @@ class GatewayStoreTest {
     }
 
     @Test
+    fun `initial sync retries failures and uses captured account`() {
+        coEvery { sms.synchronizeBeforeReady("current") } returnsMany listOf(
+            Result.failure(IllegalStateException("offline")), Result.success(Unit),
+        )
+        coEvery { ws.connect(any(), any(), any(), any(), any()) } coAnswers {
+            status.value = GatewayWsClient.Status.CONNECTED
+            thirdArg<suspend () -> Unit>().invoke()
+        }
+        start()
+        accept(GatewayIntent.StartConnection)
+        coVerify { accounts.settingsForAccount("current") }
+        coVerify(exactly = 1) { sms.synchronizeBeforeReady("current") }
+        tick(15_000)
+        coVerify(exactly = 2) { sms.synchronizeBeforeReady("current") }
+    }
+
+    @Test
+    fun `initial unauthorized sync detaches instead of opening ready`() {
+        coEvery { sms.synchronizeBeforeReady("current") } returns Result.failure(UnauthorizedException())
+        coEvery { ws.connect(any(), any(), any(), any(), any()) } coAnswers {
+            status.value = GatewayWsClient.Status.CONNECTED
+            thirdArg<suspend () -> Unit>().invoke()
+        }
+        start()
+        accept(GatewayIntent.StartConnection)
+        assertNull(activeUser.value)
+        assertFalse(store.state.connectionRequested)
+    }
+
+    @Test
+    fun `account change during settings read retries with the new account`() {
+        val read = CompletableDeferred<AccountSettings>()
+        coEvery { accounts.settingsForAccount("current") } coAnswers { read.await() }
+        start()
+        accept(GatewayIntent.StartConnection)
+        activeUser.value = "next"
+        scheduler.runCurrent()
+        read.complete(settings.value!!)
+        tick(30_000)
+        coVerify(exactly = 1) { ws.connect(any(), any(), any(), any(), "next") }
+        assertTrue(store.state.connectionRequested)
+    }
+
+    @Test
+    fun `stop while settings read is suspended prevents connecting afterwards`() {
+        val read = CompletableDeferred<AccountSettings>()
+        coEvery { accounts.settingsForAccount("current") } coAnswers { read.await() }
+        start()
+        accept(GatewayIntent.StartConnection)
+        accept(GatewayIntent.StopConnection)
+        read.complete(settings.value!!)
+        tick(30_000)
+        coVerify(exactly = 0) { ws.connect(any(), any(), any(), any(), any()) }
+        assertFalse(store.state.isConnected)
+    }
+
+    @Test
     fun `bootstrap exposes account queues and connection status and observes later changes`() {
         outgoing.value = listOf(
             PendingSmsStatus("pending", status = SmsStatus.ON_DEVICE),
@@ -168,7 +228,7 @@ class GatewayStoreTest {
         assertNull(store.state.serverUrl)
         assertFalse(store.state.connectionRequested)
         coVerify { ws.disconnect() }
-        coVerify(exactly = 0) { ws.connect(any(), any()) }
+        coVerify(exactly = 0) { ws.connect(any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -177,7 +237,7 @@ class GatewayStoreTest {
         start()
         assertTrue(store.state.connectionRequested)
         assertTrue(store.state.isConnected)
-        coVerify(exactly = 1) { ws.connect("https://old.example/api", "token") }
+        coVerify(exactly = 1) { ws.connect("https://old.example/api", "token", any(), any(), any()) }
     }
 
     @Test
@@ -187,13 +247,13 @@ class GatewayStoreTest {
         accept(GatewayIntent.StartConnection)
         assertTrue(requested.value)
         assertTrue(store.state.isConnected)
-        coVerify(exactly = 1) { ws.connect(any(), any()) }
+        coVerify(exactly = 1) { ws.connect(any(), any(), any(), any(), any()) }
         accept(GatewayIntent.StopConnection)
         tick(30_000)
         assertFalse(requested.value)
         assertFalse(store.state.connectionRequested)
         assertFalse(store.state.isConnected)
-        coVerify(exactly = 1) { ws.connect(any(), any()) }
+        coVerify(exactly = 1) { ws.connect(any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -202,14 +262,14 @@ class GatewayStoreTest {
         start()
         accept(GatewayIntent.StartConnection)
         assertTrue(store.state.connectionRequested)
-        coVerify(exactly = 0) { ws.connect(any(), any()) }
+        coVerify(exactly = 0) { ws.connect(any(), any(), any(), any(), any()) }
     }
 
     @Test
     fun `connection waits for every prerequisite and rereads it after five seconds`() {
         val valid = settings.value!!
         val cases = listOf<() -> Unit>(
-            { settings.value = null },
+            { settings.value = AccountSettings() },
             { settings.value = valid.copy(deviceToken = "") },
             { settings.value = valid.copy(serverUrl = "") },
             { risk.value = false },
@@ -220,7 +280,7 @@ class GatewayStoreTest {
             block()
             accept(GatewayIntent.StartConnection)
             tick(4_999)
-            coVerify(exactly = 0) { ws.connect(any(), any()) }
+            coVerify(exactly = 0) { ws.connect(any(), any(), any(), any(), any()) }
             settings.value = valid
             risk.value = true
             granted = true
@@ -235,7 +295,7 @@ class GatewayStoreTest {
     @Test
     fun `failed connections back off to six seconds and keep retrying`() {
         val attempts = mutableListOf<Long>()
-        coEvery { ws.connect(any(), any()) } coAnswers {
+        coEvery { ws.connect(any(), any(), any(), any(), any()) } coAnswers {
             attempts += scheduler.currentTime
             throw IllegalStateException("offline")
         }
@@ -247,11 +307,11 @@ class GatewayStoreTest {
 
     @Test
     fun `cancellation of connect is not retried`() {
-        coEvery { ws.connect(any(), any()) } throws CancellationException("cancelled")
+        coEvery { ws.connect(any(), any(), any(), any(), any()) } throws CancellationException("cancelled")
         start()
         accept(GatewayIntent.StartConnection)
         tick(30_000)
-        coVerify(exactly = 1) { ws.connect(any(), any()) }
+        coVerify(exactly = 1) { ws.connect(any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -262,9 +322,9 @@ class GatewayStoreTest {
         status.value = GatewayWsClient.Status.DISABLE
         scheduler.runCurrent()
         tick(299)
-        coVerify(exactly = 1) { ws.connect(any(), any()) }
+        coVerify(exactly = 1) { ws.connect(any(), any(), any(), any(), any()) }
         tick(1)
-        coVerify { ws.connect("https://new.example/api", "new-token") }
+        coVerify { ws.connect("https://new.example/api", "new-token", any(), any(), any()) }
     }
 
     @Test
@@ -297,7 +357,7 @@ class GatewayStoreTest {
             assertFalse(store.state.connectionRequested)
         }
         coVerify(exactly = 2) { ws.disconnect() }
-        coVerify(exactly = 0) { ws.connect(any(), any()) }
+        coVerify(exactly = 0) { ws.connect(any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -307,7 +367,7 @@ class GatewayStoreTest {
         accept(GatewayIntent.SaveServerUrl("https://new.example/api"))
         tick(300)
         assertTrue(store.state.connectionRequested)
-        coVerify { ws.connect("https://new.example/api", "token") }
+        coVerify { ws.connect("https://new.example/api", "token", any(), any(), any()) }
     }
 
     @Test
@@ -340,7 +400,7 @@ class GatewayStoreTest {
     }
 
     @Test
-    fun `sync rereads active account and skips absent account`() {
+    fun `sync stays pinned and account switch requires a new connection`() {
         start()
         status.value = GatewayWsClient.Status.CONNECTED
         scheduler.runCurrent()
@@ -348,6 +408,11 @@ class GatewayStoreTest {
         activeUser.value = "second"
         scheduler.runCurrent()
         tick(15_000)
+        coVerify { ws.disconnect() }
+        coVerify(exactly = 0) { sms.syncAll("second") }
+        status.value = GatewayWsClient.Status.CONNECTED
+        scheduler.runCurrent()
+        tick(300)
         coVerify(exactly = 1) { sms.syncAll("second") }
         // Hold the detach handler so the worker itself sees the missing account.
         coEvery { storage.saveConnectionRequested(false) } coAnswers { awaitCancellation() }
@@ -494,19 +559,19 @@ class GatewayStoreTest {
     fun `dispose cancels reconnect sync and drain workers`() {
         accountIds = setOf("old")
         coEvery { sms.isQueueEmpty("old") } returns false
-        coEvery { ws.connect(any(), any()) } throws IllegalStateException("offline")
+        coEvery { ws.connect(any(), any(), any(), any(), any()) } throws IllegalStateException("offline")
         start()
         accept(GatewayIntent.StartConnection)
         store.dispose()
         tick(30_000)
-        coVerify(exactly = 1) { ws.connect(any(), any()) }
+        coVerify(exactly = 1) { ws.connect(any(), any(), any(), any(), any()) }
         coVerify(exactly = 1) { sms.flush("old") }
         coVerify(exactly = 0) { accounts.forget("old") }
     }
     @Test
     fun `stop during failed connection delay and immediate restart keeps a single reconnect loop`() {
         val attempts = mutableListOf<Long>()
-        coEvery { ws.connect(any(), any()) } coAnswers {
+        coEvery { ws.connect(any(), any(), any(), any(), any()) } coAnswers {
             attempts += scheduler.currentTime
             throw IllegalStateException("offline")
         }
@@ -573,7 +638,7 @@ class GatewayStoreTest {
     @Test
     fun `stable connection resets accumulated retry delay`() {
         var attempts = 0
-        coEvery { ws.connect(any(), any()) } coAnswers {
+        coEvery { ws.connect(any(), any(), any(), any(), any()) } coAnswers {
             attempts++
             if (attempts <= 3) throw IllegalStateException("offline")
             status.value = GatewayWsClient.Status.CONNECTED

@@ -34,9 +34,16 @@ class AccountRepository(
         return settingsStorage.forAccount(id).data.first()
     }
 
+    suspend fun settingsForAccount(userId: String): AccountSettings =
+        settingsStorage.forAccount(userId).data.first()
+
+    suspend fun updateForAccount(userId: String, transform: (AccountSettings) -> AccountSettings) {
+        settingsStorage.forAccount(userId).updateData(transform)
+    }
+
     suspend fun updateActive(transform: (AccountSettings) -> AccountSettings) {
         val id = appStorage.activeUserId.first() ?: return
-        settingsStorage.forAccount(id).updateData(transform)
+        updateForAccount(id, transform)
     }
 
     suspend fun bind(connectUrl: String, deviceName: String, androidId: String): Result<String> {
