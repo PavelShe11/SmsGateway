@@ -14,12 +14,12 @@
         }">
         <span :style="{
           width: '7px', height: '7px', borderRadius: '50%', flexShrink: 0,
-          background: d.is_online ? 'var(--sem-success)' : 'var(--fg-disabled)',
+          background: !d.is_online ? 'var(--fg-disabled)' : 'var(--sem-success)',
         }"/>
         <div style="flex:1;min-width:0">
           <div style="font-size:13px;font-weight:600;color:var(--fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ d.name }}</div>
           <div style="font-size:11px;color:var(--fg-muted);font-family:'JetBrains Mono',monospace;margin-top:2px">
-            <span>{{ d.is_online ? 'online' : `offline · ${timeAgo(d.last_online_date)}` }}</span>
+            <span>{{ !d.is_online ? `offline · ${timeAgo(d.last_online_date)}` : 'online' }}</span>
             <span v-if="displayQueue[d.device_id] > 0" style="color:var(--sem-warning)"> · {{ displayQueue[d.device_id] }} в очереди</span>
           </div>
         </div>

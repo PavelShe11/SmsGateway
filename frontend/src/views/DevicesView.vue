@@ -52,9 +52,9 @@
             <td class="az-flex" :style="tdStyle"><span style="color:var(--fg);font-weight:500">{{ d.name }}</span></td>
             <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px', color: 'var(--fg-muted)' }">{{ d.short_id }}</td>
             <td :style="tdStyle">
-              <span :style="{ display:'inline-flex', alignItems:'center', gap:'4px', fontSize:'11px', color: d.is_online ? 'var(--sem-success)' : 'var(--fg-disabled)', fontWeight: 600 }">
-                <span :style="{ width:'6px', height:'6px', borderRadius:'50%', background: d.is_online ? 'var(--sem-success)' : 'var(--fg-disabled)' }"/>
-                {{ d.is_online ? 'online' : 'offline' }}
+              <span :style="{ display:'inline-flex', alignItems:'center', gap:'4px', fontSize:'11px', color: !d.is_online ? 'var(--fg-disabled)' : 'var(--sem-success)', fontWeight: 600 }">
+                <span :style="{ width:'6px', height:'6px', borderRadius:'50%', background: !d.is_online ? 'var(--fg-disabled)' : 'var(--sem-success)' }"/>
+                {{ !d.is_online ? 'offline' : 'online' }}
                 <span v-if="!d.is_active" style="margin-left:6px;color:var(--sem-warning)">· неакт.</span>
               </span>
             </td>

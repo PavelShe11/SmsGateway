@@ -5,6 +5,20 @@ import DashboardDeviceList from '../DashboardDeviceList.vue'
 describe('DashboardDeviceList', () => {
   afterEach(() => vi.useRealTimers())
 
+  it('показывает online независимо от готовности и сохраняет offline', async () => {
+    const d = { device_id: 'one', name: 'Phone', is_online: true, status: 'syncing', queue: 0 }
+    const wrapper = mount(DashboardDeviceList, { props: { devices: [d] } })
+    expect(wrapper.text()).toContain('online')
+    await wrapper.setProps({ devices: [{ ...d, status: 'ready' }] })
+    expect(wrapper.text()).toContain('online')
+    expect(wrapper.text()).not.toContain('синхронизация')
+    expect(wrapper.text()).not.toContain('готов')
+    await wrapper.setProps({ devices: [{ ...d, status: 'ready', is_online: false }] })
+    expect(wrapper.text()).toContain('offline')
+    expect(wrapper.text()).not.toContain('online')
+    wrapper.unmount()
+  })
+
   it('скрывает короткий всплеск очереди и показывает устойчивое значение', async () => {
     vi.useFakeTimers()
     const device = { device_id: 'one', name: 'Phone', is_online: true, queue: 0 }

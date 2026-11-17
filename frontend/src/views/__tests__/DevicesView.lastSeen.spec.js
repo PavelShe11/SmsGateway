@@ -58,6 +58,18 @@ describe('DevicesView — колонка «Было в сети»', () => {
     expect(text).not.toMatch(/\bnow\b/)
   })
 
+  it('показывает syncing и ready как online, offline имеет приоритет', async () => {
+    const text = await render([
+      device({ device_id: 'sync', is_online: true, status: 'syncing' }),
+      device({ device_id: 'ready', is_online: true, status: 'ready' }),
+      device({ device_id: 'off', is_online: false, status: 'ready' }),
+    ])
+    expect(text.match(/online/g)).toHaveLength(2)
+    expect(text).not.toContain('синхронизация')
+    expect(text).not.toContain('готов')
+    expect(text).toContain('offline')
+  })
+
   it('пишет «Никогда» для offline-устройства без даты', async () => {
     const text = await render([device({ last_online_date: null })])
     expect(text).toContain('Никогда')

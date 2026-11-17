@@ -37,6 +37,24 @@ describe('DeviceDetailView — push-обновления', () => {
     getDevice.mockClear()
   })
 
+  it('скрывает готовность и обновляет online при событии устройства', async () => {
+    const d = { device_id: 'dev-1', is_online: true, status: 'syncing', queue: 0, sim_list: [] }
+    getDevice.mockResolvedValue(d)
+    const wrapper = shallowMount(DeviceDetailView, { global: { stubs: { teleport: true } } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('online')
+    getDevice.mockResolvedValue({ ...d, status: 'ready' })
+    handlers.device()
+    await flushPromises()
+    expect(wrapper.text()).toContain('online')
+    getDevice.mockResolvedValue({ ...d, status: 'ready', is_online: false })
+    handlers.device()
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('online')
+    expect(wrapper.text()).toContain('offline')
+    wrapper.unmount()
+  })
+
   it('перечитывает устройство по событиям sms и device', async () => {
     shallowMount(DeviceDetailView, { global: { stubs: { teleport: true } } })
     await new Promise(r => setTimeout(r))
