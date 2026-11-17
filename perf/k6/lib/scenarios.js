@@ -131,6 +131,7 @@ if (TEST === 'spike') {
 export const thresholds = {
   handout_conflict: ['count==0'],
   duplicate_send: ['count==0'],
+  tasks_before_ready: ['count==0'],
   phone_detached: ['count==0'],
   ws_handler_error: ['count==0'],
   ...(TEST === 'failover'

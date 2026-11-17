@@ -8,6 +8,7 @@ import { stageAt, HOLD_SEC, TEST } from './scenarios.js';
 
 export const e2e = new Trend('sms_e2e_ms', true);
 const tasksReceived = new Counter('tasks_received');
+const tasksBeforeReady = new Counter('tasks_before_ready');
 const tasksRedelivered = new Counter('tasks_redelivered');
 const smsFinal = new Counter('sms_final');
 const bindFailed = new Counter('bind_failed');
@@ -90,12 +91,12 @@ function newAgent(token, sim) {
         return retryAfterMs(r);
       }
       if (r.status !== 200) return 0; // сеть или сбой: следующие пачки упадут так же, повторит sync-воркер
-      const results = new Map(r.json('results').map((x) => [x.sms_id, x.result]));
+      const results = new Map((r.json('results') || []).map((x) => [x.sms_id, x.result]));
       for (const { id, status } of chunk) {
         const res = results.get(id);
         if (res === 'already_handed') handoutConflict.add(1);
         if (res === 'conflict') statusConflict.add(1);
-        if (!res || res === 'rejected') continue; // запись остаётся неподтверждённой
+        if (!['applied', 'conflict', 'already_handed'].includes(res)) continue; // запись остаётся неподтверждённой
         if (res === 'applied' && FINAL.has(status)) smsFinal.add(1);
         confirmSynced(id, status);
       }
@@ -105,6 +106,12 @@ function newAgent(token, sim) {
 
   return {
     radioTimes: () => radio.map((e) => e.at),
+    syncBeforeReady() {
+      if (!resume) advance();
+      const pause = flush();
+      if (pause !== 0) return pause;
+      return outbox.some((x) => !x.synced) ? P.syncRetrySec * 1000 : 0;
+    },
 
     // Сессия кончилась — воркер отменён посреди паузы; следующий проход читает очередь заново.
     abortPass() {
@@ -214,15 +221,34 @@ export function phone() {
       res = ws.connect(WS_URL, { headers: { 'X-Device-Token': token } }, (socket) => {
         // Воркер досылки (GatewayStore.restartSyncWorker) живёт одну сессию — как таймеры сокета.
         // Будится изменением очереди с debounce и раз в syncRetrySec.
+        let ready = false;
+        let closed = false;
+        const closeSession = () => { closed = true; agent.abortPass(); socket.close(); };
         let syncSeq = 0;
         let pausedUntil = 0;
         let wokenDuringPause = false;
         const runSync = () => {
-          if (detached) return;
+          if (closed || detached) return;
+          if (!ready) {
+            const pause = agent.syncBeforeReady();
+            if (pause === DETACHED) {
+              detached = true;
+              closeSession();
+              return;
+            }
+            if (pause > 0) {
+              pausedUntil = Date.now() + pause;
+              socket.setTimeout(runSync, pause);
+              return;
+            }
+            pausedUntil = 0;
+            socket.send(JSON.stringify({ event: 'device:ready', data: {} }));
+            ready = true;
+          }
           const pause = agent.syncAll();
           if (pause === DETACHED) {
             detached = true;
-            socket.close();
+            closeSession();
           } else if (pause > 0) {
             pausedUntil = Date.now() + pause;
             socket.setTimeout(runSync, pause);
@@ -237,7 +263,7 @@ export function phone() {
         const requestSync = () => {
           const my = ++syncSeq;
           socket.setTimeout(() => {
-            if (my !== syncSeq || detached) return;
+            if (closed || my !== syncSeq || detached) return;
             if (Date.now() < pausedUntil) {
               wokenDuringPause = true;
               return;
@@ -256,20 +282,24 @@ export function phone() {
           droppedAt = 0;
           agent.abortPass();
           socket.send(heartbeat);
-          socket.setInterval(() => socket.send(heartbeat), P.heartbeatSec * 1000);
-          socket.setInterval(() => socket.ping(), P.wsPingSec * 1000);
+          socket.setInterval(() => { if (!closed) socket.send(heartbeat); }, P.heartbeatSec * 1000);
+          socket.setInterval(() => { if (!closed) socket.ping(); }, P.wsPingSec * 1000);
           socket.setInterval(requestSync, P.syncRetrySec * 1000);
           agent.radioTimes().forEach(wake);
           requestSync(); // накопленное без связи уезжает сразу после подключения
           socket.setTimeout(() => {
+            if (closed) return;
             closedByUs = true;
-            socket.close();
+            closeSession();
           }, Math.max(deadline - Date.now(), 1));
         });
+        socket.on('close', () => { closed = true; agent.abortPass(); });
         socket.on('message', (raw) => {
+          if (closed || detached) return;
           const m = JSON.parse(raw);
-          if (m.event === 'command:reconnect') return socket.close();
+          if (m.event === 'command:reconnect') return closeSession();
           if (m.event !== 'task:send_sms') return;
+          if (!ready) { tasksBeforeReady.add(1); closeSession(); return; }
           const { sms_id: id, message } = m.data;
           tasksReceived.add(1);
           const first = !seen.has(id);
