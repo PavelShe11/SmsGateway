@@ -15,11 +15,13 @@ import io.github.pavelshe11.smsagent.data.PendingSmsStatus
 import io.github.pavelshe11.smsagent.data.SmsPermissionChecker
 import io.github.pavelshe11.smsagent.data.UnauthorizedException
 import io.github.pavelshe11.smsagent.repository.SmsRepository
+import io.github.pavelshe11.smsagent.repository.QueueTransfer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -59,6 +61,7 @@ data class GatewayState(
     val panelUrl: String = "",
     val isSendingEnabled: Boolean = true,
     val queueCount: Int = 0,
+    val queueStatus: QueueStatus = QueueStatus.IDLE,
     val queueCapacity: Int = 0,
     val serverUrl: String? = null,
     val outgoingQueue: List<PendingSmsStatus> = emptyList(),
@@ -76,7 +79,7 @@ data class GatewayState(
     // записей, так что дефолтный toString с полным содержимым списков стабильно ловил ANR.
     override fun toString(): String =
         "GatewayState(isConnected=$isConnected, connectionRequested=$connectionRequested, panelUrl=$panelUrl, " +
-            "isSendingEnabled=$isSendingEnabled, queueCount=$queueCount, queueCapacity=$queueCapacity, serverUrl=$serverUrl, " +
+            "isSendingEnabled=$isSendingEnabled, queueCount=$queueCount, queueStatus=$queueStatus, queueCapacity=$queueCapacity, serverUrl=$serverUrl, " +
             "outgoingQueue.size=${outgoingQueue.size}, incomingQueue.size=${incomingQueue.size}, deviceName=$deviceName, " +
             "agentId=$agentId, appVersion=$appVersion, urlDraft=$urlDraft, urlError=$urlError, " +
             "drainingSessionsCount=$drainingSessionsCount, unbindPhase=$unbindPhase)"
@@ -86,6 +89,7 @@ data class GatewayState(
 sealed interface GatewayLabel
 
 private sealed interface GatewayMsg {
+    data class QueueStatusUpdated(val status: QueueStatus) : GatewayMsg
     data class ConnectionChanged(val isConnected: Boolean) : GatewayMsg
     data class ConnectionRequestedChanged(val connectionRequested: Boolean) : GatewayMsg
     data class PanelUrlUpdated(val url: String) : GatewayMsg
@@ -111,6 +115,7 @@ private sealed interface GatewayMsg {
 }
 
 private sealed interface GatewayAction {
+    data class QueueTransferChanged(val transfer: QueueTransfer) : GatewayAction
     data class DeviceInfoLoaded(
         val serverUrl: String?,
         val deviceName: String,
@@ -142,6 +147,13 @@ private class GatewayBootstrapper(
     private val wsClient: GatewayWsClient,
 ) : CoroutineBootstrapper<GatewayAction>() {
     override fun invoke() {
+        scope.launch {
+            combine(storage.activeUserId, smsRepository.queueTransfers) { userId, transfers ->
+                transfers[userId] ?: QueueTransfer()
+            }.collect { transfer ->
+                dispatch(GatewayAction.QueueTransferChanged(transfer))
+            }
+        }
         scope.launch {
             accountRepository.activeSettings.collect { settings ->
                 val appVersion = deviceInfo.getAppVersion()
@@ -220,8 +232,13 @@ private class GatewayExecutor(
     // Маркер потребляет событие отвязки; finally локальной операции может выполниться раньше.
     private var suppressNextDetachNotice = false
 
+    private var queueTransfer = QueueTransfer()
+    private var targetQueueStatus = QueueStatus.IDLE
+    private var queueStatusJob: Job? = null
+
     override fun executeAction(action: GatewayAction) {
         when (action) {
+            is GatewayAction.QueueTransferChanged -> queueTransfer = action.transfer
             is GatewayAction.DeviceInfoLoaded -> dispatch(
                 GatewayMsg.DeviceInfoLoaded(action.serverUrl, action.deviceName, action.agentId, action.appVersion)
             )
@@ -239,6 +256,23 @@ private class GatewayExecutor(
             is GatewayAction.AccountDetached -> scope.launch {
                 onAccountDetached(action.wasBound)
             }
+        }
+        updateQueueStatus()
+    }
+
+    private fun updateQueueStatus() {
+        val status = queueStatus(state(), queueTransfer)
+        if (status == targetQueueStatus) return
+        targetQueueStatus = status
+        queueStatusJob?.cancel()
+        queueStatusJob = null
+        if (status == QueueStatus.SYNCING) {
+            // Short requests should not flash; completion and errors still arrive immediately.
+            queueStatusJob = scope.launch {
+                dispatch(GatewayMsg.QueueStatusUpdated(status))
+            }
+        } else {
+            dispatch(GatewayMsg.QueueStatusUpdated(status))
         }
     }
 
@@ -482,6 +516,7 @@ private fun validateUrl(url: String): String? {
 
 private object GatewayReducer : Reducer<GatewayState, GatewayMsg> {
     override fun GatewayState.reduce(msg: GatewayMsg): GatewayState = when (msg) {
+        is GatewayMsg.QueueStatusUpdated -> copy(queueStatus = msg.status)
         is GatewayMsg.ConnectionChanged -> copy(isConnected = msg.isConnected)
         is GatewayMsg.ConnectionRequestedChanged -> copy(connectionRequested = msg.connectionRequested)
         is GatewayMsg.PanelUrlUpdated -> copy(panelUrl = msg.url)
@@ -532,7 +567,7 @@ internal fun syncTriggers(
     outgoing: Flow<*>,
     incoming: Flow<*>,
     retry: Duration,
-    debounceWindow: Duration = 300.milliseconds,
+    debounceWindow: Duration = 2000.milliseconds,
 ): Flow<Unit> = merge(
     outgoing.map { },
     incoming.map { },

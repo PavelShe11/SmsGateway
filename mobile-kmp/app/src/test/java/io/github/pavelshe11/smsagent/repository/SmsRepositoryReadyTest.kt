@@ -3,13 +3,19 @@ package io.github.pavelshe11.smsagent.repository
 import androidx.datastore.core.DataStore
 import io.github.pavelshe11.smsagent.data.*
 import io.mockk.*
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlin.time.Duration.Companion.seconds
 import org.junit.Assert.*
 import org.junit.Test
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class SmsRepositoryReadyTest {
     private val queues = mockk<SmsQueueStorage>()
     private val queue = mockk<SmsQueue>()
@@ -33,6 +39,7 @@ class SmsRepositoryReadyTest {
         coEvery { api.updateSmsStatuses(any(), any(), any()) } returns Result.failure(IllegalStateException("offline"))
         assertTrue(repo.flush("user").isFailure)
         assertFalse(items.value.single().synced)
+        assertEquals(QueueTransfer(retryPending = true), repo.queueTransfers.value["user"])
     }
 
     @Test fun `partial acknowledgement confirms only known items and fails barrier`() = runTest {
@@ -41,12 +48,14 @@ class SmsRepositoryReadyTest {
         assertTrue(repo.flush("user").isFailure)
         assertTrue(items.value.first().synced)
         assertFalse(items.value.last().synced)
+        assertEquals(QueueTransfer(retryPending = true), repo.queueTransfers.value["user"])
     }
 
     @Test fun `confirmed on_device and incoming do not block ready`() = runTest {
         coEvery { api.updateSmsStatuses(any(), any(), any()) } returns Result.success(setOf("one"))
         assertTrue(repo.synchronizeBeforeReady("user").isSuccess)
         assertTrue(items.value.single().synced)
+        assertTrue(repo.queueTransfers.value.isEmpty())
         coVerify(exactly = 0) { api.sendSmsAll(any(), any(), any()) }
         coVerify(exactly = 0) { queue.incoming }
     }
@@ -54,6 +63,7 @@ class SmsRepositoryReadyTest {
     @Test fun `empty outgoing queue allows ready without a request`() = runTest {
         items.value = emptyList()
         assertTrue(repo.synchronizeBeforeReady("user").isSuccess)
+        assertTrue(repo.queueTransfers.value.isEmpty())
         coVerify(exactly = 0) { api.updateSmsStatuses(any(), any(), any()) }
     }
 
@@ -61,7 +71,12 @@ class SmsRepositoryReadyTest {
         coEvery { api.updateSmsStatuses(any(), any(), any()) } returnsMany listOf(
             Result.failure(RateLimitedException(3.seconds)), Result.success(setOf("one")),
         )
-        assertTrue(repo.synchronizeBeforeReady("user").isSuccess)
+        val job = launch { assertTrue(repo.synchronizeBeforeReady("user").isSuccess) }
+        runCurrent()
+        assertEquals(QueueTransfer(retryPending = true), repo.queueTransfers.value["user"])
+        advanceTimeBy(3000)
+        job.join()
+        assertTrue(repo.queueTransfers.value.isEmpty())
         assertEquals(3000L, testScheduler.currentTime)
         assertTrue(items.value.single().synced)
     }
@@ -81,5 +96,80 @@ class SmsRepositoryReadyTest {
     @Test fun `cancellation propagates`() = runTest {
         coEvery { api.updateSmsStatuses(any(), any(), any()) } returns Result.failure(CancellationException("cancelled"))
         try { repo.flush("user"); fail("cancellation swallowed") } catch (_: CancellationException) { }
+        assertTrue(repo.queueTransfers.value.isEmpty())
+    }
+
+    @Test fun `transfer is active only while request is running`() = runTest {
+        val release = CompletableDeferred<Unit>()
+        coEvery { api.updateSmsStatuses(any(), any(), any()) } coAnswers {
+            release.await()
+            Result.success(setOf("one"))
+        }
+        val job = launch { assertTrue(repo.flush("user").isSuccess) }
+        runCurrent()
+        assertEquals(QueueTransfer(requesting = true), repo.queueTransfers.value["user"])
+        release.complete(Unit)
+        job.join()
+        assertTrue(repo.queueTransfers.value.isEmpty())
+    }
+
+    @Test fun `cancelling an in flight coroutine clears activity`() = runTest {
+        val release = CompletableDeferred<Unit>()
+        coEvery { api.updateSmsStatuses(any(), any(), any()) } coAnswers {
+            release.await()
+            Result.success(setOf("one"))
+        }
+        val job = launch { repo.flush("user") }
+        runCurrent()
+        assertEquals(QueueTransfer(requesting = true), repo.queueTransfers.value["user"])
+        job.cancelAndJoin()
+        assertTrue(repo.queueTransfers.value.isEmpty())
+        assertFalse(items.value.single().synced)
+    }
+
+    @Test fun `incoming transfer reports actual request activity`() = runTest {
+        items.value = emptyList()
+        val incoming = MutableStateFlow(listOf(PendingIncomingSms("123", "hello")))
+        every { queue.incoming } returns incoming
+        coEvery { queue.dropIncoming(1) } coAnswers { incoming.value = emptyList() }
+        val release = CompletableDeferred<Unit>()
+        coEvery { api.sendSmsAll(any(), any(), any()) } coAnswers {
+            release.await()
+            Result.success(Unit)
+        }
+        val job = launch { assertTrue(repo.syncAll("user").isSuccess) }
+        runCurrent()
+        assertEquals(QueueTransfer(requesting = true), repo.queueTransfers.value["user"])
+        release.complete(Unit)
+        job.join()
+        assertTrue(repo.queueTransfers.value.isEmpty())
+        assertTrue(incoming.value.isEmpty())
+    }
+
+    @Test fun `finishing another account does not clear the first account activity`() = runTest {
+        val otherQueue = mockk<SmsQueue>()
+        coEvery { queues.forAccount("other") } returns otherQueue
+        coEvery { settings.forAccount("other") } returns account
+        every { otherQueue.outgoing } returns MutableStateFlow(listOf(PendingSmsStatus("two", status = SmsStatus.SENT)))
+        coEvery { otherQueue.confirmSynced("two", SmsStatus.SENT) } just Runs
+        val release = CompletableDeferred<Unit>()
+        coEvery { api.updateSmsStatuses(any(), any(), any()) } coAnswers {
+            val chunk = firstArg<List<PendingSmsStatus>>()
+            if (chunk.single().smsId == "one") release.await()
+            Result.success(chunk.mapTo(mutableSetOf()) { it.smsId })
+        }
+        val first = launch { assertTrue(repo.flush("user").isSuccess) }
+        runCurrent()
+        assertTrue(repo.flush("other").isSuccess)
+        assertEquals(mapOf("user" to QueueTransfer(requesting = true)), repo.queueTransfers.value)
+        release.complete(Unit)
+        first.join()
+        assertTrue(repo.queueTransfers.value.isEmpty())
+    }
+
+    @Test fun `thrown request exception becomes a retryable failure`() = runTest {
+        coEvery { api.updateSmsStatuses(any(), any(), any()) } throws IllegalStateException("offline")
+        assertTrue(repo.flush("user").isFailure)
+        assertEquals(QueueTransfer(retryPending = true), repo.queueTransfers.value["user"])
     }
 }

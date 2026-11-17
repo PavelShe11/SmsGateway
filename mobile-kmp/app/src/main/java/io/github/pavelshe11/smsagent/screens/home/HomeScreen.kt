@@ -1,6 +1,9 @@
 package io.github.pavelshe11.smsagent.screens.home
 
 import android.content.Intent
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -68,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import io.github.pavelshe11.smsagent.appGraph
 import io.github.pavelshe11.smsagent.data.PendingIncomingSms
+import io.github.pavelshe11.smsagent.store.QueueStatus
 import io.github.pavelshe11.smsagent.store.GatewayState
 import io.github.pavelshe11.smsagent.ui.compose.AgentScreen
 import io.github.pavelshe11.smsagent.ui.compose.GhostButton
@@ -131,6 +135,7 @@ internal fun HomeScreenContent(
         QueueCard(
             outgoingCount = state.queueCount,
             incomingCount = state.incomingQueue.size,
+            status = state.queueStatus,
             onOpenOutgoing = onOpenOutgoingQueue,
             onOpenIncoming = onOpenIncomingQueue,
         )
@@ -401,13 +406,18 @@ private fun SendingCard(isSendingEnabled: Boolean) {
 private fun QueueCard(
     outgoingCount: Int,
     incomingCount: Int,
+    status: QueueStatus,
     onOpenOutgoing: () -> Unit,
     onOpenIncoming: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val showProcessing = outgoingCount > 0 || incomingCount > 0
-    // Гейтим infinite transition условием: пустая очередь не должна крутить анимацию впустую.
-    val dotAlpha = if (showProcessing) {
+    val targetColor = when (status) {
+        QueueStatus.SYNCING -> colors.primary
+        QueueStatus.OFFLINE, QueueStatus.RETRY, QueueStatus.SMS_PAUSED -> MaterialTheme.extendedColors.warning
+        else -> colors.onSurfaceVariant
+    }
+    val statusColor by animateColorAsState(targetColor, tween(180), label = "queue_status_color")
+    val dotAlpha = if (status.pulse) {
         val a by rememberInfiniteTransition(label = "pulse").animateFloat(
             initialValue = 1f, targetValue = 0.3f,
             animationSpec = infiniteRepeatable(tween(750, easing = LinearEasing), RepeatMode.Reverse),
@@ -442,23 +452,19 @@ private fun QueueCard(
                 modifier = Modifier.weight(1f),
             )
         }
-        if (showProcessing) {
-            HorizontalDivider()
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
-            ) {
-                Box(Modifier.size(6.dp).background(colors.primary.copy(alpha = dotAlpha), CircleShape))
+        HorizontalDivider()
+        Row(
+            modifier = Modifier.fillMaxWidth().animateContentSize(tween(180)).padding(horizontal = 16.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            Box(Modifier.size(6.dp).background(statusColor.copy(alpha = dotAlpha), CircleShape))
+            Crossfade(targetState = status.label, animationSpec = tween(180), label = "queue_status_text") { label ->
                 Text(
-                    when {
-                        outgoingCount > 0 && incomingCount > 0 -> "Отправка и передача на сервер..."
-                        outgoingCount > 0                      -> "Отправка сообщений..."
-                        else                                   -> "Передача на сервер..."
-                    },
+                    label,
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.W600,
-                    color = colors.onSurfaceVariant,
+                    color = statusColor,
                 )
             }
         }
@@ -522,6 +528,7 @@ private fun PreviewHomeOnline() {
                 isConnected = true,
                 isSendingEnabled = true,
                 queueCount = 3,
+                queueStatus = QueueStatus.WAITING,
                 incomingQueue = listOf(
                     PendingIncomingSms("+7 962 004-11-90", "СТОП. Отписаться от рассылки"),
                     PendingIncomingSms("900", "Перевод 2 500 ₽ от ИВАН И."),

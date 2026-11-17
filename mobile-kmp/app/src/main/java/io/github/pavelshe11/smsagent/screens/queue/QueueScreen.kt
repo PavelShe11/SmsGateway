@@ -138,7 +138,7 @@ fun QueueSheet(component: QueueComponent) {
 private fun OfflineBanner() {
     val warning = MaterialTheme.extendedColors.warning
     Text(
-        "Нет подключения — записи уйдут на сервер только после подключения",
+        "Соединение с сервером не установлено",
         style = MaterialTheme.typography.bodySmall,
         fontWeight = FontWeight.W600,
         color = warning,

@@ -4,6 +4,7 @@ import com.arkivanov.mvikotlin.main.store.DefaultStoreFactory
 import io.github.pavelshe11.smsagent.data.*
 import io.github.pavelshe11.smsagent.repository.AccountRepository
 import io.github.pavelshe11.smsagent.repository.SmsRepository
+import io.github.pavelshe11.smsagent.repository.QueueTransfer
 import io.mockk.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,6 +35,7 @@ class GatewayStoreTest {
     private val status = MutableStateFlow(GatewayWsClient.Status.DISABLE)
     private val outgoing = MutableStateFlow<List<PendingSmsStatus>>(emptyList())
     private val incoming = MutableStateFlow<List<PendingIncomingSms>>(emptyList())
+    private val transfers = MutableStateFlow<Map<String, QueueTransfer>>(emptyMap())
     private var accountIds = emptySet<String>()
     private var granted = true
     private lateinit var store: GatewayStore
@@ -62,6 +64,7 @@ class GatewayStoreTest {
         coEvery { accounts.forget(any()) } returns Unit
         every { sms.activeOutgoing } returns outgoing
         every { sms.activeIncoming } returns incoming
+        every { sms.queueTransfers } returns transfers
         coEvery { sms.syncAll(any()) } returns Result.success(Unit)
         coEvery { sms.clearIncoming(any()) } returns Unit
         coEvery { sms.isQueueEmpty(any()) } returns true
@@ -122,6 +125,99 @@ class GatewayStoreTest {
     private fun accept(intent: GatewayIntent) {
         store.accept(intent)
         scheduler.runCurrent()
+    }
+
+    @Test
+    fun `queue status follows connection request failure and completion in store`() {
+        outgoing.value = listOf(PendingSmsStatus("one", status = SmsStatus.SENT))
+        start()
+        assertEquals(QueueStatus.OFFLINE, store.state.queueStatus)
+        status.value = GatewayWsClient.Status.CONNECTED
+        scheduler.runCurrent()
+        assertEquals(QueueStatus.WAITING, store.state.queueStatus)
+        transfers.value = mapOf("current" to QueueTransfer(requesting = true))
+        scheduler.runCurrent()
+        tick(250)
+        assertEquals(QueueStatus.SYNCING, store.state.queueStatus)
+        transfers.value = mapOf("current" to QueueTransfer(retryPending = true))
+        scheduler.runCurrent()
+        assertEquals(QueueStatus.RETRY, store.state.queueStatus)
+        status.value = GatewayWsClient.Status.DISABLE
+        scheduler.runCurrent()
+        assertEquals(QueueStatus.OFFLINE, store.state.queueStatus)
+        outgoing.value = emptyList()
+        scheduler.runCurrent()
+        assertEquals(QueueStatus.IDLE, store.state.queueStatus)
+    }
+
+    @Test
+    fun `short requests do not flash syncing in store state`() {
+        outgoing.value = listOf(PendingSmsStatus("one", status = SmsStatus.SENT))
+        status.value = GatewayWsClient.Status.CONNECTED
+        start()
+        transfers.value = mapOf("current" to QueueTransfer(requesting = true))
+        scheduler.runCurrent()
+        assertEquals(QueueStatus.WAITING, store.state.queueStatus)
+        tick(100)
+        transfers.value = emptyMap()
+        scheduler.runCurrent()
+        tick(500)
+        assertEquals(QueueStatus.WAITING, store.state.queueStatus)
+    }
+
+    @Test
+    fun `unrelated account updates do not restart syncing delay`() {
+        outgoing.value = listOf(PendingSmsStatus("one", status = SmsStatus.SENT))
+        status.value = GatewayWsClient.Status.CONNECTED
+        start()
+        transfers.value = mapOf("current" to QueueTransfer(requesting = true))
+        scheduler.runCurrent()
+        tick(249)
+        assertEquals(QueueStatus.WAITING, store.state.queueStatus)
+        transfers.value += "old" to QueueTransfer(requesting = true)
+        scheduler.runCurrent()
+        tick(1)
+        assertEquals(QueueStatus.SYNCING, store.state.queueStatus)
+        transfers.value = emptyMap()
+        scheduler.runCurrent()
+        assertEquals(QueueStatus.WAITING, store.state.queueStatus)
+    }
+
+    @Test
+    fun `queue activity belongs only to selected account`() {
+        outgoing.value = listOf(PendingSmsStatus("one", status = SmsStatus.SENT))
+        transfers.value = mapOf("old" to QueueTransfer(requesting = true))
+        start()
+        tick(250)
+        assertEquals(QueueStatus.OFFLINE, store.state.queueStatus)
+        transfers.value += "current" to QueueTransfer(requesting = true)
+        scheduler.runCurrent()
+        tick(250)
+        assertEquals(QueueStatus.SYNCING, store.state.queueStatus)
+        transfers.value -= "old"
+        scheduler.runCurrent()
+        assertEquals(QueueStatus.SYNCING, store.state.queueStatus)
+        activeUser.value = "next"
+        scheduler.runCurrent()
+        assertEquals(QueueStatus.OFFLINE, store.state.queueStatus)
+        assertFalse(store.state.queueStatus.pulse)
+    }
+
+    @Test
+    fun `store starts during an active request and keeps status between subscribers`() {
+        transfers.value = mapOf("current" to QueueTransfer(requesting = true))
+        start()
+        tick(250)
+        assertEquals(QueueStatus.SYNCING, store.state.queueStatus)
+        val observed = mutableListOf<QueueStatus>()
+        val first = store.states(com.arkivanov.mvikotlin.core.rx.observer { observed += it.queueStatus })
+        first.dispose()
+        val second = store.states(com.arkivanov.mvikotlin.core.rx.observer { observed += it.queueStatus })
+        second.dispose()
+        assertEquals(listOf(QueueStatus.SYNCING, QueueStatus.SYNCING), observed)
+        transfers.value = emptyMap()
+        scheduler.runCurrent()
+        assertEquals(QueueStatus.IDLE, store.state.queueStatus)
     }
 
     @Test

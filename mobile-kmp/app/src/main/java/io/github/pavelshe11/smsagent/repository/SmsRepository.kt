@@ -18,6 +18,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -27,6 +30,11 @@ import kotlinx.coroutines.sync.withLock
 
 /** Не больше серверного max=500; сотня статусов — один короткий запрос. */
 private const val STATUS_BATCH_SIZE = 100
+
+data class QueueTransfer(
+    val requesting: Boolean = false,
+    val retryPending: Boolean = false,
+)
 
 // ponytail: без предела повторов — на 429 темп задаёт сервер, а сеть и 401 выходят из
 // цикла сразу. Лок аккаунта на паузе держится: ждёт только тот же sync-воркер.
@@ -51,6 +59,32 @@ class SmsRepository(
     // ходят только flush/syncAll, и зовёт их sync-воркер в GatewayForegroundService, живущий
     // ровно одну WS-сессию. Исключение — дренаж осиротевших очередей: он зовёт flush из стора
     // без всякой сессии, и это осознанно (см. план 2026-09-23).
+
+    private val transfers = MutableStateFlow<Map<String, QueueTransfer>>(emptyMap())
+    val queueTransfers = transfers.asStateFlow()
+
+    private suspend fun <T> transfer(userId: String, call: suspend () -> Result<T>): Result<T> {
+        transfers.update { it + (userId to QueueTransfer(requesting = true)) }
+        var retryPending = false
+        try {
+            val result = call()
+            result.exceptionOrNull()?.let { error ->
+                if (error is CancellationException) throw error
+            }
+            retryPending = result.isFailure
+            return result
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            retryPending = true
+            return Result.failure(error)
+        } finally {
+            transfers.update { current ->
+                if (retryPending) current + (userId to QueueTransfer(retryPending = true))
+                else current - userId
+            }
+        }
+    }
 
     // Лок на аккаунт: SmsSentReceiver, SmsDeliveredReceiver и SmsSender срабатывают независимо
     // и зовут flush одновременно. Общий лок на все аккаунты не годится — дренаж осиротевшего
@@ -159,7 +193,11 @@ class SmsRepository(
         val incoming = queue.incoming.first()
         if (incoming.isEmpty()) return@withLock Result.success(Unit)
         val account = settingsStorage.forAccount(userId).data.first()
-        retryOnRateLimit { apiClient.sendSmsAll(incoming, token = account.deviceToken, baseUrl = account.serverUrl) }
+        retryOnRateLimit {
+            transfer(userId) {
+                apiClient.sendSmsAll(incoming, token = account.deviceToken, baseUrl = account.serverUrl)
+            }
+        }
             .onSuccess { queue.dropIncoming(incoming.size) }
     }
 
@@ -177,7 +215,9 @@ class SmsRepository(
         val pending = queue.outgoing.first().filterNot { it.synced }
         for (chunk in pending.chunked(STATUS_BATCH_SIZE)) {
             val confirmed = retryOnRateLimit {
-                apiClient.updateSmsStatuses(chunk, token = account.deviceToken, baseUrl = account.serverUrl)
+                transfer(userId) {
+                    apiClient.updateSmsStatuses(chunk, token = account.deviceToken, baseUrl = account.serverUrl)
+                }
             }.getOrElse { e ->
                 // Сеть или сбой сервера — следующие пачки упадут так же; повторит sync-воркер.
                 if (e is CancellationException) throw e
@@ -185,6 +225,7 @@ class SmsRepository(
             }
             chunk.filter { it.smsId in confirmed }.forEach { queue.confirmSynced(it.smsId, it.status) }
             if (chunk.any { it.smsId !in confirmed }) {
+                transfers.update { it + (userId to QueueTransfer(retryPending = true)) }
                 return Result.failure(IllegalStateException("Unconfirmed SMS statuses"))
             }
         }
