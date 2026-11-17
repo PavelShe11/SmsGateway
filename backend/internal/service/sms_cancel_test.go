@@ -115,7 +115,7 @@ func TestCancel_AllowedWhenDeviceDeleted(t *testing.T) {
 func TestDeviceReports_NotBlockedByHandedAt(t *testing.T) {
 	svc, _ := newTestCancelService(handedSmsOwnedBy(userID), &userID)
 
-	if err := svc.UpdateStatus(context.Background(), smsID, userID, entity.SmsStatusProcessing, nil); err != nil {
+	if err := svc.UpdateStatus(context.Background(), smsID, userID, entity.SmsStatusOnDevice, nil); err != nil {
 		t.Fatalf("отчёт устройства не должен упираться в handed_at: %v", err)
 	}
 }

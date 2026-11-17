@@ -83,10 +83,18 @@ func setOnline(t *testing.T, tx *sql.Tx, deviceID uuid.UUID, online bool) {
 	t.Helper()
 	// CHECK devices_online_consistent: is_online и online_conn_id меняются только вместе.
 	if _, err := tx.Exec(
-		`UPDATE devices SET is_online = $2, online_conn_id = CASE WHEN $2 THEN gen_random_uuid() END WHERE id = $1`,
+		`INSERT INTO instances(id,last_seen_at) VALUES('test-fixture',NOW()) ON CONFLICT(id) DO UPDATE SET last_seen_at=NOW();`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(`UPDATE devices SET is_online = $2, online_conn_id = CASE WHEN $2 THEN gen_random_uuid() END, online_instance_id = CASE WHEN $2 THEN 'test-fixture' END WHERE id = $1`,
 		deviceID, online,
 	); err != nil {
 		t.Fatalf("set online: %v", err)
+	}
+	if online {
+		if _, err := tx.Exec(`UPDATE devices SET status='ready' WHERE id=$1`, deviceID); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -182,10 +190,7 @@ func readSms(t *testing.T, tx *sql.Tx, smsID uuid.UUID) (status string, assigned
 
 func claim(t *testing.T, q *sqlcdb.Queries, deviceID, smsID uuid.UUID) int64 {
 	t.Helper()
-	n, err := q.ClaimSmsForDevice(context.Background(), sqlcdb.ClaimSmsForDeviceParams{
-		AssignedDeviceID: uuid.NullUUID{UUID: deviceID, Valid: true},
-		ID:               smsID,
-	})
+	n, err := q.ClaimSmsForDevice(context.Background(), claimParams(t, q, deviceID, smsID))
 	if err != nil {
 		t.Fatalf("claim: %v", err)
 	}
@@ -667,4 +672,26 @@ func TestFindPendingOwnersAnchoredToSim_ExcludesNewOwner(t *testing.T) {
 	if len(owners) != 1 || owners[0] != oldOwner {
 		t.Fatalf("expected [%s], got %v", oldOwner, owners)
 	}
+}
+
+// Positive claim fixtures explicitly establish a ready, live connection. Tests for
+// readiness rejection use raw params and never call this helper.
+func claimParams(t *testing.T, q *sqlcdb.Queries, deviceID, smsID uuid.UUID) sqlcdb.ClaimSmsForDeviceParams {
+	t.Helper()
+	ctx := context.Background()
+	conn := uuid.New()
+	if err := q.Heartbeat(ctx, "test-fixture"); err != nil {
+		t.Fatal(err)
+	}
+	if err := q.SetDeviceOnline(ctx, sqlcdb.SetDeviceOnlineParams{ID: deviceID, OnlineConnID: uuid.NullUUID{UUID: conn, Valid: true}, OnlineInstanceID: sql.NullString{String: "test-fixture", Valid: true}}); err != nil {
+		t.Fatal(err)
+	}
+	d, err := q.FindDeviceByIDRaw(ctx, deviceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.MarkDeviceReady(ctx, sqlcdb.MarkDeviceReadyParams{DeviceID: deviceID, UserID: d.UserID, ConnID: uuid.NullUUID{UUID: conn, Valid: true}, InstanceID: sql.NullString{String: "test-fixture", Valid: true}}); err != nil {
+		t.Fatal(err)
+	}
+	return sqlcdb.ClaimSmsForDeviceParams{AssignedDeviceID: uuid.NullUUID{UUID: deviceID, Valid: true}, ID: smsID, UserID: d.UserID.UUID, ConnID: uuid.NullUUID{UUID: conn, Valid: true}}
 }

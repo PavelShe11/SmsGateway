@@ -428,6 +428,7 @@ func (d *diContainer) DispatchService() *service.DispatchService {
 func (d *diContainer) DeliveryService() *service.DeliveryService {
 	if d.deliveryService == nil {
 		d.deliveryService = service.NewDeliveryService(
+			d.TxManager(),
 			d.SmsRepo(),
 			d.WsController(),
 			d.WsSender(),
@@ -451,6 +452,7 @@ func (d *diContainer) DeviceService() *service.DeviceService {
 		d.deviceService = service.NewDeviceService(service.DeviceDeps{
 			Tx:          d.TxManager(),
 			DeviceRepo:  d.DeviceRepo(),
+			Tasks:       d.DispatchWorker(),
 			BindingRepo: d.BindingSessionRepo(),
 			SimRepo:     d.SimRepo(),
 			SmsRepo:     d.SmsRepo(),
@@ -548,7 +550,6 @@ func (d *diContainer) WsHandler() *handler.WsHandler {
 		d.WebhookWorker()     // побочный эффект: запускает цикл доставки вебхуков
 		d.wsHandler = handler.NewWsHandler(
 			d.DeviceService(),
-			d.SmsService(),
 			d.WsController(),
 			d.Config(),
 			d.Logger(),

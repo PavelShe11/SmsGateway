@@ -127,9 +127,9 @@ func count(calls []string, what string) int {
 func TestUpdateDeviceTookBatch_OneTransactionOneTaskOneNotify(t *testing.T) {
 	f := newBatchFixture()
 	errs := f.run(t,
-		f.report(uuid.UUID{3}, entity.SmsStatusProcessing, entity.SmsStatusSent),
-		f.report(uuid.UUID{2}, entity.SmsStatusProcessing, entity.SmsStatusSent),
-		f.report(uuid.UUID{1}, entity.SmsStatusPending, entity.SmsStatusProcessing),
+		f.report(uuid.UUID{3}, entity.SmsStatusOnDevice, entity.SmsStatusSent),
+		f.report(uuid.UUID{2}, entity.SmsStatusOnDevice, entity.SmsStatusSent),
+		f.report(uuid.UUID{1}, entity.SmsStatusPending, entity.SmsStatusOnDevice),
 	)
 
 	for i, e := range errs {
@@ -149,13 +149,13 @@ func TestUpdateDeviceTookBatch_OneTransactionOneTaskOneNotify(t *testing.T) {
 // Доменный отказ одного отчёта лежит в errs[i] и пачку не валит: остальные применяются.
 func TestUpdateDeviceTookBatch_DomainRejectionDoesNotAbortTheRest(t *testing.T) {
 	f := newBatchFixture()
-	badSim := f.report(uuid.UUID{3}, entity.SmsStatusProcessing, entity.SmsStatusSent)
+	badSim := f.report(uuid.UUID{3}, entity.SmsStatusOnDevice, entity.SmsStatusSent)
 	badSim.SimID = new(string)
 	*badSim.SimID = "not-a-uuid"
 
 	errs := f.run(t,
-		f.report(uuid.UUID{1}, entity.SmsStatusProcessing, entity.SmsStatusSent),
-		f.report(uuid.UUID{2}, entity.SmsStatusSent, entity.SmsStatusProcessing), // назад по дереву
+		f.report(uuid.UUID{1}, entity.SmsStatusOnDevice, entity.SmsStatusSent),
+		f.report(uuid.UUID{2}, entity.SmsStatusSent, entity.SmsStatusOnDevice), // назад по дереву
 		badSim,
 	)
 
@@ -176,9 +176,9 @@ func TestUpdateDeviceTookBatch_UnexpectedErrorIsIsolatedByPerItemRetry(t *testin
 	f.hooks.failFor = bad
 
 	errs := f.run(t,
-		f.report(uuid.UUID{1}, entity.SmsStatusProcessing, entity.SmsStatusSent),
-		f.report(bad, entity.SmsStatusProcessing, entity.SmsStatusSent),
-		f.report(uuid.UUID{3}, entity.SmsStatusProcessing, entity.SmsStatusSent),
+		f.report(uuid.UUID{1}, entity.SmsStatusOnDevice, entity.SmsStatusSent),
+		f.report(bad, entity.SmsStatusOnDevice, entity.SmsStatusSent),
+		f.report(uuid.UUID{3}, entity.SmsStatusOnDevice, entity.SmsStatusSent),
 	)
 
 	if errs[0] != nil || errs[1] == nil || errs[2] != nil {
@@ -200,8 +200,8 @@ func TestUpdateDeviceTookBatch_CanceledContextDoesNotRetryOneByOne(t *testing.T)
 	ctx, cancel := context.WithCancel(context.Background())
 	f.repo.onWrite = cancel // клиент уходит посреди записи
 	reports := []DeviceReport{
-		f.report(uuid.UUID{1}, entity.SmsStatusProcessing, entity.SmsStatusSent),
-		f.report(uuid.UUID{2}, entity.SmsStatusProcessing, entity.SmsStatusSent),
+		f.report(uuid.UUID{1}, entity.SmsStatusOnDevice, entity.SmsStatusSent),
+		f.report(uuid.UUID{2}, entity.SmsStatusOnDevice, entity.SmsStatusSent),
 	}
 
 	_, err := f.svc.UpdateDeviceTookBatch(ctx, f.userID, f.deviceID, reports)
@@ -221,7 +221,7 @@ func TestUpdateDeviceTookBatch_CanceledBeforeStartDoesNothing(t *testing.T) {
 	cancel()
 
 	_, err := f.svc.UpdateDeviceTookBatch(ctx, f.userID, f.deviceID,
-		[]DeviceReport{f.report(uuid.UUID{1}, entity.SmsStatusProcessing, entity.SmsStatusSent)})
+		[]DeviceReport{f.report(uuid.UUID{1}, entity.SmsStatusOnDevice, entity.SmsStatusSent)})
 
 	if !errors.Is(err, context.Canceled) || len(f.order.calls) != 0 {
 		t.Fatalf("err=%v calls=%v", err, f.order.calls)
@@ -234,7 +234,7 @@ func TestUpdateDeviceTookBatch_DBUnavailableFailsWholeBatch(t *testing.T) {
 	f.repo.findErr = fmt.Errorf("%w: down", apperr.ErrDBUnavailable)
 
 	_, err := f.svc.UpdateDeviceTookBatch(context.Background(), f.userID, f.deviceID,
-		[]DeviceReport{f.report(uuid.UUID{1}, entity.SmsStatusProcessing, entity.SmsStatusSent)})
+		[]DeviceReport{f.report(uuid.UUID{1}, entity.SmsStatusOnDevice, entity.SmsStatusSent)})
 
 	if !errors.Is(err, apperr.ErrDBUnavailable) {
 		t.Fatalf("got %v, want ErrDBUnavailable", err)

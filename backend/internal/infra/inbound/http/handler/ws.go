@@ -22,34 +22,25 @@ type WsDeviceService interface {
 	Disconnect(ctx context.Context, deviceID, connID uuid.UUID) (bool, error)
 }
 
-// WsSmsDispatcher — интерфейс, нужный WsHandler, чтобы на подключении устройства сначала
-// переотправить задачи с проставленным handed_at, а потом поставить задачу на проход по
-// парку (триггер 3, docs/sms-dispatch-design.md §5).
-type WsSmsDispatcher interface {
-	DispatchForDevice(ctx context.Context, device *entity.Device)
-}
-
 // WsHandler — чистый HTTP-слой: апгрейд соединения и делегирование остального
 // WsController (состояние, ввод-вывод и диспетчеризация событий). WsRouter
 // здесь не нужен вообще — он нужен только один раз, при старте DI, чтобы
 // зарегистрировать обработчики в WsController.On(...).
 type WsHandler struct {
 	deviceSvc  WsDeviceService
-	smsSvc     WsSmsDispatcher
 	controller *controller.Ws
 	cfg        *config.Config
 	log        *zap.Logger
 	upgrader   websocket.Upgrader
 }
 
-func NewWsHandler(deviceSvc WsDeviceService, smsSvc WsSmsDispatcher, controller *controller.Ws, cfg *config.Config, log *zap.Logger) *WsHandler {
+func NewWsHandler(deviceSvc WsDeviceService, controller *controller.Ws, cfg *config.Config, log *zap.Logger) *WsHandler {
 	allowed := make(map[string]struct{}, len(cfg.HTTP.AllowedOrigins))
 	for _, o := range cfg.HTTP.AllowedOrigins {
 		allowed[o] = struct{}{}
 	}
 	return &WsHandler{
 		deviceSvc:  deviceSvc,
-		smsSvc:     smsSvc,
 		controller: controller,
 		cfg:        cfg,
 		log:        log.Named("ws-handler"),
@@ -70,9 +61,10 @@ func NewWsHandler(deviceSvc WsDeviceService, smsSvc WsSmsDispatcher, controller 
 //
 //	@Summary		WebSocket-подключение устройства
 //	@Description	Устанавливает постоянное WebSocket-соединение с Android-устройством.
-//	@Description	После подключения сервер немедленно отправляет все ожидающие SMS-задачи.
+//	@Description	После подключения устройство syncing: сначала синхронизация статусов через POST /sms/statuses, затем device:ready. До ready SMS не выдаются.
 //	@Description
 //	@Description	**Входящие события (device → server):**
+//	@Description	- `device:ready` — подтверждённая синхронизация исходящих статусов текущего соединения
 //	@Description	- `device:heartbeat` — обновление статуса устройства (батарея, SIM-карты)
 //	@Description
 //	@Description	**Исходящие события (server → device):**
@@ -123,21 +115,16 @@ func (h *WsHandler) ServeWS(c *gin.Context) {
 	h.controller.Register(device.ID, conn, session.UserID, connID)
 
 	ctx := c.Request.Context()
+	defer func() {
+		h.controller.Disconnect(device.ID, conn)
+		if _, err := h.deviceSvc.Disconnect(context.WithoutCancel(ctx), device.ID, connID); err != nil {
+			log.Error("device disconnect failed", zap.Error(err))
+		}
+		log.Info("ws closed", zap.Duration("duration", time.Since(openedAt)))
+	}()
 	if err := h.deviceSvc.Connect(ctx, device, session.UserID, connID); err != nil {
 		log.Error("device connect failed", zap.Error(err))
+		return
 	}
-	h.smsSvc.DispatchForDevice(ctx, device)
-
 	h.controller.Serve(ctx, device.ID, conn, connID)
-	log.Info("ws closed", zap.Duration("duration", time.Since(openedAt)))
-
-	// Реестр к этому моменту мог опустеть без нас (kick при отвязке, CloseAll при
-	// остановке) или уже держать новое соединение этого устройства. На снятие онлайна
-	// это не влияет: «моё ли это соединение» решает SQL по online_conn_id.
-	h.controller.Disconnect(device.ID, conn)
-	// Соединение уже разорвано, и request-контекст к этому моменту может быть
-	// отменён — снятие онлайна не должно зависеть от его живости.
-	if _, err := h.deviceSvc.Disconnect(context.WithoutCancel(ctx), device.ID, connID); err != nil {
-		log.Error("device disconnect failed", zap.Error(err))
-	}
 }

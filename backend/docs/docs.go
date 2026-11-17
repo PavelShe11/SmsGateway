@@ -2019,7 +2019,7 @@ const docTemplate = `{
         },
         "/ws": {
             "get": {
-                "description": "Устанавливает постоянное WebSocket-соединение с Android-устройством.\nПосле подключения сервер немедленно отправляет все ожидающие SMS-задачи.\n\n**Входящие события (device → server):**\n- ` + "`" + `device:heartbeat` + "`" + ` — обновление статуса устройства (батарея, SIM-карты)\n\n**Исходящие события (server → device):**\n- ` + "`" + `server:config` + "`" + ` — конфигурация сервера (panel_url, version), отправляется первым при подключении\n- ` + "`" + `server:device_state` + "`" + ` — состояние устройства (is_active), отправляется при подключении и при изменении\n- ` + "`" + `task:send_sms` + "`" + ` — задача на отправку SMS\n\n**Формат сообщений:** ` + "`" + `{\"event\":\"\u003cname\u003e\",\"data\":{...}}` + "`" + `",
+                "description": "Устанавливает постоянное WebSocket-соединение с Android-устройством.\nПосле подключения устройство syncing: сначала синхронизация статусов через POST /sms/statuses, затем device:ready. До ready SMS не выдаются.\n\n**Входящие события (device → server):**\n- ` + "`" + `device:ready` + "`" + ` — подтверждённая синхронизация исходящих статусов текущего соединения\n- ` + "`" + `device:heartbeat` + "`" + ` — обновление статуса устройства (батарея, SIM-карты)\n\n**Исходящие события (server → device):**\n- ` + "`" + `server:config` + "`" + ` — конфигурация сервера (panel_url, version), отправляется первым при подключении\n- ` + "`" + `server:device_state` + "`" + ` — состояние устройства (is_active), отправляется при подключении и при изменении\n- ` + "`" + `task:send_sms` + "`" + ` — задача на отправку SMS\n\n**Формат сообщений:** ` + "`" + `{\"event\":\"\u003cname\u003e\",\"data\":{...}}` + "`" + `",
                 "tags": [
                     "WebSocket"
                 ],
@@ -2045,6 +2045,17 @@ const docTemplate = `{
         }
     },
     "definitions": {
+        "github_com_PavelShe11_SmsGateway_backend_internal_entity.DeviceStatus": {
+            "type": "string",
+            "enum": [
+                "syncing",
+                "ready"
+            ],
+            "x-enum-varnames": [
+                "DeviceStatusSyncing",
+                "DeviceStatusReady"
+            ]
+        },
         "github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse": {
             "type": "object",
             "properties": {
@@ -2321,6 +2332,17 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/internal_infra_inbound_http_handler.simResponse"
                     }
+                },
+                "status": {
+                    "enum": [
+                        "syncing",
+                        "ready"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_entity.DeviceStatus"
+                        }
+                    ]
                 }
             }
         },
@@ -2429,10 +2451,10 @@ const docTemplate = `{
                 "delivery_error": {
                     "type": "integer"
                 },
-                "pending": {
+                "on_device": {
                     "type": "integer"
                 },
-                "on_device": {
+                "pending": {
                     "type": "integer"
                 },
                 "send_error": {
@@ -2457,10 +2479,10 @@ const docTemplate = `{
         "internal_infra_inbound_http_handler.passedStatsResponse": {
             "type": "object",
             "properties": {
-                "pending": {
+                "on_device": {
                     "type": "integer"
                 },
-                "on_device": {
+                "pending": {
                     "type": "integer"
                 },
                 "sent": {
@@ -2589,10 +2611,10 @@ const docTemplate = `{
                 "delivery_error": {
                     "type": "integer"
                 },
-                "pending": {
+                "on_device": {
                     "type": "integer"
                 },
-                "on_device": {
+                "pending": {
                     "type": "integer"
                 },
                 "received": {

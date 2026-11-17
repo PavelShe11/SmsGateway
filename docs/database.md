@@ -74,6 +74,7 @@
 | `android_id`         | varchar                | Identity железа; по нему устройство узнаётся при перепривязке   |
 | `battery`            | integer                | Уровень заряда (%)                                               |
 | `is_charging`        | boolean                | Статус зарядки                                                   |
+| `status`             | text                   | Готовность: `syncing` (по умолчанию) / `ready`; отдельно от online/active |
 | `is_online`          | boolean                | Статус подключения                                               |
 | `online_conn_id`     | uuid                   | Идентичность текущего WS-соединения                              |
 | `online_instance_id` | text (FK → instances)  | Инстанс backend'а, держащий сокет                                |
@@ -86,6 +87,13 @@
 > `is_online = (online_conn_id IS NOT NULL)`, поэтому «онлайн без соединения» в таблице
 > невозможен. Ставит онлайн только подключение сокета, снимают — закрытие сокета и
 > pg_cron-чистка устройств мёртвых инстансов. Heartbeat `is_online` не меняет.
+>
+> Новое подключение атомарно меняет online_conn_id и status на syncing. Триггер
+> reset_device_readiness сбрасывает готовность при offline, смене conn_id или владельца;
+> CHECK не допускает ready у offline. Только device:ready текущего владельца,
+> conn_id и instance переводит устройство в ready, в одной сервисной транзакции
+> с dispatch_tasks и webhook-снимком. syncing исключён из кандидатов и Claim.
+> status публикуется REST/webhook, online_conn_id остаётся внутренним.
 >
 > Настроек на этой таблице нет: строка одна на физическое железо, она переживает отвязку
 > и лишь меняет владельца — любая настройка-колонка здесь досталась бы следующему
@@ -188,9 +196,13 @@ SIM-карты идентифицируются по UUID, что позволя
 | `correspondent_phone_number` | varchar          | Номер телефона собеседника: получателя для `outgoing`, отправителя для `incoming`                                                                    |
 | `direction`      | enum                        | Направление: `outgoing` / `incoming`                                                                                                                 |
 | `status`         | varchar (FK → sms_statuses) | Статус (см. ниже)                                                                                                                                    |
-| `device_id`      | uuid (FK → devices, null)   | Назначенное устройство: либо явно запрошено отправителем, либо проставлено клеймом при диспетчеризации (§8 `sms-dispatch-design.md`). `NULL` — ещё никому не назначена |
+| `requested_device_id` | uuid (FK → devices, null) | Запрошенное устройство; не означает назначения |
+| `assigned_device_id` | uuid (FK → devices, null) | Назначенное устройство |
+| `assigned_at` | timestamptz (null) | Время назначения |
+| `handed_at` | timestamptz (null) | Историческая граница возможной передачи: COALESCE при резервировании, не сбрасывается при реконнекте или ошибке сокета |
+| `delivery_conn_id` | uuid (null) | Внутреннее резервирование попытки передачи в конкретное соединение, не ACK устройства и не журнал |
 | `device_took_id` | uuid (FK → devices, null)   | Устройство, фактически взявшее SMS в работу — проставляется первым отчётом устройства (`on_device`)                                                  |
-| `sim_id`         | uuid (FK → sims, null)      | Запрошенная SIM-карта при отправке. Если указана — отправка через конкретную SIM (и соответствующее устройство). Если не указана — SIM по умолчанию. |
+| `requested_sim_id` | uuid (FK → sims, null)      | Запрошенная SIM-карта при отправке. Если указана — отправка через конкретную SIM (и соответствующее устройство). Если не указана — SIM по умолчанию. |
 | `sim_took_id`    | uuid (FK → sims, null)      | SIM-карта, фактически выполнившая операцию (отправку или получение SMS)                                                                              |
 | `created_at`     | timestamp                   | Дата создания                                                                                                                                        |
 | `updated_at`     | timestamp                   | Дата последнего обновления записи в БД                                                                                                                   |
@@ -198,15 +210,20 @@ SIM-карты идентифицируются по UUID, что позволя
 | `on_device_at`  | timestamptz (null)          | Когда SMS вошла в `on_device`; ставится и при переходе сразу в более поздний статус. Для счётчиков дашборда                                         |
 | `sent_at`        | timestamptz (null)          | Когда SMS вошла в `sent`; ставится и при переходе сразу в `delivered` / `delivery_error`. Для счётчиков дашборда                                     |
 
+Доставке подлежат назначенные `pending` с `delivery_conn_id IS DISTINCT FROM devices.online_conn_id`
+при совпадающем владельце, `ready`, online и живом instance. Частичный индекс
+`idx_sms_pending_delivery` покрывает `(assigned_device_id, delivery_conn_id) WHERE status = 'pending'`.
+Идентификаторы соединений не публикуются в SMS REST/webhook.
+
 **Enum SmsStatus:**
 
 | Значение         | Описание                             |
 |------------------|--------------------------------------|
 | `pending`        | Ожидание обработки                   |
-| `on_device`     | Обрабатывается                       |
-| `sent`           | Отправлено на устройство             |
+| `on_device`     | На устройстве                       |
+| `sent`           | Передано с устройства оператору             |
 | `send_error`     | Ошибка произошедшая на устройстве    |
-| `delivered`      | Отправка sms на обработку провайдеру |
+| `delivered`      | Доставлено получателю |
 | `delivery_error` | Ошибка произошедшая у провайдера     |
 | `canceled`       | Отмена отправки sms                  |
 | `received`       | Входящее SMS сохранено на сервере    |
@@ -348,6 +365,7 @@ erDiagram
         integer battery
         boolean is_charging
         boolean is_online
+        text status
         uuid online_conn_id
         text online_instance_id FK
         varchar agent_version
@@ -388,9 +406,13 @@ erDiagram
         varchar correspondent_phone_number
         enum direction
         varchar status
-        uuid device_id FK
+        uuid requested_device_id FK
+        uuid assigned_device_id FK
+        timestamp assigned_at
+        timestamp handed_at
+        uuid delivery_conn_id
         uuid device_took_id FK
-        uuid sim_id FK
+        uuid requested_sim_id FK
         uuid sim_took_id FK
         timestamp created_at
         timestamp updated_at
@@ -483,7 +505,7 @@ erDiagram
 | `devices`              | `user_id`               | Список устройств пользователя                     |
 | `sims`                 | `device_id`             | Список SIM-карт устройства                        |
 | `sms`                  | `user_id`, `created_at` | Фильтрация SMS по времени создания                          |
-| `sms`                  | `status`, `device_id`   | Выборка pending SMS для очереди                   |
+| `sms`                  | `assigned_device_id`, `delivery_conn_id` (частичный, pending) | Выборка назначенных SMS для доставки                   |
 | `sms`                  | `user_id`, `created_at` (частичный, `WHERE direction = 'incoming'`) | Счётчик входящих на дашборде |
 | `sms`                  | `user_id` + `INCLUDE (status, created_at, on_device_at, sent_at, updated_at)` (покрывающий, частичный, `WHERE direction = 'outgoing'`) | Счётчики исходящих на дашборде (Index Only Scan) |
 | `sms`                  | `requested_device_id` (частичный, `WHERE assigned_device_id IS NULL AND status = 'pending'`) | Бэклог устройства в списке устройств (`backlog`) |

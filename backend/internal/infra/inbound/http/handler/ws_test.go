@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -34,23 +35,20 @@ func TestWsHandler_ServeWS_NoDeviceInContext_Returns401(t *testing.T) {
 }
 
 type fakeWsDeviceService struct {
+	connectErr   error
 	connected    chan struct{}
 	disconnected chan uuid.UUID
 }
 
 func (f *fakeWsDeviceService) Connect(context.Context, *entity.Device, uuid.UUID, uuid.UUID) error {
 	close(f.connected)
-	return nil
+	return f.connectErr
 }
 
 func (f *fakeWsDeviceService) Disconnect(_ context.Context, _, connID uuid.UUID) (bool, error) {
 	f.disconnected <- connID
 	return true, nil
 }
-
-type noopWsSmsDispatcher struct{}
-
-func (noopWsSmsDispatcher) DispatchForDevice(context.Context, *entity.Device) {}
 
 // Kick (отвязка) убирает соединение из реестра раньше, чем ServeWS узнаёт о закрытии
 // сокета. Онлайн всё равно должен быть снят: решает не реестр, а online_conn_id в SQL.
@@ -61,7 +59,7 @@ func TestWsHandler_ServeWS_DisconnectsAfterKick(t *testing.T) {
 	core, logs := observer.New(zap.InfoLevel)
 	log := zap.New(core)
 	ctrl := controller.NewWs(log)
-	h := NewWsHandler(svc, noopWsSmsDispatcher{}, ctrl, &config.Config{}, log)
+	h := NewWsHandler(svc, ctrl, &config.Config{}, log)
 
 	r := gin.New()
 	finished := make(chan struct{})
@@ -125,5 +123,34 @@ func TestWsHandler_ServeWS_DisconnectsAfterKick(t *testing.T) {
 	}
 	if logs.FilterMessage("ws closed").All()[0].ContextMap()["duration"] == nil {
 		t.Fatal("closing log has no duration")
+	}
+}
+
+func TestWsHandler_ServeWS_CleansUpConnectFailure(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	user, device := uuid.New(), uuid.New()
+	svc := &fakeWsDeviceService{connected: make(chan struct{}), disconnected: make(chan uuid.UUID, 1), connectErr: errors.New("database")}
+	ctrl := controller.NewWs(zap.NewNop())
+	h := NewWsHandler(svc, ctrl, &config.Config{}, zap.NewNop())
+	r := gin.New()
+	r.GET("/ws", func(c *gin.Context) {
+		c.Set("device", &entity.Device{ID: device, UserID: &user})
+		c.Set("device_session", &entity.DeviceSession{UserID: user})
+		h.ServeWS(c)
+	})
+	srv := httptest.NewServer(r)
+	defer srv.Close()
+	client, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(srv.URL, "http")+"/ws", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	select {
+	case <-svc.disconnected:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Connect failure skipped cleanup")
+	}
+	if _, ok := ctrl.Get(device); ok {
+		t.Fatal("failed connection remains registered")
 	}
 }

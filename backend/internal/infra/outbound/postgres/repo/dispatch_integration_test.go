@@ -153,7 +153,7 @@ func TestClaimSmsForDevice_GateStopsAtCapacity(t *testing.T) {
 	smsID := insertPendingSms(t, tx, userID, nil, nil, nil)
 
 	n, err := q.ClaimSmsForDevice(context.Background(),
-		sqlcdb.ClaimSmsForDeviceParams{AssignedDeviceID: uuid.NullUUID{UUID: deviceID, Valid: true}, ID: smsID})
+		claimParams(t, q, deviceID, smsID))
 	if err != nil {
 		t.Fatalf("claim: %v", err)
 	}
@@ -173,7 +173,7 @@ func TestClaimSmsForDevice_ExcludesItselfFromGateCount(t *testing.T) {
 	smsID := assignSms(t, tx, userID, deviceID, "pending") // handed_at пуст
 
 	n, err := q.ClaimSmsForDevice(context.Background(),
-		sqlcdb.ClaimSmsForDeviceParams{AssignedDeviceID: uuid.NullUUID{UUID: deviceID, Valid: true}, ID: smsID})
+		claimParams(t, q, deviceID, smsID))
 	if err != nil {
 		t.Fatalf("claim: %v", err)
 	}
@@ -199,7 +199,7 @@ func TestClaimSmsForDevice_MirrorsSelectPredicate(t *testing.T) {
 
 	for _, r := range rows {
 		n, err := q.ClaimSmsForDevice(context.Background(),
-			sqlcdb.ClaimSmsForDeviceParams{AssignedDeviceID: uuid.NullUUID{UUID: deviceID, Valid: true}, ID: r.ID})
+			claimParams(t, q, deviceID, r.ID))
 		if err != nil {
 			t.Fatalf("claim: %v", err)
 		}
@@ -217,7 +217,7 @@ func TestClaimSmsForDevice_SetsAssignedAt(t *testing.T) {
 	smsID := insertPendingSms(t, tx, userID, nil, nil, nil)
 
 	if _, err := q.ClaimSmsForDevice(context.Background(),
-		sqlcdb.ClaimSmsForDeviceParams{AssignedDeviceID: uuid.NullUUID{UUID: deviceID, Valid: true}, ID: smsID}); err != nil {
+		claimParams(t, q, deviceID, smsID)); err != nil {
 		t.Fatalf("claim: %v", err)
 	}
 
@@ -227,64 +227,6 @@ func TestClaimSmsForDevice_SetsAssignedAt(t *testing.T) {
 	}
 	if assignedAt == nil {
 		t.Fatal("assigned_at должен проставиться вместе с выдачей")
-	}
-}
-
-// Пометку ставит ровно один — на этом держится «в сокет пишет один инстанс».
-func TestMarkSmsHanded_OnlyOnce(t *testing.T) {
-	q, tx := newTestTx(t)
-	userID := insertUser(t, tx)
-	deviceID := insertDevice(t, tx, &userID)
-	smsID := assignSms(t, tx, userID, deviceID, "pending")
-
-	first, _ := q.MarkSmsHanded(context.Background(),
-		sqlcdb.MarkSmsHandedParams{ID: smsID, AssignedDeviceID: uuid.NullUUID{UUID: deviceID, Valid: true}})
-	second, _ := q.MarkSmsHanded(context.Background(),
-		sqlcdb.MarkSmsHandedParams{ID: smsID, AssignedDeviceID: uuid.NullUUID{UUID: deviceID, Valid: true}})
-
-	if first != 1 || second != 0 {
-		t.Fatalf("пометку ставит ровно один: got %d и %d", first, second)
-	}
-}
-
-func TestUnmarkSmsHanded_ReturnsToPool(t *testing.T) {
-	q, tx := newTestTx(t)
-	userID := insertUser(t, tx)
-	deviceID := insertDevice(t, tx, &userID)
-	setOnline(t, tx, deviceID, true)
-	smsID := assignSms(t, tx, userID, deviceID, "pending")
-	setHanded(t, tx, smsID)
-
-	if err := q.UnmarkSmsHanded(context.Background(),
-		sqlcdb.UnmarkSmsHandedParams{ID: smsID, AssignedDeviceID: uuid.NullUUID{UUID: deviceID, Valid: true}}); err != nil {
-		t.Fatalf("unmark: %v", err)
-	}
-
-	rows, _ := q.FindPendingSmsForUser(context.Background(),
-		sqlcdb.FindPendingSmsForUserParams{UserID: userID, Limit: 100})
-	if len(rows) != 1 || rows[0].ID != smsID {
-		t.Fatal("после снятия пометки SMS возвращается в общий подбор")
-	}
-}
-
-// Переотправка берёт только то, что телефон, возможно, уже видел.
-func TestFindHandedSmsForDevice_OnlyHanded(t *testing.T) {
-	q, tx := newTestTx(t)
-	userID := insertUser(t, tx)
-	deviceID := insertDevice(t, tx, &userID)
-
-	handed := assignSms(t, tx, userID, deviceID, "pending")
-	setHanded(t, tx, handed)
-	assignSms(t, tx, userID, deviceID, "pending") // без пометки
-
-	rows, err := q.FindSmsForDevice(context.Background(), sqlcdb.FindSmsForDeviceParams{
-		AssignedDeviceID: uuid.NullUUID{UUID: deviceID, Valid: true}, Handed: true,
-	})
-	if err != nil {
-		t.Fatalf("handed: %v", err)
-	}
-	if len(rows) != 1 || rows[0].ID != handed {
-		t.Fatalf("переотправляется только помеченное, got %d строк", len(rows))
 	}
 }
 

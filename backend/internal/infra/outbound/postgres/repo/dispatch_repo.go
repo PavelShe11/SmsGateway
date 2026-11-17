@@ -15,8 +15,8 @@ import (
 
 type DispatchRepo struct{ q *sqlcdb.Queries }
 
-func NewDispatchRepo(db sqlcdb.DBTX) *DispatchRepo { 
-	return &DispatchRepo{q: sqlcdb.New(db)} 
+func NewDispatchRepo(db sqlcdb.DBTX) *DispatchRepo {
+	return &DispatchRepo{q: sqlcdb.New(db)}
 }
 
 // LockUser — лок аккаунта на время прохода. Берётся первой строкой транзакции, которую
@@ -35,22 +35,25 @@ func (r *DispatchRepo) LockUser(ctx context.Context, userID uuid.UUID) error {
 // решает, а адресацию по SIM проверяет предикат подбора через sims.device_id (§6).
 func mapBalancerCandidateRow(row sqlcdb.FindBalancerCandidatesRow) *entity.Device {
 	d := &entity.Device{
-		ID:             row.ID,
-		UserID:         nullUUIDToPtr(row.UserID),
-		Name:           row.Name,
-		ShortID:        row.ShortID,
-		IsActive:       row.IsActive,
-		DefaultSimID:   nullUUIDToPtr(row.DefaultSimID),
-		Battery:        row.Battery,
-		IsCharging:     row.IsCharging,
-		IsOnline:       row.IsOnline,
-		QueueCapacity:  row.QueueCapacity,
-		BalancerWeight: row.BalancerWeight,
-		Queue:          row.Queue,
-		CreatedAt:      row.CreatedAt,
-		AgentVersion:   nullStringToPtr(row.AgentVersion),
-		AndroidVersion: nullStringToPtr(row.AndroidVersion),
-		AndroidID:      nullStringToPtr(row.AndroidID),
+		ID:               row.ID,
+		Status:           entity.DeviceStatus(row.Status),
+		OnlineConnID:     nullUUIDToPtr(row.OnlineConnID),
+		OnlineInstanceID: nullStringToPtr(row.OnlineInstanceID),
+		UserID:           nullUUIDToPtr(row.UserID),
+		Name:             row.Name,
+		ShortID:          row.ShortID,
+		IsActive:         row.IsActive,
+		DefaultSimID:     nullUUIDToPtr(row.DefaultSimID),
+		Battery:          row.Battery,
+		IsCharging:       row.IsCharging,
+		IsOnline:         row.IsOnline,
+		QueueCapacity:    row.QueueCapacity,
+		BalancerWeight:   row.BalancerWeight,
+		Queue:            row.Queue,
+		CreatedAt:        row.CreatedAt,
+		AgentVersion:     nullStringToPtr(row.AgentVersion),
+		AndroidVersion:   nullStringToPtr(row.AndroidVersion),
+		AndroidID:        nullStringToPtr(row.AndroidID),
 	}
 	if row.LastOnlineAt.Valid {
 		d.LastOnlineAt = &row.LastOnlineAt.Time
@@ -94,6 +97,7 @@ func (r *DispatchRepo) PendingQueue(ctx context.Context, userID uuid.UUID, limit
 			RequestedDeviceID:        nullUUIDToPtr(row.RequestedDeviceID),
 			RequestedSimID:           nullUUIDToPtr(row.RequestedSimID),
 			AssignedDeviceID:         nullUUIDToPtr(row.AssignedDeviceID),
+			DeliveryConnID:           nullUUIDToPtr(row.DeliveryConnID),
 			CreatedAt:                row.CreatedAt,
 			UpdatedAt:                row.UpdatedAt,
 		}
@@ -111,10 +115,21 @@ func (r *DispatchRepo) PendingQueue(ctx context.Context, userID uuid.UUID, limit
 }
 
 // Claim — фиксация выдачи (§8), прямая обёртка над ClaimSmsForDevice.
-func (r *DispatchRepo) Claim(ctx context.Context, smsID, deviceID uuid.UUID) (bool, error) {
+func (r *DispatchRepo) Claim(ctx context.Context, userID, smsID, deviceID, connID uuid.UUID) (bool, error) {
+	if !postgres.InTx(ctx) {
+		return false, errors.New("dispatch claim taken outside a transaction")
+	}
+	_, err := r.q.LockReadyDevice(ctx, sqlcdb.LockReadyDeviceParams{DeviceID: deviceID, UserID: uuid.NullUUID{UUID: userID, Valid: true}, ConnID: uuid.NullUUID{UUID: connID, Valid: true}})
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, postgres.WrapUnavailable(err)
+	}
 	n, err := r.q.ClaimSmsForDevice(ctx, sqlcdb.ClaimSmsForDeviceParams{
 		AssignedDeviceID: uuid.NullUUID{UUID: deviceID, Valid: true},
-		ID:               smsID,
+		UserID:           userID, ConnID: uuid.NullUUID{UUID: connID, Valid: true},
+		ID: smsID,
 	})
 	if err != nil {
 		return false, postgres.WrapUnavailable(err)
@@ -196,4 +211,9 @@ func (r *DispatchRepo) SaveSmoothWeights(ctx context.Context, userID uuid.UUID, 
 	return postgres.WrapUnavailable(r.q.SaveSmoothWeights(ctx, sqlcdb.SaveSmoothWeightsParams{
 		DeviceIds: ids, Weights: weights,
 	}))
+}
+
+func (r *DispatchRepo) DeliveryDevices(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error) {
+	ids, err := r.q.FindDeliveryDevices(ctx, uuid.NullUUID{UUID: userID, Valid: true})
+	return ids, postgres.WrapUnavailable(err)
 }

@@ -97,13 +97,14 @@ type simResponse struct {
 }
 
 type deviceResponse struct {
-	DeviceID   string `json:"device_id"`
-	ShortID    string `json:"short_id"`
-	Name       string `json:"name"`
-	IsOnline   bool   `json:"is_online"`
-	IsActive   bool   `json:"is_active"`
-	Battery    int32  `json:"battery"`
-	IsCharging bool   `json:"is_charging"`
+	Status     entity.DeviceStatus `json:"status" enums:"syncing,ready"`
+	DeviceID   string              `json:"device_id"`
+	ShortID    string              `json:"short_id"`
+	Name       string              `json:"name"`
+	IsOnline   bool                `json:"is_online"`
+	IsActive   bool                `json:"is_active"`
+	Battery    int32               `json:"battery"`
+	IsCharging bool                `json:"is_charging"`
 	// Queue — уже назначено гейтом этому телефону, всегда ≤ QueueCapacity (§2 sms-dispatch-design.md).
 	Queue int32 `json:"queue"`
 	// Backlog — адресовано этому телефону, но гейт ещё не выдал место (ждёт, пока Queue освободится).
@@ -138,6 +139,7 @@ func deviceToResponse(d *entity.Device) deviceResponse {
 	}
 
 	resp := deviceResponse{
+		Status:           d.Status,
 		DeviceID:         d.ID.String(),
 		ShortID:          d.ShortID,
 		Name:             d.Name,

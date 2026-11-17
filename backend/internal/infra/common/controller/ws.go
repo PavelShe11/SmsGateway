@@ -26,7 +26,7 @@ type Message struct {
 }
 
 // EventHandler — обработчик конкретного входящего WS-события.
-type EventHandler func(ctx context.Context, deviceID uuid.UUID, data json.RawMessage)
+type EventHandler func(ctx context.Context, deviceID, connID uuid.UUID, data json.RawMessage)
 
 type wsConn struct {
 	conn    *websocket.Conn
@@ -66,6 +66,9 @@ func (ws *Ws) On(event string, h EventHandler) *Ws {
 func (ws *Ws) Register(deviceID uuid.UUID, conn *websocket.Conn, userID, connID uuid.UUID) {
 	ws.mu.Lock()
 	defer ws.mu.Unlock()
+	if old := ws.conns[deviceID]; old != nil {
+		old.conn.Close()
+	}
 	ws.conns[deviceID] = &wsConn{conn: conn, userID: userID, connID: connID}
 }
 
@@ -170,9 +173,9 @@ func (ws *Ws) Write(deviceID uuid.UUID, payload []byte) (err error) {
 
 // writePing — приватный, используется только собственной ping-петлёй ниже.
 // Наружу (sender.Ws и т.д.) больше не отдаётся — снаружи пинговать некому.
-func (ws *Ws) writePing(deviceID uuid.UUID) error {
+func (ws *Ws) writePing(deviceID, connID uuid.UUID) error {
 	entry, ok := ws.entry(deviceID)
-	if !ok {
+	if !ok || entry.connID != connID {
 		return fmt.Errorf("device not connected")
 	}
 	entry.writeMu.Lock()
@@ -186,19 +189,19 @@ func (ws *Ws) writePing(deviceID uuid.UUID) error {
 func (ws *Ws) Serve(ctx context.Context, deviceID uuid.UUID, conn *websocket.Conn, connID uuid.UUID) {
 	log := ws.log.With(zap.String("device_id", deviceID.String()), zap.String("conn_id", connID.String()))
 	stop := make(chan struct{})
-	go ws.pingLoop(deviceID, stop, log)
+	go ws.pingLoop(deviceID, connID, stop, log)
 
-	ws.readLoop(ctx, conn, deviceID, log)
+	ws.readLoop(ctx, conn, deviceID, connID, log)
 	close(stop)
 }
 
-func (ws *Ws) pingLoop(deviceID uuid.UUID, stop <-chan struct{}, log *zap.Logger) {
+func (ws *Ws) pingLoop(deviceID, connID uuid.UUID, stop <-chan struct{}, log *zap.Logger) {
 	ticker := time.NewTicker(pingInterval)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-ticker.C:
-			if err := ws.writePing(deviceID); err != nil {
+			if err := ws.writePing(deviceID, connID); err != nil {
 				log.Warn("ws ping failed", zap.Error(err))
 				return
 			}
@@ -208,7 +211,7 @@ func (ws *Ws) pingLoop(deviceID uuid.UUID, stop <-chan struct{}, log *zap.Logger
 	}
 }
 
-func (ws *Ws) readLoop(ctx context.Context, conn *websocket.Conn, deviceID uuid.UUID, log *zap.Logger) {
+func (ws *Ws) readLoop(ctx context.Context, conn *websocket.Conn, deviceID, connID uuid.UUID, log *zap.Logger) {
 	var lastPong time.Time
 	conn.SetReadDeadline(time.Now().Add(pongWait))
 	conn.SetPongHandler(func(string) error {
@@ -243,6 +246,64 @@ func (ws *Ws) readLoop(ctx context.Context, conn *websocket.Conn, deviceID uuid.
 			continue
 		}
 		metrics.WsEvents.WithLabelValues(msg.Event).Inc()
-		h(ctx, deviceID, msg.Data)
+		if _, ok := ws.GetConnection(deviceID, connID); ok {
+			h(ctx, deviceID, connID, msg.Data)
+		}
 	}
+}
+
+// GetConnection resolves an event only for the registered generation.
+func (ws *Ws) GetConnection(deviceID, connID uuid.UUID) (uuid.UUID, bool) {
+	ws.mu.RLock()
+	defer ws.mu.RUnlock()
+	entry, ok := ws.conns[deviceID]
+	if !ok || entry.connID != connID {
+		return uuid.Nil, false
+	}
+	return entry.userID, true
+}
+
+func (ws *Ws) CloseConnection(deviceID, connID uuid.UUID) bool {
+	ws.mu.Lock()
+	defer ws.mu.Unlock()
+	entry, ok := ws.conns[deviceID]
+	if !ok || entry.connID != connID {
+		return false
+	}
+	entry.conn.Close()
+	delete(ws.conns, deviceID)
+	return true
+}
+
+// DeliveryConnection captures the generation before loading delivery work.
+func (ws *Ws) DeliveryConnection(deviceID uuid.UUID) (uuid.UUID, uuid.UUID, bool) {
+	ws.mu.RLock()
+	defer ws.mu.RUnlock()
+	entry, ok := ws.conns[deviceID]
+	if !ok {
+		return uuid.Nil, uuid.Nil, false
+	}
+	return entry.userID, entry.connID, true
+}
+
+// WriteTask never redirects a payload selected for an older connection.
+func (ws *Ws) WriteTask(deviceID, connID uuid.UUID, payload []byte) (err error) {
+	entry, ok := ws.entry(deviceID)
+	if !ok {
+		return fmt.Errorf("device not connected")
+	}
+	entry.writeMu.Lock()
+	defer entry.writeMu.Unlock()
+	ws.mu.RLock()
+	defer ws.mu.RUnlock()
+	if ws.conns[deviceID] != entry || entry.connID != connID {
+		return fmt.Errorf("stale device connection")
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("write panic: %v", r)
+		}
+	}()
+	_ = entry.conn.SetWriteDeadline(time.Now().Add(writeDeadline))
+	return entry.conn.WriteMessage(websocket.TextMessage, payload)
 }

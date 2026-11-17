@@ -61,12 +61,12 @@ func TestWsController_Disconnect_StaleConn_DoesNotRemoveNewer(t *testing.T) {
 	c := NewWs(zap.NewNop())
 	deviceID := uuid.New()
 	userID := uuid.New()
-	var oldConn, newConn websocket.Conn
+	oldConn, newConn := newTestWsConn(t), newTestWsConn(t)
 
-	c.Register(deviceID, &oldConn, userID, uuid.New())
-	c.Register(deviceID, &newConn, userID, uuid.New())
+	c.Register(deviceID, oldConn, userID, uuid.New())
+	c.Register(deviceID, newConn, userID, uuid.New())
 
-	removed := c.Disconnect(deviceID, &oldConn)
+	removed := c.Disconnect(deviceID, oldConn)
 
 	if removed {
 		t.Fatal("stale connection must not report removal")
@@ -104,7 +104,7 @@ func TestWsController_Write_DeviceNotConnected_ReturnsError(t *testing.T) {
 func TestWsController_On_RegistersHandler_UsedByDispatch(t *testing.T) {
 	c := NewWs(zap.NewNop())
 	var called bool
-	c.On("test:event", func(ctx context.Context, deviceID uuid.UUID, data json.RawMessage) {
+	c.On("test:event", func(ctx context.Context, deviceID, connID uuid.UUID, data json.RawMessage) {
 		called = true
 	})
 
@@ -112,7 +112,7 @@ func TestWsController_On_RegistersHandler_UsedByDispatch(t *testing.T) {
 	if !ok {
 		t.Fatal("expected handler to be registered")
 	}
-	h(context.Background(), uuid.New(), nil)
+	h(context.Background(), uuid.New(), uuid.New(), nil)
 	if !called {
 		t.Fatal("expected registered handler to be callable")
 	}
@@ -155,4 +155,43 @@ func TestWrite_AfterCloseAllReportsNotConnected(t *testing.T) {
 	if err := ws.Write(deviceID, []byte("{}")); err == nil {
 		t.Fatal("write to a closed registry must fail")
 	}
+}
+
+func TestReadyConnectionFencing(t *testing.T) {
+	c := NewWs(zap.NewNop())
+	device, user, oldID, newID := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	c.Register(device, newTestWsConn(t), user, oldID)
+	c.Register(device, newTestWsConn(t), user, newID)
+	if _, ok := c.GetConnection(device, oldID); ok {
+		t.Fatal("old generation resolved")
+	}
+	if c.CloseConnection(device, oldID) {
+		t.Fatal("old generation closed new socket")
+	}
+	if got, ok := c.GetConnection(device, newID); !ok || got != user {
+		t.Fatal("new generation lost")
+	}
+	c.CloseConnection(device, newID)
+}
+
+func TestWriteTaskNeverRedirectsOldGeneration(t *testing.T) {
+	c := NewWs(zap.NewNop())
+	device, user, oldID, newID := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	c.Register(device, newTestWsConn(t), user, oldID)
+	old, _ := c.entry(device)
+	old.writeMu.Lock()
+	done := make(chan error, 1)
+	go func() { done <- c.WriteTask(device, oldID, []byte(`{"event":"task:send_sms"}`)) }()
+	c.Register(device, newTestWsConn(t), user, newID)
+	old.writeMu.Unlock()
+	if err := <-done; err == nil {
+		t.Fatal("old payload accepted after replacement")
+	}
+	if _, ok := c.GetConnection(device, newID); !ok {
+		t.Fatal("new connection lost")
+	}
+	if err := c.WriteTask(device, newID, []byte(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+	c.CloseAll()
 }

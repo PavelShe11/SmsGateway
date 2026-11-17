@@ -99,6 +99,7 @@ func devicePayload(d *entity.Device) map[string]any {
 	}
 	return map[string]any{
 		"device_id":       d.ID.String(),
+		"status":          d.Status,
 		"short_id":        d.ShortID,
 		"name":            d.Name,
 		"default_sim":     d.DefaultSimID,

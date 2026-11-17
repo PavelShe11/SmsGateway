@@ -22,3 +22,12 @@ func TestLifecycleRejectsTransitionsForOtherDirections(t *testing.T) {
 		t.Fatal("unknown direction must not allow transitions")
 	}
 }
+
+func TestOnDeviceWireStatus(t *testing.T) {
+	if !CanTransition(SmsDirectionOutgoing, SmsStatusPending, SmsStatus("on_device")) {
+		t.Fatal("pending must transition to on_device")
+	}
+	if CanTransition(SmsDirectionOutgoing, SmsStatusPending, SmsStatus("processing")) {
+		t.Fatal("legacy processing must not remain a current wire status")
+	}
+}

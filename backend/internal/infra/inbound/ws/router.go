@@ -11,6 +11,7 @@ import (
 )
 
 type DeviceService interface {
+	Ready(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) error
 	UpdateHeartbeat(ctx context.Context, deviceID uuid.UUID, battery int32, isCharging bool, simList []entity.SimInfo, agentVersion, androidVersion *string) ([]uuid.UUID, error)
 }
 
@@ -25,18 +26,20 @@ type SmsDispatcher interface {
 // Сам не читает, не пишет и не хранит состояние соединений — только держит
 // обработчики, зависящие от бизнес-логики.
 type Router struct {
-	deviceSvc DeviceService
-	smsSvc    SmsDispatcher
-	log       *zap.Logger
+	controller *controller.Ws
+	deviceSvc  DeviceService
+	smsSvc     SmsDispatcher
+	log        *zap.Logger
 }
 
 func NewRouter(controller *controller.Ws, deviceSvc DeviceService, smsSvc SmsDispatcher, log *zap.Logger) *Router {
-	r := &Router{deviceSvc: deviceSvc, smsSvc: smsSvc, log: log.Named("ws-router")}
+	r := &Router{controller: controller, deviceSvc: deviceSvc, smsSvc: smsSvc, log: log.Named("ws-router")}
 	controller.On("device:heartbeat", r.handleHeartbeat)
+	controller.On("device:ready", r.handleReady)
 	return r
 }
 
-func (r *Router) handleHeartbeat(ctx context.Context, deviceID uuid.UUID, data json.RawMessage) {
+func (r *Router) handleHeartbeat(ctx context.Context, deviceID, connID uuid.UUID, data json.RawMessage) {
 	var req struct {
 		Battery        int32            `json:"battery"`
 		IsCharging     bool             `json:"is_charging"`
@@ -57,5 +60,20 @@ func (r *Router) handleHeartbeat(ctx context.Context, deviceID uuid.UUID, data j
 	// (SIM уже числится за этим устройством с прошлого раза), и это ожидаемо.
 	for _, ownerID := range staleOwners {
 		r.smsSvc.DispatchForUser(ctx, ownerID)
+	}
+}
+
+func (r *Router) handleReady(ctx context.Context, deviceID, connID uuid.UUID, data json.RawMessage) {
+	userID, ok := r.controller.GetConnection(deviceID, connID)
+	if !ok {
+		return
+	}
+	var payload map[string]json.RawMessage
+	if err := json.Unmarshal(data, &payload); err != nil || payload == nil || len(payload) != 0 {
+		return
+	}
+	if err := r.deviceSvc.Ready(ctx, deviceID, userID, connID); err != nil {
+		r.log.Error("device ready failed", zap.Error(err))
+		r.controller.CloseConnection(deviceID, connID)
 	}
 }

@@ -36,6 +36,7 @@ func retryDelay(attempt int32) time.Duration {
 
 // TaskStore — очередь задач на проход глазами воркера.
 type TaskStore interface {
+	EnqueueUndelivered(context.Context) error
 	Enqueue(ctx context.Context, userID uuid.UUID) error
 	Claim(ctx context.Context, lease time.Duration) (*entity.DispatchTask, error)
 	Complete(ctx context.Context, id uuid.UUID) error
@@ -109,7 +110,7 @@ func (w *Worker) tick() {
 		case <-w.ctx.Done():
 			return
 		case <-ticker.C:
-			w.nudge()
+			w.recoverUndelivered()
 		}
 	}
 }
@@ -212,4 +213,11 @@ func (w *Worker) Close(ctx context.Context) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	}
+}
+
+func (w *Worker) recoverUndelivered() {
+	if err := w.store.EnqueueUndelivered(w.ctx); err != nil {
+		w.log.Warn("recover undelivered tasks failed", zap.Error(err))
+	}
+	w.nudge()
 }

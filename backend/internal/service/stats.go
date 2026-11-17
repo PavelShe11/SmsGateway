@@ -42,16 +42,16 @@ type DeviceStats struct {
 // не уходят, и «сейчас» копилось бы всё время. Порядок полей совпадает с колонками
 // CountOutgoingForPeriod: репозиторий конвертирует строку напрямую.
 type OutgoingCounters struct {
-	PendingNow       int64
-	ProcessingNow    int64
-	SentNow          int64
-	PendingPassed    int64
-	ProcessingPassed int64
-	SentPassed       int64
-	Canceled         int64
-	Delivered        int64
-	SendError        int64
-	DeliveryError    int64
+	PendingNow     int64
+	OnDeviceNow    int64
+	SentNow        int64
+	PendingPassed  int64
+	OnDevicePassed int64
+	SentPassed     int64
+	Canceled       int64
+	Delivered      int64
+	SendError      int64
+	DeliveryError  int64
 }
 
 type StatsService struct {

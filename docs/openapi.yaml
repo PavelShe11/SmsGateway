@@ -130,6 +130,10 @@ components:
         name:
           type: string
           description: Модель устройства
+        status:
+          type: string
+          enum: [syncing, ready]
+          description: Готовность к работе; syncing остаётся online, но исключён из назначения и доставки SMS
         is_online:
           type: boolean
           description: Подключено ли устройство прямо сейчас

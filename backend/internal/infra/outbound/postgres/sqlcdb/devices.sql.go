@@ -56,7 +56,7 @@ func (q *Queries) CountDevicesByStatus(ctx context.Context, arg CountDevicesBySt
 const createDevice = `-- name: CreateDevice :one
 INSERT INTO devices (user_id, short_id, android_id)
 VALUES ($1, $2, $3)
-RETURNING id, user_id, battery, is_charging, is_online, last_online_at, created_at, short_id, agent_version, android_version, android_id, online_conn_id, online_instance_id
+RETURNING id, user_id, battery, is_charging, is_online, last_online_at, created_at, short_id, agent_version, android_version, android_id, online_conn_id, online_instance_id, status
 `
 
 type CreateDeviceParams struct {
@@ -84,6 +84,7 @@ func (q *Queries) CreateDevice(ctx context.Context, arg CreateDeviceParams) (Dev
 		&i.AndroidID,
 		&i.OnlineConnID,
 		&i.OnlineInstanceID,
+		&i.Status,
 	)
 	return i, err
 }
@@ -103,7 +104,7 @@ func (q *Queries) DeleteDevice(ctx context.Context, arg DeleteDeviceParams) erro
 }
 
 const findAllDevicesByUserID = `-- name: FindAllDevicesByUserID :many
-SELECT d.id, d.user_id, d.battery, d.is_charging, d.is_online, d.last_online_at, d.created_at, d.short_id, d.agent_version, d.android_version, d.android_id, d.online_conn_id, d.online_instance_id,
+SELECT d.id, d.user_id, d.battery, d.is_charging, d.is_online, d.last_online_at, d.created_at, d.short_id, d.agent_version, d.android_version, d.android_id, d.online_conn_id, d.online_instance_id, d.status,
   ds.name, ds.is_active, ds.default_sim_id, ds.queue_capacity, ds.balancer_weight,
   (SELECT COUNT(*) FROM sms s
    WHERE s.assigned_device_id = d.id AND s.status IN ('pending', 'on_device'))::int AS queue,
@@ -135,6 +136,7 @@ type FindAllDevicesByUserIDRow struct {
 	AndroidID        sql.NullString `json:"android_id"`
 	OnlineConnID     uuid.NullUUID  `json:"online_conn_id"`
 	OnlineInstanceID sql.NullString `json:"online_instance_id"`
+	Status           string         `json:"status"`
 	Name             string         `json:"name"`
 	IsActive         bool           `json:"is_active"`
 	DefaultSimID     uuid.NullUUID  `json:"default_sim_id"`
@@ -167,6 +169,7 @@ func (q *Queries) FindAllDevicesByUserID(ctx context.Context, userID uuid.NullUU
 			&i.AndroidID,
 			&i.OnlineConnID,
 			&i.OnlineInstanceID,
+			&i.Status,
 			&i.Name,
 			&i.IsActive,
 			&i.DefaultSimID,
@@ -189,7 +192,7 @@ func (q *Queries) FindAllDevicesByUserID(ctx context.Context, userID uuid.NullUU
 }
 
 const findBalancerCandidates = `-- name: FindBalancerCandidates :many
-SELECT d.id, d.user_id, d.battery, d.is_charging, d.is_online, d.last_online_at, d.created_at, d.short_id, d.agent_version, d.android_version, d.android_id, d.online_conn_id, d.online_instance_id,
+SELECT d.id, d.user_id, d.battery, d.is_charging, d.is_online, d.last_online_at, d.created_at, d.short_id, d.agent_version, d.android_version, d.android_id, d.online_conn_id, d.online_instance_id, d.status,
   ds.name, ds.is_active, ds.default_sim_id, ds.queue_capacity, ds.balancer_weight,
   (SELECT COUNT(*) FROM sms s
    WHERE s.assigned_device_id = d.id
@@ -197,10 +200,11 @@ SELECT d.id, d.user_id, d.battery, d.is_charging, d.is_online, d.last_online_at,
 FROM devices d
 JOIN device_settings ds ON ds.device_id = d.id AND ds.user_id = d.user_id
 WHERE d.user_id = $1 AND d.is_online = true AND ds.is_active = true
-  AND (d.online_instance_id IS NULL OR EXISTS (
+  AND d.status = 'ready' AND d.online_conn_id IS NOT NULL
+  AND EXISTS (
     SELECT 1 FROM instances i
     WHERE i.id = d.online_instance_id AND i.last_seen_at > NOW() - INTERVAL '45 seconds'
-  ))
+  )
 ORDER BY d.id ASC
 `
 
@@ -218,6 +222,7 @@ type FindBalancerCandidatesRow struct {
 	AndroidID        sql.NullString `json:"android_id"`
 	OnlineConnID     uuid.NullUUID  `json:"online_conn_id"`
 	OnlineInstanceID sql.NullString `json:"online_instance_id"`
+	Status           string         `json:"status"`
 	Name             string         `json:"name"`
 	IsActive         bool           `json:"is_active"`
 	DefaultSimID     uuid.NullUUID  `json:"default_sim_id"`
@@ -269,6 +274,7 @@ func (q *Queries) FindBalancerCandidates(ctx context.Context, userID uuid.NullUU
 			&i.AndroidID,
 			&i.OnlineConnID,
 			&i.OnlineInstanceID,
+			&i.Status,
 			&i.Name,
 			&i.IsActive,
 			&i.DefaultSimID,
@@ -290,7 +296,7 @@ func (q *Queries) FindBalancerCandidates(ctx context.Context, userID uuid.NullUU
 }
 
 const findDeviceByAndroidID = `-- name: FindDeviceByAndroidID :one
-SELECT d.id, d.user_id, d.battery, d.is_charging, d.is_online, d.last_online_at, d.created_at, d.short_id, d.agent_version, d.android_version, d.android_id, d.online_conn_id, d.online_instance_id,
+SELECT d.id, d.user_id, d.battery, d.is_charging, d.is_online, d.last_online_at, d.created_at, d.short_id, d.agent_version, d.android_version, d.android_id, d.online_conn_id, d.online_instance_id, d.status,
   COALESCE(ds.name, '')::varchar        AS name,
   COALESCE(ds.is_active, true)::boolean AS is_active,
   ds.default_sim_id,
@@ -320,6 +326,7 @@ type FindDeviceByAndroidIDRow struct {
 	AndroidID        sql.NullString `json:"android_id"`
 	OnlineConnID     uuid.NullUUID  `json:"online_conn_id"`
 	OnlineInstanceID sql.NullString `json:"online_instance_id"`
+	Status           string         `json:"status"`
 	Name             string         `json:"name"`
 	IsActive         bool           `json:"is_active"`
 	DefaultSimID     uuid.NullUUID  `json:"default_sim_id"`
@@ -348,6 +355,7 @@ func (q *Queries) FindDeviceByAndroidID(ctx context.Context, androidID sql.NullS
 		&i.AndroidID,
 		&i.OnlineConnID,
 		&i.OnlineInstanceID,
+		&i.Status,
 		&i.Name,
 		&i.IsActive,
 		&i.DefaultSimID,
@@ -360,7 +368,7 @@ func (q *Queries) FindDeviceByAndroidID(ctx context.Context, androidID sql.NullS
 }
 
 const findDeviceByID = `-- name: FindDeviceByID :one
-SELECT d.id, d.user_id, d.battery, d.is_charging, d.is_online, d.last_online_at, d.created_at, d.short_id, d.agent_version, d.android_version, d.android_id, d.online_conn_id, d.online_instance_id,
+SELECT d.id, d.user_id, d.battery, d.is_charging, d.is_online, d.last_online_at, d.created_at, d.short_id, d.agent_version, d.android_version, d.android_id, d.online_conn_id, d.online_instance_id, d.status,
   ds.name, ds.is_active, ds.default_sim_id, ds.queue_capacity, ds.balancer_weight,
   (SELECT COUNT(*) FROM sms s
    WHERE s.assigned_device_id = d.id AND s.status IN ('pending', 'on_device'))::int AS queue,
@@ -391,6 +399,7 @@ type FindDeviceByIDRow struct {
 	AndroidID        sql.NullString `json:"android_id"`
 	OnlineConnID     uuid.NullUUID  `json:"online_conn_id"`
 	OnlineInstanceID sql.NullString `json:"online_instance_id"`
+	Status           string         `json:"status"`
 	Name             string         `json:"name"`
 	IsActive         bool           `json:"is_active"`
 	DefaultSimID     uuid.NullUUID  `json:"default_sim_id"`
@@ -417,6 +426,7 @@ func (q *Queries) FindDeviceByID(ctx context.Context, arg FindDeviceByIDParams) 
 		&i.AndroidID,
 		&i.OnlineConnID,
 		&i.OnlineInstanceID,
+		&i.Status,
 		&i.Name,
 		&i.IsActive,
 		&i.DefaultSimID,
@@ -429,7 +439,7 @@ func (q *Queries) FindDeviceByID(ctx context.Context, arg FindDeviceByIDParams) 
 }
 
 const findDeviceByIDRaw = `-- name: FindDeviceByIDRaw :one
-SELECT d.id, d.user_id, d.battery, d.is_charging, d.is_online, d.last_online_at, d.created_at, d.short_id, d.agent_version, d.android_version, d.android_id, d.online_conn_id, d.online_instance_id,
+SELECT d.id, d.user_id, d.battery, d.is_charging, d.is_online, d.last_online_at, d.created_at, d.short_id, d.agent_version, d.android_version, d.android_id, d.online_conn_id, d.online_instance_id, d.status,
   COALESCE(ds.name, '')::varchar        AS name,
   COALESCE(ds.is_active, true)::boolean AS is_active,
   ds.default_sim_id,
@@ -455,6 +465,7 @@ type FindDeviceByIDRawRow struct {
 	AndroidID        sql.NullString `json:"android_id"`
 	OnlineConnID     uuid.NullUUID  `json:"online_conn_id"`
 	OnlineInstanceID sql.NullString `json:"online_instance_id"`
+	Status           string         `json:"status"`
 	Name             string         `json:"name"`
 	IsActive         bool           `json:"is_active"`
 	DefaultSimID     uuid.NullUUID  `json:"default_sim_id"`
@@ -484,6 +495,7 @@ func (q *Queries) FindDeviceByIDRaw(ctx context.Context, id uuid.UUID) (FindDevi
 		&i.AndroidID,
 		&i.OnlineConnID,
 		&i.OnlineInstanceID,
+		&i.Status,
 		&i.Name,
 		&i.IsActive,
 		&i.DefaultSimID,
@@ -494,7 +506,7 @@ func (q *Queries) FindDeviceByIDRaw(ctx context.Context, id uuid.UUID) (FindDevi
 }
 
 const findDeviceWebhookInfo = `-- name: FindDeviceWebhookInfo :one
-SELECT d.id, d.user_id, d.short_id, COALESCE(ds.name, '')::text AS name,
+SELECT d.id, d.user_id, d.short_id, d.status, d.online_conn_id, COALESCE(ds.name, '')::text AS name,
        ds.default_sim_id, d.agent_version, d.android_version
 FROM devices d LEFT JOIN device_settings ds
 ON ds.device_id = d.id AND ds.user_id = d.user_id
@@ -505,6 +517,8 @@ type FindDeviceWebhookInfoRow struct {
 	ID             uuid.UUID      `json:"id"`
 	UserID         uuid.NullUUID  `json:"user_id"`
 	ShortID        string         `json:"short_id"`
+	Status         string         `json:"status"`
+	OnlineConnID   uuid.NullUUID  `json:"online_conn_id"`
 	Name           string         `json:"name"`
 	DefaultSimID   uuid.NullUUID  `json:"default_sim_id"`
 	AgentVersion   sql.NullString `json:"agent_version"`
@@ -518,6 +532,8 @@ func (q *Queries) FindDeviceWebhookInfo(ctx context.Context, id uuid.UUID) (Find
 		&i.ID,
 		&i.UserID,
 		&i.ShortID,
+		&i.Status,
+		&i.OnlineConnID,
 		&i.Name,
 		&i.DefaultSimID,
 		&i.AgentVersion,
@@ -608,7 +624,7 @@ func (q *Queries) GetMinBatteryDevice(ctx context.Context, userID uuid.NullUUID)
 }
 
 const listDashboardDevices = `-- name: ListDashboardDevices :many
-SELECT d.id, d.user_id, d.battery, d.is_charging, d.is_online, d.last_online_at, d.created_at, d.short_id, d.agent_version, d.android_version, d.android_id, d.online_conn_id, d.online_instance_id,
+SELECT d.id, d.user_id, d.battery, d.is_charging, d.is_online, d.last_online_at, d.created_at, d.short_id, d.agent_version, d.android_version, d.android_id, d.online_conn_id, d.online_instance_id, d.status,
   ds.name, ds.is_active, ds.default_sim_id, ds.queue_capacity, ds.balancer_weight,
   (SELECT COUNT(*) FROM sms s
    WHERE s.assigned_device_id = d.id AND s.status IN ('pending', 'on_device'))::int AS queue,
@@ -640,6 +656,7 @@ type ListDashboardDevicesRow struct {
 	AndroidID        sql.NullString `json:"android_id"`
 	OnlineConnID     uuid.NullUUID  `json:"online_conn_id"`
 	OnlineInstanceID sql.NullString `json:"online_instance_id"`
+	Status           string         `json:"status"`
 	Name             string         `json:"name"`
 	IsActive         bool           `json:"is_active"`
 	DefaultSimID     uuid.NullUUID  `json:"default_sim_id"`
@@ -676,6 +693,7 @@ func (q *Queries) ListDashboardDevices(ctx context.Context, arg ListDashboardDev
 			&i.AndroidID,
 			&i.OnlineConnID,
 			&i.OnlineInstanceID,
+			&i.Status,
 			&i.Name,
 			&i.IsActive,
 			&i.DefaultSimID,
@@ -698,7 +716,7 @@ func (q *Queries) ListDashboardDevices(ctx context.Context, arg ListDashboardDev
 }
 
 const listDevicesPage = `-- name: ListDevicesPage :many
-SELECT d.id, d.user_id, d.battery, d.is_charging, d.is_online, d.last_online_at, d.created_at, d.short_id, d.agent_version, d.android_version, d.android_id, d.online_conn_id, d.online_instance_id,
+SELECT d.id, d.user_id, d.battery, d.is_charging, d.is_online, d.last_online_at, d.created_at, d.short_id, d.agent_version, d.android_version, d.android_id, d.online_conn_id, d.online_instance_id, d.status,
   ds.name, ds.is_active, ds.default_sim_id, ds.queue_capacity, ds.balancer_weight,
   (SELECT COUNT(*) FROM sms s
    WHERE s.assigned_device_id = d.id AND s.status IN ('pending', 'on_device'))::int AS queue,
@@ -741,6 +759,7 @@ type ListDevicesPageRow struct {
 	AndroidID        sql.NullString `json:"android_id"`
 	OnlineConnID     uuid.NullUUID  `json:"online_conn_id"`
 	OnlineInstanceID sql.NullString `json:"online_instance_id"`
+	Status           string         `json:"status"`
 	Name             string         `json:"name"`
 	IsActive         bool           `json:"is_active"`
 	DefaultSimID     uuid.NullUUID  `json:"default_sim_id"`
@@ -783,6 +802,7 @@ func (q *Queries) ListDevicesPage(ctx context.Context, arg ListDevicesPageParams
 			&i.AndroidID,
 			&i.OnlineConnID,
 			&i.OnlineInstanceID,
+			&i.Status,
 			&i.Name,
 			&i.IsActive,
 			&i.DefaultSimID,
@@ -813,6 +833,57 @@ func (q *Queries) LockDeviceForWebhook(ctx context.Context, id uuid.UUID) (uuid.
 	var id_2 uuid.UUID
 	err := row.Scan(&id_2)
 	return id_2, err
+}
+
+const lockReadyDevice = `-- name: LockReadyDevice :one
+SELECT d.id FROM devices d
+JOIN device_settings ds ON ds.device_id = d.id AND ds.user_id = d.user_id
+WHERE d.id = $1 AND d.user_id = $2
+ AND d.online_conn_id = $3
+ AND d.is_online AND d.status = 'ready' AND ds.is_active
+ AND EXISTS (SELECT 1 FROM instances i WHERE i.id = d.online_instance_id
+  AND i.last_seen_at > NOW() - INTERVAL '45 seconds')
+FOR SHARE OF d
+`
+
+type LockReadyDeviceParams struct {
+	DeviceID uuid.UUID     `json:"device_id"`
+	UserID   uuid.NullUUID `json:"user_id"`
+	ConnID   uuid.NullUUID `json:"conn_id"`
+}
+
+func (q *Queries) LockReadyDevice(ctx context.Context, arg LockReadyDeviceParams) (uuid.UUID, error) {
+	row := q.db.QueryRowContext(ctx, lockReadyDevice, arg.DeviceID, arg.UserID, arg.ConnID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const markDeviceReady = `-- name: MarkDeviceReady :execrows
+UPDATE devices SET status = 'ready'
+WHERE id = $1 AND user_id = $2
+ AND online_conn_id = $3 AND online_instance_id = $4
+ AND is_online AND status = 'syncing'
+`
+
+type MarkDeviceReadyParams struct {
+	DeviceID   uuid.UUID      `json:"device_id"`
+	UserID     uuid.NullUUID  `json:"user_id"`
+	ConnID     uuid.NullUUID  `json:"conn_id"`
+	InstanceID sql.NullString `json:"instance_id"`
+}
+
+func (q *Queries) MarkDeviceReady(ctx context.Context, arg MarkDeviceReadyParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, markDeviceReady,
+		arg.DeviceID,
+		arg.UserID,
+		arg.ConnID,
+		arg.InstanceID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const provisionDeviceSettings = `-- name: ProvisionDeviceSettings :exec
@@ -875,7 +946,7 @@ func (q *Queries) SetDeviceOffline(ctx context.Context, arg SetDeviceOfflinePara
 
 const setDeviceOnline = `-- name: SetDeviceOnline :exec
 UPDATE devices
-SET is_online = true, online_conn_id = $2, online_instance_id = $3, last_online_at = NOW()
+SET status = 'syncing', is_online = true, online_conn_id = $2, online_instance_id = $3, last_online_at = NOW()
 WHERE id = $1
 `
 

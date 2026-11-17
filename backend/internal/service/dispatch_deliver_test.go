@@ -27,7 +27,7 @@ func (f fakeLocator) Get(id uuid.UUID) (uuid.UUID, bool) {
 }
 
 // countingSmsRepo — минимальный SmsRepository для DeliverToDevice: считает обращения к
-// FindClaimedUnhandedForDevice отдельно от результата, чтобы "foreign device" было видно
+// FindDeliveryForDevice отдельно от результата, чтобы "foreign device" было видно
 // по нулю вызовов, а не по пустому списку.
 type countingSmsRepo struct {
 	SmsRepository
@@ -35,12 +35,12 @@ type countingSmsRepo struct {
 	claimed   []*entity.Sms
 }
 
-func (r *countingSmsRepo) FindClaimedUnhandedForDevice(context.Context, uuid.UUID) ([]*entity.Sms, error) {
+func (r *countingSmsRepo) FindDeliveryForDevice(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) ([]*entity.Sms, error) {
 	r.findCalls++
 	return r.claimed, nil
 }
 
-func (r *countingSmsRepo) MarkHanded(context.Context, uuid.UUID, uuid.UUID) (bool, error) {
+func (r *countingSmsRepo) ReserveDelivery(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, uuid.UUID) (bool, error) {
 	return true, nil
 }
 
@@ -102,7 +102,7 @@ func TestDeliver_OneSignalPerDeviceNotPerSms(t *testing.T) {
 // кроме одного, и он не должен стоить даже запроса в базу.
 func TestDeliverToDevice_ForeignDeviceDoesNothing(t *testing.T) {
 	repo := &countingSmsRepo{}
-	svc := NewDeliveryService(repo, fakeLocator{}, noopSender{}, zap.NewNop())
+	svc := NewDeliveryService(passTx{}, repo, fakeLocator{}, noopSender{}, zap.NewNop())
 
 	svc.DeliverToDevice(context.Background(), deviceID)
 
@@ -114,7 +114,7 @@ func TestDeliverToDevice_ForeignDeviceDoesNothing(t *testing.T) {
 func TestDeliverToDevice_LocalDeviceSendsClaimedSms(t *testing.T) {
 	sender := &recordingSender{}
 	repo := &countingSmsRepo{claimed: []*entity.Sms{{ID: smsID}}}
-	svc := NewDeliveryService(repo, fakeLocator{local: map[uuid.UUID]bool{deviceID: true}}, sender, zap.NewNop())
+	svc := NewDeliveryService(passTx{}, repo, fakeLocator{local: map[uuid.UUID]bool{deviceID: true}}, sender, zap.NewNop())
 
 	svc.DeliverToDevice(context.Background(), deviceID)
 
@@ -135,3 +135,9 @@ func TestScheduleDelivery_TriggersDeliveryQueue(t *testing.T) {
 		t.Fatalf("signal must become a delivery request, got %v", deliveries.triggered)
 	}
 }
+
+func (f fakeLocator) DeliveryConnection(id uuid.UUID) (uuid.UUID, uuid.UUID, bool) {
+	user, ok := f.Get(id)
+	return user, id, ok
+}
+func (f fakeLocator) CloseConnection(uuid.UUID, uuid.UUID) bool { return true }

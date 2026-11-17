@@ -54,7 +54,7 @@ func (s *Ws) SendReconnectCommand(deviceID uuid.UUID) bool {
 
 var tracer = otel.Tracer("github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/sender")
 
-func (s *Ws) SendSmsTask(ctx context.Context, deviceID uuid.UUID, sms *entity.Sms) error {
+func (s *Ws) SendSmsTask(ctx context.Context, deviceID, connID uuid.UUID, sms *entity.Sms) error {
 	// sms_id — атрибут, по которому в Tempo находится весь путь SMS.
 	_, span := tracer.Start(ctx, "ws.send task:send_sms", trace.WithAttributes(
 		attribute.String("sms_id", sms.ID.String()),
@@ -81,7 +81,7 @@ func (s *Ws) SendSmsTask(ctx context.Context, deviceID uuid.UUID, sms *entity.Sm
 	if err != nil {
 		return err
 	}
-	if err := s.controller.Write(deviceID, payload); err != nil {
+	if err := s.controller.WriteTask(deviceID, connID, payload); err != nil {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, "ws write failed")
 		return err

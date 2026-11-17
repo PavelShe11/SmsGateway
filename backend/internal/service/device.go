@@ -35,6 +35,7 @@ type DeviceRepository interface {
 	FindUserIDByDeviceID(ctx context.Context, deviceID uuid.UUID) (*uuid.UUID, error)
 	SetOwner(ctx context.Context, deviceID uuid.UUID, userID *uuid.UUID) error
 	UpdateHeartbeat(ctx context.Context, id uuid.UUID, battery int32, isCharging bool, agentVersion, androidVersion *string) (bool, error)
+	MarkReady(ctx context.Context, deviceID, userID, connID uuid.UUID, instanceID string) (bool, error)
 	SetOnline(ctx context.Context, id, connID uuid.UUID, instanceID string) error
 	SetOffline(ctx context.Context, id, connID uuid.UUID) (bool, error)
 }
@@ -95,6 +96,7 @@ type DeviceConnectionNotifier interface {
 }
 
 type DeviceService struct {
+	tasks       DispatchTaskEnqueuer
 	tx          Transactor
 	deviceRepo  DeviceRepository
 	bindingRepo BindingSessionRepository
@@ -117,6 +119,7 @@ type DeviceService struct {
 // позиционном вызове это вырождается в цепочку nil, где перепутанный порядок компилятор
 // уже не ловит.
 type DeviceDeps struct {
+	Tasks DispatchTaskEnqueuer
 	// Tx — транзакция привязки устройства (BindDeviceByID).
 	Tx          Transactor
 	DeviceRepo  DeviceRepository
@@ -148,6 +151,7 @@ type DeviceDeps struct {
 func NewDeviceService(d DeviceDeps) *DeviceService {
 	return &DeviceService{
 		tx:          d.Tx,
+		tasks:       d.Tasks,
 		deviceRepo:  d.DeviceRepo,
 		bindingRepo: d.BindingRepo,
 		simRepo:     d.SimRepo,
@@ -682,11 +686,19 @@ func (s *DeviceService) claimSimForIncomingSmsWrite(ctx context.Context, deviceI
 // числится. Возврат false означает, что телефон уже переподключился — здесь и на
 // этом инстансе делать больше нечего. Панель об изменении онлайна узнаёт от триггера БД.
 func (s *DeviceService) Disconnect(ctx context.Context, deviceID, connID uuid.UUID) (bool, error) {
-	changed, err := s.deviceRepo.SetOffline(ctx, deviceID, connID)
-	if err != nil || !changed {
-		return changed, err
+	changed := false
+	write := func(ctx context.Context) error {
+		var err error
+		changed, err = s.deviceRepo.SetOffline(ctx, deviceID, connID)
+		return err
 	}
-	return true, nil
+	var err error
+	if s.webhooks != nil {
+		err = s.withDeviceInfoChanges(ctx, deviceID, nil, write)
+	} else {
+		err = write(ctx)
+	}
+	return changed, err
 }
 
 // Connect помечает устройство онлайн и сразу пушит ему актуальные конфиг и
@@ -694,7 +706,14 @@ func (s *DeviceService) Disconnect(ctx context.Context, deviceID, connID uuid.UU
 // устройства" — это бизнес-решение, а не протокольная механика; sender.Ws
 // остаётся чистым outbound-адаптером, ничего не решающим самостоятельно.
 func (s *DeviceService) Connect(ctx context.Context, device *entity.Device, userID, connID uuid.UUID) error {
-	if err := s.deviceRepo.SetOnline(ctx, device.ID, connID, s.instanceID); err != nil {
+	write := func(ctx context.Context) error { return s.deviceRepo.SetOnline(ctx, device.ID, connID, s.instanceID) }
+	var err error
+	if s.webhooks != nil {
+		err = s.withDeviceInfoChanges(ctx, device.ID, nil, write)
+	} else {
+		err = write(ctx)
+	}
+	if err != nil {
 		return err
 	}
 	s.notifier.SendConfig(device.ID, userID, s.panelURL, s.version, device.Name, device.QueueCapacity)
@@ -714,4 +733,43 @@ func generateShortID() (string, error) {
 		result[i] = shortIDCharset[int(b[i])%len(shortIDCharset)]
 	}
 	return string(result), nil
+}
+
+func (s *DeviceService) Ready(ctx context.Context, deviceID, userID, connID uuid.UUID) error {
+	changed := false
+	err := s.tx.Do(ctx, func(ctx context.Context) error {
+		var before *entity.Device
+		if s.webhooks != nil {
+			if err := s.deviceRepo.LockForWebhook(ctx, deviceID); err != nil {
+				return err
+			}
+			var err error
+			before, err = s.deviceRepo.FindWebhookInfo(ctx, deviceID)
+			if err != nil {
+				return err
+			}
+		}
+		var err error
+		changed, err = s.deviceRepo.MarkReady(ctx, deviceID, userID, connID, s.instanceID)
+		if err != nil || !changed {
+			return err
+		}
+		if s.webhooks != nil {
+			after, err := s.deviceRepo.FindWebhookInfo(ctx, deviceID)
+			if err != nil {
+				return err
+			}
+			if err := s.webhooks.EnqueueDeviceInfoIfChanged(ctx, userID, before, after); err != nil {
+				return err
+			}
+		}
+		return s.tasks.Enqueue(ctx, userID)
+	})
+	if err != nil {
+		return err
+	}
+	if changed {
+		s.tasks.Wake()
+	}
+	return nil
 }

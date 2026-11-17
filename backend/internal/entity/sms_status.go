@@ -5,7 +5,7 @@ type SmsStatus string
 
 const (
 	SmsStatusPending       SmsStatus = "pending"
-	SmsStatusOnDevice    SmsStatus = "on_device"
+	SmsStatusOnDevice      SmsStatus = "on_device"
 	SmsStatusSent          SmsStatus = "sent"
 	SmsStatusSendError     SmsStatus = "send_error"
 	SmsStatusDelivered     SmsStatus = "delivered"
@@ -28,7 +28,7 @@ const (
 // он недостижим.
 var outgoingSmsLifecycle = map[SmsStatus][]SmsStatus{
 	SmsStatusPending:       {SmsStatusOnDevice, SmsStatusCanceled},
-	SmsStatusOnDevice:    {SmsStatusSent, SmsStatusSendError},
+	SmsStatusOnDevice:      {SmsStatusSent, SmsStatusSendError},
 	SmsStatusSent:          {SmsStatusDelivered, SmsStatusDeliveryError},
 	SmsStatusSendError:     {},
 	SmsStatusDelivered:     {},

@@ -26,6 +26,8 @@ func NewDeviceRepo(db sqlcdb.DBTX) *DeviceRepo {
 func mapDevice(row sqlcdb.Device) *entity.Device {
 	d := &entity.Device{
 		ID:               row.ID,
+		Status:           entity.DeviceStatus(row.Status),
+		OnlineConnID:     nullUUIDToPtr(row.OnlineConnID),
 		UserID:           nullUUIDToPtr(row.UserID),
 		ShortID:          row.ShortID,
 		Battery:          row.Battery,
@@ -46,6 +48,8 @@ func mapDevice(row sqlcdb.Device) *entity.Device {
 func mapDeviceByIDRawRow(row sqlcdb.FindDeviceByIDRawRow) *entity.Device {
 	d := &entity.Device{
 		ID:               row.ID,
+		Status:           entity.DeviceStatus(row.Status),
+		OnlineConnID:     nullUUIDToPtr(row.OnlineConnID),
 		UserID:           nullUUIDToPtr(row.UserID),
 		Name:             row.Name,
 		ShortID:          row.ShortID,
@@ -71,6 +75,8 @@ func mapDeviceByIDRawRow(row sqlcdb.FindDeviceByIDRawRow) *entity.Device {
 func mapDeviceListRow(row sqlcdb.FindAllDevicesByUserIDRow) *entity.Device {
 	d := &entity.Device{
 		ID:               row.ID,
+		Status:           entity.DeviceStatus(row.Status),
+		OnlineConnID:     nullUUIDToPtr(row.OnlineConnID),
 		UserID:           nullUUIDToPtr(row.UserID),
 		Name:             row.Name,
 		ShortID:          row.ShortID,
@@ -98,6 +104,8 @@ func mapDeviceListRow(row sqlcdb.FindAllDevicesByUserIDRow) *entity.Device {
 func mapDeviceByIDRow(row sqlcdb.FindDeviceByIDRow) *entity.Device {
 	d := &entity.Device{
 		ID:               row.ID,
+		Status:           entity.DeviceStatus(row.Status),
+		OnlineConnID:     nullUUIDToPtr(row.OnlineConnID),
 		UserID:           nullUUIDToPtr(row.UserID),
 		Name:             row.Name,
 		ShortID:          row.ShortID,
@@ -161,6 +169,8 @@ func (r *DeviceRepo) simListByDeviceIDs(ctx context.Context, deviceIDs []uuid.UU
 func mapDeviceByAndroidIDRow(row sqlcdb.FindDeviceByAndroidIDRow) *entity.Device {
 	d := &entity.Device{
 		ID:               row.ID,
+		Status:           entity.DeviceStatus(row.Status),
+		OnlineConnID:     nullUUIDToPtr(row.OnlineConnID),
 		UserID:           nullUUIDToPtr(row.UserID),
 		Name:             row.Name,
 		ShortID:          row.ShortID,
@@ -474,14 +484,16 @@ func (r *DeviceRepo) FindWebhookInfo(ctx context.Context, id uuid.UUID) (*entity
 		return nil, postgres.WrapUnavailable(err)
 	}
 	d := &entity.Device{
-		ID: row.ID,
-		UserID: nullUUIDToPtr(row.UserID),
-		ShortID: row.ShortID,
-		Name: row.Name,
-		DefaultSimID: nullUUIDToPtr(row.DefaultSimID),
-		AgentVersion: nullStringToPtr(row.AgentVersion),
+		ID:             row.ID,
+		Status:         entity.DeviceStatus(row.Status),
+		OnlineConnID:   nullUUIDToPtr(row.OnlineConnID),
+		UserID:         nullUUIDToPtr(row.UserID),
+		ShortID:        row.ShortID,
+		Name:           row.Name,
+		DefaultSimID:   nullUUIDToPtr(row.DefaultSimID),
+		AgentVersion:   nullStringToPtr(row.AgentVersion),
 		AndroidVersion: nullStringToPtr(row.AndroidVersion),
-		SimList: make([]entity.SimInfo, 0),
+		SimList:        make([]entity.SimInfo, 0),
 	}
 	sims, err := r.q.GetSimsByDeviceID(ctx, uuid.NullUUID{UUID: id, Valid: true})
 	if err != nil {
@@ -504,4 +516,10 @@ func (r *DeviceRepo) LockForWebhook(ctx context.Context, id uuid.UUID) error {
 		return apperr.ErrNotFound
 	}
 	return postgres.WrapUnavailable(err)
+}
+
+func (r *DeviceRepo) MarkReady(ctx context.Context, deviceID, userID, connID uuid.UUID, instanceID string) (bool, error) {
+	n, err := r.q.MarkDeviceReady(ctx, sqlcdb.MarkDeviceReadyParams{DeviceID: deviceID,
+		UserID: uuid.NullUUID{UUID: userID, Valid: true}, ConnID: uuid.NullUUID{UUID: connID, Valid: true}, InstanceID: sql.NullString{String: instanceID, Valid: true}})
+	return n == 1, postgres.WrapUnavailable(err)
 }

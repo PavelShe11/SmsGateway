@@ -32,7 +32,7 @@ func NewStatsHandler(svc StatsServiceInterface, log *zap.Logger) *StatsHandler {
 type outgoingStatsResponse struct {
 	Pending       int64 `json:"pending"`
 	Canceled      int64 `json:"canceled"`
-	OnDevice    int64 `json:"on_device"`
+	OnDevice      int64 `json:"on_device"`
 	Sent          int64 `json:"sent"`
 	Delivered     int64 `json:"delivered"`
 	SendError     int64 `json:"send_error"`
@@ -58,9 +58,9 @@ type deviceStatsResponse struct {
 }
 
 type passedStatsResponse struct {
-	Pending    int64 `json:"pending"`
+	Pending  int64 `json:"pending"`
 	OnDevice int64 `json:"on_device"`
-	Sent       int64 `json:"sent"`
+	Sent     int64 `json:"sent"`
 }
 
 // dashboardOutgoingResponse — плитки исходящих SMS дашборда панели.
@@ -116,7 +116,7 @@ func (h *StatsHandler) OutgoingCounters(c *gin.Context) {
 	c.JSON(http.StatusOK, dashboardOutgoingResponse{
 		Outgoing: outgoingStatsResponse{
 			Pending:       r.PendingNow,
-			OnDevice:    r.OnDeviceNow,
+			OnDevice:      r.OnDeviceNow,
 			Sent:          r.SentNow,
 			Canceled:      r.Canceled,
 			Delivered:     r.Delivered,
@@ -124,9 +124,9 @@ func (h *StatsHandler) OutgoingCounters(c *gin.Context) {
 			DeliveryError: r.DeliveryError,
 		},
 		OutgoingPassed: passedStatsResponse{
-			Pending:    r.PendingPassed,
+			Pending:  r.PendingPassed,
 			OnDevice: r.OnDevicePassed,
-			Sent:       r.SentPassed,
+			Sent:     r.SentPassed,
 		},
 	})
 }

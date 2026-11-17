@@ -95,6 +95,23 @@ func (q *Queries) EnqueueDispatchTask(ctx context.Context, arg EnqueueDispatchTa
 	return err
 }
 
+const enqueueUndeliveredDispatchTasks = `-- name: EnqueueUndeliveredDispatchTasks :exec
+INSERT INTO dispatch_tasks (user_id, traceparent)
+SELECT DISTINCT d.user_id, '' FROM devices d
+JOIN sms s ON s.assigned_device_id = d.id AND s.user_id = d.user_id
+JOIN instances i ON i.id = d.online_instance_id
+WHERE d.is_online AND d.status = 'ready' AND d.online_conn_id IS NOT NULL
+ AND i.last_seen_at > NOW() - INTERVAL '45 seconds' AND s.status = 'pending'
+ AND s.delivery_conn_id IS DISTINCT FROM d.online_conn_id
+ON CONFLICT (user_id) WHERE status = 'queued'
+DO UPDATE SET next_attempt_at = NOW()
+`
+
+func (q *Queries) EnqueueUndeliveredDispatchTasks(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, enqueueUndeliveredDispatchTasks)
+	return err
+}
+
 const failDispatchTask = `-- name: FailDispatchTask :exec
 WITH failed AS (
     UPDATE dispatch_tasks t

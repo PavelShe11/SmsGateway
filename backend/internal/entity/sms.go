@@ -31,6 +31,8 @@ type Sms struct {
 	AssignedAt       *time.Time
 	// Пустой HandedAt — телефон об SMS точно не знает, бронь пересматриваема (§6).
 	HandedAt *time.Time
+	// DeliveryConnID reserves an attempt for one connection; it is not a device acknowledgement.
+	DeliveryConnID *uuid.UUID
 
 	// Факт отправки (§0): кто реально взял задачу в работу и с какой SIM отправил.
 	DeviceTookID   *uuid.UUID

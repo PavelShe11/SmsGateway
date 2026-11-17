@@ -57,47 +57,42 @@ func (s *DispatchService) runPass(ctx context.Context, userID uuid.UUID) ([]assi
 			return fmt.Errorf("lock user dispatch: %w", err)
 		}
 		candidates, err := st.Candidates(ctx, userID)
-		if err != nil || len(candidates) == 0 {
+		if err != nil {
 			return err
 		}
-
-		// Бюджет выборки — ВСЕ места парка, а не только свободные. В очередь по FIFO
-		// попадают и SMS, уже выданные кандидату с пустым handed_at (§6): своё место такая
-		// строка держит, нового ей не нужно — возврат и захват в проходе сходятся в ноль.
-		// Считать бюджет в свободных местах значит списывать с неё плату за место, которое
-		// она и так занимает, и тогда досылка идёт не пачкой, а порциями по «ёмкость минус
-		// занято» — со скоростью освобождения мест. Потолок остаётся честным: больше одной
-		// SMS на место парк не примет, а настоящий гейт ёмкости стоит дальше — eligibleFor
-		// и ClaimSmsForDevice (§2, §8). Ёмкость положительна всегда (CHECK, §2), поэтому
-		// при непустом списке кандидатов бюджет ненулевой и отдельного выхода не требует.
 		var budget int32
 		for _, d := range candidates {
 			budget += d.QueueCapacity
 		}
-
-		queue, err := st.PendingQueue(ctx, userID, budget)
-		if err != nil || len(queue) == 0 {
-			return err
+		if budget > 0 {
+			queue, err := st.PendingQueue(ctx, userID, budget)
+			if err != nil {
+				return err
+			}
+			if len(queue) > 0 {
+				strategy, err := st.Strategy(ctx, userID)
+				if err != nil {
+					return err
+				}
+				b, save, err := balancer.Load(ctx, strategy, st, userID)
+				if err != nil {
+					return err
+				}
+				if assigned := s.assign(ctx, userID, st, b, candidates, queue); len(assigned) > 0 {
+					if err := save(ctx); err != nil {
+						return err
+					}
+				}
+			}
 		}
-
-		strategy, err := st.Strategy(ctx, userID)
+		ids, err := st.DeliveryDevices(ctx, userID)
 		if err != nil {
 			return err
 		}
-		// Единственное место, где имя стратегии вообще используется. Дальше проход не
-		// знает ни какая она, ни есть ли у неё состояние: у random и least_loaded save —
-		// это noSave, и отдельной проверки здесь не нужно.
-		b, save, err := balancer.Load(ctx, strategy, st, userID)
-		if err != nil {
-			return err
+		for _, id := range ids {
+			out = append(out, assignment{deviceID: id})
 		}
-
-		out = s.assign(ctx, st, b, candidates, queue)
-		if len(out) == 0 {
-			// SMS не взял никто — ходов не было, состояние двигать не за что (§4).
-			return nil
-		}
-		return save(ctx)
+		return nil
 	})
 	return out, err
 }
@@ -109,6 +104,7 @@ func (s *DispatchService) runPass(ctx context.Context, userID uuid.UUID) ([]assi
 // всему аккаунту вместо FIFO отдельно внутри каждого телефона.
 func (s *DispatchService) assign(
 	ctx context.Context,
+	userID uuid.UUID,
 	st DispatchStore,
 	b balancer.Balancer,
 	candidates []*entity.Device,
@@ -139,7 +135,7 @@ func (s *DispatchService) assign(
 		} else {
 			picked = b.Pick(eligible)
 		}
-		if picked == nil {
+		if picked == nil || picked.OnlineConnID == nil {
 			// ponytail: временная диагностика «прогрессии» — почему SMS не разместилась.
 			logger.Ctx(ctx, s.log).Debug("sms not placed",
 				zap.String("sms_id", sms.ID.String()),
@@ -149,7 +145,7 @@ func (s *DispatchService) assign(
 			continue // разместить некуда — SMS остаётся в очереди до следующего триггера
 		}
 
-		claimed, err := st.Claim(ctx, sms.ID, picked.ID)
+		claimed, err := st.Claim(ctx, userID, sms.ID, picked.ID, *picked.OnlineConnID)
 		if err != nil {
 			logger.Ctx(ctx, s.log).Error("claim sms failed", zap.String("sms_id", sms.ID.String()), zap.Error(err))
 			continue

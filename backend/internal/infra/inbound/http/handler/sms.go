@@ -162,7 +162,7 @@ type smsCountersResponse struct {
 	Received      int64 `json:"received"`
 	Total         int64 `json:"total"`
 	Pending       int64 `json:"pending"`
-	OnDevice    int64 `json:"on_device"`
+	OnDevice      int64 `json:"on_device"`
 	Sent          int64 `json:"sent"`
 	Delivered     int64 `json:"delivered"`
 	SendError     int64 `json:"send_error"`
@@ -174,7 +174,7 @@ func smsCountersFromMap(byStatus map[string]int64) smsCountersResponse {
 	r := smsCountersResponse{
 		Received:      byStatus[string(entity.SmsStatusReceived)],
 		Pending:       byStatus[string(entity.SmsStatusPending)],
-		OnDevice:    byStatus[string(entity.SmsStatusOnDevice)],
+		OnDevice:      byStatus[string(entity.SmsStatusOnDevice)],
 		Sent:          byStatus[string(entity.SmsStatusSent)],
 		Delivered:     byStatus[string(entity.SmsStatusDelivered)],
 		SendError:     byStatus[string(entity.SmsStatusSendError)],

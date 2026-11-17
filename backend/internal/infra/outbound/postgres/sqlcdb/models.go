@@ -99,6 +99,7 @@ type Device struct {
 	AndroidID        sql.NullString `json:"android_id"`
 	OnlineConnID     uuid.NullUUID  `json:"online_conn_id"`
 	OnlineInstanceID sql.NullString `json:"online_instance_id"`
+	Status           string         `json:"status"`
 }
 
 type DeviceBindingSession struct {
@@ -189,9 +190,10 @@ type Sm struct {
 	AssignedDeviceID         uuid.NullUUID  `json:"assigned_device_id"`
 	AssignedAt               sql.NullTime   `json:"assigned_at"`
 	HandedAt                 sql.NullTime   `json:"handed_at"`
-	OnDeviceAt             sql.NullTime   `json:"on_device_at"`
+	OnDeviceAt               sql.NullTime   `json:"on_device_at"`
 	SentAt                   sql.NullTime   `json:"sent_at"`
 	StatusAt                 sql.NullTime   `json:"status_at"`
+	DeliveryConnID           uuid.NullUUID  `json:"delivery_conn_id"`
 }
 
 type SmsStatus struct {

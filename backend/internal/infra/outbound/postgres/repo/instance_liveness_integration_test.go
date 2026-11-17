@@ -34,6 +34,9 @@ func TestFindBalancerCandidates_ExcludesDeviceOfDeadInstance(t *testing.T) {
 		t.Fatalf("heartbeat: %v", err)
 	}
 
+	if _, err := tx.Exec(`UPDATE devices SET status='ready' WHERE id IN ($1,$2)`, deadDevice, liveDevice); err != nil {
+		t.Fatal(err)
+	}
 	rows, err := q.FindBalancerCandidates(ctx, uuid.NullUUID{UUID: userID, Valid: true})
 	if err != nil {
 		t.Fatalf("candidates: %v", err)

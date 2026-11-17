@@ -58,7 +58,7 @@ type DeviceLocator interface {
 
 // SmsSender — часть sender.Ws, нужная сервису для отправки задачи на SMS.
 type SmsSender interface {
-	SendSmsTask(ctx context.Context, deviceID uuid.UUID, sms *entity.Sms) error
+	SendSmsTask(ctx context.Context, deviceID, connID uuid.UUID, sms *entity.Sms) error
 }
 
 type SimFinder interface {
@@ -96,17 +96,6 @@ type SmsRepository interface {
 	// CreateIncomingBatch возвращает созданные записи: вебхукам (Task 6) нужно по одному
 	// событию sms:received на каждую, а не признак «что-то создалось».
 	CreateIncomingBatch(ctx context.Context, userID, deviceID uuid.UUID, items []IncomingItem) ([]*entity.Sms, error)
-
-	// MarkHanded/UnmarkHanded/FindHandedForDevice — стадия 3 (§7), вне лока прохода
-	// (как и DispatchStore.Claim, стадия 1): проставляют/снимают handed_at и находят
-	// задачи, уже отданные конкретному телефону, для переотправки при его реконнекте (§16).
-	MarkHanded(ctx context.Context, smsID, deviceID uuid.UUID) (bool, error)
-	UnmarkHanded(ctx context.Context, smsID, deviceID uuid.UUID) error
-	FindHandedForDevice(ctx context.Context, deviceID uuid.UUID) ([]*entity.Sms, error)
-	// FindClaimedUnhandedForDevice — зеркало FindHandedForDevice по другую сторону границы
-	// handed_at (§7): зафиксированные за телефоном, но ещё не переданные ему задачи. То, что
-	// доставляет инстанс-владелец сокета, получив сигнал dispatch.
-	FindClaimedUnhandedForDevice(ctx context.Context, deviceID uuid.UUID) ([]*entity.Sms, error)
 }
 
 // PendingSms — SMS из очереди прохода вместе с ответами на вопросы о ТЕКУЩЕМ состоянии
@@ -140,7 +129,8 @@ type DispatchStore interface {
 	LockUser(ctx context.Context, userID uuid.UUID) error
 	Candidates(ctx context.Context, userID uuid.UUID) ([]*entity.Device, error)
 	PendingQueue(ctx context.Context, userID uuid.UUID, limit int32) ([]*PendingSms, error)
-	Claim(ctx context.Context, smsID, deviceID uuid.UUID) (bool, error)
+	Claim(ctx context.Context, userID, smsID, deviceID, connID uuid.UUID) (bool, error)
+	DeliveryDevices(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error)
 	Strategy(ctx context.Context, userID uuid.UUID) (string, error)
 }
 

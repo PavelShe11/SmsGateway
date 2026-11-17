@@ -305,3 +305,32 @@ func TestWorker_CloseWaitsForInFlightPass(t *testing.T) {
 		t.Fatalf("in-flight task must be completed on shutdown, got %v", store.completed)
 	}
 }
+
+func (s *fakeTaskStore) EnqueueUndelivered(context.Context) error { return nil }
+
+type recoveryTaskStore struct {
+	*fakeTaskStore
+	recoveryCalls int
+	err           error
+}
+
+func (s *recoveryTaskStore) EnqueueUndelivered(context.Context) error {
+	s.recoveryCalls++
+	if s.err == nil {
+		s.add(1)
+	}
+	return s.err
+}
+func TestRecoveryTickEnqueuesLostDeliveryBeforeWaking(t *testing.T) {
+	store := &recoveryTaskStore{fakeTaskStore: newFakeTaskStore()}
+	w := &Worker{store: store, ctx: context.Background(), wake: make(chan struct{}, 1), log: zap.NewNop()}
+	w.recoverUndelivered()
+	if store.recoveryCalls != 1 || len(store.queue) != 1 || len(w.wake) != 1 {
+		t.Fatal("tick must restore persisted work and wake normal pass worker")
+	}
+	store.err = errors.New("db unavailable")
+	w.recoverUndelivered()
+	if store.recoveryCalls != 2 || len(store.queue) != 1 {
+		t.Fatal("recovery error must not directly deliver")
+	}
+}

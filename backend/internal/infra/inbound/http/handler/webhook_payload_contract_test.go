@@ -62,11 +62,11 @@ func TestWebhookPayload_SMSAllowlistAndRestUnchanged(t *testing.T) {
 }
 func TestWebhookPayload_DeviceAllowlistSimsNullsAndRestUnchanged(t *testing.T) {
 	sim := uuid.New()
-	d := &entity.Device{ID: uuid.New(), Name: "gateway", ShortID: "ABC123", DefaultSimID: &sim, Battery: 99,
+	d := &entity.Device{ID: uuid.New(), Name: "gateway", Status: entity.DeviceStatusSyncing, OnlineConnID: hookPtr(uuid.New()), ShortID: "ABC123", DefaultSimID: &sim, Battery: 99,
 		AndroidID: hookPtr("private"), OnlineInstanceID: hookPtr("instance"), AgentVersion: hookPtr("1.0"), AndroidVersion: hookPtr("14"),
 		SimList: []entity.SimInfo{{ID: sim.String(), Slot: 0, Operator: "operator", CarrierID: hookPtr(int32(1)), PhoneNumber: hookPtr("+70000000000")}}}
 	hook := hookMap(t, postgres.DevicePayloadForTest(d))
-	want := []string{"device_id", "short_id", "name", "default_sim", "sim_list", "agent_version", "android_version"}
+	want := []string{"device_id", "short_id", "name", "status", "default_sim", "sim_list", "agent_version", "android_version"}
 	sort.Strings(want)
 	if !reflect.DeepEqual(hookKeys(hook), want) {
 		t.Fatalf("wrong device keys: %v", hookKeys(hook))
@@ -80,6 +80,12 @@ func TestWebhookPayload_DeviceAllowlistSimsNullsAndRestUnchanged(t *testing.T) {
 		t.Fatal("SIM information should be preserved")
 	}
 	rest := hookMap(t, deviceToResponse(d))
+	if rest["status"] != "syncing" || hook["status"] != rest["status"] {
+		t.Fatal("readiness missing from REST/webhook")
+	}
+	if _, ok := rest["online_conn_id"]; ok {
+		t.Fatal("connection leaked")
+	}
 	if rest["battery"] != float64(99) {
 		t.Fatal("REST device fields were removed")
 	}

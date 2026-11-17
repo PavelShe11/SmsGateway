@@ -1,5 +1,13 @@
 basePath: /api
 definitions:
+  github_com_PavelShe11_SmsGateway_backend_internal_entity.DeviceStatus:
+    enum:
+    - syncing
+    - ready
+    type: string
+    x-enum-varnames:
+    - DeviceStatusSyncing
+    - DeviceStatusReady
   github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse:
     properties:
       error:
@@ -188,6 +196,12 @@ definitions:
         items:
           $ref: '#/definitions/internal_infra_inbound_http_handler.simResponse'
         type: array
+      status:
+        allOf:
+        - $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_entity.DeviceStatus'
+        enum:
+        - syncing
+        - ready
     type: object
   internal_infra_inbound_http_handler.deviceStatsResponse:
     properties:
@@ -262,9 +276,9 @@ definitions:
         type: integer
       delivery_error:
         type: integer
-      pending:
-        type: integer
       on_device:
+        type: integer
+      pending:
         type: integer
       send_error:
         type: integer
@@ -280,9 +294,9 @@ definitions:
     type: object
   internal_infra_inbound_http_handler.passedStatsResponse:
     properties:
-      pending:
-        type: integer
       on_device:
+        type: integer
+      pending:
         type: integer
       sent:
         type: integer
@@ -367,9 +381,9 @@ definitions:
         type: integer
       delivery_error:
         type: integer
-      pending:
-        type: integer
       on_device:
+        type: integer
+      pending:
         type: integer
       received:
         type: integer
@@ -1860,9 +1874,10 @@ paths:
     get:
       description: |-
         Устанавливает постоянное WebSocket-соединение с Android-устройством.
-        После подключения сервер немедленно отправляет все ожидающие SMS-задачи.
+        После подключения устройство syncing: сначала синхронизация статусов через POST /sms/statuses, затем device:ready. До ready SMS не выдаются.
 
         **Входящие события (device → server):**
+        - `device:ready` — подтверждённая синхронизация исходящих статусов текущего соединения
         - `device:heartbeat` — обновление статуса устройства (батарея, SIM-карты)
 
         **Исходящие события (server → device):**

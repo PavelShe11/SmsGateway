@@ -1,17 +1,17 @@
 -- name: CreateSms :one
 INSERT INTO sms (user_id, message, correspondent_phone_number, direction, status, requested_device_id, requested_sim_id, status_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
-RETURNING id, user_id, message, correspondent_phone_number, direction, status, error_message, requested_device_id, assigned_device_id, device_took_id, requested_sim_id, sim_took_id, created_at, updated_at, status_at;
+RETURNING id, user_id, message, correspondent_phone_number, direction, status, error_message, requested_device_id, assigned_device_id, delivery_conn_id, device_took_id, requested_sim_id, sim_took_id, created_at, updated_at, status_at;
 
 -- name: CreateIncomingSms :one
 INSERT INTO sms (user_id, message, correspondent_phone_number, direction, status, device_took_id, sim_took_id)
 VALUES ($1, $2, $3, 'incoming', 'received', $4, $5)
-RETURNING id, user_id, message, correspondent_phone_number, direction, status, error_message, requested_device_id, assigned_device_id, device_took_id, requested_sim_id, sim_took_id, created_at, updated_at, status_at;
+RETURNING id, user_id, message, correspondent_phone_number, direction, status, error_message, requested_device_id, assigned_device_id, delivery_conn_id, device_took_id, requested_sim_id, sim_took_id, created_at, updated_at, status_at;
 
 -- name: FindSmsByID :one
 SELECT
     s.id, s.user_id, s.message, s.correspondent_phone_number, s.direction, s.status, s.error_message,
-    s.requested_device_id, s.assigned_device_id, s.device_took_id, s.requested_sim_id, s.sim_took_id, s.created_at, s.updated_at, s.status_at,
+    s.requested_device_id, s.assigned_device_id, s.delivery_conn_id, s.device_took_id, s.requested_sim_id, s.sim_took_id, s.created_at, s.updated_at, s.status_at,
     ds_took.name AS device_took_name,
     s_took.slot AS sim_took_slot
 FROM sms s
@@ -43,11 +43,11 @@ WITH upd AS (
                              THEN COALESCE(u.sent_at, NOW()) ELSE u.sent_at END
     WHERE u.id = $3 AND u.user_id = $4
     RETURNING u.id, u.user_id, u.message, u.correspondent_phone_number, u.direction, u.status, u.error_message,
-        u.requested_device_id, u.assigned_device_id, u.device_took_id, u.requested_sim_id, u.sim_took_id, u.created_at, u.updated_at, u.status_at
+        u.requested_device_id, u.assigned_device_id, u.delivery_conn_id, u.device_took_id, u.requested_sim_id, u.sim_took_id, u.created_at, u.updated_at, u.status_at
 )
 SELECT
     s.id, s.user_id, s.message, s.correspondent_phone_number, s.direction, s.status, s.error_message,
-    s.requested_device_id, s.assigned_device_id, s.device_took_id, s.requested_sim_id, s.sim_took_id, s.created_at, s.updated_at, s.status_at,
+    s.requested_device_id, s.assigned_device_id, s.delivery_conn_id, s.device_took_id, s.requested_sim_id, s.sim_took_id, s.created_at, s.updated_at, s.status_at,
     ds_took.name AS device_took_name,
     s_took.slot AS sim_took_slot
 FROM upd s
@@ -78,11 +78,11 @@ WITH upd AS (
     WHERE u.id = $5
       AND (u.device_took_id = $1 OR (u.device_took_id IS NULL AND u.assigned_device_id = $1))
     RETURNING u.id, u.user_id, u.message, u.correspondent_phone_number, u.direction, u.status, u.error_message,
-        u.requested_device_id, u.assigned_device_id, u.device_took_id, u.requested_sim_id, u.sim_took_id, u.created_at, u.updated_at, u.status_at
+        u.requested_device_id, u.assigned_device_id, u.delivery_conn_id, u.device_took_id, u.requested_sim_id, u.sim_took_id, u.created_at, u.updated_at, u.status_at
 )
 SELECT
     s.id, s.user_id, s.message, s.correspondent_phone_number, s.direction, s.status, s.error_message,
-    s.requested_device_id, s.assigned_device_id, s.device_took_id, s.requested_sim_id, s.sim_took_id, s.created_at, s.updated_at, s.status_at,
+    s.requested_device_id, s.assigned_device_id, s.delivery_conn_id, s.device_took_id, s.requested_sim_id, s.sim_took_id, s.created_at, s.updated_at, s.status_at,
     ds_took.name AS device_took_name,
     s_took.slot AS sim_took_slot
 FROM upd s
@@ -158,7 +158,7 @@ WHERE direction = 'outgoing'
 -- name: ListSms :many
 SELECT
     s.id, s.user_id, s.message, s.correspondent_phone_number, s.direction, s.status, s.error_message,
-    s.requested_device_id, s.assigned_device_id, s.device_took_id, s.requested_sim_id, s.sim_took_id, s.created_at, s.updated_at, s.status_at,
+    s.requested_device_id, s.assigned_device_id, s.delivery_conn_id, s.device_took_id, s.requested_sim_id, s.sim_took_id, s.created_at, s.updated_at, s.status_at,
     ds_took.name AS device_took_name,
     s_took.slot AS sim_took_slot
 FROM sms s
@@ -201,7 +201,7 @@ GROUP BY s.status;
 -- name: FindPendingSmsForDevice :one
 SELECT
     s.id, s.user_id, s.message, s.correspondent_phone_number, s.direction, s.status, s.error_message,
-    s.requested_device_id, s.assigned_device_id, s.device_took_id, s.requested_sim_id, s.sim_took_id, s.created_at, s.updated_at, s.status_at,
+    s.requested_device_id, s.assigned_device_id, s.delivery_conn_id, s.device_took_id, s.requested_sim_id, s.sim_took_id, s.created_at, s.updated_at, s.status_at,
     sim.slot AS sim_slot
 FROM sms s
 LEFT JOIN sims sim ON sim.id = s.requested_sim_id
@@ -290,7 +290,7 @@ SELECT pg_advisory_xact_lock(('x' || substr(replace($1::text, '-', ''), 1, 16)):
 -- подбора обязан совпадать с условием фиксации (§8), иначе проход отберёт SMS в SELECT,
 -- а UPDATE откажет, и SMS будет молча пропускаться каждым проходом.
 SELECT s.id, s.user_id, s.message, s.correspondent_phone_number, s.status,
-       s.requested_device_id, s.requested_sim_id, s.assigned_device_id, s.handed_at,
+       s.requested_device_id, s.requested_sim_id, s.assigned_device_id, s.handed_at, s.delivery_conn_id,
        s.created_at, s.updated_at, s.status_at,
        sim.device_id AS requested_sim_device_id,
        sim.slot      AS requested_sim_slot,
@@ -350,6 +350,10 @@ FROM devices d
 JOIN device_settings ds ON ds.device_id = d.id AND ds.user_id = d.user_id,
      users u
 WHERE s.id = $2
+  AND s.user_id = sqlc.arg(user_id)
+  AND d.online_conn_id = sqlc.arg(conn_id)
+  AND d.is_online AND d.status = 'ready' AND ds.is_active
+  AND EXISTS (SELECT 1 FROM instances i WHERE i.id = d.online_instance_id AND i.last_seen_at > NOW() - INTERVAL '45 seconds')
   AND s.status = 'pending'
   AND d.id = $1
   AND d.user_id = s.user_id
@@ -376,41 +380,44 @@ WHERE s.id = $2
                           WHERE o.assigned_device_id = $1 AND o.id <> s.id
                             AND o.status IN ('pending', 'on_device'));
 
--- name: MarkSmsHanded :execrows
--- Ставится ДО записи в сокет (§7). Иначе между успешной записью и пометкой открывается
--- окно, в котором параллельный проход видит handed_at IS NULL, отбирает SMS и отдаёт
--- другому телефону — а первый её уже получил. Ноль строк означает, что пометку успел
--- поставить кто-то другой; тогда и писать в сокет не наше дело.
-UPDATE sms SET handed_at = NOW(), updated_at = NOW()
-WHERE id = $1 AND assigned_device_id = $2 AND handed_at IS NULL;
+-- name: LockDeliveryDevice :one
+SELECT d.id FROM devices d
+WHERE d.id = sqlc.arg(device_id) AND d.user_id = sqlc.arg(user_id)
+ AND d.is_online AND d.status = 'ready' AND d.online_conn_id = sqlc.arg(conn_id)
+ AND EXISTS (SELECT 1 FROM instances i WHERE i.id = d.online_instance_id
+             AND i.last_seen_at > NOW() - INTERVAL '45 seconds')
+FOR SHARE OF d;
 
--- name: UnmarkSmsHanded :exec
--- Запись в сокет не удалась — телефон задачу не получил, бронь снова пересматриваема.
--- Саму выдачу это не отменяет: assigned_device_id остаётся, следующий проход разберётся
--- по общим правилам (§8).
-UPDATE sms SET handed_at = NULL, updated_at = NOW()
-WHERE id = $1 AND assigned_device_id = $2 AND status = 'pending';
+-- name: ReserveSmsDelivery :execrows
+UPDATE sms s SET handed_at = COALESCE(s.handed_at, NOW()),
+ delivery_conn_id = sqlc.arg(conn_id), updated_at = NOW()
+FROM devices d
+WHERE s.id = sqlc.arg(sms_id) AND s.assigned_device_id = d.id
+ AND d.id = sqlc.arg(device_id) AND s.user_id = d.user_id AND d.user_id = sqlc.arg(user_id)
+ AND d.is_online AND d.status = 'ready' AND d.online_conn_id = sqlc.arg(conn_id)
+ AND s.status = 'pending' AND s.delivery_conn_id IS DISTINCT FROM sqlc.arg(conn_id);
 
--- name: FindSmsForDevice :many
--- Обе стороны границы handed_at (§7) одним запросом.
---   handed = true  — задачи, уже отданные телефону: переотправка при реконнекте.
---     Решение пересмотру не подлежит — телефон, возможно, задачу получил, и отдать её
---     другому значит рискнуть дублем (§16). Без стратегии и без гейта: получатель
---     предопределён, место уже занято. Безопасно за счёт дедупа на устройстве —
---     SmsSender.send отбрасывает уже известный sms_id (§17).
---   handed = false — зафиксированные, но ещё не переданные: доставка по сигналу
---     dispatch на инстансе-владельце. Лимит не нужен, число таких SMS уже ограничено
---     ёмкостью очереди устройства (§2).
+-- name: FindDeliveryDevices :many
+SELECT DISTINCT d.id FROM devices d
+JOIN sms s ON s.assigned_device_id = d.id AND s.user_id = d.user_id
+JOIN instances i ON i.id = d.online_instance_id
+WHERE d.user_id = sqlc.arg(user_id) AND d.is_online AND d.status = 'ready'
+ AND d.online_conn_id IS NOT NULL AND i.last_seen_at > NOW() - INTERVAL '45 seconds'
+ AND s.status = 'pending' AND s.delivery_conn_id IS DISTINCT FROM d.online_conn_id;
+
+-- name: FindSmsDeliveryForDevice :many
 SELECT s.id, s.user_id, s.message, s.correspondent_phone_number, s.status,
-       s.requested_device_id, s.requested_sim_id, s.assigned_device_id, s.handed_at,
-       s.created_at, s.updated_at, s.status_at,
-       sim.slot AS requested_sim_slot
+ s.requested_device_id, s.requested_sim_id, s.assigned_device_id, s.handed_at, s.delivery_conn_id,
+ s.created_at, s.updated_at, s.status_at, sim.slot AS requested_sim_slot
 FROM sms s
+JOIN devices d ON d.id = s.assigned_device_id AND s.user_id = d.user_id
+JOIN instances i ON i.id = d.online_instance_id
 LEFT JOIN sims sim ON sim.id = s.requested_sim_id
-WHERE s.assigned_device_id = $1
-  AND s.status = 'pending'
-  AND (s.handed_at IS NOT NULL) = sqlc.arg('handed')::boolean
-ORDER BY s.created_at ASC, s.id ASC;
+WHERE d.id = sqlc.arg(device_id) AND d.user_id = sqlc.arg(user_id)
+ AND d.is_online AND d.status = 'ready' AND d.online_conn_id = sqlc.arg(conn_id)
+ AND i.last_seen_at > NOW() - INTERVAL '45 seconds'
+ AND s.status = 'pending' AND s.delivery_conn_id IS DISTINCT FROM d.online_conn_id
+ORDER BY s.created_at, s.id;
 
 -- name: CountIncomingForPeriod :one
 -- since = 0001-01-01 — «всё время». Идёт по частичному индексу idx_sms_incoming_user_created.
@@ -475,7 +482,7 @@ SELECT sqlc.arg(user_id)::uuid,
        sqlc.arg(device_took_id)::uuid,
        NULLIF(unnest(sqlc.arg(sim_took_ids)::text[]), '')::uuid,
        NULLIF(unnest(sqlc.arg(status_ats)::text[]), '')::timestamptz
-RETURNING id, user_id, message, correspondent_phone_number, direction, status, error_message, requested_device_id, assigned_device_id, device_took_id, requested_sim_id, sim_took_id, created_at, updated_at, status_at;
+RETURNING id, user_id, message, correspondent_phone_number, direction, status, error_message, requested_device_id, assigned_device_id, delivery_conn_id, device_took_id, requested_sim_id, sim_took_id, created_at, updated_at, status_at;
 
 -- name: LockSmsForWebhook :one
 SELECT id FROM sms WHERE id = @id AND user_id = @user_id FOR UPDATE;

@@ -6,11 +6,16 @@ info:
   description: |
     WebSocket-контракт между сервером и Android-устройством.
 
-    Устройство подключается по WebSocket, передавая `device_token` в query param:
-    `ws://host/ws?token=<device_token>`
+    Устройство подключается к `/ws` с заголовком `X-Device-Token: <device_token>`
+    (снаружи через Traefik — `/api/ws`). При открытии соединения устройство получает
+    `syncing` и не участвует в назначении и доставке SMS. Config и heartbeat доступны.
 
-    Сервер распределяет задачи по одной — следующая задача отправляется только
-    после подтверждения статуса через REST `PATCH /sms/{sms_id}`.
+    Агент прекращает обработку старой сессии, подтверждает накопленные исходящие
+    статусы через REST `POST /sms/statuses`, затем отправляет `device:ready` в ту же
+    сессию. Ошибка, 429 или неизвестный результат элемента не разрешают ready.
+    Сервер атомарно переводит актуальное соединение в ready и ставит dispatch_tasks.
+    Доставка перечитывает pending SMS из БД; число новых назначений ограничено
+    queue_capacity. Входящие SMS передаются через `POST /sms/receive`.
 
 servers:
   production:
@@ -57,6 +62,13 @@ channels:
       commandReconnect:
         $ref: '#/components/messages/CommandReconnect'
 
+  deviceReady:
+    address: device:ready
+    description: Подтверждение синхронизации исходящих статусов для текущего соединения
+    messages:
+      deviceReady:
+        $ref: '#/components/messages/DeviceReady'
+
   deviceHeartbeat:
     address: device:heartbeat
     description: Статус устройства каждые 30 секунд (Устройство → Сервер)
@@ -91,8 +103,21 @@ operations:
       $ref: '#/channels/taskSendSms'
     summary: Сервер отправляет устройству задачу на отправку SMS
     description: |
-      Отправляется по одному. Следующая задача — только после получения подтверждения
-      через REST `PATCH /sms/{sms_id}`.
+      Передаётся только после device:ready. Новые и ранее назначенные pending SMS
+      доставляются единым FIFO-процессом в конкретный conn_id. Передача повторяется
+      в новом соединении только после его REST-синхронизации и ready; повторный
+      сигнал в том же соединении не создаёт новую попытку.
+
+  receiveReady:
+    action: receive
+    channel:
+      $ref: '#/channels/deviceReady'
+    summary: Агент завершил подтверждённую синхронизацию исходящих статусов
+    description: |
+      Конверт {"event":"device:ready","data":{}}. Готовность принадлежит только
+      текущему серверному conn_id и владельцу; повторное событие идемпотентно.
+      Heartbeat не открывает барьер. При offline или смене соединения status
+      сбрасывается в syncing. Старые клиенты без ready SMS не получают.
 
   receiveHeartbeat:
     action: receive
@@ -114,8 +139,8 @@ components:
   securitySchemes:
     deviceTokenAuth:
       type: httpApiKey
-      in: query
-      name: token
+      in: header
+      name: X-Device-Token
       description: |
         Бессрочный device_token, выданный при привязке через REST `POST /devices/bind`.
         Инвалидируется только при удалении устройства из панели.
@@ -217,6 +242,15 @@ components:
       payload:
         type: "null"
         description: Данных не несёт — конверт `{"event":"command:reconnect","data":null}`
+
+    DeviceReady:
+      name: device:ready
+      title: Готовность устройства
+      summary: Все накопленные исходящие статусы подтверждены через REST
+      payload:
+        type: object
+        additionalProperties: false
+        properties: {}
 
     DeviceHeartbeat:
       name: device:heartbeat

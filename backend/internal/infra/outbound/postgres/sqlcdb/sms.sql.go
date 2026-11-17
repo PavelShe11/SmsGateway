@@ -51,6 +51,10 @@ FROM devices d
 JOIN device_settings ds ON ds.device_id = d.id AND ds.user_id = d.user_id,
      users u
 WHERE s.id = $2
+  AND s.user_id = $3
+  AND d.online_conn_id = $4
+  AND d.is_online AND d.status = 'ready' AND ds.is_active
+  AND EXISTS (SELECT 1 FROM instances i WHERE i.id = d.online_instance_id AND i.last_seen_at > NOW() - INTERVAL '45 seconds')
   AND s.status = 'pending'
   AND d.id = $1
   AND d.user_id = s.user_id
@@ -81,6 +85,8 @@ WHERE s.id = $2
 type ClaimSmsForDeviceParams struct {
 	AssignedDeviceID uuid.NullUUID `json:"assigned_device_id"`
 	ID               uuid.UUID     `json:"id"`
+	UserID           uuid.UUID     `json:"user_id"`
+	ConnID           uuid.NullUUID `json:"conn_id"`
 }
 
 // Фиксация выдачи (§8). Замком служит ВЫДАЧА, а не статус: доменный статус остаётся
@@ -102,7 +108,12 @@ type ClaimSmsForDeviceParams struct {
 // ветке handed_at IS NULL, она сама себя считает занятым местом, и телефон ровно на
 // ёмкости не смог бы перезабрать собственную задачу.
 func (q *Queries) ClaimSmsForDevice(ctx context.Context, arg ClaimSmsForDeviceParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, claimSmsForDevice, arg.AssignedDeviceID, arg.ID)
+	result, err := q.db.ExecContext(ctx, claimSmsForDevice,
+		arg.AssignedDeviceID,
+		arg.ID,
+		arg.UserID,
+		arg.ConnID,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -202,16 +213,16 @@ type CountOutgoingForPeriodParams struct {
 }
 
 type CountOutgoingForPeriodRow struct {
-	PendingNow       int64 `json:"pending_now"`
+	PendingNow     int64 `json:"pending_now"`
 	OnDeviceNow    int64 `json:"on_device_now"`
-	SentNow          int64 `json:"sent_now"`
-	PendingPassed    int64 `json:"pending_passed"`
+	SentNow        int64 `json:"sent_now"`
+	PendingPassed  int64 `json:"pending_passed"`
 	OnDevicePassed int64 `json:"on_device_passed"`
-	SentPassed       int64 `json:"sent_passed"`
-	Canceled         int64 `json:"canceled"`
-	Delivered        int64 `json:"delivered"`
-	SendError        int64 `json:"send_error"`
-	DeliveryError    int64 `json:"delivery_error"`
+	SentPassed     int64 `json:"sent_passed"`
+	Canceled       int64 `json:"canceled"`
+	Delivered      int64 `json:"delivered"`
+	SendError      int64 `json:"send_error"`
+	DeliveryError  int64 `json:"delivery_error"`
 }
 
 // Плитки исходящих дашборда панели одним проходом. *_now — сколько исходящих SMS в статусе
@@ -307,7 +318,7 @@ func (q *Queries) CountSmsByStatus(ctx context.Context, arg CountSmsByStatusPara
 const createIncomingSms = `-- name: CreateIncomingSms :one
 INSERT INTO sms (user_id, message, correspondent_phone_number, direction, status, device_took_id, sim_took_id)
 VALUES ($1, $2, $3, 'incoming', 'received', $4, $5)
-RETURNING id, user_id, message, correspondent_phone_number, direction, status, error_message, requested_device_id, assigned_device_id, device_took_id, requested_sim_id, sim_took_id, created_at, updated_at, status_at
+RETURNING id, user_id, message, correspondent_phone_number, direction, status, error_message, requested_device_id, assigned_device_id, delivery_conn_id, device_took_id, requested_sim_id, sim_took_id, created_at, updated_at, status_at
 `
 
 type CreateIncomingSmsParams struct {
@@ -328,6 +339,7 @@ type CreateIncomingSmsRow struct {
 	ErrorMessage             sql.NullString `json:"error_message"`
 	RequestedDeviceID        uuid.NullUUID  `json:"requested_device_id"`
 	AssignedDeviceID         uuid.NullUUID  `json:"assigned_device_id"`
+	DeliveryConnID           uuid.NullUUID  `json:"delivery_conn_id"`
 	DeviceTookID             uuid.NullUUID  `json:"device_took_id"`
 	RequestedSimID           uuid.NullUUID  `json:"requested_sim_id"`
 	SimTookID                uuid.NullUUID  `json:"sim_took_id"`
@@ -355,6 +367,7 @@ func (q *Queries) CreateIncomingSms(ctx context.Context, arg CreateIncomingSmsPa
 		&i.ErrorMessage,
 		&i.RequestedDeviceID,
 		&i.AssignedDeviceID,
+		&i.DeliveryConnID,
 		&i.DeviceTookID,
 		&i.RequestedSimID,
 		&i.SimTookID,
@@ -375,7 +388,7 @@ SELECT $1::uuid,
        $4::uuid,
        NULLIF(unnest($5::text[]), '')::uuid,
        NULLIF(unnest($6::text[]), '')::timestamptz
-RETURNING id, user_id, message, correspondent_phone_number, direction, status, error_message, requested_device_id, assigned_device_id, device_took_id, requested_sim_id, sim_took_id, created_at, updated_at, status_at
+RETURNING id, user_id, message, correspondent_phone_number, direction, status, error_message, requested_device_id, assigned_device_id, delivery_conn_id, device_took_id, requested_sim_id, sim_took_id, created_at, updated_at, status_at
 `
 
 type CreateIncomingSmsBatchParams struct {
@@ -397,6 +410,7 @@ type CreateIncomingSmsBatchRow struct {
 	ErrorMessage             sql.NullString `json:"error_message"`
 	RequestedDeviceID        uuid.NullUUID  `json:"requested_device_id"`
 	AssignedDeviceID         uuid.NullUUID  `json:"assigned_device_id"`
+	DeliveryConnID           uuid.NullUUID  `json:"delivery_conn_id"`
 	DeviceTookID             uuid.NullUUID  `json:"device_took_id"`
 	RequestedSimID           uuid.NullUUID  `json:"requested_sim_id"`
 	SimTookID                uuid.NullUUID  `json:"sim_took_id"`
@@ -433,6 +447,7 @@ func (q *Queries) CreateIncomingSmsBatch(ctx context.Context, arg CreateIncoming
 			&i.ErrorMessage,
 			&i.RequestedDeviceID,
 			&i.AssignedDeviceID,
+			&i.DeliveryConnID,
 			&i.DeviceTookID,
 			&i.RequestedSimID,
 			&i.SimTookID,
@@ -456,7 +471,7 @@ func (q *Queries) CreateIncomingSmsBatch(ctx context.Context, arg CreateIncoming
 const createSms = `-- name: CreateSms :one
 INSERT INTO sms (user_id, message, correspondent_phone_number, direction, status, requested_device_id, requested_sim_id, status_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
-RETURNING id, user_id, message, correspondent_phone_number, direction, status, error_message, requested_device_id, assigned_device_id, device_took_id, requested_sim_id, sim_took_id, created_at, updated_at, status_at
+RETURNING id, user_id, message, correspondent_phone_number, direction, status, error_message, requested_device_id, assigned_device_id, delivery_conn_id, device_took_id, requested_sim_id, sim_took_id, created_at, updated_at, status_at
 `
 
 type CreateSmsParams struct {
@@ -479,6 +494,7 @@ type CreateSmsRow struct {
 	ErrorMessage             sql.NullString `json:"error_message"`
 	RequestedDeviceID        uuid.NullUUID  `json:"requested_device_id"`
 	AssignedDeviceID         uuid.NullUUID  `json:"assigned_device_id"`
+	DeliveryConnID           uuid.NullUUID  `json:"delivery_conn_id"`
 	DeviceTookID             uuid.NullUUID  `json:"device_took_id"`
 	RequestedSimID           uuid.NullUUID  `json:"requested_sim_id"`
 	SimTookID                uuid.NullUUID  `json:"sim_took_id"`
@@ -508,6 +524,7 @@ func (q *Queries) CreateSms(ctx context.Context, arg CreateSmsParams) (CreateSms
 		&i.ErrorMessage,
 		&i.RequestedDeviceID,
 		&i.AssignedDeviceID,
+		&i.DeliveryConnID,
 		&i.DeviceTookID,
 		&i.RequestedSimID,
 		&i.SimTookID,
@@ -550,6 +567,38 @@ func (q *Queries) DeviceHasAnySms(ctx context.Context, deviceTookID uuid.NullUUI
 	var has_any bool
 	err := row.Scan(&has_any)
 	return has_any, err
+}
+
+const findDeliveryDevices = `-- name: FindDeliveryDevices :many
+SELECT DISTINCT d.id FROM devices d
+JOIN sms s ON s.assigned_device_id = d.id AND s.user_id = d.user_id
+JOIN instances i ON i.id = d.online_instance_id
+WHERE d.user_id = $1 AND d.is_online AND d.status = 'ready'
+ AND d.online_conn_id IS NOT NULL AND i.last_seen_at > NOW() - INTERVAL '45 seconds'
+ AND s.status = 'pending' AND s.delivery_conn_id IS DISTINCT FROM d.online_conn_id
+`
+
+func (q *Queries) FindDeliveryDevices(ctx context.Context, userID uuid.NullUUID) ([]uuid.UUID, error) {
+	rows, err := q.db.QueryContext(ctx, findDeliveryDevices, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const findPendingOwnersAnchoredToDevice = `-- name: FindPendingOwnersAnchoredToDevice :many
@@ -637,7 +686,7 @@ func (q *Queries) FindPendingOwnersAnchoredToSim(ctx context.Context, arg FindPe
 const findPendingSmsForDevice = `-- name: FindPendingSmsForDevice :one
 SELECT
     s.id, s.user_id, s.message, s.correspondent_phone_number, s.direction, s.status, s.error_message,
-    s.requested_device_id, s.assigned_device_id, s.device_took_id, s.requested_sim_id, s.sim_took_id, s.created_at, s.updated_at, s.status_at,
+    s.requested_device_id, s.assigned_device_id, s.delivery_conn_id, s.device_took_id, s.requested_sim_id, s.sim_took_id, s.created_at, s.updated_at, s.status_at,
     sim.slot AS sim_slot
 FROM sms s
 LEFT JOIN sims sim ON sim.id = s.requested_sim_id
@@ -697,6 +746,7 @@ type FindPendingSmsForDeviceRow struct {
 	ErrorMessage             sql.NullString `json:"error_message"`
 	RequestedDeviceID        uuid.NullUUID  `json:"requested_device_id"`
 	AssignedDeviceID         uuid.NullUUID  `json:"assigned_device_id"`
+	DeliveryConnID           uuid.NullUUID  `json:"delivery_conn_id"`
 	DeviceTookID             uuid.NullUUID  `json:"device_took_id"`
 	RequestedSimID           uuid.NullUUID  `json:"requested_sim_id"`
 	SimTookID                uuid.NullUUID  `json:"sim_took_id"`
@@ -721,6 +771,7 @@ func (q *Queries) FindPendingSmsForDevice(ctx context.Context, arg FindPendingSm
 		&i.ErrorMessage,
 		&i.RequestedDeviceID,
 		&i.AssignedDeviceID,
+		&i.DeliveryConnID,
 		&i.DeviceTookID,
 		&i.RequestedSimID,
 		&i.SimTookID,
@@ -734,7 +785,7 @@ func (q *Queries) FindPendingSmsForDevice(ctx context.Context, arg FindPendingSm
 
 const findPendingSmsForUser = `-- name: FindPendingSmsForUser :many
 SELECT s.id, s.user_id, s.message, s.correspondent_phone_number, s.status,
-       s.requested_device_id, s.requested_sim_id, s.assigned_device_id, s.handed_at,
+       s.requested_device_id, s.requested_sim_id, s.assigned_device_id, s.handed_at, s.delivery_conn_id,
        s.created_at, s.updated_at, s.status_at,
        sim.device_id AS requested_sim_device_id,
        sim.slot      AS requested_sim_slot,
@@ -785,6 +836,7 @@ type FindPendingSmsForUserRow struct {
 	RequestedSimID           uuid.NullUUID `json:"requested_sim_id"`
 	AssignedDeviceID         uuid.NullUUID `json:"assigned_device_id"`
 	HandedAt                 sql.NullTime  `json:"handed_at"`
+	DeliveryConnID           uuid.NullUUID `json:"delivery_conn_id"`
 	CreatedAt                time.Time     `json:"created_at"`
 	UpdatedAt                time.Time     `json:"updated_at"`
 	StatusAt                 sql.NullTime  `json:"status_at"`
@@ -839,6 +891,7 @@ func (q *Queries) FindPendingSmsForUser(ctx context.Context, arg FindPendingSmsF
 			&i.RequestedSimID,
 			&i.AssignedDeviceID,
 			&i.HandedAt,
+			&i.DeliveryConnID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.StatusAt,
@@ -863,7 +916,7 @@ func (q *Queries) FindPendingSmsForUser(ctx context.Context, arg FindPendingSmsF
 const findSmsByID = `-- name: FindSmsByID :one
 SELECT
     s.id, s.user_id, s.message, s.correspondent_phone_number, s.direction, s.status, s.error_message,
-    s.requested_device_id, s.assigned_device_id, s.device_took_id, s.requested_sim_id, s.sim_took_id, s.created_at, s.updated_at, s.status_at,
+    s.requested_device_id, s.assigned_device_id, s.delivery_conn_id, s.device_took_id, s.requested_sim_id, s.sim_took_id, s.created_at, s.updated_at, s.status_at,
     ds_took.name AS device_took_name,
     s_took.slot AS sim_took_slot
 FROM sms s
@@ -888,6 +941,7 @@ type FindSmsByIDRow struct {
 	ErrorMessage             sql.NullString `json:"error_message"`
 	RequestedDeviceID        uuid.NullUUID  `json:"requested_device_id"`
 	AssignedDeviceID         uuid.NullUUID  `json:"assigned_device_id"`
+	DeliveryConnID           uuid.NullUUID  `json:"delivery_conn_id"`
 	DeviceTookID             uuid.NullUUID  `json:"device_took_id"`
 	RequestedSimID           uuid.NullUUID  `json:"requested_sim_id"`
 	SimTookID                uuid.NullUUID  `json:"sim_took_id"`
@@ -916,6 +970,7 @@ func (q *Queries) FindSmsByID(ctx context.Context, arg FindSmsByIDParams) (FindS
 		&i.ErrorMessage,
 		&i.RequestedDeviceID,
 		&i.AssignedDeviceID,
+		&i.DeliveryConnID,
 		&i.DeviceTookID,
 		&i.RequestedSimID,
 		&i.SimTookID,
@@ -928,25 +983,28 @@ func (q *Queries) FindSmsByID(ctx context.Context, arg FindSmsByIDParams) (FindS
 	return i, err
 }
 
-const findSmsForDevice = `-- name: FindSmsForDevice :many
+const findSmsDeliveryForDevice = `-- name: FindSmsDeliveryForDevice :many
 SELECT s.id, s.user_id, s.message, s.correspondent_phone_number, s.status,
-       s.requested_device_id, s.requested_sim_id, s.assigned_device_id, s.handed_at,
-       s.created_at, s.updated_at, s.status_at,
-       sim.slot AS requested_sim_slot
+ s.requested_device_id, s.requested_sim_id, s.assigned_device_id, s.handed_at, s.delivery_conn_id,
+ s.created_at, s.updated_at, s.status_at, sim.slot AS requested_sim_slot
 FROM sms s
+JOIN devices d ON d.id = s.assigned_device_id AND s.user_id = d.user_id
+JOIN instances i ON i.id = d.online_instance_id
 LEFT JOIN sims sim ON sim.id = s.requested_sim_id
-WHERE s.assigned_device_id = $1
-  AND s.status = 'pending'
-  AND (s.handed_at IS NOT NULL) = $2::boolean
-ORDER BY s.created_at ASC, s.id ASC
+WHERE d.id = $1 AND d.user_id = $2
+ AND d.is_online AND d.status = 'ready' AND d.online_conn_id = $3
+ AND i.last_seen_at > NOW() - INTERVAL '45 seconds'
+ AND s.status = 'pending' AND s.delivery_conn_id IS DISTINCT FROM d.online_conn_id
+ORDER BY s.created_at, s.id
 `
 
-type FindSmsForDeviceParams struct {
-	AssignedDeviceID uuid.NullUUID `json:"assigned_device_id"`
-	Handed           bool          `json:"handed"`
+type FindSmsDeliveryForDeviceParams struct {
+	DeviceID uuid.UUID     `json:"device_id"`
+	UserID   uuid.NullUUID `json:"user_id"`
+	ConnID   uuid.NullUUID `json:"conn_id"`
 }
 
-type FindSmsForDeviceRow struct {
+type FindSmsDeliveryForDeviceRow struct {
 	ID                       uuid.UUID     `json:"id"`
 	UserID                   uuid.UUID     `json:"user_id"`
 	Message                  string        `json:"message"`
@@ -956,31 +1014,22 @@ type FindSmsForDeviceRow struct {
 	RequestedSimID           uuid.NullUUID `json:"requested_sim_id"`
 	AssignedDeviceID         uuid.NullUUID `json:"assigned_device_id"`
 	HandedAt                 sql.NullTime  `json:"handed_at"`
+	DeliveryConnID           uuid.NullUUID `json:"delivery_conn_id"`
 	CreatedAt                time.Time     `json:"created_at"`
 	UpdatedAt                time.Time     `json:"updated_at"`
 	StatusAt                 sql.NullTime  `json:"status_at"`
 	RequestedSimSlot         sql.NullInt32 `json:"requested_sim_slot"`
 }
 
-// Обе стороны границы handed_at (§7) одним запросом.
-//
-//	handed = true  — задачи, уже отданные телефону: переотправка при реконнекте.
-//	  Решение пересмотру не подлежит — телефон, возможно, задачу получил, и отдать её
-//	  другому значит рискнуть дублем (§16). Без стратегии и без гейта: получатель
-//	  предопределён, место уже занято. Безопасно за счёт дедупа на устройстве —
-//	  SmsSender.send отбрасывает уже известный sms_id (§17).
-//	handed = false — зафиксированные, но ещё не переданные: доставка по сигналу
-//	  dispatch на инстансе-владельце. Лимит не нужен, число таких SMS уже ограничено
-//	  ёмкостью очереди устройства (§2).
-func (q *Queries) FindSmsForDevice(ctx context.Context, arg FindSmsForDeviceParams) ([]FindSmsForDeviceRow, error) {
-	rows, err := q.db.QueryContext(ctx, findSmsForDevice, arg.AssignedDeviceID, arg.Handed)
+func (q *Queries) FindSmsDeliveryForDevice(ctx context.Context, arg FindSmsDeliveryForDeviceParams) ([]FindSmsDeliveryForDeviceRow, error) {
+	rows, err := q.db.QueryContext(ctx, findSmsDeliveryForDevice, arg.DeviceID, arg.UserID, arg.ConnID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []FindSmsForDeviceRow
+	var items []FindSmsDeliveryForDeviceRow
 	for rows.Next() {
-		var i FindSmsForDeviceRow
+		var i FindSmsDeliveryForDeviceRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.UserID,
@@ -991,6 +1040,7 @@ func (q *Queries) FindSmsForDevice(ctx context.Context, arg FindSmsForDevicePara
 			&i.RequestedSimID,
 			&i.AssignedDeviceID,
 			&i.HandedAt,
+			&i.DeliveryConnID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.StatusAt,
@@ -1012,7 +1062,7 @@ func (q *Queries) FindSmsForDevice(ctx context.Context, arg FindSmsForDevicePara
 const listSms = `-- name: ListSms :many
 SELECT
     s.id, s.user_id, s.message, s.correspondent_phone_number, s.direction, s.status, s.error_message,
-    s.requested_device_id, s.assigned_device_id, s.device_took_id, s.requested_sim_id, s.sim_took_id, s.created_at, s.updated_at, s.status_at,
+    s.requested_device_id, s.assigned_device_id, s.delivery_conn_id, s.device_took_id, s.requested_sim_id, s.sim_took_id, s.created_at, s.updated_at, s.status_at,
     ds_took.name AS device_took_name,
     s_took.slot AS sim_took_slot
 FROM sms s
@@ -1059,6 +1109,7 @@ type ListSmsRow struct {
 	ErrorMessage             sql.NullString `json:"error_message"`
 	RequestedDeviceID        uuid.NullUUID  `json:"requested_device_id"`
 	AssignedDeviceID         uuid.NullUUID  `json:"assigned_device_id"`
+	DeliveryConnID           uuid.NullUUID  `json:"delivery_conn_id"`
 	DeviceTookID             uuid.NullUUID  `json:"device_took_id"`
 	RequestedSimID           uuid.NullUUID  `json:"requested_sim_id"`
 	SimTookID                uuid.NullUUID  `json:"sim_took_id"`
@@ -1102,6 +1153,7 @@ func (q *Queries) ListSms(ctx context.Context, arg ListSmsParams) ([]ListSmsRow,
 			&i.ErrorMessage,
 			&i.RequestedDeviceID,
 			&i.AssignedDeviceID,
+			&i.DeliveryConnID,
 			&i.DeviceTookID,
 			&i.RequestedSimID,
 			&i.SimTookID,
@@ -1122,6 +1174,28 @@ func (q *Queries) ListSms(ctx context.Context, arg ListSmsParams) ([]ListSmsRow,
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockDeliveryDevice = `-- name: LockDeliveryDevice :one
+SELECT d.id FROM devices d
+WHERE d.id = $1 AND d.user_id = $2
+ AND d.is_online AND d.status = 'ready' AND d.online_conn_id = $3
+ AND EXISTS (SELECT 1 FROM instances i WHERE i.id = d.online_instance_id
+             AND i.last_seen_at > NOW() - INTERVAL '45 seconds')
+FOR SHARE OF d
+`
+
+type LockDeliveryDeviceParams struct {
+	DeviceID uuid.UUID     `json:"device_id"`
+	UserID   uuid.NullUUID `json:"user_id"`
+	ConnID   uuid.NullUUID `json:"conn_id"`
+}
+
+func (q *Queries) LockDeliveryDevice(ctx context.Context, arg LockDeliveryDeviceParams) (uuid.UUID, error) {
+	row := q.db.QueryRowContext(ctx, lockDeliveryDevice, arg.DeviceID, arg.UserID, arg.ConnID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const lockSmsForWebhook = `-- name: LockSmsForWebhook :one
@@ -1161,22 +1235,30 @@ func (q *Queries) LockUserDispatch(ctx context.Context, dollar_1 string) error {
 	return err
 }
 
-const markSmsHanded = `-- name: MarkSmsHanded :execrows
-UPDATE sms SET handed_at = NOW(), updated_at = NOW()
-WHERE id = $1 AND assigned_device_id = $2 AND handed_at IS NULL
+const reserveSmsDelivery = `-- name: ReserveSmsDelivery :execrows
+UPDATE sms s SET handed_at = COALESCE(s.handed_at, NOW()),
+ delivery_conn_id = $1, updated_at = NOW()
+FROM devices d
+WHERE s.id = $2 AND s.assigned_device_id = d.id
+ AND d.id = $3 AND s.user_id = d.user_id AND d.user_id = $4
+ AND d.is_online AND d.status = 'ready' AND d.online_conn_id = $1
+ AND s.status = 'pending' AND s.delivery_conn_id IS DISTINCT FROM $1
 `
 
-type MarkSmsHandedParams struct {
-	ID               uuid.UUID     `json:"id"`
-	AssignedDeviceID uuid.NullUUID `json:"assigned_device_id"`
+type ReserveSmsDeliveryParams struct {
+	ConnID   uuid.NullUUID `json:"conn_id"`
+	SmsID    uuid.UUID     `json:"sms_id"`
+	DeviceID uuid.UUID     `json:"device_id"`
+	UserID   uuid.NullUUID `json:"user_id"`
 }
 
-// Ставится ДО записи в сокет (§7). Иначе между успешной записью и пометкой открывается
-// окно, в котором параллельный проход видит handed_at IS NULL, отбирает SMS и отдаёт
-// другому телефону — а первый её уже получил. Ноль строк означает, что пометку успел
-// поставить кто-то другой; тогда и писать в сокет не наше дело.
-func (q *Queries) MarkSmsHanded(ctx context.Context, arg MarkSmsHandedParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, markSmsHanded, arg.ID, arg.AssignedDeviceID)
+func (q *Queries) ReserveSmsDelivery(ctx context.Context, arg ReserveSmsDeliveryParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, reserveSmsDelivery,
+		arg.ConnID,
+		arg.SmsID,
+		arg.DeviceID,
+		arg.UserID,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -1200,24 +1282,6 @@ func (q *Queries) SimHasAnySms(ctx context.Context, simTookID uuid.NullUUID) (bo
 	return has_any, err
 }
 
-const unmarkSmsHanded = `-- name: UnmarkSmsHanded :exec
-UPDATE sms SET handed_at = NULL, updated_at = NOW()
-WHERE id = $1 AND assigned_device_id = $2 AND status = 'pending'
-`
-
-type UnmarkSmsHandedParams struct {
-	ID               uuid.UUID     `json:"id"`
-	AssignedDeviceID uuid.NullUUID `json:"assigned_device_id"`
-}
-
-// Запись в сокет не удалась — телефон задачу не получил, бронь снова пересматриваема.
-// Саму выдачу это не отменяет: assigned_device_id остаётся, следующий проход разберётся
-// по общим правилам (§8).
-func (q *Queries) UnmarkSmsHanded(ctx context.Context, arg UnmarkSmsHandedParams) error {
-	_, err := q.db.ExecContext(ctx, unmarkSmsHanded, arg.ID, arg.AssignedDeviceID)
-	return err
-}
-
 const updateSmsDeviceTook = `-- name: UpdateSmsDeviceTook :one
 WITH upd AS (
     UPDATE sms u SET device_took_id = $1, sim_took_id = $2, status = $3, error_message = $4, updated_at = NOW(),
@@ -1230,11 +1294,11 @@ WITH upd AS (
     WHERE u.id = $5
       AND (u.device_took_id = $1 OR (u.device_took_id IS NULL AND u.assigned_device_id = $1))
     RETURNING u.id, u.user_id, u.message, u.correspondent_phone_number, u.direction, u.status, u.error_message,
-        u.requested_device_id, u.assigned_device_id, u.device_took_id, u.requested_sim_id, u.sim_took_id, u.created_at, u.updated_at, u.status_at
+        u.requested_device_id, u.assigned_device_id, u.delivery_conn_id, u.device_took_id, u.requested_sim_id, u.sim_took_id, u.created_at, u.updated_at, u.status_at
 )
 SELECT
     s.id, s.user_id, s.message, s.correspondent_phone_number, s.direction, s.status, s.error_message,
-    s.requested_device_id, s.assigned_device_id, s.device_took_id, s.requested_sim_id, s.sim_took_id, s.created_at, s.updated_at, s.status_at,
+    s.requested_device_id, s.assigned_device_id, s.delivery_conn_id, s.device_took_id, s.requested_sim_id, s.sim_took_id, s.created_at, s.updated_at, s.status_at,
     ds_took.name AS device_took_name,
     s_took.slot AS sim_took_slot
 FROM upd s
@@ -1261,6 +1325,7 @@ type UpdateSmsDeviceTookRow struct {
 	ErrorMessage             sql.NullString `json:"error_message"`
 	RequestedDeviceID        uuid.NullUUID  `json:"requested_device_id"`
 	AssignedDeviceID         uuid.NullUUID  `json:"assigned_device_id"`
+	DeliveryConnID           uuid.NullUUID  `json:"delivery_conn_id"`
 	DeviceTookID             uuid.NullUUID  `json:"device_took_id"`
 	RequestedSimID           uuid.NullUUID  `json:"requested_sim_id"`
 	SimTookID                uuid.NullUUID  `json:"sim_took_id"`
@@ -1303,6 +1368,7 @@ func (q *Queries) UpdateSmsDeviceTook(ctx context.Context, arg UpdateSmsDeviceTo
 		&i.ErrorMessage,
 		&i.RequestedDeviceID,
 		&i.AssignedDeviceID,
+		&i.DeliveryConnID,
 		&i.DeviceTookID,
 		&i.RequestedSimID,
 		&i.SimTookID,
@@ -1329,11 +1395,11 @@ WITH upd AS (
                              THEN COALESCE(u.sent_at, NOW()) ELSE u.sent_at END
     WHERE u.id = $3 AND u.user_id = $4
     RETURNING u.id, u.user_id, u.message, u.correspondent_phone_number, u.direction, u.status, u.error_message,
-        u.requested_device_id, u.assigned_device_id, u.device_took_id, u.requested_sim_id, u.sim_took_id, u.created_at, u.updated_at, u.status_at
+        u.requested_device_id, u.assigned_device_id, u.delivery_conn_id, u.device_took_id, u.requested_sim_id, u.sim_took_id, u.created_at, u.updated_at, u.status_at
 )
 SELECT
     s.id, s.user_id, s.message, s.correspondent_phone_number, s.direction, s.status, s.error_message,
-    s.requested_device_id, s.assigned_device_id, s.device_took_id, s.requested_sim_id, s.sim_took_id, s.created_at, s.updated_at, s.status_at,
+    s.requested_device_id, s.assigned_device_id, s.delivery_conn_id, s.device_took_id, s.requested_sim_id, s.sim_took_id, s.created_at, s.updated_at, s.status_at,
     ds_took.name AS device_took_name,
     s_took.slot AS sim_took_slot
 FROM upd s
@@ -1358,6 +1424,7 @@ type UpdateSmsStatusRow struct {
 	ErrorMessage             sql.NullString `json:"error_message"`
 	RequestedDeviceID        uuid.NullUUID  `json:"requested_device_id"`
 	AssignedDeviceID         uuid.NullUUID  `json:"assigned_device_id"`
+	DeliveryConnID           uuid.NullUUID  `json:"delivery_conn_id"`
 	DeviceTookID             uuid.NullUUID  `json:"device_took_id"`
 	RequestedSimID           uuid.NullUUID  `json:"requested_sim_id"`
 	SimTookID                uuid.NullUUID  `json:"sim_took_id"`
@@ -1390,6 +1457,7 @@ func (q *Queries) UpdateSmsStatus(ctx context.Context, arg UpdateSmsStatusParams
 		&i.ErrorMessage,
 		&i.RequestedDeviceID,
 		&i.AssignedDeviceID,
+		&i.DeliveryConnID,
 		&i.DeviceTookID,
 		&i.RequestedSimID,
 		&i.SimTookID,

@@ -56,3 +56,14 @@ INSERT INTO dispatch_tasks (user_id, attempts, next_attempt_at, traceparent)
 SELECT f.user_id, f.attempts, NOW() + sqlc.arg(retry_in)::interval, f.traceparent
 FROM failed f
 ON CONFLICT (user_id) WHERE status = 'queued' DO NOTHING;
+
+-- name: EnqueueUndeliveredDispatchTasks :exec
+INSERT INTO dispatch_tasks (user_id, traceparent)
+SELECT DISTINCT d.user_id, '' FROM devices d
+JOIN sms s ON s.assigned_device_id = d.id AND s.user_id = d.user_id
+JOIN instances i ON i.id = d.online_instance_id
+WHERE d.is_online AND d.status = 'ready' AND d.online_conn_id IS NOT NULL
+ AND i.last_seen_at > NOW() - INTERVAL '45 seconds' AND s.status = 'pending'
+ AND s.delivery_conn_id IS DISTINCT FROM d.online_conn_id
+ON CONFLICT (user_id) WHERE status = 'queued'
+DO UPDATE SET next_attempt_at = NOW();

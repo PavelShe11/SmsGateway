@@ -60,3 +60,7 @@ func (r *DispatchTaskRepo) Fail(ctx context.Context, id uuid.UUID, lastError str
 		RetryIn:   retryIn,
 	}))
 }
+
+func (r *DispatchTaskRepo) EnqueueUndelivered(ctx context.Context) error {
+	return postgres.WrapUnavailable(r.q.EnqueueUndeliveredDispatchTasks(ctx))
+}

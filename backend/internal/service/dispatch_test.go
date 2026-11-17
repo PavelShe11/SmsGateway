@@ -71,10 +71,11 @@ type assignedRecord struct {
 }
 
 type fakeStore struct {
-	userID   uuid.UUID
-	devices  []*fakeDevice
-	pending  []*PendingSms
-	strategy string
+	deliveryIDs []uuid.UUID
+	userID      uuid.UUID
+	devices     []*fakeDevice
+	pending     []*PendingSms
+	strategy    string
 
 	assigned   []assignedRecord
 	limitAsked int32
@@ -165,7 +166,7 @@ func (s *fakeStore) LockUser(ctx context.Context, userID uuid.UUID) error {
 func (s *fakeStore) Candidates(ctx context.Context, userID uuid.UUID) ([]*entity.Device, error) {
 	out := make([]*entity.Device, len(s.devices))
 	for i, d := range s.devices {
-		out[i] = &entity.Device{ID: d.id, Name: d.name, QueueCapacity: d.capacity, Queue: d.queue}
+		out[i] = &entity.Device{ID: d.id, Name: d.name, QueueCapacity: d.capacity, Queue: d.queue, OnlineConnID: &d.id}
 	}
 	sort.Slice(out, func(i, j int) bool {
 		return bytes.Compare(out[i].ID[:], out[j].ID[:]) < 0
@@ -187,7 +188,7 @@ func (s *fakeStore) PendingQueue(ctx context.Context, userID uuid.UUID, limit in
 	return out, nil
 }
 
-func (s *fakeStore) Claim(ctx context.Context, smsID, deviceID uuid.UUID) (bool, error) {
+func (s *fakeStore) Claim(ctx context.Context, userID, smsID, deviceID, connID uuid.UUID) (bool, error) {
 	s.assigned = append(s.assigned, assignedRecord{smsID: smsID, deviceID: deviceID, name: s.deviceNameByID(deviceID)})
 	return true, nil
 }
@@ -230,7 +231,7 @@ func (s *fakeStore) SaveSmoothWeights(ctx context.Context, userID uuid.UUID, st 
 
 type noopSender struct{}
 
-func (noopSender) SendSmsTask(context.Context, uuid.UUID, *entity.Sms) error { return nil }
+func (noopSender) SendSmsTask(context.Context, uuid.UUID, uuid.UUID, *entity.Sms) error { return nil }
 
 // recordingSender записывает вызовы — нужен тестам доставки (dispatch_deliver_test.go),
 // которым важен сам факт и число записей в сокет.
@@ -238,7 +239,7 @@ type recordingSender struct {
 	sent []*entity.Sms
 }
 
-func (r *recordingSender) SendSmsTask(_ context.Context, _ uuid.UUID, sms *entity.Sms) error {
+func (r *recordingSender) SendSmsTask(_ context.Context, _, _ uuid.UUID, sms *entity.Sms) error {
 	r.sent = append(r.sent, sms)
 	return nil
 }
@@ -412,4 +413,12 @@ func TestRunPass_SchedulesDeliveryAfterCommit(t *testing.T) {
 	if !deliveries.triggeredAfterCommit {
 		t.Fatal("заявка на доставку должна ставиться после закрытия транзакции прохода")
 	}
+}
+
+func (s *fakeStore) DeliveryDevices(context.Context, uuid.UUID) ([]uuid.UUID, error) {
+	ids := append([]uuid.UUID{}, s.deliveryIDs...)
+	for _, a := range s.assigned {
+		ids = append(ids, a.deviceID)
+	}
+	return ids, nil
 }

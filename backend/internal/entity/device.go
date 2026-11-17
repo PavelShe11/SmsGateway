@@ -14,7 +14,16 @@ type SimInfo struct {
 	PhoneNumber *string `json:"phone_number,omitempty"`
 }
 
+type DeviceStatus string
+
+const (
+	DeviceStatusSyncing DeviceStatus = "syncing"
+	DeviceStatusReady   DeviceStatus = "ready"
+)
+
 type Device struct {
+	Status           DeviceStatus
+	OnlineConnID     *uuid.UUID
 	ID               uuid.UUID
 	UserID           *uuid.UUID
 	Name             string

@@ -163,7 +163,7 @@ RETURNING is_online;
 
 -- name: SetDeviceOnline :exec
 UPDATE devices
-SET is_online = true, online_conn_id = $2, online_instance_id = $3, last_online_at = NOW()
+SET status = 'syncing', is_online = true, online_conn_id = $2, online_instance_id = $3, last_online_at = NOW()
 WHERE id = $1;
 
 -- name: SetDeviceOffline :execrows
@@ -262,14 +262,15 @@ SELECT d.*,
 FROM devices d
 JOIN device_settings ds ON ds.device_id = d.id AND ds.user_id = d.user_id
 WHERE d.user_id = $1 AND d.is_online = true AND ds.is_active = true
-  AND (d.online_instance_id IS NULL OR EXISTS (
+  AND d.status = 'ready' AND d.online_conn_id IS NOT NULL
+  AND EXISTS (
     SELECT 1 FROM instances i
     WHERE i.id = d.online_instance_id AND i.last_seen_at > NOW() - INTERVAL '45 seconds'
-  ))
+  )
 ORDER BY d.id ASC;
 
 -- name: FindDeviceWebhookInfo :one
-SELECT d.id, d.user_id, d.short_id, COALESCE(ds.name, '')::text AS name,
+SELECT d.id, d.user_id, d.short_id, d.status, d.online_conn_id, COALESCE(ds.name, '')::text AS name,
        ds.default_sim_id, d.agent_version, d.android_version
 FROM devices d LEFT JOIN device_settings ds
 ON ds.device_id = d.id AND ds.user_id = d.user_id
@@ -277,3 +278,19 @@ WHERE d.id = @id;
 
 -- name: LockDeviceForWebhook :one
 SELECT id FROM devices WHERE id = @id FOR UPDATE;
+
+-- name: MarkDeviceReady :execrows
+UPDATE devices SET status = 'ready'
+WHERE id = sqlc.arg(device_id) AND user_id = sqlc.arg(user_id)
+ AND online_conn_id = sqlc.arg(conn_id) AND online_instance_id = sqlc.arg(instance_id)
+ AND is_online AND status = 'syncing';
+
+-- name: LockReadyDevice :one
+SELECT d.id FROM devices d
+JOIN device_settings ds ON ds.device_id = d.id AND ds.user_id = d.user_id
+WHERE d.id = sqlc.arg(device_id) AND d.user_id = sqlc.arg(user_id)
+ AND d.online_conn_id = sqlc.arg(conn_id)
+ AND d.is_online AND d.status = 'ready' AND ds.is_active
+ AND EXISTS (SELECT 1 FROM instances i WHERE i.id = d.online_instance_id
+  AND i.last_seen_at > NOW() - INTERVAL '45 seconds')
+FOR SHARE OF d;
