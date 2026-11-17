@@ -143,7 +143,7 @@ const periodOptions = [
   { value: 'all', label: 'Всё время' },
 ]
 
-const statusOrder = ['pending', 'canceled', 'processing', 'sent', 'delivered', 'send_error', 'delivery_error']
+const statusOrder = ['pending', 'canceled', 'on_device', 'sent', 'delivered', 'send_error', 'delivery_error']
 
 // Из терминального статуса не уходят: «сколько сейчас» копилось бы всё время, поэтому плитка
 // показывает, сколько вошло за период, а +N совпал бы с цифрой — его нет.

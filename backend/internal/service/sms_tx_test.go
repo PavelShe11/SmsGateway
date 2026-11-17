@@ -188,7 +188,7 @@ func (f *txFixture) deviceReport(from, to entity.SmsStatus) UpdateDeviceTookPara
 // Отчёт sent: статус, вебхук и задача на проход — одна транзакция; воркер и панель — после.
 func TestUpdateDeviceTook_SentWritesInsideTransactionAndNotifiesAfterCommit(t *testing.T) {
 	f := newTxFixture()
-	params := f.deviceReport(entity.SmsStatusProcessing, entity.SmsStatusSent)
+	params := f.deviceReport(entity.SmsStatusOnDevice, entity.SmsStatusSent)
 
 	if err := f.svc.UpdateDeviceTook(context.Background(), params); err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -200,10 +200,10 @@ func TestUpdateDeviceTook_SentWritesInsideTransactionAndNotifiesAfterCommit(t *t
 	}
 }
 
-// processing места не освобождает: задача на проход не ставится, воркер не будится.
-func TestUpdateDeviceTook_ProcessingDoesNotEnqueueOrWake(t *testing.T) {
+// on_device места не освобождает: задача на проход не ставится, воркер не будится.
+func TestUpdateDeviceTook_OnDeviceDoesNotEnqueueOrWake(t *testing.T) {
 	f := newTxFixture()
-	params := f.deviceReport(entity.SmsStatusPending, entity.SmsStatusProcessing)
+	params := f.deviceReport(entity.SmsStatusPending, entity.SmsStatusOnDevice)
 
 	if err := f.svc.UpdateDeviceTook(context.Background(), params); err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -216,7 +216,7 @@ func TestUpdateDeviceTook_ProcessingDoesNotEnqueueOrWake(t *testing.T) {
 // уведомлений, а устройство получает успех.
 func TestUpdateDeviceTook_NotAssignedWritesAndNotifiesNothing(t *testing.T) {
 	f := newTxFixture()
-	params := f.deviceReport(entity.SmsStatusProcessing, entity.SmsStatusSent)
+	params := f.deviceReport(entity.SmsStatusOnDevice, entity.SmsStatusSent)
 	f.repo.updated = nil
 
 	if err := f.svc.UpdateDeviceTook(context.Background(), params); err != nil {

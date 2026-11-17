@@ -103,10 +103,10 @@ case "$CREATED" in
   ''|*[!0-9]*) echo "ошибка: не удалось прочитать sms_created из $OUT/summary.json (CREATED='$CREATED'); k6 rc=$K6_RC" >&2; exit 1 ;;
 esac
 # Хвост очереди доезжает уже после k6 (e2e в тяжёлых прогонах — минуты): ждём, пока исходящие
-# нагрузочных аккаунтов уйдут из pending/processing; по таймауту проверка скажет, что осталось.
+# нагрузочных аккаунтов уйдут из pending/on_device; по таймауту проверка скажет, что осталось.
 DRAIN_MAX=${DRAIN_MAX:-300}
 for ((i = 0; i < DRAIN_MAX; i += 5)); do
-  LEFT=$(psqlx -At -c "SELECT count(*) FROM sms WHERE direction = 'outgoing' AND status IN ('pending', 'processing') AND user_id IN (SELECT id FROM users WHERE email LIKE 'lt-%@loadtest.local')")
+  LEFT=$(psqlx -At -c "SELECT count(*) FROM sms WHERE direction = 'outgoing' AND status IN ('pending', 'on_device') AND user_id IN (SELECT id FROM users WHERE email LIKE 'lt-%@loadtest.local')")
   [ "$LEFT" = 0 ] && break
   sleep 5
 done

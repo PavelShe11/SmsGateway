@@ -114,7 +114,7 @@ definitions:
         allOf:
         - $ref: '#/definitions/internal_infra_inbound_http_handler.outgoingStatsResponse'
         description: |-
-          Outgoing: у pending, processing и sent — сколько SMS в статусе сейчас; у терминальных —
+          Outgoing: у pending, on_device и sent — сколько SMS в статусе сейчас; у терминальных —
           сколько вошло в статус за период (из терминального не уходят).
       outgoing_passed:
         allOf:
@@ -264,7 +264,7 @@ definitions:
         type: integer
       pending:
         type: integer
-      processing:
+      on_device:
         type: integer
       send_error:
         type: integer
@@ -282,7 +282,7 @@ definitions:
     properties:
       pending:
         type: integer
-      processing:
+      on_device:
         type: integer
       sent:
         type: integer
@@ -369,7 +369,7 @@ definitions:
         type: integer
       pending:
         type: integer
-      processing:
+      on_device:
         type: integer
       received:
         type: integer
@@ -848,9 +848,9 @@ paths:
       - dashboard
   /dashboard/counters/outgoing:
     get:
-      description: 'outgoing: у pending, processing и sent — сколько SMS в статусе
+      description: 'outgoing: у pending, on_device и sent — сколько SMS в статусе
         сейчас, у терминальных статусов — сколько вошло в статус за период. outgoing_passed
-        — сколько вошло за период в pending, processing и sent.'
+        — сколько вошло за период в pending, on_device и sent.'
       parameters:
       - description: 'Период: 24h, 7d, 30d, all'
         in: query

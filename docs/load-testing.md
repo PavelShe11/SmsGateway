@@ -78,9 +78,9 @@ API-балансировщик Traefik использует active health check 
 
 | Метрика | Что она значит в тесте | SLO | Тесты |
 |---|---|---|---|
-| `sms_e2e_ms{stage:plateau}` | Сквозная задержка: от формирования текста SMS в отправителе k6 (в текст вшит `Date.now()`) до получения `task:send_sms` по WebSocket в виртуальном телефоне. Покрывает `POST /sms/send`, запись SMS, задачу в `dispatch_tasks`, проход воркера, `NOTIFY` и запись в сокет. Для адресных SMS может включать `GET /devices` (список устройств кэшируется на 60 с на аккаунт). Считается только первая выдача id, повтор после переподключения не входит. Статусы `processing` / `sent` / `delivered` в метрику не входят. Тег `stage` ставится по моменту получения задачи. | p95 < 1 с, p99 < 3 с. Тесты: smoke, load, soak, spike | **порог:** smoke, load, soak, spike; **данные:** stress-*, scalability — там стадии `step-N` и `recover`, плато нет, p95 / p99 смотрят по ступеням в Grafana |
+| `sms_e2e_ms{stage:plateau}` | Сквозная задержка: от формирования текста SMS в отправителе k6 (в текст вшит `Date.now()`) до получения `task:send_sms` по WebSocket в виртуальном телефоне. Покрывает `POST /sms/send`, запись SMS, задачу в `dispatch_tasks`, проход воркера, `NOTIFY` и запись в сокет. Для адресных SMS может включать `GET /devices` (список устройств кэшируется на 60 с на аккаунт). Считается только первая выдача id, повтор после переподключения не входит. Статусы `on_device` / `sent` / `delivered` в метрику не входят. Тег `stage` ставится по моменту получения задачи. | p95 < 1 с, p99 < 3 с. Тесты: smoke, load, soak, spike | **порог:** smoke, load, soak, spike; **данные:** stress-*, scalability — там стадии `step-N` и `recover`, плато нет, p95 / p99 смотрят по ступеням в Grafana |
 | `http_req_duration{name:sms_send,stage:plateau}` | `POST /sms/send` по `X-Api-Key` через Traefik: отправка + ожидание + получение ответа, без установки соединения. Это цена записи: транзакция, лок аккаунта, постановка задачи. Ответы 201 и 429 считаются ожидаемыми и входят в выборку. | p95 < 200 мс | **порог:** smoke, load, soak, spike (за весь прогон, не только плато); **данные:** stress-*, scalability |
-| `http_req_duration{name:sms_statuses,stage:plateau}` | `POST /sms/statuses` — телефон досылает статусы пачкой до 100 штук (`processing` → `sent` → `delivered` / `send_error`) с токеном устройства; таймаут 10 с. Ответы 200 и 429 ожидаемые. | p95 < 200 мс | **порог:** smoke, load, soak, spike (за весь прогон, не только плато); **данные:** stress-*, scalability |
+| `http_req_duration{name:sms_statuses,stage:plateau}` | `POST /sms/statuses` — телефон досылает статусы пачкой до 100 штук (`on_device` → `sent` → `delivered` / `send_error`) с токеном устройства; таймаут 10 с. Ответы 200 и 429 ожидаемые. | p95 < 200 мс | **порог:** smoke, load, soak, spike (за весь прогон, не только плато); **данные:** stress-*, scalability |
 | `http_req_duration{name:sms_list,stage:plateau}` | `GET /sms?page=1&page_size=20&sort_desc=true` по сессии — имитация вкладок панели. Вкладка у крупного аккаунта и у каждого десятого (3, 13, … 123): 14 виртуальных пользователей, каждый раз в 0,5 с, ~28 rps суммарно. На истории в ~1 млн SMS видна цена пагинации и счётчиков. В smoke — одна вкладка на малой истории. | p95 < 500 мс | **порог:** smoke, load, soak, spike (за весь прогон, не только плато); **данные:** stress-*, scalability |
 
 Без порога собираются: `http_req_duration{name:sms_receive}` (входящие SMS, `POST /sms/receive`), `connect_link`,
@@ -125,7 +125,7 @@ API-балансировщик Traefik использует active health check 
 
 | Инвариант | Что значит | SLO | Тесты |
 |---|---|---|---|
-| `outgoing sms in pending/processing` | Число исходящих SMS нагрузочных аккаунтов (`lt-%@loadtest.local`), застрявших в `pending` или `processing` после затухания нагрузки. | 0 | **порог:** все семь (`run.sh`) |
+| `outgoing sms in pending/on_device` | Число исходящих SMS нагрузочных аккаунтов (`lt-%@loadtest.local`), застрявших в `pending` или `on_device` после затухания нагрузки. | 0 | **порог:** все семь (`run.sh`) |
 | `created by k6 vs found in db` | Модуль разницы между `sms_created` из `summary.json` и числом исходящих SMS нагрузочных аккаунтов в БД, созданных с момента старта прогона. Ловит потерянные и лишние SMS. | 0 | **порог:** все семь (`run.sh`) |
 
 Правило «ни одна SMS не выдана двум устройствам» проверяется не SQL, а счётчиком `handout_conflict`.
@@ -139,7 +139,7 @@ API-балансировщик Traefik использует active health check 
 |---|---|---|---|
 | `sms_gateway_dispatch_tasks_oldest_due_seconds` | Сколько ждёт воркера самая старая задача прохода в статусе `queued`, у которой уже наступил `next_attempt_at`; 0 при пустой очереди. Рост — воркеры `dispatch.Worker` не успевают. | < 2 с | load, soak, spike — цель; stress-*, scalability — рост означает неустойчивую ступень; smoke — не оценивается |
 | `sms_gateway_webhook_deliveries_oldest_pending_seconds` | Возраст самого старого недоставленного и не провалившегося события в `webhook_deliveries`, включая ждущие повтора. Вебхуки есть у ~30 % аккаунтов, заглушка `webhook-stub` отвечает за 50 мс. | < 10 с | load, soak, spike — цель; stress-*, scalability — рост означает неустойчивую ступень; smoke — не оценивается |
-| `sms_gateway_sms_active_count{status}` | Исходящие SMS в `pending` и `processing` — по всей БД, не только по нагрузочным аккаунтам. | не растёт на плато | load, soak — не растёт на плато; spike — разбор после всплеска; stress-*, scalability — рост означает неустойчивую ступень |
+| `sms_gateway_sms_active_count{status}` | Исходящие SMS в `pending` и `on_device` — по всей БД, не только по нагрузочным аккаунтам. | не растёт на плато | load, soak — не растёт на плато; spike — разбор после всплеска; stress-*, scalability — рост означает неустойчивую ступень |
 | `pg_stat_activity_count` / `pg_settings_max_connections` | Соединения с БД относительно предела. На инстанс приходится пул 20 и два LISTEN-слушателя. | < 80 % | load, soak, spike — цель; scalability — пик на каждом числе инстансов (на 5 ожидается упор); stress-* — признак насыщения |
 | `container_cpu_usage_seconds_total` (k6) | CPU самого генератора. Если k6 упёрся в CPU, он сам искажает задержку. | k6 < 70 % | все семь — условие достоверности прогона |
 | `sms_gateway_sms_create_to_socket_seconds` | Серверная гистограмма «создание SMS → запись задачи в сокет»; повторная выдача после переподключения тоже в ней. Показывается на дашбордах `overview` и `dispatch`, не на `loadtest`. | сверка с `sms_e2e_ms`: разница — сеть, Traefik и ожидание генератора | smoke, load, soak, spike — сверка с `sms_e2e_ms` |
@@ -156,7 +156,7 @@ API-балансировщик Traefik использует active health check 
 
 | Метрика | Что она значит |
 |---|---|
-| p50 / p95 / p99 / mean / min / max, мс | По каждому виду запроса: `GET /health`, `GET /sms/:id`, `POST /sms/send` (без адресата, адресная при офлайн-устройстве, адресная при онлайн), `PATCH canceled`, `PATCH processing`, `PATCH sent`, `DELETE`. Клиентское время от отправки запроса до чтения тела ответа. |
+| p50 / p95 / p99 / mean / min / max, мс | По каждому виду запроса: `GET /health`, `GET /sms/:id`, `POST /sms/send` (без адресата, адресная при офлайн-устройстве, адресная при онлайн), `PATCH canceled`, `PATCH on_device`, `PATCH sent`, `DELETE`. Клиентское время от отправки запроса до чтения тела ответа. |
 | «сквозная: старт POST → задача в сокете» | Как `sms_e2e_ms`, но отсчёт — от старта `POST`, а не от формирования текста, и без конкуренции: нижняя граница задержки. |
 | `lost_tasks` | Сколько задач не пришло в сокет за 10 с. Должно быть 0. |
 | `throttled` | Сколько ответов 429 пришлось повторить; в выборку они не входят. |

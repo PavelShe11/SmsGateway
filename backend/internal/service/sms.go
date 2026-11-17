@@ -588,8 +588,8 @@ func (s *SmsService) checkDeviceReport(ctx context.Context, p UpdateDeviceTookPa
 }
 
 // freesSeat — отчёт освобождает место у устройства и потому будит проход (триггер 2, §5):
-// место освобождает только отчёт об окончании работы телефона над SMS. processing места не
-// освобождает — и pending, и processing входят в занятые (§2), отчёт лишь подтверждает, что
+// место освобождает только отчёт об окончании работы телефона над SMS. on_device места не
+// освобождает — и pending, и on_device входят в занятые (§2), отчёт лишь подтверждает, что
 // задача дошла. delivered/delivery_error тоже: место сервер освободил раньше, на sent, а
 // ответ оператора мест не прибавляет.
 func freesSeat(status entity.SmsStatus) bool {

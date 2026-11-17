@@ -32,7 +32,7 @@ export const P = {
   smsPerMin: num('SMS_PER_MIN', 1000),
   addressedShare: 0.2,
   // секунды: sent — от получения задачи (радио), delivered — после sent (оператор).
-  // processing телефон ставит сам сразу при получении задачи.
+  // on_device телефон ставит сам сразу при получении задачи.
   delays: { sent: [1, 3], delivered: [2, 10] },
   sendErrorShare: 0.02,
   heartbeatSec: 30,

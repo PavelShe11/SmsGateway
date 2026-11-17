@@ -9,16 +9,16 @@ func TestReceivedIsTerminalAndDoesNotChangeOutgoingPendingTransitions(t *testing
 	if CanTransition(SmsDirectionOutgoing, SmsStatusPending, SmsStatusReceived) {
 		t.Fatal("outgoing pending SMS must not transition to received")
 	}
-	if !CanTransition(SmsDirectionOutgoing, SmsStatusPending, SmsStatusProcessing) {
-		t.Fatal("outgoing pending to processing transition should remain valid")
+	if !CanTransition(SmsDirectionOutgoing, SmsStatusPending, SmsStatusOnDevice) {
+		t.Fatal("outgoing pending to on_device transition should remain valid")
 	}
 }
 
 func TestLifecycleRejectsTransitionsForOtherDirections(t *testing.T) {
-	if CanTransition(SmsDirectionIncoming, SmsStatusPending, SmsStatusProcessing) {
+	if CanTransition(SmsDirectionIncoming, SmsStatusPending, SmsStatusOnDevice) {
 		t.Fatal("incoming SMS must not follow outgoing transitions")
 	}
-	if CanTransition(SmsDirection("unknown"), SmsStatusPending, SmsStatusProcessing) {
+	if CanTransition(SmsDirection("unknown"), SmsStatusPending, SmsStatusOnDevice) {
 		t.Fatal("unknown direction must not allow transitions")
 	}
 }

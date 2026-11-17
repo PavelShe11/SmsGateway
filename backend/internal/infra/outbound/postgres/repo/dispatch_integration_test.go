@@ -61,7 +61,7 @@ func TestFindBalancerCandidates_OrderedByID(t *testing.T) {
 }
 
 // queue — та же метрика, что у гейта §2: выдано и не отчитано sent/send_error.
-// sent место освобождает, processing — нет.
+// sent место освобождает, on_device — нет.
 func TestFindBalancerCandidates_QueueCountsAssignedNotReported(t *testing.T) {
 	q, tx := newTestTx(t)
 	userID := insertUser(t, tx)
@@ -69,12 +69,12 @@ func TestFindBalancerCandidates_QueueCountsAssignedNotReported(t *testing.T) {
 	setOnline(t, tx, deviceID, true)
 
 	assignSms(t, tx, userID, deviceID, "pending")
-	assignSms(t, tx, userID, deviceID, "processing")
+	assignSms(t, tx, userID, deviceID, "on_device")
 	assignSms(t, tx, userID, deviceID, "sent")
 
 	rows, _ := q.FindBalancerCandidates(context.Background(), uuid.NullUUID{UUID: userID, Valid: true})
 	if rows[0].Queue != 2 {
-		t.Fatalf("занято должно быть 2 (pending+processing), got %d", rows[0].Queue)
+		t.Fatalf("занято должно быть 2 (pending+on_device), got %d", rows[0].Queue)
 	}
 }
 

@@ -63,11 +63,11 @@ export const STATUS_META = {
   pending:        { label: 'В ожидании',        color: JB.semWarning, icon: 'clock' },
   received:       { label: 'Получено',       color: JB.semInfo,    icon: 'arrowDownLeft' },
   canceled:       { label: 'Отменено',       color: JB.semTrace,   icon: 'ban' },
-  processing:     { label: 'В обработке',     color: JB.semInfo,    icon: 'loader' },
+  on_device:     { label: 'На устройстве',     color: JB.semInfo,    icon: 'loader' },
   sent:           { label: 'Отправлено',           color: JB.fgMuted,    icon: 'send' },
   delivered:      { label: 'Доставлено',      color: JB.semSuccess, icon: 'checkCheck' },
   send_error:     { label: 'Ошибка отправки',     color: JB.semError,   icon: 'alertTriangle' },
   delivery_error: { label: 'Ошибка доставки', color: JB.semError,   icon: 'alertOctagon' },
 }
 
-export const STATUS_ORDER = ['pending','canceled','processing','sent','delivered','send_error','delivery_error']
+export const STATUS_ORDER = ['pending','canceled','on_device','sent','delivered','send_error','delivery_error']

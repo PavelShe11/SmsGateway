@@ -30,7 +30,7 @@ const connectedAtEnd = new Rate('ws_connected_at_end');
 const nowStage = () => stageAt(exec.instance.currentTestRunDuration / 1000);
 
 // Ранги как в SmsStatus приложения: статус не откатывается и не повторяется.
-const RANK = { processing: 0, sent: 1, send_error: 1, delivered: 2, delivery_error: 2 };
+const RANK = { on_device: 0, sent: 1, send_error: 1, delivered: 2, delivery_error: 2 };
 const FINAL = new Set(['send_error', 'delivered', 'delivery_error']);
 // Исход прохода синхронизации: DETACHED — сервер ответил 401, иначе пауза в мс до продолжения (0 — проход завершён).
 const DETACHED = -1;
@@ -72,7 +72,7 @@ function newAgent(token, sim) {
   function confirmSynced(id, status) {
     const i = outbox.findIndex((x) => x.id === id);
     if (i < 0 || outbox[i].status !== status) return;
-    if (status === 'processing') outbox[i].synced = true;
+    if (status === 'on_device') outbox[i].synced = true;
     else outbox.splice(i, 1);
   }
 
@@ -118,7 +118,7 @@ function newAgent(token, sim) {
         cur.synced = false;
         return null;
       }
-      outbox.unshift({ id, status: 'processing', error: null, simSlot: null, synced: false });
+      outbox.unshift({ id, status: 'on_device', error: null, simSlot: null, synced: false });
       const simSlot = toSim >= 0 ? toSim : sim.slot;
       const sentAt = Date.now() + rnd(...P.delays.sent) * 1000;
       const events =

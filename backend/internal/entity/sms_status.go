@@ -5,7 +5,7 @@ type SmsStatus string
 
 const (
 	SmsStatusPending       SmsStatus = "pending"
-	SmsStatusProcessing    SmsStatus = "processing"
+	SmsStatusOnDevice    SmsStatus = "on_device"
 	SmsStatusSent          SmsStatus = "sent"
 	SmsStatusSendError     SmsStatus = "send_error"
 	SmsStatusDelivered     SmsStatus = "delivered"
@@ -22,13 +22,13 @@ const (
 // (не по дереву)
 // запрещены.
 //
-// Поддеревья processing и sent продублированы в queries/sms.sql (UpdateSmsStatus,
-// UpdateSmsDeviceTook — колонки processing_at и sent_at): меняя дерево, править и их.
+// Поддеревья on_device и sent продублированы в queries/sms.sql (UpdateSmsStatus,
+// UpdateSmsDeviceTook — колонки on_device_at и sent_at): меняя дерево, править и их.
 // received — начальный терминальный статус только для входящих SMS; из pending
 // он недостижим.
 var outgoingSmsLifecycle = map[SmsStatus][]SmsStatus{
-	SmsStatusPending:       {SmsStatusProcessing, SmsStatusCanceled},
-	SmsStatusProcessing:    {SmsStatusSent, SmsStatusSendError},
+	SmsStatusPending:       {SmsStatusOnDevice, SmsStatusCanceled},
+	SmsStatusOnDevice:    {SmsStatusSent, SmsStatusSendError},
 	SmsStatusSent:          {SmsStatusDelivered, SmsStatusDeliveryError},
 	SmsStatusSendError:     {},
 	SmsStatusDelivered:     {},

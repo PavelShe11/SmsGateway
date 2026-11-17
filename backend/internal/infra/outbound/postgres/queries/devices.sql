@@ -2,7 +2,7 @@
 SELECT d.*,
   ds.name, ds.is_active, ds.default_sim_id, ds.queue_capacity, ds.balancer_weight,
   (SELECT COUNT(*) FROM sms s
-   WHERE s.assigned_device_id = d.id AND s.status IN ('pending', 'processing'))::int AS queue,
+   WHERE s.assigned_device_id = d.id AND s.status IN ('pending', 'on_device'))::int AS queue,
   -- Адресовано этому телефону (requested_device_id = d.id), но гейт ещё не назначил место
   -- (assigned_device_id IS NULL) — реальный бэклог сверх того, что уже "занято".
   -- assigned_device_id для такой SMS не может стать ЧУЖИМ, пока устройство d.id
@@ -24,7 +24,7 @@ ORDER BY d.created_at DESC;
 SELECT d.*,
   ds.name, ds.is_active, ds.default_sim_id, ds.queue_capacity, ds.balancer_weight,
   (SELECT COUNT(*) FROM sms s
-   WHERE s.assigned_device_id = d.id AND s.status IN ('pending', 'processing'))::int AS queue,
+   WHERE s.assigned_device_id = d.id AND s.status IN ('pending', 'on_device'))::int AS queue,
   (SELECT COUNT(*) FROM sms s
    WHERE s.requested_device_id = d.id AND s.assigned_device_id IS NULL AND s.status = 'pending')::int AS backlog
 FROM devices d
@@ -62,7 +62,7 @@ WHERE d.user_id = sqlc.arg(user_id)
 SELECT d.*,
   ds.name, ds.is_active, ds.default_sim_id, ds.queue_capacity, ds.balancer_weight,
   (SELECT COUNT(*) FROM sms s
-   WHERE s.assigned_device_id = d.id AND s.status IN ('pending', 'processing'))::int AS queue,
+   WHERE s.assigned_device_id = d.id AND s.status IN ('pending', 'on_device'))::int AS queue,
   (SELECT COUNT(*) FROM sms s
    WHERE s.requested_device_id = d.id AND s.assigned_device_id IS NULL AND s.status = 'pending')::int AS backlog
 FROM devices d
@@ -75,7 +75,7 @@ LIMIT sqlc.arg(page_size)::int;
 SELECT d.*,
   ds.name, ds.is_active, ds.default_sim_id, ds.queue_capacity, ds.balancer_weight,
   (SELECT COUNT(*) FROM sms s
-   WHERE s.assigned_device_id = d.id AND s.status IN ('pending', 'processing'))::int AS queue,
+   WHERE s.assigned_device_id = d.id AND s.status IN ('pending', 'on_device'))::int AS queue,
   (SELECT COUNT(*) FROM sms s
    WHERE s.requested_device_id = d.id AND s.assigned_device_id IS NULL AND s.status = 'pending')::int AS backlog
 FROM devices d
@@ -185,7 +185,7 @@ SELECT
   (SELECT count(*)
      FROM sms s
      JOIN dev ON dev.id = s.assigned_device_id
-    WHERE s.status IN ('pending', 'processing'))::int AS total_queue,
+    WHERE s.status IN ('pending', 'on_device'))::int AS total_queue,
   (SELECT count(*)
      FROM sms s
      JOIN dev ON dev.id = s.requested_device_id
@@ -219,7 +219,7 @@ SELECT d.*,
   COALESCE(ds.queue_capacity, 30)::int  AS queue_capacity,
   COALESCE(ds.balancer_weight, 1)::int  AS balancer_weight,
   (SELECT COUNT(*) FROM sms s
-   WHERE s.assigned_device_id = d.id AND s.status IN ('pending', 'processing'))::int AS queue,
+   WHERE s.assigned_device_id = d.id AND s.status IN ('pending', 'on_device'))::int AS queue,
   (SELECT COUNT(*) FROM sms s
    WHERE s.requested_device_id = d.id AND s.assigned_device_id IS NULL AND s.status = 'pending')::int AS backlog
 FROM devices d
@@ -258,7 +258,7 @@ SELECT d.*,
   ds.name, ds.is_active, ds.default_sim_id, ds.queue_capacity, ds.balancer_weight,
   (SELECT COUNT(*) FROM sms s
    WHERE s.assigned_device_id = d.id
-     AND s.status IN ('pending', 'processing'))::int AS queue
+     AND s.status IN ('pending', 'on_device'))::int AS queue
 FROM devices d
 JOIN device_settings ds ON ds.device_id = d.id AND ds.user_id = d.user_id
 WHERE d.user_id = $1 AND d.is_online = true AND ds.is_active = true

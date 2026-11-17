@@ -55,7 +55,7 @@ if okmap:
     put('POST /sms/send (адресная)', post[a + WARM:])
     put('PATCH /sms/:id canceled (пользователь)', patch[2 * WARM:a])
     b = patch[a + 2 * WARM:]
-    put('PATCH /sms/:id processing (устройство)', b[0::2])
+    put('PATCH /sms/:id on_device (устройство)', b[0::2])
     put('PATCH /sms/:id sent (устройство)', b[1::2])
     put('DELETE /sms/:id', dele[2 * WARM:a] + dele[a + WARM:])
     put('GET /sms/:id', get[WARM:])
@@ -70,7 +70,7 @@ print(f'строк в логе: {total}, из них 429: {thr}; расклад�
 print(f"{'запрос (серверное время, мс)':46} {'n':>4} {'p50':>7} {'p95':>7} {'p99':>7} {'mean':>7} {'max':>8}")
 res = {}
 for name in ['GET /health', 'GET /sms/:id', 'POST /sms/send (без адресата)', 'POST /sms/send (адресная, устройство офлайн)',
-             'POST /sms/send (адресная)', 'PATCH /sms/:id canceled (пользователь)', 'PATCH /sms/:id processing (устройство)',
+             'POST /sms/send (адресная)', 'PATCH /sms/:id canceled (пользователь)', 'PATCH /sms/:id on_device (устройство)',
              'PATCH /sms/:id sent (устройство)', 'DELETE /sms/:id', 'GET /sms (список, панель)']:
     x = sorted(out.get(name, []))
     if not x:

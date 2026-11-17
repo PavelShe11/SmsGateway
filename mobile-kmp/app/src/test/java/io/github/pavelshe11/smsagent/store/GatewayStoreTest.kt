@@ -124,7 +124,7 @@ class GatewayStoreTest {
     @Test
     fun `bootstrap exposes account queues and connection status and observes later changes`() {
         outgoing.value = listOf(
-            PendingSmsStatus("pending", status = SmsStatus.PROCESSING),
+            PendingSmsStatus("pending", status = SmsStatus.ON_DEVICE),
             PendingSmsStatus("sent", status = SmsStatus.SENT),
         )
         incoming.value = listOf(PendingIncomingSms("123", "hello"))
@@ -322,7 +322,7 @@ class GatewayStoreTest {
         coVerify(exactly = 1) { sms.syncAll("current") }
         tick(15_000)
         coVerify(exactly = 2) { sms.syncAll("current") }
-        outgoing.value = listOf(PendingSmsStatus("one", status = SmsStatus.PROCESSING))
+        outgoing.value = listOf(PendingSmsStatus("one", status = SmsStatus.ON_DEVICE))
         scheduler.runCurrent()
         tick(300)
         incoming.value = listOf(PendingIncomingSms("123", "hello"))

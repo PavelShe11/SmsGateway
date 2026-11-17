@@ -45,7 +45,7 @@ sms_gateway_webhook_deliveries:
 sms_gateway_sms_active:
   query: |
     SELECT s.status, count(m.id) AS count
-    FROM (VALUES ('pending'), ('processing')) AS s(status)
+    FROM (VALUES ('pending'), ('on_device')) AS s(status)
     LEFT JOIN sms m ON m.status = s.status AND m.direction = 'outgoing'
     GROUP BY s.status
   metrics:

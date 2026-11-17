@@ -46,13 +46,13 @@ func TestUpdateSmsDeviceTook_ReturnsUpdatedRow(t *testing.T) {
 
 	row, err := q.UpdateSmsDeviceTook(context.Background(), sqlcdb.UpdateSmsDeviceTookParams{
 		DeviceTookID: uuid.NullUUID{UUID: deviceID, Valid: true},
-		Status:       "processing",
+		Status:       "on_device",
 		ID:           smsID,
 	})
 	if err != nil {
 		t.Fatalf("update device took: %v", err)
 	}
-	if row.ID != smsID || row.Status != "processing" {
+	if row.ID != smsID || row.Status != "on_device" {
 		t.Fatalf("write must return the updated row, got id=%s status=%q", row.ID, row.Status)
 	}
 	if !row.DeviceTookID.Valid || row.DeviceTookID.UUID != deviceID {

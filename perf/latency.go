@@ -7,7 +7,7 @@
 //  2. Фаза А (устройство офлайн): по очереди безадресная и адресная отправка,
 //     каждая — POST /sms/send → PATCH canceled → DELETE.
 //  3. Фаза Б: подключается по WebSocket как телефон; POST /sms/send (адресно этому
-//     устройству) → ждёт задачу в сокете → PATCH processing → PATCH sent → GET → DELETE.
+//     устройству) → ждёт задачу в сокете → PATCH on_device → PATCH sent → GET → DELETE.
 //  4. Удаляет все свои SMS и отвязывает устройство — только если очередь аккаунта пуста.
 //
 // Темп — один запрос в 350 мс: на стенде лимит 5 rps на пользователя.
@@ -134,12 +134,12 @@ func busy() int {
 	_, raw := step("", false, "GET", "/sms/counters?direction=outgoing", byKey, nil)
 	var s struct {
 		Pending    int `json:"pending"`
-		Processing int `json:"processing"`
+		OnDevice int `json:"on_device"`
 	}
 	if json.Unmarshal(raw, &s) != nil {
 		return -1
 	}
-	return s.Pending + s.Processing
+	return s.Pending + s.OnDevice
 }
 
 type device struct {
@@ -181,7 +181,7 @@ func main() {
 	fmt.Println("старт:", time.Now().Format("2006-01-02T15:04:05"))
 
 	if b := busy(); b != 0 {
-		fmt.Println("в очереди аккаунта уже есть pending/processing SMS:", b, "— замер не начинаю")
+		fmt.Println("в очереди аккаунта уже есть pending/on_device SMS:", b, "— замер не начинаю")
 		return
 	}
 
@@ -221,7 +221,7 @@ func main() {
 			}
 		}
 		if left := busy(); left != 0 || len(created) != 0 {
-			fmt.Printf("!!! осталось pending/processing=%d, неудалённых SMS=%d — устройство %s НЕ отвязываю\n", left, len(created), dev.DeviceID)
+			fmt.Printf("!!! осталось pending/on_device=%d, неудалённых SMS=%d — устройство %s НЕ отвязываю\n", left, len(created), dev.DeviceID)
 			return
 		}
 		st, _ := step("", false, "POST", "/devices/"+dev.DeviceID+"/unbind", byKey, nil)
@@ -341,7 +341,7 @@ loop:
 			}
 		}
 		if got {
-			step("PATCH /sms/:id processing (устройство)", counted, "PATCH", "/sms/"+id, byDevice, map[string]any{"status": "processing", "sim_slot": 0})
+			step("PATCH /sms/:id on_device (устройство)", counted, "PATCH", "/sms/"+id, byDevice, map[string]any{"status": "on_device", "sim_slot": 0})
 			step("PATCH /sms/:id sent (устройство)", counted, "PATCH", "/sms/"+id, byDevice, map[string]any{"status": "sent", "sim_slot": 0})
 		}
 		step("GET /sms/:id", counted, "GET", "/sms/"+id, byKey, nil)
@@ -363,7 +363,7 @@ func report(n, lost int, out string) {
 		"GET /health", "GET /sms/:id",
 		"POST /sms/send (без адресата)", "POST /sms/send (адресная, устройство офлайн)", "POST /sms/send (адресная)",
 		"PATCH /sms/:id canceled (пользователь)",
-		"PATCH /sms/:id processing (устройство)", "PATCH /sms/:id sent (устройство)",
+		"PATCH /sms/:id on_device (устройство)", "PATCH /sms/:id sent (устройство)",
 		"DELETE /sms/:id", e2e,
 	}
 	type row struct {

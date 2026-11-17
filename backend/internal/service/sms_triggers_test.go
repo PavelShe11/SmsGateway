@@ -74,7 +74,7 @@ func triggerFixture(fromStatus entity.SmsStatus) (svc *SmsService, spy *spyTasks
 // Триггер 2 (§5): место освобождает только отчёт об окончании работы устройства над SMS.
 func TestUpdateDeviceTook_DispatchesOnSentAndSendError(t *testing.T) {
 	for _, status := range []entity.SmsStatus{entity.SmsStatusSent, entity.SmsStatusSendError} {
-		svc, spy, params, _ := triggerFixture(entity.SmsStatusProcessing)
+		svc, spy, params, _ := triggerFixture(entity.SmsStatusOnDevice)
 		params.Status = status
 
 		if err := svc.UpdateDeviceTook(context.Background(), params); err != nil {
@@ -86,17 +86,17 @@ func TestUpdateDeviceTook_DispatchesOnSentAndSendError(t *testing.T) {
 	}
 }
 
-// processing места не освобождает: и pending, и processing входят в занятые (§2), отчёт
+// on_device места не освобождает: и pending, и on_device входят в занятые (§2), отчёт
 // лишь подтверждает, что задача дошла до телефона.
-func TestUpdateDeviceTook_NoDispatchOnProcessing(t *testing.T) {
+func TestUpdateDeviceTook_NoDispatchOnOnDevice(t *testing.T) {
 	svc, spy, params, _ := triggerFixture(entity.SmsStatusPending)
-	params.Status = entity.SmsStatusProcessing
+	params.Status = entity.SmsStatusOnDevice
 
 	if err := svc.UpdateDeviceTook(context.Background(), params); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if spy.calls != 0 {
-		t.Fatal("processing — не триггер: мест не прибавилось")
+		t.Fatal("on_device — не триггер: мест не прибавилось")
 	}
 }
 
@@ -119,7 +119,7 @@ func TestUpdateDeviceTook_NoDispatchOnDeliveryReports(t *testing.T) {
 // Область — весь парк ТЕКУЩЕГО владельца устройства, а не зафиксированный владелец
 // сессии: DispatchForUser зовётся по owner из DeviceLookup (§7, «Область прохода»).
 func TestUpdateDeviceTook_DispatchesForCurrentDeviceOwner(t *testing.T) {
-	svc, spy, params, ownerID := triggerFixture(entity.SmsStatusProcessing)
+	svc, spy, params, ownerID := triggerFixture(entity.SmsStatusOnDevice)
 	params.Status = entity.SmsStatusSent
 
 	if err := svc.UpdateDeviceTook(context.Background(), params); err != nil {

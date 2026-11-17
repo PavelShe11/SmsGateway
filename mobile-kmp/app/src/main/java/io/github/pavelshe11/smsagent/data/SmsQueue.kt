@@ -104,7 +104,7 @@ class SmsQueue private constructor(
             // сверх queue_capacity, а остальное — недосланные отчёты, которые уедут при
             // первом же соединении. Вытеснение по переполнению молча уносило самую старую
             // запись, а вместе с ней — защиту от повторной отправки (§17, §18).
-            q.copy(outgoing = listOf(PendingSmsStatus(smsId, phone, text, SmsStatus.PROCESSING, statusAt = statusAt)) + q.outgoing)
+            q.copy(outgoing = listOf(PendingSmsStatus(smsId, phone, text, SmsStatus.ON_DEVICE, statusAt = statusAt)) + q.outgoing)
         }
         return added
     }
@@ -128,7 +128,7 @@ class SmsQueue private constructor(
 
     /**
      * Сервер подтвердил [status]. Запись живёт, пока по ней есть работа или
-     * несинхронизированный статус (§17) — то есть только в PROCESSING. Подтверждённый
+     * несинхронизированный статус (§17) — то есть только в ON_DEVICE. Подтверждённый
      * `sent` означает, что работа закончена и отчитываться больше не о чем: держать запись
      * до ответа оператора значило бы копить её ради callback'а, который может не прийти.
      * Поздний `delivered` воссоздаст запись через [addReport].
@@ -141,7 +141,7 @@ class SmsQueue private constructor(
         store.updateData { q ->
             val idx = q.outgoing.indexOfFirst { it.smsId == smsId }
             if (idx < 0 || q.outgoing[idx].status != status) return@updateData q
-            if (status != SmsStatus.PROCESSING) {
+            if (status != SmsStatus.ON_DEVICE) {
                 return@updateData q.copy(outgoing = q.outgoing.filterNot { it.smsId == smsId })
             }
             val list = q.outgoing.toMutableList()

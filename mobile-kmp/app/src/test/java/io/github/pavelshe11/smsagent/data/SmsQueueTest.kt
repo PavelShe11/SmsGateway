@@ -19,7 +19,7 @@ class SmsQueueTest {
         val file = tempFolder.newFile("times.json")
         var queue = SmsQueue.open(file)
         queue.add("sms-1", "+7000", "hi", statusAt = 1000)
-        queue.confirmSynced("sms-1", SmsStatus.PROCESSING)
+        queue.confirmSynced("sms-1", SmsStatus.ON_DEVICE)
         queue.add("sms-1", "+7000", "hi", statusAt = 2000)
         assertEquals(1000L, queue.item("sms-1")!!.statusAt)
         queue.updateStatus("sms-1", SmsStatus.SENT, null, 0, statusAt = 3000)
@@ -79,7 +79,7 @@ class SmsQueueTest {
         assertTrue(queue.item("sms-1")!!.statusAt!! in before..System.currentTimeMillis())
         assertFalse(queue.item("sms-1")!!.synced)
 
-        queue.confirmSynced("sms-1", SmsStatus.PROCESSING)
+        queue.confirmSynced("sms-1", SmsStatus.ON_DEVICE)
         assertTrue(queue.item("sms-1")!!.synced)
     }
 
@@ -87,7 +87,7 @@ class SmsQueueTest {
     fun `updateStatus drops synced and stores the sim slot`() = runTest {
         val queue = SmsQueue.open(tempFolder.newFile("queue.json"))
         queue.add("sms-1", phone = "+7000", text = "hi")
-        queue.confirmSynced("sms-1", SmsStatus.PROCESSING)
+        queue.confirmSynced("sms-1", SmsStatus.ON_DEVICE)
 
         queue.updateStatus("sms-1", SmsStatus.SENT, error = null, simSlot = 1)
         assertFalse(queue.item("sms-1")!!.synced)
@@ -136,14 +136,14 @@ class SmsQueueTest {
     }
 
     @Test
-    fun `a confirmed processing record stays in the queue`() = runTest {
+    fun `a confirmed on_device record stays in the queue`() = runTest {
         val queue = SmsQueue.open(tempFolder.newFile("queue.json"))
         queue.add("sms-1", phone = "+7000", text = "hi")
 
-        // PROCESSING — работа в полёте и окно дедупа: запись обязана жить.
-        queue.confirmSynced("sms-1", SmsStatus.PROCESSING)
+        // ON_DEVICE — работа в полёте и окно дедупа: запись обязана жить.
+        queue.confirmSynced("sms-1", SmsStatus.ON_DEVICE)
         assertTrue(queue.item("sms-1")!!.synced)
-        assertEquals(SmsStatus.PROCESSING, queue.item("sms-1")!!.status)
+        assertEquals(SmsStatus.ON_DEVICE, queue.item("sms-1")!!.status)
     }
 
     @Test
@@ -186,7 +186,7 @@ class SmsQueueTest {
 
         assertEquals(1, queue.outgoing.first().count { it.smsId == "sms-1" })
         assertEquals("hi", queue.item("sms-1")!!.text)
-        assertEquals(SmsStatus.PROCESSING, queue.item("sms-1")!!.status)
+        assertEquals(SmsStatus.ON_DEVICE, queue.item("sms-1")!!.status)
     }
 
     @Test
@@ -206,13 +206,13 @@ class SmsQueueTest {
         val queue = SmsQueue.open(tempFolder.newFile("queue.json"))
         queue.add("sms-1", phone = "+7000", text = "hi")
         // Подтверждённый SENT удалил бы запись (§17) — дедуп имеет смысл проверять, пока
-        // запись ещё жива, то есть на подтверждённом PROCESSING.
-        queue.confirmSynced("sms-1", SmsStatus.PROCESSING)
+        // запись ещё жива, то есть на подтверждённом ON_DEVICE.
+        queue.confirmSynced("sms-1", SmsStatus.ON_DEVICE)
 
         // Сервер переоткрыл задачу — значит текущего статуса он не знает.
         assertFalse(queue.add("sms-1", phone = "+7000", text = "hi"))
         assertFalse(queue.item("sms-1")!!.synced)
-        assertEquals(SmsStatus.PROCESSING, queue.item("sms-1")!!.status)
+        assertEquals(SmsStatus.ON_DEVICE, queue.item("sms-1")!!.status)
     }
 
     @Test

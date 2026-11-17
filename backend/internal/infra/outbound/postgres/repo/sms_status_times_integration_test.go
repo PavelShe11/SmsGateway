@@ -10,15 +10,15 @@ import (
 	"github.com/google/uuid"
 )
 
-func readEntryTimes(t *testing.T, tx *sql.Tx, smsID uuid.UUID) (processingAt, sentAt *time.Time) {
+func readEntryTimes(t *testing.T, tx *sql.Tx, smsID uuid.UUID) (on_deviceAt, sentAt *time.Time) {
 	t.Helper()
-	if err := tx.QueryRow(`SELECT processing_at, sent_at FROM sms WHERE id = $1`, smsID).Scan(&processingAt, &sentAt); err != nil {
+	if err := tx.QueryRow(`SELECT on_device_at, sent_at FROM sms WHERE id = $1`, smsID).Scan(&on_deviceAt, &sentAt); err != nil {
 		t.Fatalf("read entry times: %v", err)
 	}
-	return processingAt, sentAt
+	return on_deviceAt, sentAt
 }
 
-// Прыжок pending → delivered заполняет и пропущенные processing_at и sent_at: SMS через них прошла.
+// Прыжок pending → delivered заполняет и пропущенные on_device_at и sent_at: SMS через них прошла.
 func TestUpdateSmsStatus_JumpFillsSkippedEntryTimes(t *testing.T) {
 	q, tx := newTestTx(t)
 	userID := insertUser(t, tx)
@@ -29,12 +29,12 @@ func TestUpdateSmsStatus_JumpFillsSkippedEntryTimes(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("update status: %v", err)
 	}
-	if processingAt, sentAt := readEntryTimes(t, tx, smsID); processingAt == nil || sentAt == nil {
-		t.Fatalf("jump to delivered must fill skipped entry times, processing_at=%v sent_at=%v", processingAt, sentAt)
+	if on_deviceAt, sentAt := readEntryTimes(t, tx, smsID); on_deviceAt == nil || sentAt == nil {
+		t.Fatalf("jump to delivered must fill skipped entry times, on_device_at=%v sent_at=%v", on_deviceAt, sentAt)
 	}
 }
 
-// Отмена из pending через processing и sent не проходит — обе колонки остаются пустыми.
+// Отмена из pending через on_device и sent не проходит — обе колонки остаются пустыми.
 func TestUpdateSmsStatus_CancelLeavesEntryTimesEmpty(t *testing.T) {
 	q, tx := newTestTx(t)
 	userID := insertUser(t, tx)
@@ -45,12 +45,12 @@ func TestUpdateSmsStatus_CancelLeavesEntryTimesEmpty(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("update status: %v", err)
 	}
-	if processingAt, sentAt := readEntryTimes(t, tx, smsID); processingAt != nil || sentAt != nil {
-		t.Fatalf("canceled sms never passed processing or sent, processing_at=%v sent_at=%v", processingAt, sentAt)
+	if on_deviceAt, sentAt := readEntryTimes(t, tx, smsID); on_deviceAt != nil || sentAt != nil {
+		t.Fatalf("canceled sms never passed on_device or sent, on_device_at=%v sent_at=%v", on_deviceAt, sentAt)
 	}
 }
 
-// Следующий отчёт устройства не перезаписывает уже стоящее время входа: processing_at
+// Следующий отчёт устройства не перезаписывает уже стоящее время входа: on_device_at
 // остаётся временем первого отчёта, а sent_at ставится.
 func TestUpdateSmsDeviceTook_KeepsEarlierEntryTime(t *testing.T) {
 	q, tx := newTestTx(t)
@@ -66,17 +66,17 @@ func TestUpdateSmsDeviceTook_KeepsEarlierEntryTime(t *testing.T) {
 		}
 	}
 
-	report("processing")
+	report("on_device")
 	// NOW() внутри транзакции не меняется, поэтому перезапись видна только на заведомо старом значении.
 	earlier := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
-	if _, err := tx.Exec(`UPDATE sms SET processing_at = $1 WHERE id = $2`, earlier, smsID); err != nil {
-		t.Fatalf("backdate processing_at: %v", err)
+	if _, err := tx.Exec(`UPDATE sms SET on_device_at = $1 WHERE id = $2`, earlier, smsID); err != nil {
+		t.Fatalf("backdate on_device_at: %v", err)
 	}
 	report("sent")
 
-	processingAt, sentAt := readEntryTimes(t, tx, smsID)
-	if processingAt == nil || !processingAt.Equal(earlier) {
-		t.Fatalf("processing_at must keep the first report time %v, got %v", earlier, processingAt)
+	on_deviceAt, sentAt := readEntryTimes(t, tx, smsID)
+	if on_deviceAt == nil || !on_deviceAt.Equal(earlier) {
+		t.Fatalf("on_device_at must keep the first report time %v, got %v", earlier, on_deviceAt)
 	}
 	if sentAt == nil {
 		t.Fatal("sent report must set sent_at")

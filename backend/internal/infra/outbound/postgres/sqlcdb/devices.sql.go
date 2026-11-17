@@ -106,7 +106,7 @@ const findAllDevicesByUserID = `-- name: FindAllDevicesByUserID :many
 SELECT d.id, d.user_id, d.battery, d.is_charging, d.is_online, d.last_online_at, d.created_at, d.short_id, d.agent_version, d.android_version, d.android_id, d.online_conn_id, d.online_instance_id,
   ds.name, ds.is_active, ds.default_sim_id, ds.queue_capacity, ds.balancer_weight,
   (SELECT COUNT(*) FROM sms s
-   WHERE s.assigned_device_id = d.id AND s.status IN ('pending', 'processing'))::int AS queue,
+   WHERE s.assigned_device_id = d.id AND s.status IN ('pending', 'on_device'))::int AS queue,
   -- Адресовано этому телефону (requested_device_id = d.id), но гейт ещё не назначил место
   -- (assigned_device_id IS NULL) — реальный бэклог сверх того, что уже "занято".
   -- assigned_device_id для такой SMS не может стать ЧУЖИМ, пока устройство d.id
@@ -193,7 +193,7 @@ SELECT d.id, d.user_id, d.battery, d.is_charging, d.is_online, d.last_online_at,
   ds.name, ds.is_active, ds.default_sim_id, ds.queue_capacity, ds.balancer_weight,
   (SELECT COUNT(*) FROM sms s
    WHERE s.assigned_device_id = d.id
-     AND s.status IN ('pending', 'processing'))::int AS queue
+     AND s.status IN ('pending', 'on_device'))::int AS queue
 FROM devices d
 JOIN device_settings ds ON ds.device_id = d.id AND ds.user_id = d.user_id
 WHERE d.user_id = $1 AND d.is_online = true AND ds.is_active = true
@@ -297,7 +297,7 @@ SELECT d.id, d.user_id, d.battery, d.is_charging, d.is_online, d.last_online_at,
   COALESCE(ds.queue_capacity, 30)::int  AS queue_capacity,
   COALESCE(ds.balancer_weight, 1)::int  AS balancer_weight,
   (SELECT COUNT(*) FROM sms s
-   WHERE s.assigned_device_id = d.id AND s.status IN ('pending', 'processing'))::int AS queue,
+   WHERE s.assigned_device_id = d.id AND s.status IN ('pending', 'on_device'))::int AS queue,
   (SELECT COUNT(*) FROM sms s
    WHERE s.requested_device_id = d.id AND s.assigned_device_id IS NULL AND s.status = 'pending')::int AS backlog
 FROM devices d
@@ -363,7 +363,7 @@ const findDeviceByID = `-- name: FindDeviceByID :one
 SELECT d.id, d.user_id, d.battery, d.is_charging, d.is_online, d.last_online_at, d.created_at, d.short_id, d.agent_version, d.android_version, d.android_id, d.online_conn_id, d.online_instance_id,
   ds.name, ds.is_active, ds.default_sim_id, ds.queue_capacity, ds.balancer_weight,
   (SELECT COUNT(*) FROM sms s
-   WHERE s.assigned_device_id = d.id AND s.status IN ('pending', 'processing'))::int AS queue,
+   WHERE s.assigned_device_id = d.id AND s.status IN ('pending', 'on_device'))::int AS queue,
   (SELECT COUNT(*) FROM sms s
    WHERE s.requested_device_id = d.id AND s.assigned_device_id IS NULL AND s.status = 'pending')::int AS backlog
 FROM devices d
@@ -536,7 +536,7 @@ SELECT
   (SELECT count(*)
      FROM sms s
      JOIN dev ON dev.id = s.assigned_device_id
-    WHERE s.status IN ('pending', 'processing'))::int AS total_queue,
+    WHERE s.status IN ('pending', 'on_device'))::int AS total_queue,
   (SELECT count(*)
      FROM sms s
      JOIN dev ON dev.id = s.requested_device_id
@@ -611,7 +611,7 @@ const listDashboardDevices = `-- name: ListDashboardDevices :many
 SELECT d.id, d.user_id, d.battery, d.is_charging, d.is_online, d.last_online_at, d.created_at, d.short_id, d.agent_version, d.android_version, d.android_id, d.online_conn_id, d.online_instance_id,
   ds.name, ds.is_active, ds.default_sim_id, ds.queue_capacity, ds.balancer_weight,
   (SELECT COUNT(*) FROM sms s
-   WHERE s.assigned_device_id = d.id AND s.status IN ('pending', 'processing'))::int AS queue,
+   WHERE s.assigned_device_id = d.id AND s.status IN ('pending', 'on_device'))::int AS queue,
   (SELECT COUNT(*) FROM sms s
    WHERE s.requested_device_id = d.id AND s.assigned_device_id IS NULL AND s.status = 'pending')::int AS backlog
 FROM devices d
@@ -701,7 +701,7 @@ const listDevicesPage = `-- name: ListDevicesPage :many
 SELECT d.id, d.user_id, d.battery, d.is_charging, d.is_online, d.last_online_at, d.created_at, d.short_id, d.agent_version, d.android_version, d.android_id, d.online_conn_id, d.online_instance_id,
   ds.name, ds.is_active, ds.default_sim_id, ds.queue_capacity, ds.balancer_weight,
   (SELECT COUNT(*) FROM sms s
-   WHERE s.assigned_device_id = d.id AND s.status IN ('pending', 'processing'))::int AS queue,
+   WHERE s.assigned_device_id = d.id AND s.status IN ('pending', 'on_device'))::int AS queue,
   (SELECT COUNT(*) FROM sms s
    WHERE s.requested_device_id = d.id AND s.assigned_device_id IS NULL AND s.status = 'pending')::int AS backlog
 FROM devices d

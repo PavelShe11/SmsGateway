@@ -9,16 +9,16 @@ import kotlinx.serialization.encoding.Encoder
 
 @Serializable(with = SmsStatusSerializer::class)
 enum class SmsStatus(val value: String) {
-    PROCESSING("processing"),
+    ON_DEVICE("on_device"),
     SENT("sent"),
     SEND_ERROR("send_error"),
     DELIVERED("delivered"),
     DELIVERY_ERROR("delivery_error");
 
     val isError get() = this == SEND_ERROR || this == DELIVERY_ERROR
-    val isPending get() = this == PROCESSING
+    val isPending get() = this == ON_DEVICE
     val rank: Int get() = when (this) {
-        PROCESSING                    -> 0
+        ON_DEVICE                    -> 0
         SENT, SEND_ERROR              -> 1
         DELIVERED, DELIVERY_ERROR     -> 2
     }
@@ -29,6 +29,8 @@ internal object SmsStatusSerializer : KSerializer<SmsStatus> {
     override fun serialize(encoder: Encoder, value: SmsStatus) = encoder.encodeString(value.value)
     override fun deserialize(decoder: Decoder): SmsStatus {
         val v = decoder.decodeString()
-        return SmsStatus.entries.firstOrNull { it.value == v } ?: SmsStatus.PROCESSING
+        // Legacy persisted queues use processing; new reports always use on_device.
+        if (v == "processing") return SmsStatus.ON_DEVICE
+        return SmsStatus.entries.firstOrNull { it.value == v } ?: SmsStatus.ON_DEVICE
     }
 }

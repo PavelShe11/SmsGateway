@@ -75,7 +75,7 @@ WHERE s.id = $2
   )
   AND ds.queue_capacity > (SELECT COUNT(*) FROM sms o
                           WHERE o.assigned_device_id = $1 AND o.id <> s.id
-                            AND o.status IN ('pending', 'processing'))
+                            AND o.status IN ('pending', 'on_device'))
 `
 
 type ClaimSmsForDeviceParams struct {
@@ -163,15 +163,15 @@ func (q *Queries) CountIncomingForPeriod(ctx context.Context, arg CountIncomingF
 
 const countOutgoingForPeriod = `-- name: CountOutgoingForPeriod :one
 SELECT
-  cur.pending_now, cur.processing_now, snt.sent_now,
-  c.pending_passed, p.processing_passed, s.sent_passed,
+  cur.pending_now, cur.on_device_now, snt.sent_now,
+  c.pending_passed, p.on_device_passed, s.sent_passed,
   u.canceled, u.delivered, u.send_error, u.delivery_error
 FROM
   (SELECT COUNT(*) FILTER (WHERE status = 'pending')    AS pending_now,
-          COUNT(*) FILTER (WHERE status = 'processing') AS processing_now
+          COUNT(*) FILTER (WHERE status = 'on_device') AS on_device_now
      FROM sms
     WHERE user_id = $1::uuid AND direction = 'outgoing'
-      AND status IN ('pending', 'processing')) cur,
+      AND status IN ('pending', 'on_device')) cur,
   (SELECT COUNT(*) AS sent_now
      FROM sms
     WHERE user_id = $1::uuid AND direction = 'outgoing' AND status = 'sent') snt,
@@ -179,10 +179,10 @@ FROM
      FROM sms
     WHERE user_id = $1::uuid AND direction = 'outgoing'
       AND created_at >= $2::timestamptz) c,
-  (SELECT COUNT(*) AS processing_passed
+  (SELECT COUNT(*) AS on_device_passed
      FROM sms
     WHERE user_id = $1::uuid AND direction = 'outgoing'
-      AND processing_at >= $2::timestamptz) p,
+      AND on_device_at >= $2::timestamptz) p,
   (SELECT COUNT(*) AS sent_passed
      FROM sms
     WHERE user_id = $1::uuid AND direction = 'outgoing'
@@ -203,10 +203,10 @@ type CountOutgoingForPeriodParams struct {
 
 type CountOutgoingForPeriodRow struct {
 	PendingNow       int64 `json:"pending_now"`
-	ProcessingNow    int64 `json:"processing_now"`
+	OnDeviceNow    int64 `json:"on_device_now"`
 	SentNow          int64 `json:"sent_now"`
 	PendingPassed    int64 `json:"pending_passed"`
-	ProcessingPassed int64 `json:"processing_passed"`
+	OnDevicePassed int64 `json:"on_device_passed"`
 	SentPassed       int64 `json:"sent_passed"`
 	Canceled         int64 `json:"canceled"`
 	Delivered        int64 `json:"delivered"`
@@ -216,7 +216,7 @@ type CountOutgoingForPeriodRow struct {
 
 // Плитки исходящих дашборда панели одним проходом. *_now — сколько исходящих SMS в статусе
 // сейчас; *_passed и терминальные — сколько вошло в статус с since. Время входа: pending —
-// created_at, processing и sent — processing_at и sent_at, терминальные — updated_at
+// created_at, on_device и sent — on_device_at и sent_at, терминальные — updated_at
 // (переход из терминального отклоняет CanTransition, остальные запросы трогают только
 // pending — строку больше ничто не меняет). since = 0001-01-01 — «всё время»: NULL >= since
 // ложно, непройденные статусы отсекаются сами. Входящие считает CountIncomingForPeriod: у них
@@ -228,10 +228,10 @@ func (q *Queries) CountOutgoingForPeriod(ctx context.Context, arg CountOutgoingF
 	var i CountOutgoingForPeriodRow
 	err := row.Scan(
 		&i.PendingNow,
-		&i.ProcessingNow,
+		&i.OnDeviceNow,
 		&i.SentNow,
 		&i.PendingPassed,
-		&i.ProcessingPassed,
+		&i.OnDevicePassed,
 		&i.SentPassed,
 		&i.Canceled,
 		&i.Delivered,
@@ -675,7 +675,7 @@ WHERE s.user_id = $1
       AND (SELECT ds.queue_capacity FROM device_settings ds
            WHERE ds.device_id = $2 AND ds.user_id = s.user_id) >
           (SELECT COUNT(*) FROM sms o
-           WHERE o.assigned_device_id = $2 AND o.status IN ('pending', 'processing'))
+           WHERE o.assigned_device_id = $2 AND o.status IN ('pending', 'on_device'))
     )
   )
 ORDER BY s.created_at ASC, s.id ASC
@@ -1222,9 +1222,9 @@ const updateSmsDeviceTook = `-- name: UpdateSmsDeviceTook :one
 WITH upd AS (
     UPDATE sms u SET device_took_id = $1, sim_took_id = $2, status = $3, error_message = $4, updated_at = NOW(),
         status_at = CASE WHEN u.status IS DISTINCT FROM $3::varchar THEN $6::timestamptz ELSE u.status_at END,
-        -- Время входа в processing и sent — как в UpdateSmsStatus.
-        processing_at = CASE WHEN $3::varchar IN ('processing', 'sent', 'send_error', 'delivered', 'delivery_error')
-                             THEN COALESCE(u.processing_at, NOW()) ELSE u.processing_at END,
+        -- Время входа в on_device и sent — как в UpdateSmsStatus.
+        on_device_at = CASE WHEN $3::varchar IN ('on_device', 'sent', 'send_error', 'delivered', 'delivery_error')
+                             THEN COALESCE(u.on_device_at, NOW()) ELSE u.on_device_at END,
         sent_at       = CASE WHEN $3::varchar IN ('sent', 'delivered', 'delivery_error')
                              THEN COALESCE(u.sent_at, NOW()) ELSE u.sent_at END
     WHERE u.id = $5
@@ -1271,11 +1271,11 @@ type UpdateSmsDeviceTookRow struct {
 	SimTookSlot              sql.NullInt32  `json:"sim_took_slot"`
 }
 
-// Первый отчёт устройства (обычно processing) фиксирует SMS за ним — device_took_id ещё
+// Первый отчёт устройства (обычно on_device) фиксирует SMS за ним — device_took_id ещё
 // NULL, поэтому фиксация разрешается только если SMS этому устройству и была ВЫДАНА
 // (assigned_device_id), иначе чужое устройство могло бы присвоить себе невыданную задачу.
 // Именно assigned_device_id, а не requested_device_id: у ничьей SMS requested_device_id
-// остаётся NULL (это пожелание пользователя, а не выдача), и первый processing по ней
+// остаётся NULL (это пожелание пользователя, а не выдача), и первый on_device по ней
 // был бы отвергнут.
 // Последующие отчёты (sent/delivered/...) проходят уже по проставленному device_took_id и
 // от текущей выдачи не зависят — взявшее задачу устройство обязано довести её до конца
@@ -1320,11 +1320,11 @@ WITH upd AS (
     UPDATE sms u
     SET status = $1, error_message = $2, updated_at = NOW(),
         status_at = CASE WHEN u.status IS DISTINCT FROM $1::varchar THEN NOW() ELSE u.status_at END,
-        -- Время входа в processing и sent: ставится и при «прыжке» через статус (pending →
+        -- Время входа в on_device и sent: ставится и при «прыжке» через статус (pending →
         -- delivered заполнит оба), уже стоящее не перезаписывается. Списки — поддеревья
-        -- processing и sent из entity/sms_status.go.
-        processing_at = CASE WHEN $1::varchar IN ('processing', 'sent', 'send_error', 'delivered', 'delivery_error')
-                             THEN COALESCE(u.processing_at, NOW()) ELSE u.processing_at END,
+        -- on_device и sent из entity/sms_status.go.
+        on_device_at = CASE WHEN $1::varchar IN ('on_device', 'sent', 'send_error', 'delivered', 'delivery_error')
+                             THEN COALESCE(u.on_device_at, NOW()) ELSE u.on_device_at END,
         sent_at       = CASE WHEN $1::varchar IN ('sent', 'delivered', 'delivery_error')
                              THEN COALESCE(u.sent_at, NOW()) ELSE u.sent_at END
     WHERE u.id = $3 AND u.user_id = $4

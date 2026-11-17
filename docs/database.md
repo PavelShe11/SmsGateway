@@ -189,13 +189,13 @@ SIM-карты идентифицируются по UUID, что позволя
 | `direction`      | enum                        | Направление: `outgoing` / `incoming`                                                                                                                 |
 | `status`         | varchar (FK → sms_statuses) | Статус (см. ниже)                                                                                                                                    |
 | `device_id`      | uuid (FK → devices, null)   | Назначенное устройство: либо явно запрошено отправителем, либо проставлено клеймом при диспетчеризации (§8 `sms-dispatch-design.md`). `NULL` — ещё никому не назначена |
-| `device_took_id` | uuid (FK → devices, null)   | Устройство, фактически взявшее SMS в работу — проставляется первым отчётом устройства (`processing`)                                                  |
+| `device_took_id` | uuid (FK → devices, null)   | Устройство, фактически взявшее SMS в работу — проставляется первым отчётом устройства (`on_device`)                                                  |
 | `sim_id`         | uuid (FK → sims, null)      | Запрошенная SIM-карта при отправке. Если указана — отправка через конкретную SIM (и соответствующее устройство). Если не указана — SIM по умолчанию. |
 | `sim_took_id`    | uuid (FK → sims, null)      | SIM-карта, фактически выполнившая операцию (отправку или получение SMS)                                                                              |
 | `created_at`     | timestamp                   | Дата создания                                                                                                                                        |
 | `updated_at`     | timestamp                   | Дата последнего обновления записи в БД                                                                                                                   |
 | `status_at`      | timestamptz (CHECK NOT NULL) | Время получения текущего статуса: устройство передаёт момент события; для pending/canceled сервер ставит своё время. Отчёты без метки получают серверное время через BEFORE-триггер; исторические записи заполняются сохранёнными временами как приближением. |
-| `processing_at`  | timestamptz (null)          | Когда SMS вошла в `processing`; ставится и при переходе сразу в более поздний статус. Для счётчиков дашборда                                         |
+| `on_device_at`  | timestamptz (null)          | Когда SMS вошла в `on_device`; ставится и при переходе сразу в более поздний статус. Для счётчиков дашборда                                         |
 | `sent_at`        | timestamptz (null)          | Когда SMS вошла в `sent`; ставится и при переходе сразу в `delivered` / `delivery_error`. Для счётчиков дашборда                                     |
 
 **Enum SmsStatus:**
@@ -203,7 +203,7 @@ SIM-карты идентифицируются по UUID, что позволя
 | Значение         | Описание                             |
 |------------------|--------------------------------------|
 | `pending`        | Ожидание обработки                   |
-| `processing`     | Обрабатывается                       |
+| `on_device`     | Обрабатывается                       |
 | `sent`           | Отправлено на устройство             |
 | `send_error`     | Ошибка произошедшая на устройстве    |
 | `delivered`      | Отправка sms на обработку провайдеру |
@@ -395,7 +395,7 @@ erDiagram
         timestamp created_at
         timestamp updated_at
         timestamptz status_at
-        timestamptz processing_at
+        timestamptz on_device_at
         timestamptz sent_at
     }
 
@@ -485,7 +485,7 @@ erDiagram
 | `sms`                  | `user_id`, `created_at` | Фильтрация SMS по времени создания                          |
 | `sms`                  | `status`, `device_id`   | Выборка pending SMS для очереди                   |
 | `sms`                  | `user_id`, `created_at` (частичный, `WHERE direction = 'incoming'`) | Счётчик входящих на дашборде |
-| `sms`                  | `user_id` + `INCLUDE (status, created_at, processing_at, sent_at, updated_at)` (покрывающий, частичный, `WHERE direction = 'outgoing'`) | Счётчики исходящих на дашборде (Index Only Scan) |
+| `sms`                  | `user_id` + `INCLUDE (status, created_at, on_device_at, sent_at, updated_at)` (покрывающий, частичный, `WHERE direction = 'outgoing'`) | Счётчики исходящих на дашборде (Index Only Scan) |
 | `sms`                  | `requested_device_id` (частичный, `WHERE assigned_device_id IS NULL AND status = 'pending'`) | Бэклог устройства в списке устройств (`backlog`) |
 | `api_keys`             | `key_hash`              | Аутентификация по API-ключу                       |
 | `webhooks`             | `user_id`, `url` (UNIQUE) | Уникальность подписки и вывод токена/секрета из пары (аккаунт, URL) |

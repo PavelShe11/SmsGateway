@@ -494,7 +494,7 @@ private fun SmsStatus.style(): StatusStyle {
     val colors = MaterialTheme.colorScheme
     val extended = MaterialTheme.extendedColors
     return when (this) {
-        SmsStatus.PROCESSING     -> StatusStyle("В ожидании", extended.warning, pulse = true)
+        SmsStatus.ON_DEVICE     -> StatusStyle("В ожидании", extended.warning, pulse = true)
         SmsStatus.SENT           -> StatusStyle("Отправлено", colors.onSurfaceVariant)
         SmsStatus.DELIVERED      -> StatusStyle("Доставлено", extended.success)
         SmsStatus.SEND_ERROR     -> StatusStyle("Ошибка отправки", colors.error)

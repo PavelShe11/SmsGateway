@@ -303,7 +303,7 @@ func TestClaim_RequestedDeviceOffline_OtherDeviceRejected(t *testing.T) {
 }
 
 // 6. Первый отчёт фиксирует SMS только за устройством, которому она ВЫДАНА: у ничьей SMS
-// requested_device_id остаётся NULL, и авторизоваться первому processing больше не по чему.
+// requested_device_id остаётся NULL, и авторизоваться первому on_device больше не по чему.
 func TestUpdateSmsDeviceTook_FirstReportRequiresAssignment(t *testing.T) {
 	q, tx := newTestTx(t)
 	userID := insertUser(t, tx)
@@ -316,7 +316,7 @@ func TestUpdateSmsDeviceTook_FirstReportRequiresAssignment(t *testing.T) {
 		// Ноль строк — штатный отказ: SMS этому устройству не выдана.
 		if _, err := q.UpdateSmsDeviceTook(context.Background(), sqlcdb.UpdateSmsDeviceTookParams{
 			DeviceTookID: uuid.NullUUID{UUID: deviceID, Valid: true},
-			Status:       "processing",
+			Status:       "on_device",
 			ID:           smsID,
 		}); err != nil && !errors.Is(err, sql.ErrNoRows) {
 			t.Fatalf("update device took: %v", err)
@@ -330,7 +330,7 @@ func TestUpdateSmsDeviceTook_FirstReportRequiresAssignment(t *testing.T) {
 
 	report(assigned)
 	status, _, took := readSms(t, tx, smsID)
-	if status != "processing" || !took.Valid || took.UUID != assigned {
+	if status != "on_device" || !took.Valid || took.UUID != assigned {
 		t.Fatalf("assigned device must take the sms: status=%q took=%v", status, took)
 	}
 }
@@ -342,7 +342,7 @@ func TestClaim_FullCapacity_Rejected(t *testing.T) {
 	deviceID := insertDevice(t, tx, &userID)
 	setCapacity(t, tx, deviceID, 2)
 	assignSms(t, tx, userID, deviceID, "pending")
-	assignSms(t, tx, userID, deviceID, "processing")
+	assignSms(t, tx, userID, deviceID, "on_device")
 
 	smsID := insertPendingSms(t, tx, userID, nil, nil, nil)
 	if n := claim(t, q, deviceID, smsID); n != 0 {
@@ -350,7 +350,7 @@ func TestClaim_FullCapacity_Rejected(t *testing.T) {
 	}
 }
 
-// 8. pending считается занятым местом наравне с processing — иначе гейт слеп к залпу.
+// 8. pending считается занятым местом наравне с on_device — иначе гейт слеп к залпу.
 func TestClaim_PendingOccupiesSlot(t *testing.T) {
 	q, tx := newTestTx(t)
 	userID := insertUser(t, tx)
@@ -364,7 +364,7 @@ func TestClaim_PendingOccupiesSlot(t *testing.T) {
 	}
 }
 
-// 9. sent освобождает место: ёмкость считает только pending и processing.
+// 9. sent освобождает место: ёмкость считает только pending и on_device.
 func TestClaim_SentFreesSlot(t *testing.T) {
 	q, tx := newTestTx(t)
 	userID := insertUser(t, tx)
@@ -444,14 +444,14 @@ func TestClaim_HandedAssignedToAnotherDevice_Rejected(t *testing.T) {
 }
 
 // 13. Выборка не отдаёт кандидата при полной ёмкости — иначе клейм отказывал бы вхолостую.
-// Место занимает processing-SMS: сама она кандидатом быть не может (выборка берёт только
+// Место занимает on_device-SMS: сама она кандидатом быть не может (выборка берёт только
 // pending), поэтому единственный кандидат — новая ничья, и её обязан отсечь гейт.
 func TestFindPending_FullCapacity_ReturnsNothing(t *testing.T) {
 	q, tx := newTestTx(t)
 	userID := insertUser(t, tx)
 	deviceID := insertDevice(t, tx, &userID)
 	setCapacity(t, tx, deviceID, 1)
-	assignSms(t, tx, userID, deviceID, "processing")
+	assignSms(t, tx, userID, deviceID, "on_device")
 	insertPendingSms(t, tx, userID, nil, nil, nil)
 
 	_, err := q.FindPendingSmsForDevice(context.Background(), sqlcdb.FindPendingSmsForDeviceParams{

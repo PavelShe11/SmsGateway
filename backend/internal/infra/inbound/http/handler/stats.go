@@ -32,7 +32,7 @@ func NewStatsHandler(svc StatsServiceInterface, log *zap.Logger) *StatsHandler {
 type outgoingStatsResponse struct {
 	Pending       int64 `json:"pending"`
 	Canceled      int64 `json:"canceled"`
-	Processing    int64 `json:"processing"`
+	OnDevice    int64 `json:"on_device"`
 	Sent          int64 `json:"sent"`
 	Delivered     int64 `json:"delivered"`
 	SendError     int64 `json:"send_error"`
@@ -59,13 +59,13 @@ type deviceStatsResponse struct {
 
 type passedStatsResponse struct {
 	Pending    int64 `json:"pending"`
-	Processing int64 `json:"processing"`
+	OnDevice int64 `json:"on_device"`
 	Sent       int64 `json:"sent"`
 }
 
 // dashboardOutgoingResponse — плитки исходящих SMS дашборда панели.
 type dashboardOutgoingResponse struct {
-	// Outgoing: у pending, processing и sent — сколько SMS в статусе сейчас; у терминальных —
+	// Outgoing: у pending, on_device и sent — сколько SMS в статусе сейчас; у терминальных —
 	// сколько вошло в статус за период (из терминального не уходят).
 	Outgoing outgoingStatsResponse `json:"outgoing"`
 	// OutgoingPassed — сколько SMS вошло в нетерминальный статус за период.
@@ -89,7 +89,7 @@ type dashboardDevicesResponse struct {
 // OutgoingCounters godoc
 //
 //	@Summary		Счётчики исходящих SMS для дашборда панели
-//	@Description	outgoing: у pending, processing и sent — сколько SMS в статусе сейчас, у терминальных статусов — сколько вошло в статус за период. outgoing_passed — сколько вошло за период в pending, processing и sent.
+//	@Description	outgoing: у pending, on_device и sent — сколько SMS в статусе сейчас, у терминальных статусов — сколько вошло в статус за период. outgoing_passed — сколько вошло за период в pending, on_device и sent.
 //	@Tags			dashboard
 //	@Produce		json
 //	@Param			period	query		string	false	"Период: 24h, 7d, 30d, all"
@@ -116,7 +116,7 @@ func (h *StatsHandler) OutgoingCounters(c *gin.Context) {
 	c.JSON(http.StatusOK, dashboardOutgoingResponse{
 		Outgoing: outgoingStatsResponse{
 			Pending:       r.PendingNow,
-			Processing:    r.ProcessingNow,
+			OnDevice:    r.OnDeviceNow,
 			Sent:          r.SentNow,
 			Canceled:      r.Canceled,
 			Delivered:     r.Delivered,
@@ -125,7 +125,7 @@ func (h *StatsHandler) OutgoingCounters(c *gin.Context) {
 		},
 		OutgoingPassed: passedStatsResponse{
 			Pending:    r.PendingPassed,
-			Processing: r.ProcessingPassed,
+			OnDevice: r.OnDevicePassed,
 			Sent:       r.SentPassed,
 		},
 	})

@@ -345,7 +345,7 @@ const deviceFilterOptions = computed(() => [
 const statusTabs = computed(() => [
   { id: 'all',        label: 'Все',        count: sms.counters.total },
   { id: 'pending',    label: 'В ожидании',    count: sms.counters.pending },
-  { id: 'processing', label: 'В обработке', count: sms.counters.processing },
+  { id: 'on_device', label: 'На устройстве', count: sms.counters.on_device },
   { id: 'sent',       label: 'Отправлено',       count: sms.counters.sent },
   { id: 'delivered',  label: 'Доставлено',  count: sms.counters.delivered },
   { id: 'received',   label: 'Получено',   count: sms.counters.received },
