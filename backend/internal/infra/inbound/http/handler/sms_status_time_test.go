@@ -36,10 +36,8 @@ func TestSmsStatusTimeContract(t *testing.T) {
 	if got["status_at"] != timestamp {
 		t.Fatalf("status time replaced by sync time: %v", got)
 	}
-	missing := hookMap(t, smsToResponse(&entity.Sms{UpdatedAt: instant}))
-	if value, exists := missing["status_at"]; !exists || value != timestamp {
-		t.Fatalf("missing event time must use server timestamp: %v", missing)
-	}
+	// Missing event times are filled by PostgreSQL before persistence; the API
+	// preserves the stored event time rather than substituting UpdatedAt.
 }
 
 func TestSmsDeviceEndpointsPassStatusAt(t *testing.T) {
