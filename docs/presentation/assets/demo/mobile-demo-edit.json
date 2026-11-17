@@ -1,0 +1,38 @@
+{
+  "sourceName": "Screen_recording_20261117_030358.mp4",
+  "sourceSha256": "2c2b8ee042fda7a8526799f17cd491445ec4897d09668f104b6494db5280dffe",
+  "sourceResolution": [
+    1080,
+    2400
+  ],
+  "sourceDurationSeconds": 113.546278,
+  "retainedSourceSegmentsSeconds": [
+    [
+      6.3,
+      10.8
+    ],
+    [
+      13.2,
+      31.5
+    ],
+    [
+      81,
+      113.546278
+    ]
+  ],
+  "speed": 1,
+  "note": "Frame boundaries quantized to 12fps before editing; removed desktop/splash, binding hesitation and long wait. No acceleration.",
+  "skin": "docs/presentation/assets/skins/phone.png",
+  "gif": {
+    "path": "docs/presentation/assets/animations/mobile-demo-once.gif",
+    "sha256": "23f727ba978f147dcda9868c1c5282a35a1e97b50dbcb3c3e7b4ac8a43b234da",
+    "pixels": [
+      940,
+      2000
+    ],
+    "frames": 443,
+    "durationSeconds": 55.38,
+    "repeat": "once"
+  },
+  "mp4": "docs/presentation/assets/animations/mobile-demo-edited.mp4"
+}

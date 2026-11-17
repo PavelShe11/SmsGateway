@@ -1,0 +1,43 @@
+{
+  "testid": "spike-i2-20261115-014017",
+  "start": "2026-11-14T22:40:37Z",
+  "end": "2026-11-14T23:04:37.206470Z",
+  "durationSeconds": 1440.2064697742462,
+  "events": [
+    {
+      "name": "ramp_start",
+      "timestamp": "2026-11-14T22:42:37Z",
+      "offsetSeconds": 120,
+      "evidence": "params.json stages[0].from; start from k6.log params line",
+      "kind": "scheduled"
+    },
+    {
+      "name": "plateau_start",
+      "timestamp": "2026-11-14T22:43:37Z",
+      "offsetSeconds": 180,
+      "evidence": "params.json stages[1].from; start from k6.log params line",
+      "kind": "scheduled"
+    },
+    {
+      "name": "burst",
+      "timestamp": "2026-11-14T22:48:37Z",
+      "offsetSeconds": 480,
+      "evidence": "params.json spike.burstAt; start from k6.log params line",
+      "kind": "scheduled"
+    },
+    {
+      "name": "backend_stop",
+      "timestamp": "2026-11-14T22:53:37Z",
+      "offsetSeconds": 780.0,
+      "evidence": "kill.txt",
+      "kind": "observed"
+    },
+    {
+      "name": "drain_start",
+      "timestamp": "2026-11-14T23:03:37Z",
+      "offsetSeconds": 1380,
+      "evidence": "params.json stages[1].to; start from k6.log params line",
+      "kind": "scheduled"
+    }
+  ]
+}

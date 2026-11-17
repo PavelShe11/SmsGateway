@@ -1,0 +1,67 @@
+{
+  "test": "spike",
+  "id": "spike-i2-20261115-014017",
+  "profile": {
+    "smsPerMin": 1000,
+    "addressedShare": 0.2,
+    "delays": {
+      "sent": [
+        1,
+        3
+      ],
+      "delivered": [
+        2,
+        10
+      ]
+    },
+    "sendErrorShare": 0.02,
+    "heartbeatSec": 30,
+    "wsPingSec": 20,
+    "reconnectMs": [
+      300,
+      300,
+      1000,
+      2000,
+      4000,
+      6000
+    ],
+    "stableSec": 5,
+    "syncDebounceMs": 300,
+    "syncRetrySec": 15,
+    "drainRetrySec": 5,
+    "deviceHttpTimeout": "10s",
+    "statusBatchSize": 100,
+    "simsPerPhone": 1,
+    "incomingShare": 0.1,
+    "panelPollSec": 0.5,
+    "bindGapSec": 0.1,
+    "drainSec": 60,
+    "deviceListTtlSec": 60
+  },
+  "accounts": 131,
+  "devices": 1000,
+  "bindSec": 120,
+  "holdSec": 1440,
+  "stages": [
+    {
+      "name": "ramp",
+      "from": 120,
+      "to": 180
+    },
+    {
+      "name": "plateau",
+      "from": 180,
+      "to": 1380
+    }
+  ],
+  "spike": {
+    "burstAt": 480,
+    "killAt": 780
+  },
+  "failover": null,
+  "instances": "2",
+  "userRps": "100000",
+  "traceRatio": "0.01",
+  "traceMode": "sampled",
+  "spikeVus": 1000
+}

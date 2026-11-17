@@ -878,145 +878,19 @@ Heartbeat синхронизирует состав SIM: известный но
 
 #### 6.5.2 ER-диаграмма
 
-Диаграмма отражает таблицы приложения, их первичные (PK), внешние (FK) и уникальные (UK) ключи, а также все 28 связей по внешним ключам. Остальные атрибуты приведены в описании таблиц выше. Кратности показывают допустимое число связанных записей: `||` — ровно одна, `o|` — ноль или одна, `o{` — ноль или много. Сплошная линия означает, что внешний ключ входит в первичный ключ дочерней таблицы, пунктирная — что не входит. Подписи различают несколько ссылок между одними и теми же таблицами.
+Общая ER-диаграмма показывает все 19 таблиц, их первичные (PK), внешние (FK) и уникальные (UK) ключи и все 28 связей по внешним ключам. Подписи связей указывают поля внешних ключей. Линии состоят из прямых отрезков с изломами, как на диаграмме логических групп ниже.
 
-```mermaid
-erDiagram
-    users {
-        uuid id PK
-        varchar(255) email UK
-    }
+![Общая ER-диаграмма с ключами](explanatory-note-assets/diagrams/er-diagram-keys-page-4.svg)
 
-    otp_sessions {
-        uuid id PK
-        uuid user_id FK
-    }
+Рисунок 6.7, а — Общая схема базы данных
 
-    sessions {
-        uuid id PK
-        uuid user_id FK
-        varchar(64) token_hash UK
-    }
+Для подробного рассмотрения таблицы разделены на пять логических групп: авторизация и настройки аккаунта, устройства и SIM, балансировка, SMS и вебхуки. В них показаны только первичные (PK), внешние (FK) и уникальные (UK) ключи и все 28 связей по внешним ключам. Повторные ссылки на общие таблицы обозначены символом ↗; это те же таблицы, а не отдельные сущности. Подписи связей указывают поля внешних ключей. Сплошная линия означает, что внешний ключ входит в первичный ключ дочерней таблицы, пунктирная — что не входит. Кружок обозначает необязательную связь, черта — одну запись, «воронья лапка» — много записей.
 
-    device_binding_sessions {
-        uuid id PK
-        uuid user_id FK
-        uuid bound_device_id FK
-    }
+![Логические группы таблиц — ключи и связи](explanatory-note-assets/diagrams/er-diagram-keys-page-1.svg)
 
-    devices {
-        uuid id PK
-        uuid user_id FK
-        varchar(8) short_id UK
-    }
+Рисунок 6.7, б — Ключи и связи в логических группах таблиц
 
-    device_sessions {
-        uuid id PK
-        uuid device_id FK
-        uuid user_id FK
-        varchar(64) token_hash UK
-    }
-
-    device_settings {
-        uuid device_id PK, FK
-        uuid user_id PK, FK
-        uuid default_sim_id FK
-    }
-
-    user_device_defaults {
-        uuid user_id PK, FK
-    }
-
-    sims {
-        uuid id PK
-        uuid device_id FK
-    }
-
-    sms {
-        uuid id PK
-        uuid user_id FK
-        uuid requested_device_id FK
-        uuid device_took_id FK
-        varchar(50) status FK
-        uuid requested_sim_id FK
-        uuid sim_took_id FK
-        uuid assigned_device_id FK
-    }
-
-    sms_statuses {
-        varchar(50) name PK
-    }
-
-    api_keys {
-        uuid id PK
-        uuid user_id FK
-        varchar(64) key_hash UK
-    }
-
-    webhooks {
-        uuid id PK
-        uuid user_id FK
-    }
-
-    webhook_deliveries {
-        uuid id PK
-        uuid webhook_id FK
-    }
-
-    dispatch_tasks {
-        uuid id PK
-        uuid user_id FK
-    }
-
-    balancer_round_robin {
-        uuid user_id PK, FK
-        uuid last_device_id FK
-    }
-
-    balancer_native_weight {
-        uuid user_id PK, FK
-        uuid last_device_id FK
-    }
-
-    balancer_smooth_weight {
-        uuid device_id PK, FK
-    }
-
-    instances {
-        text id PK
-    }
-
-    users ||..o{ api_keys : "user_id"
-    devices o|..o{ balancer_native_weight : "last_device_id"
-    users ||--o| balancer_native_weight : "user_id"
-    devices o|..o{ balancer_round_robin : "last_device_id"
-    users ||--o| balancer_round_robin : "user_id"
-    devices ||--o| balancer_smooth_weight : "device_id"
-    devices o|..o{ device_binding_sessions : "bound_device_id"
-    users ||..o{ device_binding_sessions : "user_id"
-    devices ||..o{ device_sessions : "device_id"
-    users ||..o{ device_sessions : "user_id"
-    sims o|..o{ device_settings : "default_sim_id"
-    devices ||--o{ device_settings : "device_id"
-    users ||--o{ device_settings : "user_id"
-    users o|..o{ devices : "user_id"
-    users ||..o{ dispatch_tasks : "user_id"
-    users ||..o{ otp_sessions : "user_id"
-    users ||..o{ sessions : "user_id"
-    devices o|..o{ sims : "device_id"
-    devices o|..o{ sms : "assigned_device_id"
-    devices o|..o{ sms : "device_took_id"
-    devices o|..o{ sms : "requested_device_id"
-    sims o|..o{ sms : "requested_sim_id"
-    sims o|..o{ sms : "sim_took_id"
-    sms_statuses ||..o{ sms : "status"
-    users ||..o{ sms : "user_id"
-    users ||--o| user_device_defaults : "user_id"
-    webhooks ||..o{ webhook_deliveries : "webhook_id"
-    users ||..o{ webhooks : "user_id"
-```
-
-Рисунок 6.7 — ER-диаграмма базы данных
+[Основной файл draw.io — все четыре страницы](explanatory-note-assets/diagrams/er-diagram-keys.drawio)
 
 Таблица `instances` не имеет внешних ключей и показана отдельно. Поле `devices.online_instance_id` связывает устройство с экземпляром логически. Поле `webhook_deliveries.entity_id` также не является внешним ключом: событие удаления должно сохраняться после удаления исходной сущности.
 

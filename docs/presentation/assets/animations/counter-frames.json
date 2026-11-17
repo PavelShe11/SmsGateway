@@ -1,0 +1,1321 @@
+{
+  "fontFamily": "Inter",
+  "fontStyle": "Bold",
+  "fontWeight": 700,
+  "fontSource": "Inter variable, wght=700; opsz32 main counters, opsz14 lower counters; ink bounds aligned to current Figma screenshot",
+  "fps": 40,
+  "riseDurationMs": 1500,
+  "finalHoldMs": 1000,
+  "loop": false,
+  "zeroCounters": "remain original native text; no animation asset",
+  "fields": {
+    "sms-created": {
+      "name": "sms-created",
+      "finalText": "25 433",
+      "target": 25433,
+      "suffix": "",
+      "decimals": 0,
+      "x": 125,
+      "y": 385,
+      "w": 513,
+      "h": 110,
+      "fontSize": 84,
+      "color": "#FF6400",
+      "inkX": 130,
+      "inkY": 405,
+      "opticalSize": 32,
+      "pixelWidth": 1026,
+      "pixelHeight": 220,
+      "fontFileSha256": "615a2b8448918c77667685413ab111c6d15b592ca38c7d569d94088cff459c12",
+      "gif": "docs/presentation/assets/animations/sms-created-once.gif",
+      "frames": [
+        {
+          "timeMs": 0,
+          "value": 0,
+          "text": "0"
+        },
+        {
+          "timeMs": 25,
+          "value": 1251,
+          "text": "1 251"
+        },
+        {
+          "timeMs": 50,
+          "value": 2459,
+          "text": "2 459"
+        },
+        {
+          "timeMs": 75,
+          "value": 3627,
+          "text": "3 627"
+        },
+        {
+          "timeMs": 100,
+          "value": 4755,
+          "text": "4 755"
+        },
+        {
+          "timeMs": 125,
+          "value": 5843,
+          "text": "5 843"
+        },
+        {
+          "timeMs": 150,
+          "value": 6892,
+          "text": "6 892"
+        },
+        {
+          "timeMs": 175,
+          "value": 7903,
+          "text": "7 903"
+        },
+        {
+          "timeMs": 200,
+          "value": 8877,
+          "text": "8 877"
+        },
+        {
+          "timeMs": 225,
+          "value": 9814,
+          "text": "9 814"
+        },
+        {
+          "timeMs": 250,
+          "value": 10715,
+          "text": "10 715"
+        },
+        {
+          "timeMs": 275,
+          "value": 11580,
+          "text": "11 580"
+        },
+        {
+          "timeMs": 300,
+          "value": 12411,
+          "text": "12 411"
+        },
+        {
+          "timeMs": 325,
+          "value": 13208,
+          "text": "13 208"
+        },
+        {
+          "timeMs": 350,
+          "value": 13972,
+          "text": "13 972"
+        },
+        {
+          "timeMs": 375,
+          "value": 14703,
+          "text": "14 703"
+        },
+        {
+          "timeMs": 400,
+          "value": 15403,
+          "text": "15 403"
+        },
+        {
+          "timeMs": 425,
+          "value": 16071,
+          "text": "16 071"
+        },
+        {
+          "timeMs": 450,
+          "value": 16709,
+          "text": "16 709"
+        },
+        {
+          "timeMs": 475,
+          "value": 17318,
+          "text": "17 318"
+        },
+        {
+          "timeMs": 500,
+          "value": 17897,
+          "text": "17 897"
+        },
+        {
+          "timeMs": 525,
+          "value": 18448,
+          "text": "18 448"
+        },
+        {
+          "timeMs": 550,
+          "value": 18972,
+          "text": "18 972"
+        },
+        {
+          "timeMs": 575,
+          "value": 19469,
+          "text": "19 469"
+        },
+        {
+          "timeMs": 600,
+          "value": 19939,
+          "text": "19 939"
+        },
+        {
+          "timeMs": 625,
+          "value": 20385,
+          "text": "20 385"
+        },
+        {
+          "timeMs": 650,
+          "value": 20805,
+          "text": "20 805"
+        },
+        {
+          "timeMs": 675,
+          "value": 21202,
+          "text": "21 202"
+        },
+        {
+          "timeMs": 700,
+          "value": 21575,
+          "text": "21 575"
+        },
+        {
+          "timeMs": 725,
+          "value": 21925,
+          "text": "21 925"
+        },
+        {
+          "timeMs": 750,
+          "value": 22254,
+          "text": "22 254"
+        },
+        {
+          "timeMs": 775,
+          "value": 22561,
+          "text": "22 561"
+        },
+        {
+          "timeMs": 800,
+          "value": 22848,
+          "text": "22 848"
+        },
+        {
+          "timeMs": 825,
+          "value": 23115,
+          "text": "23 115"
+        },
+        {
+          "timeMs": 850,
+          "value": 23364,
+          "text": "23 364"
+        },
+        {
+          "timeMs": 875,
+          "value": 23593,
+          "text": "23 593"
+        },
+        {
+          "timeMs": 900,
+          "value": 23805,
+          "text": "23 805"
+        },
+        {
+          "timeMs": 925,
+          "value": 24000,
+          "text": "24 000"
+        },
+        {
+          "timeMs": 950,
+          "value": 24179,
+          "text": "24 179"
+        },
+        {
+          "timeMs": 975,
+          "value": 24343,
+          "text": "24 343"
+        },
+        {
+          "timeMs": 1000,
+          "value": 24491,
+          "text": "24 491"
+        },
+        {
+          "timeMs": 1025,
+          "value": 24625,
+          "text": "24 625"
+        },
+        {
+          "timeMs": 1050,
+          "value": 24746,
+          "text": "24 746"
+        },
+        {
+          "timeMs": 1075,
+          "value": 24855,
+          "text": "24 855"
+        },
+        {
+          "timeMs": 1100,
+          "value": 24951,
+          "text": "24 951"
+        },
+        {
+          "timeMs": 1125,
+          "value": 25036,
+          "text": "25 036"
+        },
+        {
+          "timeMs": 1150,
+          "value": 25110,
+          "text": "25 110"
+        },
+        {
+          "timeMs": 1175,
+          "value": 25174,
+          "text": "25 174"
+        },
+        {
+          "timeMs": 1200,
+          "value": 25230,
+          "text": "25 230"
+        },
+        {
+          "timeMs": 1225,
+          "value": 25276,
+          "text": "25 276"
+        },
+        {
+          "timeMs": 1250,
+          "value": 25315,
+          "text": "25 315"
+        },
+        {
+          "timeMs": 1275,
+          "value": 25347,
+          "text": "25 347"
+        },
+        {
+          "timeMs": 1300,
+          "value": 25373,
+          "text": "25 373"
+        },
+        {
+          "timeMs": 1325,
+          "value": 25393,
+          "text": "25 393"
+        },
+        {
+          "timeMs": 1350,
+          "value": 25408,
+          "text": "25 408"
+        },
+        {
+          "timeMs": 1375,
+          "value": 25418,
+          "text": "25 418"
+        },
+        {
+          "timeMs": 1400,
+          "value": 25425,
+          "text": "25 425"
+        },
+        {
+          "timeMs": 1425,
+          "value": 25430,
+          "text": "25 430"
+        },
+        {
+          "timeMs": 1450,
+          "value": 25432,
+          "text": "25 432"
+        },
+        {
+          "timeMs": 1475,
+          "value": 25433,
+          "text": "25 433"
+        },
+        {
+          "timeMs": 1500,
+          "value": 25433,
+          "text": "25 433"
+        }
+      ]
+    },
+    "reconnect-p95": {
+      "name": "reconnect-p95",
+      "finalText": "898 мс",
+      "target": 898,
+      "suffix": " мс",
+      "decimals": 0,
+      "x": 1279,
+      "y": 385,
+      "w": 513,
+      "h": 110,
+      "fontSize": 84,
+      "color": "#FF6400",
+      "inkX": 1283,
+      "inkY": 405,
+      "opticalSize": 32,
+      "pixelWidth": 1026,
+      "pixelHeight": 220,
+      "fontFileSha256": "615a2b8448918c77667685413ab111c6d15b592ca38c7d569d94088cff459c12",
+      "gif": "docs/presentation/assets/animations/reconnect-p95-once.gif",
+      "frames": [
+        {
+          "timeMs": 0,
+          "value": 0,
+          "text": "0 мс"
+        },
+        {
+          "timeMs": 25,
+          "value": 44,
+          "text": "44 мс"
+        },
+        {
+          "timeMs": 50,
+          "value": 87,
+          "text": "87 мс"
+        },
+        {
+          "timeMs": 75,
+          "value": 128,
+          "text": "128 мс"
+        },
+        {
+          "timeMs": 100,
+          "value": 168,
+          "text": "168 мс"
+        },
+        {
+          "timeMs": 125,
+          "value": 206,
+          "text": "206 мс"
+        },
+        {
+          "timeMs": 150,
+          "value": 243,
+          "text": "243 мс"
+        },
+        {
+          "timeMs": 175,
+          "value": 279,
+          "text": "279 мс"
+        },
+        {
+          "timeMs": 200,
+          "value": 313,
+          "text": "313 мс"
+        },
+        {
+          "timeMs": 225,
+          "value": 347,
+          "text": "347 мс"
+        },
+        {
+          "timeMs": 250,
+          "value": 378,
+          "text": "378 мс"
+        },
+        {
+          "timeMs": 275,
+          "value": 409,
+          "text": "409 мс"
+        },
+        {
+          "timeMs": 300,
+          "value": 438,
+          "text": "438 мс"
+        },
+        {
+          "timeMs": 325,
+          "value": 466,
+          "text": "466 мс"
+        },
+        {
+          "timeMs": 350,
+          "value": 493,
+          "text": "493 мс"
+        },
+        {
+          "timeMs": 375,
+          "value": 519,
+          "text": "519 мс"
+        },
+        {
+          "timeMs": 400,
+          "value": 544,
+          "text": "544 мс"
+        },
+        {
+          "timeMs": 425,
+          "value": 567,
+          "text": "567 мс"
+        },
+        {
+          "timeMs": 450,
+          "value": 590,
+          "text": "590 мс"
+        },
+        {
+          "timeMs": 475,
+          "value": 611,
+          "text": "611 мс"
+        },
+        {
+          "timeMs": 500,
+          "value": 632,
+          "text": "632 мс"
+        },
+        {
+          "timeMs": 525,
+          "value": 651,
+          "text": "651 мс"
+        },
+        {
+          "timeMs": 550,
+          "value": 670,
+          "text": "670 мс"
+        },
+        {
+          "timeMs": 575,
+          "value": 687,
+          "text": "687 мс"
+        },
+        {
+          "timeMs": 600,
+          "value": 704,
+          "text": "704 мс"
+        },
+        {
+          "timeMs": 625,
+          "value": 720,
+          "text": "720 мс"
+        },
+        {
+          "timeMs": 650,
+          "value": 735,
+          "text": "735 мс"
+        },
+        {
+          "timeMs": 675,
+          "value": 749,
+          "text": "749 мс"
+        },
+        {
+          "timeMs": 700,
+          "value": 762,
+          "text": "762 мс"
+        },
+        {
+          "timeMs": 725,
+          "value": 774,
+          "text": "774 мс"
+        },
+        {
+          "timeMs": 750,
+          "value": 786,
+          "text": "786 мс"
+        },
+        {
+          "timeMs": 775,
+          "value": 797,
+          "text": "797 мс"
+        },
+        {
+          "timeMs": 800,
+          "value": 807,
+          "text": "807 мс"
+        },
+        {
+          "timeMs": 825,
+          "value": 816,
+          "text": "816 мс"
+        },
+        {
+          "timeMs": 850,
+          "value": 825,
+          "text": "825 мс"
+        },
+        {
+          "timeMs": 875,
+          "value": 833,
+          "text": "833 мс"
+        },
+        {
+          "timeMs": 900,
+          "value": 841,
+          "text": "841 мс"
+        },
+        {
+          "timeMs": 925,
+          "value": 847,
+          "text": "847 мс"
+        },
+        {
+          "timeMs": 950,
+          "value": 854,
+          "text": "854 мс"
+        },
+        {
+          "timeMs": 975,
+          "value": 859,
+          "text": "859 мс"
+        },
+        {
+          "timeMs": 1000,
+          "value": 865,
+          "text": "865 мс"
+        },
+        {
+          "timeMs": 1025,
+          "value": 869,
+          "text": "869 мс"
+        },
+        {
+          "timeMs": 1050,
+          "value": 874,
+          "text": "874 мс"
+        },
+        {
+          "timeMs": 1075,
+          "value": 878,
+          "text": "878 мс"
+        },
+        {
+          "timeMs": 1100,
+          "value": 881,
+          "text": "881 мс"
+        },
+        {
+          "timeMs": 1125,
+          "value": 884,
+          "text": "884 мс"
+        },
+        {
+          "timeMs": 1150,
+          "value": 887,
+          "text": "887 мс"
+        },
+        {
+          "timeMs": 1175,
+          "value": 889,
+          "text": "889 мс"
+        },
+        {
+          "timeMs": 1200,
+          "value": 891,
+          "text": "891 мс"
+        },
+        {
+          "timeMs": 1225,
+          "value": 892,
+          "text": "892 мс"
+        },
+        {
+          "timeMs": 1250,
+          "value": 894,
+          "text": "894 мс"
+        },
+        {
+          "timeMs": 1275,
+          "value": 895,
+          "text": "895 мс"
+        },
+        {
+          "timeMs": 1300,
+          "value": 896,
+          "text": "896 мс"
+        },
+        {
+          "timeMs": 1325,
+          "value": 897,
+          "text": "897 мс"
+        },
+        {
+          "timeMs": 1350,
+          "value": 897,
+          "text": "897 мс"
+        },
+        {
+          "timeMs": 1375,
+          "value": 897,
+          "text": "897 мс"
+        },
+        {
+          "timeMs": 1400,
+          "value": 898,
+          "text": "898 мс"
+        },
+        {
+          "timeMs": 1425,
+          "value": 898,
+          "text": "898 мс"
+        },
+        {
+          "timeMs": 1450,
+          "value": 898,
+          "text": "898 мс"
+        },
+        {
+          "timeMs": 1475,
+          "value": 898,
+          "text": "898 мс"
+        },
+        {
+          "timeMs": 1500,
+          "value": 898,
+          "text": "898 мс"
+        }
+      ]
+    },
+    "plateau-p95": {
+      "name": "plateau-p95",
+      "finalText": "11 мс",
+      "target": 11,
+      "suffix": " мс",
+      "decimals": 0,
+      "x": 128,
+      "y": 805,
+      "w": 600,
+      "h": 100,
+      "fontSize": 60,
+      "color": "#3ECF6A",
+      "inkX": 131,
+      "inkY": 840,
+      "opticalSize": 14,
+      "pixelWidth": 1200,
+      "pixelHeight": 200,
+      "fontFileSha256": "baa68792cc929a07531274a5c2d1ad26f04046f608f4ba7100d106a1ad99dc2c",
+      "gif": "docs/presentation/assets/animations/plateau-p95-once.gif",
+      "frames": [
+        {
+          "timeMs": 0,
+          "value": 0,
+          "text": "0 мс"
+        },
+        {
+          "timeMs": 25,
+          "value": 1,
+          "text": "1 мс"
+        },
+        {
+          "timeMs": 50,
+          "value": 1,
+          "text": "1 мс"
+        },
+        {
+          "timeMs": 75,
+          "value": 2,
+          "text": "2 мс"
+        },
+        {
+          "timeMs": 100,
+          "value": 2,
+          "text": "2 мс"
+        },
+        {
+          "timeMs": 125,
+          "value": 3,
+          "text": "3 мс"
+        },
+        {
+          "timeMs": 150,
+          "value": 3,
+          "text": "3 мс"
+        },
+        {
+          "timeMs": 175,
+          "value": 3,
+          "text": "3 мс"
+        },
+        {
+          "timeMs": 200,
+          "value": 4,
+          "text": "4 мс"
+        },
+        {
+          "timeMs": 225,
+          "value": 4,
+          "text": "4 мс"
+        },
+        {
+          "timeMs": 250,
+          "value": 5,
+          "text": "5 мс"
+        },
+        {
+          "timeMs": 275,
+          "value": 5,
+          "text": "5 мс"
+        },
+        {
+          "timeMs": 300,
+          "value": 5,
+          "text": "5 мс"
+        },
+        {
+          "timeMs": 325,
+          "value": 6,
+          "text": "6 мс"
+        },
+        {
+          "timeMs": 350,
+          "value": 6,
+          "text": "6 мс"
+        },
+        {
+          "timeMs": 375,
+          "value": 6,
+          "text": "6 мс"
+        },
+        {
+          "timeMs": 400,
+          "value": 7,
+          "text": "7 мс"
+        },
+        {
+          "timeMs": 425,
+          "value": 7,
+          "text": "7 мс"
+        },
+        {
+          "timeMs": 450,
+          "value": 7,
+          "text": "7 мс"
+        },
+        {
+          "timeMs": 475,
+          "value": 7,
+          "text": "7 мс"
+        },
+        {
+          "timeMs": 500,
+          "value": 8,
+          "text": "8 мс"
+        },
+        {
+          "timeMs": 525,
+          "value": 8,
+          "text": "8 мс"
+        },
+        {
+          "timeMs": 550,
+          "value": 8,
+          "text": "8 мс"
+        },
+        {
+          "timeMs": 575,
+          "value": 8,
+          "text": "8 мс"
+        },
+        {
+          "timeMs": 600,
+          "value": 9,
+          "text": "9 мс"
+        },
+        {
+          "timeMs": 625,
+          "value": 9,
+          "text": "9 мс"
+        },
+        {
+          "timeMs": 650,
+          "value": 9,
+          "text": "9 мс"
+        },
+        {
+          "timeMs": 675,
+          "value": 9,
+          "text": "9 мс"
+        },
+        {
+          "timeMs": 700,
+          "value": 9,
+          "text": "9 мс"
+        },
+        {
+          "timeMs": 725,
+          "value": 9,
+          "text": "9 мс"
+        },
+        {
+          "timeMs": 750,
+          "value": 10,
+          "text": "10 мс"
+        },
+        {
+          "timeMs": 775,
+          "value": 10,
+          "text": "10 мс"
+        },
+        {
+          "timeMs": 800,
+          "value": 10,
+          "text": "10 мс"
+        },
+        {
+          "timeMs": 825,
+          "value": 10,
+          "text": "10 мс"
+        },
+        {
+          "timeMs": 850,
+          "value": 10,
+          "text": "10 мс"
+        },
+        {
+          "timeMs": 875,
+          "value": 10,
+          "text": "10 мс"
+        },
+        {
+          "timeMs": 900,
+          "value": 10,
+          "text": "10 мс"
+        },
+        {
+          "timeMs": 925,
+          "value": 10,
+          "text": "10 мс"
+        },
+        {
+          "timeMs": 950,
+          "value": 10,
+          "text": "10 мс"
+        },
+        {
+          "timeMs": 975,
+          "value": 11,
+          "text": "11 мс"
+        },
+        {
+          "timeMs": 1000,
+          "value": 11,
+          "text": "11 мс"
+        },
+        {
+          "timeMs": 1025,
+          "value": 11,
+          "text": "11 мс"
+        },
+        {
+          "timeMs": 1050,
+          "value": 11,
+          "text": "11 мс"
+        },
+        {
+          "timeMs": 1075,
+          "value": 11,
+          "text": "11 мс"
+        },
+        {
+          "timeMs": 1100,
+          "value": 11,
+          "text": "11 мс"
+        },
+        {
+          "timeMs": 1125,
+          "value": 11,
+          "text": "11 мс"
+        },
+        {
+          "timeMs": 1150,
+          "value": 11,
+          "text": "11 мс"
+        },
+        {
+          "timeMs": 1175,
+          "value": 11,
+          "text": "11 мс"
+        },
+        {
+          "timeMs": 1200,
+          "value": 11,
+          "text": "11 мс"
+        },
+        {
+          "timeMs": 1225,
+          "value": 11,
+          "text": "11 мс"
+        },
+        {
+          "timeMs": 1250,
+          "value": 11,
+          "text": "11 мс"
+        },
+        {
+          "timeMs": 1275,
+          "value": 11,
+          "text": "11 мс"
+        },
+        {
+          "timeMs": 1300,
+          "value": 11,
+          "text": "11 мс"
+        },
+        {
+          "timeMs": 1325,
+          "value": 11,
+          "text": "11 мс"
+        },
+        {
+          "timeMs": 1350,
+          "value": 11,
+          "text": "11 мс"
+        },
+        {
+          "timeMs": 1375,
+          "value": 11,
+          "text": "11 мс"
+        },
+        {
+          "timeMs": 1400,
+          "value": 11,
+          "text": "11 мс"
+        },
+        {
+          "timeMs": 1425,
+          "value": 11,
+          "text": "11 мс"
+        },
+        {
+          "timeMs": 1450,
+          "value": 11,
+          "text": "11 мс"
+        },
+        {
+          "timeMs": 1475,
+          "value": 11,
+          "text": "11 мс"
+        },
+        {
+          "timeMs": 1500,
+          "value": 11,
+          "text": "11 мс"
+        }
+      ]
+    },
+    "global-p95": {
+      "name": "global-p95",
+      "finalText": "23,35 с",
+      "target": 23.35,
+      "suffix": " с",
+      "decimals": 2,
+      "x": 1000,
+      "y": 805,
+      "w": 790,
+      "h": 100,
+      "fontSize": 60,
+      "color": "#E6E7EB",
+      "inkX": 1004,
+      "inkY": 839,
+      "opticalSize": 14,
+      "pixelWidth": 1580,
+      "pixelHeight": 200,
+      "fontFileSha256": "baa68792cc929a07531274a5c2d1ad26f04046f608f4ba7100d106a1ad99dc2c",
+      "gif": "docs/presentation/assets/animations/global-p95-once.gif",
+      "frames": [
+        {
+          "timeMs": 0,
+          "value": 0.0,
+          "text": "0,00 с"
+        },
+        {
+          "timeMs": 25,
+          "value": 1.15,
+          "text": "1,15 с"
+        },
+        {
+          "timeMs": 50,
+          "value": 2.26,
+          "text": "2,26 с"
+        },
+        {
+          "timeMs": 75,
+          "value": 3.33,
+          "text": "3,33 с"
+        },
+        {
+          "timeMs": 100,
+          "value": 4.37,
+          "text": "4,37 с"
+        },
+        {
+          "timeMs": 125,
+          "value": 5.36,
+          "text": "5,36 с"
+        },
+        {
+          "timeMs": 150,
+          "value": 6.33,
+          "text": "6,33 с"
+        },
+        {
+          "timeMs": 175,
+          "value": 7.26,
+          "text": "7,26 с"
+        },
+        {
+          "timeMs": 200,
+          "value": 8.15,
+          "text": "8,15 с"
+        },
+        {
+          "timeMs": 225,
+          "value": 9.01,
+          "text": "9,01 с"
+        },
+        {
+          "timeMs": 250,
+          "value": 9.84,
+          "text": "9,84 с"
+        },
+        {
+          "timeMs": 275,
+          "value": 10.63,
+          "text": "10,63 с"
+        },
+        {
+          "timeMs": 300,
+          "value": 11.39,
+          "text": "11,39 с"
+        },
+        {
+          "timeMs": 325,
+          "value": 12.13,
+          "text": "12,13 с"
+        },
+        {
+          "timeMs": 350,
+          "value": 12.83,
+          "text": "12,83 с"
+        },
+        {
+          "timeMs": 375,
+          "value": 13.5,
+          "text": "13,50 с"
+        },
+        {
+          "timeMs": 400,
+          "value": 14.14,
+          "text": "14,14 с"
+        },
+        {
+          "timeMs": 425,
+          "value": 14.76,
+          "text": "14,76 с"
+        },
+        {
+          "timeMs": 450,
+          "value": 15.34,
+          "text": "15,34 с"
+        },
+        {
+          "timeMs": 475,
+          "value": 15.9,
+          "text": "15,90 с"
+        },
+        {
+          "timeMs": 500,
+          "value": 16.43,
+          "text": "16,43 с"
+        },
+        {
+          "timeMs": 525,
+          "value": 16.94,
+          "text": "16,94 с"
+        },
+        {
+          "timeMs": 550,
+          "value": 17.42,
+          "text": "17,42 с"
+        },
+        {
+          "timeMs": 575,
+          "value": 17.87,
+          "text": "17,87 с"
+        },
+        {
+          "timeMs": 600,
+          "value": 18.31,
+          "text": "18,31 с"
+        },
+        {
+          "timeMs": 625,
+          "value": 18.72,
+          "text": "18,72 с"
+        },
+        {
+          "timeMs": 650,
+          "value": 19.1,
+          "text": "19,10 с"
+        },
+        {
+          "timeMs": 675,
+          "value": 19.47,
+          "text": "19,47 с"
+        },
+        {
+          "timeMs": 700,
+          "value": 19.81,
+          "text": "19,81 с"
+        },
+        {
+          "timeMs": 725,
+          "value": 20.13,
+          "text": "20,13 с"
+        },
+        {
+          "timeMs": 750,
+          "value": 20.43,
+          "text": "20,43 с"
+        },
+        {
+          "timeMs": 775,
+          "value": 20.71,
+          "text": "20,71 с"
+        },
+        {
+          "timeMs": 800,
+          "value": 20.98,
+          "text": "20,98 с"
+        },
+        {
+          "timeMs": 825,
+          "value": 21.22,
+          "text": "21,22 с"
+        },
+        {
+          "timeMs": 850,
+          "value": 21.45,
+          "text": "21,45 с"
+        },
+        {
+          "timeMs": 875,
+          "value": 21.66,
+          "text": "21,66 с"
+        },
+        {
+          "timeMs": 900,
+          "value": 21.86,
+          "text": "21,86 с"
+        },
+        {
+          "timeMs": 925,
+          "value": 22.03,
+          "text": "22,03 с"
+        },
+        {
+          "timeMs": 950,
+          "value": 22.2,
+          "text": "22,20 с"
+        },
+        {
+          "timeMs": 975,
+          "value": 22.35,
+          "text": "22,35 с"
+        },
+        {
+          "timeMs": 1000,
+          "value": 22.49,
+          "text": "22,49 с"
+        },
+        {
+          "timeMs": 1025,
+          "value": 22.61,
+          "text": "22,61 с"
+        },
+        {
+          "timeMs": 1050,
+          "value": 22.72,
+          "text": "22,72 с"
+        },
+        {
+          "timeMs": 1075,
+          "value": 22.82,
+          "text": "22,82 с"
+        },
+        {
+          "timeMs": 1100,
+          "value": 22.91,
+          "text": "22,91 с"
+        },
+        {
+          "timeMs": 1125,
+          "value": 22.99,
+          "text": "22,99 с"
+        },
+        {
+          "timeMs": 1150,
+          "value": 23.05,
+          "text": "23,05 с"
+        },
+        {
+          "timeMs": 1175,
+          "value": 23.11,
+          "text": "23,11 с"
+        },
+        {
+          "timeMs": 1200,
+          "value": 23.16,
+          "text": "23,16 с"
+        },
+        {
+          "timeMs": 1225,
+          "value": 23.21,
+          "text": "23,21 с"
+        },
+        {
+          "timeMs": 1250,
+          "value": 23.24,
+          "text": "23,24 с"
+        },
+        {
+          "timeMs": 1275,
+          "value": 23.27,
+          "text": "23,27 с"
+        },
+        {
+          "timeMs": 1300,
+          "value": 23.29,
+          "text": "23,29 с"
+        },
+        {
+          "timeMs": 1325,
+          "value": 23.31,
+          "text": "23,31 с"
+        },
+        {
+          "timeMs": 1350,
+          "value": 23.33,
+          "text": "23,33 с"
+        },
+        {
+          "timeMs": 1375,
+          "value": 23.34,
+          "text": "23,34 с"
+        },
+        {
+          "timeMs": 1400,
+          "value": 23.34,
+          "text": "23,34 с"
+        },
+        {
+          "timeMs": 1425,
+          "value": 23.35,
+          "text": "23,35 с"
+        },
+        {
+          "timeMs": 1450,
+          "value": 23.35,
+          "text": "23,35 с"
+        },
+        {
+          "timeMs": 1475,
+          "value": 23.35,
+          "text": "23,35 с"
+        },
+        {
+          "timeMs": 1500,
+          "value": 23.35,
+          "text": "23,35 с"
+        }
+      ]
+    }
+  }
+}

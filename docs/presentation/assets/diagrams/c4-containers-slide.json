@@ -1,0 +1,913 @@
+{
+  "version": 1,
+  "source": "docs/practice-report/explanatory-note-assets/diagrams/c4-containers.drawio",
+  "title": "Архитектура: контейнеры и связи",
+  "subtitle": "C4 · Уровень 2 — приложения и хранилище данных",
+  "palette": {
+    "background": "000000",
+    "surface": "181B1F",
+    "external": "101215",
+    "border": "3D424A",
+    "text": "E6E7EB",
+    "muted": "A8ADB8",
+    "accent": "FF6400"
+  },
+  "boundary": {
+    "x": 430,
+    "y": 240,
+    "w": 1090,
+    "h": 730
+  },
+  "nodes": [
+    {
+      "id": "user",
+      "x": 96,
+      "y": 300,
+      "w": 270,
+      "h": 135,
+      "title": "Пользователь",
+      "kind": "Person · Человек",
+      "description": "",
+      "external": true,
+      "notation": "C4 Person",
+      "head": {
+        "x": 206,
+        "y": 255,
+        "w": 50,
+        "h": 50
+      },
+      "body": {
+        "x": 96,
+        "y": 321,
+        "w": 270,
+        "h": 114
+      }
+    },
+    {
+      "id": "panel",
+      "x": 480,
+      "y": 275,
+      "w": 350,
+      "h": 190,
+      "title": "Веб-панель",
+      "kind": "Контейнер · Vue 3",
+      "description": "Управление SMS\nи устройствами",
+      "external": false
+    },
+    {
+      "id": "integration",
+      "x": 96,
+      "y": 525,
+      "w": 270,
+      "h": 160,
+      "title": "Внешнее\nприложение",
+      "kind": "Внешняя система",
+      "description": "",
+      "external": true
+    },
+    {
+      "id": "backend",
+      "x": 1090,
+      "y": 500,
+      "w": 370,
+      "h": 210,
+      "title": "Сервис",
+      "kind": "Контейнер · Go, Gin",
+      "description": "API, диспетчеризация,\nвебхуки и фоновые задачи",
+      "external": false
+    },
+    {
+      "id": "database",
+      "x": 1090,
+      "y": 260,
+      "w": 370,
+      "h": 180,
+      "title": "База данных",
+      "kind": "Контейнер · PostgreSQL",
+      "description": "Данные, очереди,\nкоординация",
+      "external": false
+    },
+    {
+      "id": "agent",
+      "x": 480,
+      "y": 755,
+      "w": 350,
+      "h": 190,
+      "title": "Android-агент",
+      "kind": "Контейнер · Kotlin, Compose",
+      "description": "SMS-операции\nи локальные очереди",
+      "external": false
+    },
+    {
+      "id": "mail",
+      "x": 1575,
+      "y": 525,
+      "w": 270,
+      "h": 150,
+      "title": "Почтовая\nсистема",
+      "kind": "Внешняя система",
+      "description": "",
+      "external": true
+    },
+    {
+      "id": "operator",
+      "x": 96,
+      "y": 770,
+      "w": 270,
+      "h": 160,
+      "title": "Сеть\nоператора",
+      "kind": "Внешняя система",
+      "description": "",
+      "external": true
+    }
+  ],
+  "edges": [
+    {
+      "id": "user-panel",
+      "source": "user",
+      "target": "panel",
+      "points": [
+        [
+          366,
+          360
+        ],
+        [
+          480,
+          360
+        ]
+      ],
+      "label": "Браузер",
+      "labelBox": [
+        374,
+        325,
+        102,
+        30
+      ],
+      "fontSize": 20
+    },
+    {
+      "id": "panel-rest",
+      "source": "panel",
+      "target": "backend",
+      "points": [
+        [
+          830,
+          330
+        ],
+        [
+          1000,
+          330
+        ],
+        [
+          1000,
+          520
+        ],
+        [
+          1090,
+          520
+        ]
+      ],
+      "label": "Команды и данные\nHTTPS · REST API",
+      "labelBox": [
+        845,
+        266,
+        245,
+        56
+      ],
+      "fontSize": 23
+    },
+    {
+      "id": "panel-sse",
+      "source": "backend",
+      "target": "panel",
+      "points": [
+        [
+          1090,
+          560
+        ],
+        [
+          900,
+          560
+        ],
+        [
+          900,
+          410
+        ],
+        [
+          830,
+          410
+        ]
+      ],
+      "label": "События\nHTTPS · SSE",
+      "labelBox": [
+        845,
+        347,
+        150,
+        56
+      ],
+      "fontSize": 23
+    },
+    {
+      "id": "integration-rest",
+      "source": "integration",
+      "target": "backend",
+      "points": [
+        [
+          366,
+          600
+        ],
+        [
+          1090,
+          600
+        ]
+      ],
+      "label": "Команды и данные\nHTTPS · REST API",
+      "labelBox": [
+        500,
+        538,
+        330,
+        56
+      ],
+      "fontSize": 23
+    },
+    {
+      "id": "integration-webhooks",
+      "source": "backend",
+      "target": "integration",
+      "points": [
+        [
+          1090,
+          655
+        ],
+        [
+          366,
+          655
+        ]
+      ],
+      "label": "События обработки\nHTTPS · Вебхуки",
+      "labelBox": [
+        500,
+        667,
+        330,
+        56
+      ],
+      "fontSize": 23
+    },
+    {
+      "id": "agent-reports",
+      "source": "agent",
+      "target": "backend",
+      "points": [
+        [
+          830,
+          790
+        ],
+        [
+          1030,
+          790
+        ],
+        [
+          1030,
+          690
+        ],
+        [
+          1090,
+          690
+        ]
+      ],
+      "label": "Heartbeat · WS\nСтатусы и SMS\nHTTPS · REST",
+      "labelBox": [
+        845,
+        700,
+        180,
+        78
+      ],
+      "fontSize": 22
+    },
+    {
+      "id": "agent-tasks",
+      "source": "backend",
+      "target": "agent",
+      "points": [
+        [
+          1320,
+          710
+        ],
+        [
+          1320,
+          875
+        ],
+        [
+          830,
+          875
+        ]
+      ],
+      "label": "Задания и конфигурация\nWebSocket",
+      "labelBox": [
+        850,
+        808,
+        440,
+        56
+      ],
+      "fontSize": 25
+    },
+    {
+      "id": "database-sql",
+      "source": "backend",
+      "target": "database",
+      "points": [
+        [
+          1275,
+          500
+        ],
+        [
+          1275,
+          440
+        ]
+      ],
+      "label": "SQL · транзакции\nLISTEN/NOTIFY",
+      "labelBox": [
+        1300,
+        449,
+        210,
+        48
+      ],
+      "fontSize": 20
+    },
+    {
+      "id": "mail-otp",
+      "source": "backend",
+      "target": "mail",
+      "points": [
+        [
+          1460,
+          605
+        ],
+        [
+          1575,
+          605
+        ]
+      ],
+      "label": "OTP\nSMTP",
+      "labelBox": [
+        1475,
+        546,
+        92,
+        52
+      ],
+      "fontSize": 22
+    },
+    {
+      "id": "sms-out",
+      "source": "agent",
+      "target": "operator",
+      "points": [
+        [
+          480,
+          825
+        ],
+        [
+          366,
+          825
+        ]
+      ],
+      "label": "SMS",
+      "labelBox": [
+        390,
+        838,
+        70,
+        30
+      ],
+      "fontSize": 22
+    },
+    {
+      "id": "sms-in",
+      "source": "operator",
+      "target": "agent",
+      "points": [
+        [
+          366,
+          875
+        ],
+        [
+          480,
+          875
+        ]
+      ],
+      "label": "",
+      "labelBox": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "fontSize": 23
+    }
+  ],
+  "items": [
+    {
+      "type": "rect",
+      "id": "system-boundary",
+      "x": 430,
+      "y": 240,
+      "w": 1090,
+      "h": 730,
+      "fill": null,
+      "stroke": "border",
+      "dashed": true,
+      "radius": 16
+    },
+    {
+      "type": "text",
+      "id": "subtitle",
+      "x": 128,
+      "y": 197,
+      "w": 1700,
+      "h": 36,
+      "text": "C4 · Уровень 2 — приложения и хранилище данных",
+      "size": 28,
+      "color": "muted",
+      "bold": false,
+      "align": "left",
+      "lineHeight": 34.16
+    },
+    {
+      "type": "text",
+      "id": "boundary-caption",
+      "x": 1060,
+      "y": 934,
+      "w": 430,
+      "h": 30,
+      "text": "SMS Gateway · Программная система",
+      "size": 22,
+      "color": "muted",
+      "bold": false,
+      "align": "left",
+      "lineHeight": 26.84
+    },
+    {
+      "type": "path",
+      "id": "user-panel",
+      "points": [
+        [
+          366,
+          360
+        ],
+        [
+          480,
+          360
+        ]
+      ],
+      "color": "accent",
+      "width": 2.5,
+      "arrow": true
+    },
+    {
+      "type": "text",
+      "id": "user-panel-label",
+      "x": 374,
+      "y": 325,
+      "w": 102,
+      "h": 30,
+      "text": "Браузер",
+      "size": 20,
+      "color": "accent",
+      "bold": false,
+      "align": "left",
+      "lineHeight": 24.4
+    },
+    {
+      "type": "path",
+      "id": "panel-rest",
+      "points": [
+        [
+          830,
+          330
+        ],
+        [
+          1000,
+          330
+        ],
+        [
+          1000,
+          520
+        ],
+        [
+          1090,
+          520
+        ]
+      ],
+      "color": "accent",
+      "width": 2.5,
+      "arrow": true
+    },
+    {
+      "type": "text",
+      "id": "panel-rest-label",
+      "x": 845,
+      "y": 266,
+      "w": 245,
+      "h": 56,
+      "text": "Команды и данные\nHTTPS · REST API",
+      "size": 23,
+      "color": "accent",
+      "bold": false,
+      "align": "left",
+      "lineHeight": 28.06
+    },
+    {
+      "type": "path",
+      "id": "panel-sse",
+      "points": [
+        [
+          1090,
+          560
+        ],
+        [
+          900,
+          560
+        ],
+        [
+          900,
+          410
+        ],
+        [
+          830,
+          410
+        ]
+      ],
+      "color": "accent",
+      "width": 2.5,
+      "arrow": true
+    },
+    {
+      "type": "text",
+      "id": "panel-sse-label",
+      "x": 845,
+      "y": 347,
+      "w": 150,
+      "h": 56,
+      "text": "События\nHTTPS · SSE",
+      "size": 23,
+      "color": "accent",
+      "bold": false,
+      "align": "left",
+      "lineHeight": 28.06
+    },
+    {
+      "type": "path",
+      "id": "integration-rest",
+      "points": [
+        [
+          366,
+          600
+        ],
+        [
+          1090,
+          600
+        ]
+      ],
+      "color": "accent",
+      "width": 2.5,
+      "arrow": true
+    },
+    {
+      "type": "text",
+      "id": "integration-rest-label",
+      "x": 500,
+      "y": 538,
+      "w": 330,
+      "h": 56,
+      "text": "Команды и данные\nHTTPS · REST API",
+      "size": 23,
+      "color": "accent",
+      "bold": false,
+      "align": "left",
+      "lineHeight": 28.06
+    },
+    {
+      "type": "path",
+      "id": "integration-webhooks",
+      "points": [
+        [
+          1090,
+          655
+        ],
+        [
+          366,
+          655
+        ]
+      ],
+      "color": "accent",
+      "width": 2.5,
+      "arrow": true
+    },
+    {
+      "type": "text",
+      "id": "integration-webhooks-label",
+      "x": 500,
+      "y": 667,
+      "w": 330,
+      "h": 56,
+      "text": "События обработки\nHTTPS · Вебхуки",
+      "size": 23,
+      "color": "accent",
+      "bold": false,
+      "align": "left",
+      "lineHeight": 28.06
+    },
+    {
+      "type": "path",
+      "id": "agent-reports",
+      "points": [
+        [
+          830,
+          790
+        ],
+        [
+          1030,
+          790
+        ],
+        [
+          1030,
+          690
+        ],
+        [
+          1090,
+          690
+        ]
+      ],
+      "color": "accent",
+      "width": 2.5,
+      "arrow": true
+    },
+    {
+      "type": "text",
+      "id": "agent-reports-label",
+      "x": 845,
+      "y": 700,
+      "w": 180,
+      "h": 78,
+      "text": "Heartbeat · WS\nСтатусы и SMS\nHTTPS · REST",
+      "size": 22,
+      "color": "accent",
+      "bold": false,
+      "align": "left",
+      "lineHeight": 26.84
+    },
+    {
+      "type": "path",
+      "id": "agent-tasks",
+      "points": [
+        [
+          1320,
+          710
+        ],
+        [
+          1320,
+          875
+        ],
+        [
+          830,
+          875
+        ]
+      ],
+      "color": "accent",
+      "width": 2.5,
+      "arrow": true
+    },
+    {
+      "type": "text",
+      "id": "agent-tasks-label",
+      "x": 850,
+      "y": 808,
+      "w": 440,
+      "h": 56,
+      "text": "Задания и конфигурация\nWebSocket",
+      "size": 25,
+      "color": "accent",
+      "bold": false,
+      "align": "left",
+      "lineHeight": 30.5
+    },
+    {
+      "type": "path",
+      "id": "database-sql",
+      "points": [
+        [
+          1275,
+          500
+        ],
+        [
+          1275,
+          440
+        ]
+      ],
+      "color": "accent",
+      "width": 2.5,
+      "arrow": true
+    },
+    {
+      "type": "text",
+      "id": "database-sql-label",
+      "x": 1300,
+      "y": 449,
+      "w": 210,
+      "h": 48,
+      "text": "SQL · транзакции\nLISTEN/NOTIFY",
+      "size": 20,
+      "color": "accent",
+      "bold": false,
+      "align": "left",
+      "lineHeight": 24.4
+    },
+    {
+      "type": "path",
+      "id": "mail-otp",
+      "points": [
+        [
+          1460,
+          605
+        ],
+        [
+          1575,
+          605
+        ]
+      ],
+      "color": "accent",
+      "width": 2.5,
+      "arrow": true
+    },
+    {
+      "type": "text",
+      "id": "mail-otp-label",
+      "x": 1475,
+      "y": 546,
+      "w": 92,
+      "h": 52,
+      "text": "OTP\nSMTP",
+      "size": 22,
+      "color": "accent",
+      "bold": false,
+      "align": "left",
+      "lineHeight": 26.84
+    },
+    {
+      "type": "path",
+      "id": "sms-out",
+      "points": [
+        [
+          480,
+          825
+        ],
+        [
+          366,
+          825
+        ]
+      ],
+      "color": "accent",
+      "width": 2.5,
+      "arrow": true
+    },
+    {
+      "type": "text",
+      "id": "sms-out-label",
+      "x": 390,
+      "y": 838,
+      "w": 70,
+      "h": 30,
+      "text": "SMS",
+      "size": 22,
+      "color": "accent",
+      "bold": false,
+      "align": "left",
+      "lineHeight": 26.84
+    },
+    {
+      "type": "path",
+      "id": "sms-in",
+      "points": [
+        [
+          366,
+          875
+        ],
+        [
+          480,
+          875
+        ]
+      ],
+      "color": "accent",
+      "width": 2.5,
+      "arrow": true
+    },
+    {
+      "type": "card",
+      "id": "user",
+      "x": 96,
+      "y": 300,
+      "w": 270,
+      "h": 135,
+      "title": "Пользователь",
+      "kind": "Person · Человек",
+      "description": "",
+      "external": true,
+      "notation": "C4 Person",
+      "head": {
+        "x": 206,
+        "y": 255,
+        "w": 50,
+        "h": 50
+      },
+      "body": {
+        "x": 96,
+        "y": 321,
+        "w": 270,
+        "h": 114
+      }
+    },
+    {
+      "type": "card",
+      "id": "panel",
+      "x": 480,
+      "y": 275,
+      "w": 350,
+      "h": 190,
+      "title": "Веб-панель",
+      "kind": "Контейнер · Vue 3",
+      "description": "Управление SMS\nи устройствами",
+      "external": false
+    },
+    {
+      "type": "card",
+      "id": "integration",
+      "x": 96,
+      "y": 525,
+      "w": 270,
+      "h": 160,
+      "title": "Внешнее\nприложение",
+      "kind": "Внешняя система",
+      "description": "",
+      "external": true
+    },
+    {
+      "type": "card",
+      "id": "backend",
+      "x": 1090,
+      "y": 500,
+      "w": 370,
+      "h": 210,
+      "title": "Сервис",
+      "kind": "Контейнер · Go, Gin",
+      "description": "API, диспетчеризация,\nвебхуки и фоновые задачи",
+      "external": false
+    },
+    {
+      "type": "card",
+      "id": "database",
+      "x": 1090,
+      "y": 260,
+      "w": 370,
+      "h": 180,
+      "title": "База данных",
+      "kind": "Контейнер · PostgreSQL",
+      "description": "Данные, очереди,\nкоординация",
+      "external": false
+    },
+    {
+      "type": "card",
+      "id": "agent",
+      "x": 480,
+      "y": 755,
+      "w": 350,
+      "h": 190,
+      "title": "Android-агент",
+      "kind": "Контейнер · Kotlin, Compose",
+      "description": "SMS-операции\nи локальные очереди",
+      "external": false
+    },
+    {
+      "type": "card",
+      "id": "mail",
+      "x": 1575,
+      "y": 525,
+      "w": 270,
+      "h": 150,
+      "title": "Почтовая\nсистема",
+      "kind": "Внешняя система",
+      "description": "",
+      "external": true
+    },
+    {
+      "type": "card",
+      "id": "operator",
+      "x": 96,
+      "y": 770,
+      "w": 270,
+      "h": 160,
+      "title": "Сеть\nоператора",
+      "kind": "Внешняя система",
+      "description": "",
+      "external": true
+    }
+  ]
+}

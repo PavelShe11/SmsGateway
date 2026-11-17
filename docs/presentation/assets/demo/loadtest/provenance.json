@@ -1,0 +1,157 @@
+{
+  "schemaVersion": 1,
+  "testid": "spike-i2-20261115-014017",
+  "sourceDirectory": "/Users/pavel/GolandProjects/SmsGateway/perf/results/spike-i2-20261115-014017",
+  "capturedAt": "2026-11-16T14:32:42.494116Z",
+  "sourceFiles": {
+    "summary.json": {
+      "sha256": "abfd70c46544b0f3d6209a532cf64a6170e8f304d54fcdafa6833d75a0bba9f0",
+      "bytes": 20315
+    },
+    "params.json": {
+      "sha256": "249f279a822739c44700ac8951a0116f7c31a2e22204a49c655e807f6d98a954",
+      "bytes": 1142
+    },
+    "invariants.txt": {
+      "sha256": "45be5e020658314782bcf660446346366418653714136dbbf833466549feff06",
+      "bytes": 109
+    },
+    "kill.txt": {
+      "sha256": "9cce031be94e15d0b0a38583dcff23950bb73702a4c1a2f41d4f091a1211af98",
+      "bytes": 21
+    },
+    "killed-container.txt": {
+      "sha256": "fd77c89b9324f94f826d8fbcded2bf659d1cfa706af8a3f72f1023f7915eb0bf",
+      "bytes": 65
+    },
+    "k6.log": {
+      "sha256": "24a32404f4a38a4e28d3389912ba404329b7904cfe5c926f7d8235e3cb615280",
+      "bytes": 635666
+    }
+  },
+  "dashboard": {
+    "path": "/Users/pavel/GolandProjects/SmsGateway-docs/config/observability/grafana/dashboards/loadtest.json",
+    "sha256": "240b9864ebae394a4e5fc5c8b5c84dfdb5a791dbf1cd66edd5b6590ac7e0fa82"
+  },
+  "timeseries": {
+    "available": true,
+    "api": "http://localhost:9090/api/v1/query_range",
+    "transport": "docker exec smsgateway-prometheus-1 wget; read-only GET",
+    "start": "2026-11-14T22:40:37Z",
+    "end": "2026-11-14T23:04:37.206470Z",
+    "stepSeconds": 5,
+    "queryCount": 23,
+    "nonemptyQueryCount": 19,
+    "totalSamples": 11515,
+    "emptyQueries": [
+      {
+        "panelId": 2,
+        "refId": "C",
+        "expression": "sum(rate(k6_sms_rate_limited_total{testid=~\"spike-i2-20261115-014017\"}[1m])) * 60"
+      },
+      {
+        "panelId": 4,
+        "refId": "A",
+        "expression": "sum(rate(k6_http_reqs_total{testid=~\"spike-i2-20261115-014017\", expected_response=\"false\"}[1m]))"
+      },
+      {
+        "panelId": 4,
+        "refId": "B",
+        "expression": "sum(rate(k6_ws_drops_total{testid=~\"spike-i2-20261115-014017\"}[1m]))"
+      },
+      {
+        "panelId": 4,
+        "refId": "C",
+        "expression": "sum(rate(k6_handout_conflict_total{testid=~\"spike-i2-20261115-014017\"}[1m]))"
+      }
+    ]
+  },
+  "metrics": {
+    "sms_created": {
+      "count": 25433,
+      "rate": 17.659273536111392
+    },
+    "sms_final": {
+      "count": 25433,
+      "rate": 17.659273536111392
+    },
+    "tasks_received": {
+      "count": 25433,
+      "rate": 17.659273536111392
+    },
+    "http_req_failed": {
+      "passes": 0,
+      "fails": 138422,
+      "rate": 0
+    },
+    "duplicate_send": {
+      "count": 0,
+      "rate": 0
+    },
+    "ws_reconnect_ms": {
+      "avg": 536.4,
+      "med": 492,
+      "p(95)": 898.05,
+      "p(99)": 960.2299999999999,
+      "max": 1045
+    },
+    "sms_e2e_ms{stage:plateau}": {
+      "p(99)": 18,
+      "max": 204,
+      "avg": 6.953381029309947,
+      "med": 6,
+      "p(95)": 11
+    },
+    "sms_e2e_ms": {
+      "avg": 3283.7019620178507,
+      "med": 7,
+      "p(95)": 23350.599999999995,
+      "p(99)": 28636.68,
+      "max": 33084
+    }
+  },
+  "limitations": [
+    "PowerPoint2003 playback is outside this data export task.",
+    "Burst timestamp is scheduled from params; backend_stop is observed in kill.txt.",
+    "Backend metrics do not carry testid and require the saved exact interval.",
+    "Prometheus empty series are preserved as absent data, not fabricated zero series."
+  ],
+  "artifacts": {
+    "events.json": {
+      "sha256": "80a3d8ffc34c41af38c72643c31c4aa4ae1ade88d0b1f3c135ee3c410bc31166",
+      "bytes": 1213
+    },
+    "invariants.txt": {
+      "sha256": "45be5e020658314782bcf660446346366418653714136dbbf833466549feff06",
+      "bytes": 109
+    },
+    "params.json": {
+      "sha256": "249f279a822739c44700ac8951a0116f7c31a2e22204a49c655e807f6d98a954",
+      "bytes": 1142
+    },
+    "series.json": {
+      "sha256": "d4e9d253c511f952ee63ab2f2195740d9253253f14e35d2aaa94160bdc6bf2bf",
+      "bytes": 1003656
+    },
+    "summary.json": {
+      "sha256": "abfd70c46544b0f3d6209a532cf64a6170e8f304d54fcdafa6833d75a0bba9f0",
+      "bytes": 20315
+    }
+  },
+  "validation": {
+    "timestampsStrictlyIncreasing": true,
+    "allValuesFinite": true,
+    "timestampsWithinRun": true,
+    "allScopedQueriesUseExactTestid": true,
+    "sourceCopiesMatchSha256": true
+  },
+  "unitNormalization": {
+    "source": "https://github.com/grafana/k6/blob/v1.1.0/internal/output/prometheusrw/remotewrite/trend.go#L245-L249",
+    "implementation": "adaptUnit(metrics.Time,v) = v / 1000",
+    "localEvidence": "perf/k6/lib/phone.js declares sms_e2e_ms and ws_reconnect_ms with Trend(...,true)",
+    "rawPrometheusUnit": "seconds",
+    "summaryUnit": "milliseconds",
+    "presentationLabels": "mixed human-readable milliseconds/seconds, retaining raw seconds for plotted data",
+    "originalDashboardNote": "loadtest dashboard declares ms for raw second-valued time trends; presentation corrects the unit display without modifying dashboard code."
+  }
+}

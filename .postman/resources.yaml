@@ -1,0 +1,10 @@
+# Use this workspace to collaborate
+workspace:
+  id: ""
+
+localResources:
+  specs:
+    - ../docs/asyncapi.yaml
+    - ../docs/openapi.yaml
+    - ../backend/docs/swagger.json
+    - ../backend/docs/swagger.yaml

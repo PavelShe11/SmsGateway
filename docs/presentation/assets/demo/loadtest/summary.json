@@ -1,0 +1,937 @@
+{
+  "root_group": {
+    "name": "",
+    "path": "",
+    "id": "d41d8cd98f00b204e9800998ecf8427e",
+    "groups": [],
+    "checks": []
+  },
+  "options": {
+    "summaryTrendStats": [
+      "avg",
+      "med",
+      "p(95)",
+      "p(99)",
+      "max"
+    ],
+    "summaryTimeUnit": "",
+    "noColor": false
+  },
+  "state": {
+    "isStdOutTTY": false,
+    "isStdErrTTY": false,
+    "testRunDurationMs": 1440206.469875
+  },
+  "metrics": {
+    "http_req_receiving": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "avg": 0.13616070472901687,
+        "med": 0.050791,
+        "p(95)": 0.4431648999999997,
+        "p(99)": 1.0395331799999998,
+        "max": 102.244791
+      }
+    },
+    "http_req_failed{stage:burst}": {
+      "values": {
+        "rate": 0,
+        "passes": 0,
+        "fails": 26268
+      },
+      "type": "rate",
+      "contains": "default"
+    },
+    "duplicate_send": {
+      "thresholds": {
+        "count==0": {
+          "ok": true
+        }
+      },
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "count": 0,
+        "rate": 0
+      }
+    },
+    "ws_msgs_received": {
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "rate": 19.742308200065082,
+        "count": 28433
+      }
+    },
+    "ws_connect_failed": {
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "count": 0,
+        "rate": 0
+      }
+    },
+    "http_req_duration": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "avg": 43.362211392458974,
+        "med": 2.6307295,
+        "p(95)": 263.5520086499999,
+        "p(99)": 881.45570025,
+        "max": 4530.719419
+      }
+    },
+    "ws_reconnect_ms": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "avg": 536.4,
+        "med": 492,
+        "p(95)": 898.05,
+        "p(99)": 960.2299999999999,
+        "max": 1045
+      }
+    },
+    "http_req_duration{expected_response:true}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "avg": 43.362211392458974,
+        "med": 2.6307295,
+        "p(95)": 263.5520086499999,
+        "p(99)": 881.45570025,
+        "max": 4530.719419
+      }
+    },
+    "vus_max": {
+      "type": "gauge",
+      "contains": "default",
+      "values": {
+        "value": 2064,
+        "min": 308,
+        "max": 2064
+      }
+    },
+    "http_req_waiting": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "med": 2.5246044999999997,
+        "p(95)": 263.15973479999985,
+        "p(99)": 881.06572561,
+        "max": 4530.639711,
+        "avg": 43.16844409026114
+      }
+    },
+    "ws_drops{stage:burst}": {
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "count": 0,
+        "rate": 0
+      }
+    },
+    "http_req_tls_handshaking": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "max": 0,
+        "avg": 0,
+        "med": 0,
+        "p(95)": 0,
+        "p(99)": 0
+      }
+    },
+    "ws_drops{stage:plateau}": {
+      "values": {
+        "count": 0,
+        "rate": 0
+      },
+      "type": "counter",
+      "contains": "default"
+    },
+    "http_req_duration{name:sms_list,stage:burst}": {
+      "values": {
+        "avg": 31.008950372387634,
+        "med": 1.714229,
+        "p(95)": 183.50240089999986,
+        "p(99)": 413.38137162,
+        "max": 1221.838334
+      },
+      "type": "trend",
+      "contains": "time"
+    },
+    "ws_connect_failed{stage:bind}": {
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "count": 0,
+        "rate": 0
+      },
+      "thresholds": {
+        "count==0": {
+          "ok": true
+        }
+      }
+    },
+    "http_req_duration{name:sms_list,stage:kill}": {
+      "contains": "time",
+      "values": {
+        "avg": 2.079819664351588,
+        "med": 1.473333,
+        "p(95)": 2.3974165,
+        "p(99)": 6.5399789999999935,
+        "max": 432.003375
+      },
+      "type": "trend"
+    },
+    "ws_sessions": {
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "count": 1500,
+        "rate": 1.0415173319768447
+      }
+    },
+    "dropped_iterations{scenario:sender}": {
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "count": 0,
+        "rate": 0
+      }
+    },
+    "http_req_duration{name:sms_statuses,stage:ramp}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "med": 3.228666,
+        "p(95)": 5.6700664,
+        "p(99)": 8.37041178,
+        "max": 71.134875,
+        "avg": 3.6016898699924433
+      }
+    },
+    "http_req_sending": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "p(95)": 0.05175,
+        "p(99)": 0.22709874999999985,
+        "max": 301.949083,
+        "avg": 0.05760659747005497,
+        "med": 0.018375
+      }
+    },
+    "sms_final": {
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "count": 25433,
+        "rate": 17.659273536111392
+      }
+    },
+    "http_req_duration{name:sms_statuses,stage:drain}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "avg": 4.160237101123593,
+        "med": 3.2511665,
+        "p(95)": 8.160939399999995,
+        "p(99)": 18.207567339999997,
+        "max": 29.696583
+      }
+    },
+    "sms_e2e_ms{stage:plateau}": {
+      "contains": "time",
+      "values": {
+        "p(99)": 18,
+        "max": 204,
+        "avg": 6.953381029309947,
+        "med": 6,
+        "p(95)": 11
+      },
+      "thresholds": {
+        "p(95)<1000": {
+          "ok": true
+        },
+        "p(99)<3000": {
+          "ok": true
+        }
+      },
+      "type": "trend"
+    },
+    "http_req_duration{name:sms_list,stage:bind}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "p(95)": 0,
+        "p(99)": 0,
+        "max": 0,
+        "avg": 0,
+        "med": 0
+      }
+    },
+    "http_req_duration{name:sms_receive,stage:plateau}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "med": 3.221583,
+        "p(95)": 4.600657799999997,
+        "p(99)": 7.870235239999997,
+        "max": 31.37075,
+        "avg": 3.4722288067906244
+      }
+    },
+    "http_req_failed{stage:kill}": {
+      "contains": "default",
+      "values": {
+        "rate": 0,
+        "passes": 0,
+        "fails": 29552
+      },
+      "type": "rate"
+    },
+    "ws_connecting": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "p(99)": 632.1997073299999,
+        "max": 739.939959,
+        "avg": 79.47336616533335,
+        "med": 1.8407705,
+        "p(95)": 419.80992359999993
+      }
+    },
+    "http_req_duration{name:sms_statuses,stage:plateau}": {
+      "values": {
+        "avg": 3.309828283023305,
+        "med": 2.958792,
+        "p(95)": 5.3932680999999985,
+        "p(99)": 8.095478749999998,
+        "max": 195.844375
+      },
+      "thresholds": {
+        "p(95)<200": {
+          "ok": true
+        }
+      },
+      "type": "trend",
+      "contains": "time"
+    },
+    "http_req_duration{name:sms_send,stage:burst}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "avg": 199.2458992457457,
+        "med": 107.05025,
+        "p(95)": 730.71067325,
+        "p(99)": 1243.10126772,
+        "max": 3400.262585
+      }
+    },
+    "data_sent": {
+      "type": "counter",
+      "contains": "data",
+      "values": {
+        "count": 48362369,
+        "rate": 33580.16368597311
+      }
+    },
+    "vus": {
+      "type": "gauge",
+      "contains": "default",
+      "values": {
+        "min": 0,
+        "max": 1303,
+        "value": 987
+      }
+    },
+    "http_req_connecting": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "avg": 0.008314239094941568,
+        "med": 0,
+        "p(95)": 0,
+        "p(99)": 0.1916905699999999,
+        "max": 58.751208
+      }
+    },
+    "http_req_failed{stage:ramp}": {
+      "type": "rate",
+      "contains": "default",
+      "values": {
+        "rate": 0,
+        "passes": 0,
+        "fails": 3658
+      }
+    },
+    "http_req_duration{name:sms_receive,stage:ramp}": {
+      "values": {
+        "med": 3.6655,
+        "p(95)": 5.547125,
+        "p(99)": 14.820533399999992,
+        "max": 23.253708,
+        "avg": 4.27467144262295
+      },
+      "type": "trend",
+      "contains": "time"
+    },
+    "http_req_duration{name:sms_receive,stage:kill}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "avg": 3.5841162536231908,
+        "med": 3.2166875,
+        "p(95)": 4.660454199999999,
+        "p(99)": 11.010576249999993,
+        "max": 33.341292
+      }
+    },
+    "http_req_duration{name:sms_receive,stage:drain}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "max": 0,
+        "avg": 0,
+        "med": 0,
+        "p(95)": 0,
+        "p(99)": 0
+      }
+    },
+    "ws_msgs_sent": {
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "count": 48316,
+        "rate": 33.547967607862155
+      }
+    },
+    "tasks_before_ready": {
+      "values": {
+        "count": 0,
+        "rate": 0
+      },
+      "thresholds": {
+        "count==0": {
+          "ok": true
+        }
+      },
+      "type": "counter",
+      "contains": "default"
+    },
+    "ws_reconnect_ms{stage:drain}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "med": 0,
+        "p(95)": 0,
+        "p(99)": 0,
+        "max": 0,
+        "avg": 0
+      }
+    },
+    "http_reqs": {
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "count": 138422,
+        "rate": 96.1126080845992
+      }
+    },
+    "ws_connect_failed{stage:plateau}": {
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "rate": 0,
+        "count": 0
+      },
+      "thresholds": {
+        "count==0": {
+          "ok": true
+        }
+      }
+    },
+    "iterations": {
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "rate": 42.591115428973104,
+        "count": 61340
+      }
+    },
+    "sms_e2e_ms": {
+      "values": {
+        "avg": 3283.7019620178507,
+        "med": 7,
+        "p(95)": 23350.599999999995,
+        "p(99)": 28636.68,
+        "max": 33084
+      },
+      "type": "trend",
+      "contains": "time"
+    },
+    "ws_reconnect_ms{stage:plateau}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "avg": 0,
+        "med": 0,
+        "p(95)": 0,
+        "p(99)": 0,
+        "max": 0
+      }
+    },
+    "ws_reconnect_ms{stage:bind}": {
+      "values": {
+        "avg": 0,
+        "med": 0,
+        "p(95)": 0,
+        "p(99)": 0,
+        "max": 0
+      },
+      "type": "trend",
+      "contains": "time"
+    },
+    "http_req_duration{name:sms_statuses,stage:bind}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "p(95)": 0,
+        "p(99)": 0,
+        "max": 0,
+        "avg": 0,
+        "med": 0
+      }
+    },
+    "ws_connect_failed{stage:drain}": {
+      "thresholds": {
+        "count==0": {
+          "ok": true
+        }
+      },
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "count": 0,
+        "rate": 0
+      }
+    },
+    "http_req_failed{stage:plateau}": {
+      "values": {
+        "rate": 0,
+        "passes": 0,
+        "fails": 76760
+      },
+      "thresholds": {
+        "rate<0.001": {
+          "ok": true
+        }
+      },
+      "type": "rate",
+      "contains": "default"
+    },
+    "http_req_duration{name:sms_list,stage:drain}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "avg": 1.41738575,
+        "med": 1.4269795,
+        "p(95)": 1.501942,
+        "p(99)": 1.506322,
+        "max": 1.507417
+      }
+    },
+    "ws_drops{stage:drain}": {
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "count": 0,
+        "rate": 0
+      }
+    },
+    "http_req_duration{name:sms_receive,stage:bind}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "max": 0,
+        "avg": 0,
+        "med": 0,
+        "p(95)": 0,
+        "p(99)": 0
+      }
+    },
+    "tasks_received": {
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "count": 25433,
+        "rate": 17.659273536111392
+      }
+    },
+    "ws_connect_failed{stage:ramp}": {
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "count": 0,
+        "rate": 0
+      },
+      "thresholds": {
+        "count==0": {
+          "ok": true
+        }
+      }
+    },
+    "ws_reconnect_ms{stage:kill}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "max": 1045,
+        "avg": 536.4,
+        "med": 492,
+        "p(95)": 898.05,
+        "p(99)": 960.2299999999999
+      }
+    },
+    "ws_ping": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "p(95)": 3.955847899999998,
+        "p(99)": 19.651407,
+        "max": 1008.616292,
+        "avg": 1.6225805413297822,
+        "med": 0.2093545
+      }
+    },
+    "data_received": {
+      "type": "counter",
+      "contains": "data",
+      "values": {
+        "count": 410291563,
+        "rate": 284883.8493522463
+      }
+    },
+    "ws_connect_failed{stage:burst}": {
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "count": 0,
+        "rate": 0
+      },
+      "thresholds": {
+        "count==0": {
+          "ok": true
+        }
+      }
+    },
+    "ws_handler_error": {
+      "values": {
+        "count": 0,
+        "rate": 0
+      },
+      "thresholds": {
+        "count==0": {
+          "ok": true
+        }
+      },
+      "type": "counter",
+      "contains": "default"
+    },
+    "handout_conflict": {
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "count": 0,
+        "rate": 0
+      },
+      "thresholds": {
+        "count==0": {
+          "ok": true
+        }
+      }
+    },
+    "http_req_failed{stage:drain}": {
+      "type": "rate",
+      "contains": "default",
+      "values": {
+        "rate": 0,
+        "passes": 0,
+        "fails": 184
+      }
+    },
+    "dropped_iterations{scenario:burst}": {
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "count": 0,
+        "rate": 0
+      }
+    },
+    "iteration_duration": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "avg": 23792.727864341694,
+        "med": 501.8490415,
+        "p(95)": 508.05110834999994,
+        "p(99)": 1440048.60306913,
+        "max": 1440146.649739
+      }
+    },
+    "ws_session_duration": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "avg": 926631.4114811287,
+        "med": 730775.2023535001,
+        "p(95)": 1425084.39098585,
+        "p(99)": 1436894.71001868,
+        "max": 1439941.500489
+      }
+    },
+    "ws_reconnect_ms{stage:ramp}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "max": 0,
+        "avg": 0,
+        "med": 0,
+        "p(95)": 0,
+        "p(99)": 0
+      }
+    },
+    "phone_detached": {
+      "contains": "default",
+      "values": {
+        "count": 0,
+        "rate": 0
+      },
+      "thresholds": {
+        "count==0": {
+          "ok": true
+        }
+      },
+      "type": "counter"
+    },
+    "http_req_duration{name:sms_receive,stage:burst}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "p(99)": 1043.7597341999997,
+        "max": 1718.195959,
+        "avg": 196.8098687152209,
+        "med": 134.631416,
+        "p(95)": 577.6625629999999
+      }
+    },
+    "http_req_duration{name:sms_list,stage:ramp}": {
+      "values": {
+        "med": 1.6303755,
+        "p(95)": 3.7137621999999997,
+        "p(99)": 6.596032569999996,
+        "max": 12.0525,
+        "avg": 1.9295904208333363
+      },
+      "type": "trend",
+      "contains": "time"
+    },
+    "ws_connect_failed{stage:kill}": {
+      "values": {
+        "count": 0,
+        "rate": 0
+      },
+      "type": "counter",
+      "contains": "default"
+    },
+    "http_req_duration{name:sms_send,stage:kill}": {
+      "values": {
+        "avg": 2.7081132538507706,
+        "med": 2.14475,
+        "p(95)": 3.2680127999999993,
+        "p(99)": 7.934768319999995,
+        "max": 389.038959
+      },
+      "type": "trend",
+      "contains": "time"
+    },
+    "http_req_duration{name:sms_send,stage:bind}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "avg": 0,
+        "med": 0,
+        "p(95)": 0,
+        "p(99)": 0,
+        "max": 0
+      }
+    },
+    "ws_drops": {
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "count": 500,
+        "rate": 0.3471724439922816
+      }
+    },
+    "http_req_duration{name:sms_statuses,stage:kill}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "avg": 4.102785089505551,
+        "med": 2.939,
+        "p(95)": 5.580792,
+        "p(99)": 11.799891159999996,
+        "max": 691.598667
+      }
+    },
+    "ws_drops{stage:kill}": {
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "count": 500,
+        "rate": 0.3471724439922816
+      }
+    },
+    "ws_reconnect_ms{stage:burst}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "avg": 0,
+        "med": 0,
+        "p(95)": 0,
+        "p(99)": 0,
+        "max": 0
+      }
+    },
+    "http_req_duration{name:sms_send,stage:drain}": {
+      "contains": "time",
+      "values": {
+        "avg": 2.166417,
+        "med": 2.166417,
+        "p(95)": 2.166417,
+        "p(99)": 2.166417,
+        "max": 2.166417
+      },
+      "type": "trend"
+    },
+    "http_req_duration{name:sms_send,stage:ramp}": {
+      "values": {
+        "p(99)": 11.00205831999999,
+        "max": 38.650958,
+        "avg": 2.7361749338677384,
+        "med": 2.353542,
+        "p(95)": 3.890583
+      },
+      "type": "trend",
+      "contains": "time"
+    },
+    "http_req_failed{stage:bind}": {
+      "type": "rate",
+      "contains": "default",
+      "values": {
+        "rate": 0,
+        "passes": 0,
+        "fails": 2000
+      }
+    },
+    "ws_drops{stage:ramp}": {
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "count": 0,
+        "rate": 0
+      }
+    },
+    "ws_drops{stage:bind}": {
+      "values": {
+        "count": 0,
+        "rate": 0
+      },
+      "type": "counter",
+      "contains": "default"
+    },
+    "http_req_failed": {
+      "type": "rate",
+      "contains": "default",
+      "values": {
+        "passes": 0,
+        "fails": 138422,
+        "rate": 0
+      }
+    },
+    "dropped_iterations": {
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "count": 0,
+        "rate": 0
+      }
+    },
+    "http_req_duration{name:sms_statuses,stage:burst}": {
+      "values": {
+        "avg": 266.6791708881572,
+        "med": 83.725917,
+        "p(95)": 1117.3270504499997,
+        "p(99)": 1939.37628449,
+        "max": 4530.719419
+      },
+      "type": "trend",
+      "contains": "time"
+    },
+    "http_req_duration{name:sms_send,stage:plateau}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "avg": 2.4261517425384618,
+        "med": 2.159229,
+        "p(95)": 3.1511395999999996,
+        "p(99)": 6.801497909999995,
+        "max": 111.943625
+      },
+      "thresholds": {
+        "p(95)<200": {
+          "ok": true
+        }
+      }
+    },
+    "http_req_blocked": {
+      "contains": "time",
+      "values": {
+        "avg": 0.021751923964400073,
+        "med": 0.003458,
+        "p(95)": 0.016583,
+        "p(99)": 0.3257542499999995,
+        "max": 75.643667
+      },
+      "type": "trend"
+    },
+    "http_req_duration{name:sms_list,stage:plateau}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "avg": 1.8897492452795446,
+        "med": 1.5913545,
+        "p(95)": 3.23628115,
+        "p(99)": 5.9691243799999985,
+        "max": 96.73675
+      },
+      "thresholds": {
+        "p(95)<500": {
+          "ok": true
+        }
+      }
+    },
+    "sms_created": {
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "count": 25433,
+        "rate": 17.659273536111392
+      }
+    }
+  }
+}
