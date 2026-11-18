@@ -117,7 +117,7 @@ class MainActivity : ComponentActivity() {
                 if (now - lastBackPressTime < 1500L) finish()
                 else {
                     lastBackPressTime = now
-                    Toast.makeText(this, "Повторите чтобы выйти", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, R.string.exit_repeat_back, Toast.LENGTH_SHORT).show()
                 }
             },
             navConfig = navConfig,

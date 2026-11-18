@@ -4,10 +4,10 @@
     <div class="az-table-card">
     <!-- Toolbar -->
     <div class="az-filter-row" style="padding:10px 16px;border-bottom:1px solid var(--border-sub);display:flex;gap:8px;align-items:center">
-      <BaseInput v-model="q" icon="search" placeholder="Поиск по имени или ID..." :style="{ width: '280px' }"/>
+      <BaseInput v-model="q" icon="search" :placeholder="uiText.common.searchDevicePlaceholder" :style="{ width: '280px' }"/>
       <span class="hide-mobile" style="flex:1"/>
-      <BaseButton variant="secondary" icon="refresh" hotkey="devices.refresh" @click="refresh">Обновить</BaseButton>
-      <BaseButton variant="primary" icon="plus" hotkey="devices.connect" @click="showModal = true">Подключить</BaseButton>
+      <BaseButton variant="secondary" icon="refresh" hotkey="devices.refresh" @click="refresh">{{ uiText.common.refresh }}</BaseButton>
+      <BaseButton variant="primary" icon="plus" hotkey="devices.connect" @click="showModal = true">{{ uiText.devices.connect }}</BaseButton>
     </div>
 
     <TabStrip v-model="query.status" :tabs="tabs"/>
@@ -16,8 +16,8 @@
     <div ref="tableWrap" style="flex:1;min-height:0;overflow-x:auto;overflow-y:hidden;background:var(--bg-editor)">
       <EmptyState v-if="rows.length === 0"
         :has-data="counts.all > 0"
-        text="// устройств не найдено"
-        hint="Попробуйте другой фильтр или подключите новое устройство."/>
+        :text="uiText.devices.empty"
+        :hint="uiText.devices.emptyHint"/>
       <table v-else :class="['az-fit', { 'az-full': fit.full(rows.length) }]" :style="{ '--row-h': fit.rowH + 'px' }" style="min-width:100%;border-collapse:collapse;font-family:inherit;font-size:12px">
         <thead>
           <tr style="background:var(--bg-gutter);position:sticky;top:0;z-index:1">
@@ -28,19 +28,19 @@
                 @click="selected.size === rows.length ? clearSel() : selectAll()"
               />
             </th>
-            <th :style="thStyle">УСТРОЙСТВО</th>
-            <th :style="thStyle">ID</th>
-            <th :style="thStyle">СТАТУС</th>
-            <th :style="thStyle">БАТАРЕЯ</th>
-            <th :style="thStyle">ОЧЕРЕДЬ</th>
-            <th :style="thStyle">SIM</th>
-            <th :style="thStyle">БЫЛО В СЕТИ</th>
+            <th :style="thStyle">{{ uiText.common.deviceHeader }}</th>
+            <th :style="thStyle">{{ uiText.common.id }}</th>
+            <th :style="thStyle">{{ uiText.common.statusHeader }}</th>
+            <th :style="thStyle">{{ uiText.devices.batteryHeader }}</th>
+            <th :style="thStyle">{{ uiText.devices.queueHeader }}</th>
+            <th :style="thStyle">{{ uiText.common.sim }}</th>
+            <th :style="thStyle">{{ uiText.devices.lastSeenHeader }}</th>
             <th :style="thStyle"/>
           </tr>
         </thead>
         <TransitionGroup tag="tbody" v-bind="rowMotion">
           <tr v-if="store.pageLoading && !rows.length" key="loading">
-            <td colspan="9" style="padding:24px;text-align:center;color:var(--fg-muted);font-family:'JetBrains Mono',monospace">// загрузка...</td>
+            <td colspan="9" style="padding:24px;text-align:center;color:var(--fg-muted);font-family:'JetBrains Mono',monospace">{{ uiText.common.loadingComment }}</td>
           </tr>
           <tr v-for="d in rows" :key="d.device_id" v-flash
             @click="onRowClick(d)"
@@ -54,30 +54,30 @@
             <td :style="tdStyle">
               <span :style="{ display:'inline-flex', alignItems:'center', gap:'4px', fontSize:'11px', color: !d.is_online ? 'var(--fg-disabled)' : 'var(--sem-success)', fontWeight: 600 }">
                 <span :style="{ width:'6px', height:'6px', borderRadius:'50%', background: !d.is_online ? 'var(--fg-disabled)' : 'var(--sem-success)' }"/>
-                {{ !d.is_online ? 'offline' : 'online' }}
-                <span v-if="!d.is_active" style="margin-left:6px;color:var(--sem-warning)">· неакт.</span>
+                {{ !d.is_online ? uiText.common.offline : uiText.common.online }}
+                <span v-if="!d.is_active" style="margin-left:6px;color:var(--sem-warning)">{{ uiText.devices.inactiveShort }}</span>
               </span>
             </td>
             <td :style="tdStyle">
               <template v-if="d.is_online">
                 <span :style="{ display:'inline-flex', alignItems:'center', gap:'6px', color: batteryColor(d.battery), fontFamily:'\'JetBrains Mono\',monospace', fontSize:'12px' }">
                   <AppIcon v-if="d.is_charging" name="zap" :size="11" color="currentColor"/>
-                  {{ d.battery }}%
+                  {{ uiText.common.percentage(d.battery) }}
                 </span>
               </template>
-              <span v-else style="color:var(--fg-disabled)">—</span>
+              <span v-else style="color:var(--fg-disabled)">{{ uiText.common.unavailable }}</span>
             </td>
             <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '12px', color: d.is_online && d.queue > 0 ? '#FF6400' : 'var(--fg-muted)' }">
-              {{ d.is_online ? d.queue : '—' }}
+              {{ d.is_online ? d.queue : uiText.common.unavailable }}
             </td>
             <td :style="{ ...tdStyle, fontSize: '12px', color: 'var(--fg-muted)' }">{{ simListText(d) }}</td>
             <td :style="{ ...tdStyle, fontSize: '11px', color: 'var(--fg-muted)' }">{{ formatLastSeen(d.last_online_date, d.is_online) }}</td>
             <td :style="tdStyle">
               <div style="display:flex;gap:2px">
-                <button @click.stop="toggleActive(d)" :title="d.is_active ? 'Деактивировать' : 'Активировать'" :style="actionBtnStyle">
+                <button @click.stop="toggleActive(d)" :title="d.is_active ? uiText.devices.deactivate : uiText.devices.activate" :style="actionBtnStyle">
                   <AppIcon :name="d.is_active ? 'pause' : 'play'" :size="12" color="currentColor"/>
                 </button>
-                <button @click.stop="confirmRemove(d)" title="Отвязать" :style="{ ...actionBtnStyle, color: 'var(--sem-error)' }">
+                <button @click.stop="confirmRemove(d)" :title="uiText.common.unbind" :style="{ ...actionBtnStyle, color: 'var(--sem-error)' }">
                   <AppIcon name="unlink" :size="12" color="currentColor"/>
                 </button>
               </div>
@@ -102,9 +102,9 @@
 
     <JbConfirm
       :open="!!pendingDelete"
-      title="Отвязать устройство?"
-      :body="`Устройство «${pendingDelete?.name}» будет отвязано и отключено от шлюза.`"
-      confirm-label="Отвязать"
+      :title="uiText.common.unbindDeviceTitle"
+      :body="uiText.common.unbindDeviceBody(pendingDelete?.name)"
+      :confirm-label="uiText.common.unbind"
       destructive
       @cancel="pendingDelete = null"
       @confirm="doDelete"
@@ -113,6 +113,7 @@
 </template>
 
 <script setup>
+import { uiText } from '../resources/uiText.js'
 import { ref, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useDevicesStore } from '../stores/devices'
@@ -149,30 +150,30 @@ function onRowClick(d) {
 }
 
 const bulkActions = computed(() => [
-  { label: 'Отключить', icon: 'ban', danger: true, onClick: async () => {
+  { label: uiText.devices.disconnect, icon: 'ban', danger: true, onClick: async () => {
     const ids = [...selected.value]
     for (const id of ids) {
       try { await store.updateDevice(id, { is_active: false }) } catch {}
     }
-    emitToast({ text: `Отключено ${ids.length}` })
+    emitToast({ text: uiText.devices.disconnectedCount(ids.length) })
     clearSel()
   }},
-  { label: 'Отвязать', icon: 'unlink', danger: true, onClick: async () => {
+  { label: uiText.common.unbind, icon: 'unlink', danger: true, onClick: async () => {
     const ids = [...selected.value]
     for (const id of ids) {
       try { await store.removeDevice(id) } catch {}
     }
-    emitToast({ text: `Отвязано ${ids.length}` })
+    emitToast({ text: uiText.devices.unboundCount(ids.length) })
     clearSel()
   }},
 ])
 
 const tabs = computed(() => [
-  { id: 'all',      label: 'Все',          count: counts.value.all },
-  { id: 'online',   label: 'Online',       count: counts.value.online },
-  { id: 'offline',  label: 'Offline',      count: counts.value.offline },
-  { id: 'active',   label: 'Активные',     count: counts.value.active },
-  { id: 'inactive', label: 'Неактивные',   count: counts.value.inactive },
+  { id: 'all',      label: uiText.common.all,          count: counts.value.all },
+  { id: 'online',   label: uiText.common.onlineTitle,       count: counts.value.online },
+  { id: 'offline',  label: uiText.common.offlineTitle,      count: counts.value.offline },
+  { id: 'active',   label: uiText.devices.active,     count: counts.value.active },
+  { id: 'inactive', label: uiText.devices.inactive,   count: counts.value.inactive },
 ])
 
 const rows = computed(() => store.page?.list ?? [])
@@ -244,13 +245,13 @@ function batteryColor(b) {
 
 function simListText(d) {
   return (d.sim_list || [])
-    .map(s => [s.operator || `Слот ${s.slot}`, s.phone_number].filter(Boolean).join(' '))
-    .join(' · ') || '—'
+    .map(s => [s.operator || uiText.common.slot(s.slot), s.phone_number].filter(Boolean).join(' '))
+    .join(' · ') || uiText.common.unavailable
 }
 
 function formatLastSeen(ts, isOnline) {
-  if (isOnline) return 'Сейчас'
-  if (!ts) return 'Никогда'
+  if (isOnline) return uiText.devices.now
+  if (!ts) return uiText.devices.never
   const d = new Date(ts * 1000)
   const p = (n) => String(n).padStart(2, '0')
   return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`
@@ -259,9 +260,9 @@ function formatLastSeen(ts, isOnline) {
 async function toggleActive(d) {
   try {
     await store.updateDevice(d.device_id, { is_active: !d.is_active })
-    emitToast({ text: `Устройство ${!d.is_active ? 'активировано' : 'деактивировано'}` })
+    emitToast({ text: !d.is_active ? uiText.common.deviceActivated : uiText.common.deviceDeactivated })
   } catch {
-    emitToast({ text: 'Не удалось обновить устройство', kind: 'error' })
+    emitToast({ text: uiText.devices.updateDeviceFailed, kind: 'error' })
   }
 }
 
@@ -274,15 +275,15 @@ async function doDelete() {
   const name = pendingDelete.value.name
   try {
     await store.removeDevice(pendingDelete.value.device_id)
-    emitToast({ text: `Устройство «${name}» отвязано` })
+    emitToast({ text: uiText.common.deviceUnbound(name) })
   } catch {
-    emitToast({ text: 'Не удалось отвязать', kind: 'error' })
+    emitToast({ text: uiText.common.unbindFailed, kind: 'error' })
   }
   pendingDelete.value = null
 }
 
 async function refresh() {
   await load()
-  emitToast(store.error ? { text: 'Не удалось обновить список', kind: 'error' } : { text: 'Список обновлён' })
+  emitToast(store.error ? { text: uiText.common.refreshListFailed, kind: 'error' } : { text: uiText.common.listUpdated })
 }
 </script>

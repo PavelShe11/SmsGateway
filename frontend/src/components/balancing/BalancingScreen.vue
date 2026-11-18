@@ -2,22 +2,22 @@
   <div style="flex:1;display:flex;flex-direction:column;background:var(--bg-page);color:var(--fg);min-height:0">
     <div style="flex:1;overflow:auto;padding:20px;display:flex;flex-direction:column;gap:16px">
 
-      <div v-if="loading" style="font-size:15px;color:var(--fg-muted)">Загрузка...</div>
+      <div v-if="loading" style="font-size:15px;color:var(--fg-muted)">{{ uiText.common.loading }}</div>
 
       <template v-else>
         <!-- Edge case banners -->
         <div v-if="noDevs" style="padding:11px 16px;border-radius:10px;background:rgba(232,64,64,0.08);border:1px solid rgba(232,64,64,0.25);display:flex;align-items:center;gap:10px;font-size:15px;color:var(--sem-error)">
           <AppIcon name="alertTriangle" :size="14" color="currentColor"/>
-          <span><strong>Нет онлайн-устройств.</strong> Балансировщик не сможет выбрать устройство для отправки.</span>
+          <span><strong>{{ uiText.balancing.noOnlineDevices }}</strong> {{ uiText.balancing.noAvailableDevice }}</span>
         </div>
         <div v-else-if="singleDev" style="padding:11px 16px;border-radius:10px;background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.25);display:flex;align-items:center;gap:10px;font-size:15px;color:var(--sem-warning)">
           <AppIcon name="info" :size="14" color="currentColor"/>
-          <span>Только одно устройство онлайн — балансировка не имеет эффекта.</span>
+          <span>{{ uiText.balancing.singleDevice }}</span>
         </div>
 
         <!-- Strategy cards -->
         <div>
-          <SectionHead italic="стратегия">
+          <SectionHead :italic="uiText.balancing.strategy">
             <template #right>
               <CycleKeys group="opt" :ids="STRATS.map(x => x.id)" :model-value="activeCard" @update:model-value="handleSelect"/>
             </template>
@@ -32,7 +32,7 @@
             >
               <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px">
                 <AppIcon :name="s.icon" :size="18" :color="activeCard === s.id ? '#FF6400' : 'var(--fg-muted)'"/>
-                <span v-if="s.hasState" style="font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;padding:2px 7px;border-radius:4px;background:var(--bg-editor);color:var(--fg-muted);flex-shrink:0">с состоянием</span>
+                <span v-if="s.hasState" style="font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;padding:2px 7px;border-radius:4px;background:var(--bg-editor);color:var(--fg-muted);flex-shrink:0">{{ uiText.balancing.stateful }}</span>
               </div>
               <div>
                 <div :style="{ fontFamily: 'inherit', fontSize:'15px', fontWeight:700, color: activeCard === s.id ? '#FF6400' : '#FFFFFF', marginBottom:'5px' }">{{ s.label }}</div>
@@ -44,7 +44,7 @@
 
         <!-- Weighted mode: доли одинаковы у обоих режимов, ровность — нет; выбор пользователя. -->
         <div v-if="showModes" style="background:var(--bg-card);border:1px solid var(--border-sub);border-radius:10px;padding:16px">
-          <SectionHead>Режим Weighted RR</SectionHead>
+          <SectionHead>{{ uiText.balancing.weightedMode }}</SectionHead>
           <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
             <PeriodSwitch class="weighted-mode" :modelValue="weightedMode" :options="modeOptions" @update:modelValue="handleMode"/>
             <span style="font-size:14px;color:var(--fg-muted);font-family:'JetBrains Mono',monospace">{{ activeModeHint }}</span>
@@ -54,17 +54,17 @@
         <!-- Device weights (Weighted RR only) -->
         <div v-if="showWeights" style="background:var(--bg-card);border:1px solid var(--border-sub);border-radius:10px;padding:16px">
           <SectionHead>
-            Веса устройств
+            {{ uiText.balancing.deviceWeights }}
             <template #right>
-              <span style="font-size:14px;color:var(--fg-muted)">Сумма: <span style="font-family:'JetBrains Mono',monospace;font-weight:700;color:var(--fg)">{{ totalWeight }}</span></span>
+              <span style="font-size:14px;color:var(--fg-muted)">{{ uiText.balancing.totalWeight }} <span style="font-family:'JetBrains Mono',monospace;font-weight:700;color:var(--fg)">{{ totalWeight }}</span></span>
             </template>
           </SectionHead>
-          <div style="font-size:15px;color:var(--fg-muted);margin-bottom:12px">Вес = сколько SMS подряд уходит через устройство до перехода к следующему. Изменения применяются кнопкой «Сохранить веса». Вес можно менять и в карточке устройства.</div>
+          <div style="font-size:15px;color:var(--fg-muted);margin-bottom:12px">{{ uiText.balancing.weightHelp }}</div>
 
           <div style="display:flex;align-items:center;gap:12px;padding-bottom:14px;margin-bottom:12px;border-bottom:1px solid var(--border-sub)">
             <div style="flex:1">
-              <div style="font-size:15px;font-weight:600">Вес по умолчанию для новых устройств</div>
-              <div style="font-size:14px;color:var(--fg-muted);margin-top:2px">Применяется при первой привязке телефона к этому аккаунту.</div>
+              <div style="font-size:15px;font-weight:600">{{ uiText.balancing.defaultWeight }}</div>
+              <div style="font-size:14px;color:var(--fg-muted);margin-top:2px">{{ uiText.balancing.defaultWeightHelp }}</div>
             </div>
             <BaseInput
               type="number"
@@ -81,16 +81,16 @@
             v-if="needPaging"
             v-model="weightQuery"
             icon="search"
-            placeholder="Поиск по имени или ID..."
+            :placeholder="uiText.common.searchDevicePlaceholder"
             full
             style="margin-bottom:8px"
           />
-          <div v-if="!pagedDevs.length" style="font-size:15px;color:var(--fg-muted);padding:10px 0">Ничего не найдено.</div>
+          <div v-if="!pagedDevs.length" style="font-size:15px;color:var(--fg-muted);padding:10px 0">{{ uiText.balancing.noResults }}</div>
           <div v-for="(d, i) in pagedDevs" :key="d.device_id" class="weight-row" :style="{ display:'flex', alignItems:'center', gap:'12px', padding:'10px 0', borderTop: i === 0 ? 'none' : '1px solid var(--row-hover)' }">
             <div class="weight-device">
               <span :style="{ width:'7px', height:'7px', borderRadius:'50%', background: d.is_online ? 'var(--sem-success)' : 'var(--fg-disabled)', flexShrink:0 }"/>
               <span style="font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ d.name }}</span>
-              <span v-if="!d.is_online" style="font-size:11px;color:var(--fg-muted);flex-shrink:0">offline</span>
+              <span v-if="!d.is_online" style="font-size:11px;color:var(--fg-muted);flex-shrink:0">{{ uiText.common.offline }}</span>
             </div>
             <BaseInput
               type="number"
@@ -105,7 +105,7 @@
               <div style="flex:1;height:6px;background:var(--row-hover);border-radius:3px;overflow:hidden">
                 <div :style="{ height:'100%', width: weightPct(d) + '%', background: '#FF6400', borderRadius:'3px', transition:'width 150ms' }"/>
               </div>
-              <span style="font-family:'JetBrains Mono',monospace;font-size:14px;font-weight:700;color:var(--fg-muted);width:36px;text-align:right;flex-shrink:0">{{ weightPct(d) }}%</span>
+              <span style="font-family:'JetBrains Mono',monospace;font-size:14px;font-weight:700;color:var(--fg-muted);width:36px;text-align:right;flex-shrink:0">{{ uiText.common.percentage(weightPct(d)) }}</span>
             </div>
           </div>
 
@@ -117,7 +117,7 @@
           />
 
           <div style="display:flex;justify-content:flex-end;margin-top:12px;padding-top:12px;border-top:1px solid var(--border-sub)">
-            <BaseButton variant="primary" hotkey="ctx.save" :disabled="!weightsDirty || savingWeights" @click="saveWeights">Сохранить веса</BaseButton>
+            <BaseButton variant="primary" hotkey="ctx.save" :disabled="!weightsDirty || savingWeights" @click="saveWeights">{{ uiText.balancing.saveWeights }}</BaseButton>
           </div>
         </div>
       </template>
@@ -127,6 +127,7 @@
 </template>
 
 <script setup>
+import { uiText } from '../../resources/uiText.js'
 import { ref, reactive, computed, watch, onMounted } from 'vue'
 import { useDevicesStore } from '../../stores/devices'
 import { getUserSettings, updateBalancerStrategy, updateDeviceDefaults } from '../../api/user'
@@ -150,15 +151,15 @@ const devicesStore = useDevicesStore()
 // различается только ровность (nginx smooth vs. нативный подряд) — выбор пользователя,
 // а не два несвязанных пункта списка.
 const STRATS = [
-  { id: 'random',       label: 'Random',       icon: 'shuffle',   desc: 'Случайный выбор среди доступных онлайн-устройств. Состояние не нужно.', hasState: false },
-  { id: 'round_robin',  label: 'Round-Robin',  icon: 'rotateCcw', desc: 'Устройства выбираются циклически по очереди. Состояние хранится на сервере.', hasState: true },
-  { id: 'weighted',     label: 'Weighted RR',  icon: 'layers',    desc: 'Round-Robin с весами устройств — режим ровности выбирается ниже.', hasState: true },
-  { id: 'least_loaded', label: 'Least Loaded', icon: 'activity',  desc: 'Выбирается устройство с наименьшим числом SMS в ожидании.', hasState: false },
+  { id: 'random',       label: uiText.balancing.random,       icon: 'shuffle',   desc: uiText.balancing.randomDescription, hasState: false },
+  { id: 'round_robin',  label: uiText.balancing.roundRobin,  icon: 'rotateCcw', desc: uiText.balancing.roundRobinDescription, hasState: true },
+  { id: 'weighted',     label: uiText.balancing.weightedRoundRobin,  icon: 'layers',    desc: uiText.balancing.weightedDescription, hasState: true },
+  { id: 'least_loaded', label: uiText.balancing.leastLoaded, icon: 'activity',  desc: uiText.balancing.leastLoadedDescription, hasState: false },
 ]
 
 const WEIGHTED_MODES = [
-  { id: 'weighted_round_robin',        label: 'Подряд',     hint: 'Вес 5/1/1 → А А А А А Б В' },
-  { id: 'smooth_weighted_round_robin', label: 'Равномерно', hint: 'Вес 5/1/1 → А А Б А В А А' },
+  { id: 'weighted_round_robin',        label: uiText.balancing.sequential,     hint: uiText.balancing.sequentialExample },
+  { id: 'smooth_weighted_round_robin', label: uiText.balancing.smooth, hint: uiText.balancing.smoothExample },
 ]
 const modeOptions = WEIGHTED_MODES.map(m => ({ value: m.id, label: m.label }))
 
@@ -211,7 +212,7 @@ onMounted(async () => {
     if (WEIGHTED_MODES.some(m => m.id === strategy.value)) weightedMode.value = strategy.value
     if (data.device_defaults) Object.assign(deviceDefaults, data.device_defaults)
   } catch {
-    emitToast({ text: 'Не удалось загрузить настройки', kind: 'error' })
+    emitToast({ text: uiText.balancing.loadSettingsFailed, kind: 'error' })
   } finally {
     loading.value = false
   }
@@ -238,10 +239,10 @@ async function apply(value) {
   try {
     await updateBalancerStrategy(value)
     const label = STRATS.find(s => s.id === activeCard.value)?.label ?? value
-    emit('changed', `Балансировка: ${label}`)
+    emit('changed', uiText.balancing.strategyUpdated(label))
   } catch {
     strategy.value = prev                   // откат, иначе UI разойдётся с сервером
-    emitToast({ text: 'Не удалось сменить стратегию', kind: 'error' })
+    emitToast({ text: uiText.balancing.changeStrategyFailed, kind: 'error' })
   } finally {
     saving.value = false
   }
@@ -313,7 +314,7 @@ async function saveWeights() {
           return true
         } catch {
           emit('defaults-changed', false)
-          emitToast({ text: 'Не удалось сохранить вес по умолчанию', kind: 'error' })
+          emitToast({ text: uiText.balancing.saveDefaultWeightFailed, kind: 'error' })
           return true
         }
       })())
@@ -321,7 +322,7 @@ async function saveWeights() {
     const results = await Promise.all(tasks)
     if (devs.length && results.slice(0, devs.length).some(ok => !ok)) {
       emit('weights-changed', false)
-      emitToast({ text: 'Не удалось обновить вес', kind: 'error' })
+      emitToast({ text: uiText.balancing.updateWeightFailed, kind: 'error' })
     }
   } finally {
     savingWeights.value = false

@@ -3,12 +3,12 @@
     <table v-if="recentSms.length" :class="['az-fit', { 'az-full': fit.full(visibleSms.length) }]" :style="{ '--row-h': fit.rowH + 'px' }" style="width:100%;min-width:580px;border-collapse:collapse;font-family:inherit;font-size:12px">
       <thead>
         <tr style="background:var(--bg-gutter)">
-          <th :style="thStyle">Время статуса</th>
-          <th :style="thStyle">Напр</th>
-          <th :style="thStyle">Статус</th>
-          <th :style="thStyle">Телефон</th>
-          <th :style="thStyle">Устройство</th>
-          <th :style="{ ...thStyle, minWidth: '60px' }">Текст</th>
+          <th :style="thStyle">{{ uiText.common.statusTime }}</th>
+          <th :style="thStyle">{{ uiText.common.directionShort }}</th>
+          <th :style="thStyle">{{ uiText.common.status }}</th>
+          <th :style="thStyle">{{ uiText.common.phone }}</th>
+          <th :style="thStyle">{{ uiText.common.device }}</th>
+          <th :style="{ ...thStyle, minWidth: '60px' }">{{ uiText.common.messageText }}</th>
         </tr>
       </thead>
       <TransitionGroup tag="tbody" v-bind="rowMotion">
@@ -35,11 +35,12 @@
         </tr>
       </TransitionGroup>
     </table>
-    <EmptyState v-else text="// нет последних сообщений" hint="Отправьте первое SMS на вкладке «SMS»."/>
+    <EmptyState v-else :text="uiText.dashboard.noRecentSms" :hint="uiText.dashboard.sendFirstSmsHint"/>
   </div>
 </template>
 
 <script setup>
+import { uiText } from '../../resources/uiText.js'
 import { ref, computed } from 'vue'
 import { useFitRows } from '../../composables/useFitRows'
 import { useRowMotion, vFlash } from '../../composables/rowMotion'
@@ -68,7 +69,7 @@ function deviceName(r) {
 }
 
 function formatTime(ts) {
-  if (!ts) return '—'
+  if (!ts) return uiText.common.unavailable
   const d = new Date(typeof ts === 'number' ? ts * 1000 : ts)
   return d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 }

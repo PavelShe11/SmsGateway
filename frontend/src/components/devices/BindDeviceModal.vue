@@ -1,23 +1,23 @@
 <template>
-  <JbModal :open="true" title="Подключить устройство" :width="460" @close="$emit('close')">
+  <JbModal :open="true" :title="uiText.common.connectDevice" :width="460" @close="$emit('close')">
     <div class="cdm-body">
 
       <!-- QR code -->
       <div :class="['cdm-qr-wrap', { expired }]">
         <template v-if="loading">
           <div class="cdm-qr-placeholder">
-            <span class="cdm-generating">// генерация...</span>
+            <span class="cdm-generating">{{ uiText.bindDevice.generating }}</span>
           </div>
         </template>
         <template v-else>
-          <img v-if="qrDataUrl" :src="qrDataUrl" width="180" height="180" class="cdm-qr-img" alt="QR код" />
+          <img v-if="qrDataUrl" :src="qrDataUrl" width="180" height="180" class="cdm-qr-img" :alt="uiText.bindDevice.qrLabel" />
           <div v-else class="cdm-qr-placeholder">
-            <span class="cdm-generating">// отрисовка...</span>
+            <span class="cdm-generating">{{ uiText.bindDevice.renderingQr }}</span>
           </div>
           <Transition name="cdm-overlay">
             <div v-if="expired" class="cdm-expired-overlay">
               <span class="cdm-expired-badge">
-                <AppIcon name="alertTriangle" :size="12" color="currentColor" /> Ссылка истекла
+                <AppIcon name="alertTriangle" :size="12" color="currentColor" /> {{ uiText.bindDevice.linkExpired }}
               </span>
             </div>
           </Transition>
@@ -34,20 +34,20 @@
           @click="copyLink"
         >
           <AppIcon :name="copied ? 'checkCheck' : 'copy'" :size="12" color="currentColor" />
-          {{ copied ? 'Скопировано' : 'Копировать' }}
+          {{ copied ? uiText.common.copied : uiText.common.copy }}
         </HkButton>
       </div>
 
       <!-- Hint -->
       <p class="cdm-hint">
-        Отсканируйте QR-код приложением SMS Gateway или вставьте ссылку прямо в приложение, чтобы подключить устройство.
+        {{ uiText.bindDevice.instructions }}
       </p>
 
       <!-- Status row -->
       <div class="cdm-status-row">
         <span v-if="expired" class="cdm-status cdm-status--expired">
           <AppIcon name="alertTriangle" :size="11" color="currentColor" />
-          ссылка истекла — сгенерируйте новую
+          {{ uiText.bindDevice.regenerateExpiredLink }}
         </span>
         <span v-else class="cdm-status cdm-status--waiting">
           <span class="cdm-dots">
@@ -55,7 +55,7 @@
             <span class="cdm-dot" style="animation-delay:200ms" />
             <span class="cdm-dot" style="animation-delay:400ms" />
           </span>
-          ожидание устройства
+          {{ uiText.bindDevice.waitingForDevice }}
         </span>
         <span :class="['cdm-timer', { low: lowTime, expired }]">{{ timeLeft }}</span>
       </div>
@@ -63,7 +63,7 @@
     </div>
 
     <div class="cdm-footer">
-      <BaseButton variant="secondary" hotkey="esc" @click="$emit('close')">Закрыть</BaseButton>
+      <BaseButton variant="secondary" hotkey="esc" @click="$emit('close')">{{ uiText.common.close }}</BaseButton>
       <BaseButton
         v-if="expired"
         variant="primary"
@@ -71,12 +71,13 @@
         hotkey="ctx.retry"
         :disabled="loading"
         @click="generate"
-      >Новая ссылка</BaseButton>
+      >{{ uiText.bindDevice.newLink }}</BaseButton>
     </div>
   </JbModal>
 </template>
 
 <script setup>
+import { uiText } from '../../resources/uiText.js'
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import QRCode from 'qrcode'
 import { createConnectLink, getConnectLinkStatus, getDevice } from '../../api/devices'
@@ -151,7 +152,7 @@ async function finishBound(deviceId) {
     // чтобы диалог завис открытым.
   }
   emitToast({
-    text: deviceName ? `Устройство «${deviceName}» успешно привязано` : 'Устройство успешно привязано',
+    text: deviceName ? uiText.bindDevice.namedDeviceBound(deviceName) : uiText.bindDevice.deviceBound,
     kind: 'ok',
   })
   emit('close')
@@ -195,7 +196,7 @@ async function generate() {
     sessionId = res.session_id
     subscribeToBound(res.session_id)
   } catch {
-    emitToast({ text: 'Не удалось сгенерировать ссылку', kind: 'error' })
+    emitToast({ text: uiText.bindDevice.generateLinkFailed, kind: 'error' })
   } finally {
     loading.value = false
   }

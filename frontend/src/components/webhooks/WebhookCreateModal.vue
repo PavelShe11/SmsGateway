@@ -1,37 +1,37 @@
 <template>
   <!-- Шаг 1: URL -->
-  <JbModal v-if="step === 1" :open="open" title="Подтверждение домена" :width="480" @close="$emit('close')">
+  <JbModal v-if="step === 1" :open="open" :title="uiText.webhooks.confirmDomain" :width="480" @close="$emit('close')">
     <div style="padding:18px;display:flex;flex-direction:column;gap:14px">
-      <div style="font-size:13px;color:var(--fg-muted);line-height:1.55">Введите HTTPS URL вашего вебхука. Мы проверим, что вы контролируете этот домен.</div>
+      <div style="font-size:13px;color:var(--fg-muted);line-height:1.55">{{ uiText.webhooks.confirmDomainHelp }}</div>
       <div style="display:flex;flex-direction:column;gap:6px">
-        <div style="font-size:11px;font-weight:700;color:var(--fg-muted);text-transform:uppercase;letter-spacing:0.06em">url вебхука</div>
-        <BaseInput v-model="url" icon="externalLink" mono full placeholder="https://example.com/hook" @enter="submitUrl"/>
+        <div style="font-size:11px;font-weight:700;color:var(--fg-muted);text-transform:uppercase;letter-spacing:0.06em">{{ uiText.webhooks.urlLabel }}</div>
+        <BaseInput v-model="url" icon="externalLink" mono full :placeholder="uiText.webhooks.urlPlaceholder" @enter="submitUrl"/>
         <div v-if="urlErr" style="font-size:12px;color:var(--sem-error);display:inline-flex;align-items:center;gap:5px">
           <AppIcon name="alertTriangle" :size="12" color="currentColor"/>{{ urlErr }}
         </div>
       </div>
     </div>
     <div style="padding:12px 16px;border-top:1px solid var(--border-sub);display:flex;gap:8px;justify-content:flex-end">
-      <BaseButton variant="secondary" hotkey="esc" @click="$emit('close')">Отмена</BaseButton>
-      <BaseButton variant="primary" icon="check" hotkey="ctx.primary" @click="submitUrl">Подтвердить домен</BaseButton>
+      <BaseButton variant="secondary" hotkey="esc" @click="$emit('close')">{{ uiText.common.cancel }}</BaseButton>
+      <BaseButton variant="primary" icon="check" hotkey="ctx.primary" @click="submitUrl">{{ uiText.webhooks.verifyDomain }}</BaseButton>
     </div>
   </JbModal>
 
   <!-- Шаг 2: токен + секрет + проверка + события -->
-  <JbModal v-else :open="open" title="Создание вебхука" :width="600" @close="$emit('close')">
+  <JbModal v-else :open="open" :title="uiText.webhooks.createTitle" :width="600" @close="$emit('close')">
     <template #header-start>
-      <BaseButton variant="ghost" icon="arrowLeft" hotkey="ctx.back" aria-label="Назад" title="Назад" @click="back"/>
+      <BaseButton variant="ghost" icon="arrowLeft" hotkey="ctx.back" :aria-label="uiText.common.back" :title="uiText.common.back" @click="back"/>
     </template>
     <div style="padding:18px;display:flex;flex-direction:column;gap:16px;max-height:70vh;overflow:auto">
       <div style="padding:12px;background:rgba(59,130,246,0.06);border:1px solid rgba(59,130,246,0.2);border-radius:8px;display:flex;gap:10px">
         <AppIcon name="info" :size="14" color="#3B82F6" style="margin-top:2px;flex-shrink:0"/>
         <div style="font-size:12px;color:var(--fg);line-height:1.6;min-width:0">
-          Настройте сервер так, чтобы <span style="font-family:'JetBrains Mono',monospace;color:#3B82F6;word-break:break-all">GET {{ url.trim() }}</span> возвращал токен ниже в теле ответа (HTTP 200). Первая проверка запустится сразу.
+          {{ uiText.webhooks.verifyInstructionsStart }} <span style="font-family:'JetBrains Mono',monospace;color:#3B82F6;word-break:break-all">{{ uiText.webhooks.getMethod }} {{ url.trim() }}</span> {{ uiText.webhooks.verifyInstructionsEnd }}
         </div>
       </div>
 
-      <WebhookSecretField label="токен верификации" :value="token" toast="Токен скопирован" hint="Разместите на сервере — он публичен."/>
-      <WebhookSecretField label="секрет подписи" :value="secret" toast="Секрет скопирован" hint="Храните в конфиге, не публикуйте. Им проверяется подпись каждого запроса."/>
+      <WebhookSecretField :label="uiText.webhooks.verificationToken" :value="token" :toast="uiText.webhooks.tokenCopied" :hint="uiText.webhooks.tokenHelp"/>
+      <WebhookSecretField :label="uiText.webhooks.signingSecret" :value="secret" :toast="uiText.webhooks.secretCopied" :hint="uiText.webhooks.secretHelp"/>
 
       <div :style="statusBoxStyle">
         <div style="display:flex;align-items:flex-start;gap:10px">
@@ -39,17 +39,17 @@
           <div style="min-width:0;font-size:12px;line-height:1.5;white-space:pre-line;overflow-wrap:anywhere" :style="{ color: check === 'idle' ? 'var(--fg-muted)' : statusMeta.color }">{{ statusMeta.text }}</div>
         </div>
         <BaseButton v-if="!verified" variant="secondary" size="sm" icon="refresh" hotkey="ctx.retry" style="width:100%;justify-content:center" :disabled="check === 'checking' || cooldown > 0" @click="runCheck">
-          {{ cooldown > 0 ? `Проверить снова · ${cooldown} с` : 'Проверить снова' }}
+          {{ cooldown > 0 ? uiText.webhooks.retryAfter(cooldown) : uiText.webhooks.retry }}
         </BaseButton>
       </div>
 
       <div style="display:flex;flex-direction:column;gap:8px">
         <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px">
-          <div style="font-size:11px;font-weight:700;color:var(--fg-muted);text-transform:uppercase;letter-spacing:0.06em">выберите события</div>
+          <div style="font-size:11px;font-weight:700;color:var(--fg-muted);text-transform:uppercase;letter-spacing:0.06em">{{ uiText.webhooks.chooseEvents }}</div>
           <HkButton v-if="verified" hk="ctx.all" @click="toggleAll" style="border:none;background:transparent;color:var(--fg-muted);font-family:inherit;font-size:12px;cursor:pointer;padding:0">
-            {{ events.size === WEBHOOK_EVENTS.length ? 'Снять все' : 'Выбрать все' }}
+            {{ events.size === WEBHOOK_EVENTS.length ? uiText.common.deselectAll : uiText.common.selectAll }}
           </HkButton>
-          <span v-else style="font-size:12px;color:var(--fg-muted)">события доступны после подтверждения домена</span>
+          <span v-else style="font-size:12px;color:var(--fg-muted)">{{ uiText.webhooks.verifyBeforeEvents }}</span>
         </div>
         <div :style="{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(220px,1fr))', gap: '6px', opacity: verified ? 1 : 0.4, pointerEvents: verified ? 'auto' : 'none' }">
           <div v-for="e in WEBHOOK_EVENTS" :key="e.id" @click="toggleEvent(e.id)"
@@ -62,13 +62,14 @@
     </div>
     <div style="padding:12px 16px;border-top:1px solid var(--border-sub);display:flex;gap:8px;align-items:center">
       <span style="flex:1"/>
-      <BaseButton variant="secondary" hotkey="esc" @click="$emit('close')">Отмена</BaseButton>
-      <BaseButton variant="primary" icon="webhook" hotkey="ctx.primary" :disabled="!verified || events.size === 0" @click="submit">Создать вебхук</BaseButton>
+      <BaseButton variant="secondary" hotkey="esc" @click="$emit('close')">{{ uiText.common.cancel }}</BaseButton>
+      <BaseButton variant="primary" icon="webhook" hotkey="ctx.primary" :disabled="!verified || events.size === 0" @click="submit">{{ uiText.common.createWebhook }}</BaseButton>
     </div>
   </JbModal>
 </template>
 
 <script setup>
+import { uiText } from '../../resources/uiText.js'
 import { ref, computed, watch } from 'vue'
 import JbModal from '../ui/JbModal.vue'
 import BaseButton from '../ui/BaseButton.vue'
@@ -112,13 +113,13 @@ watch(() => props.open, (isOpen) => {
 async function submitUrl() {
   const value = url.value.trim()
   if (!/^https:\/\/[^\s/.]+\.[^\s]+$/.test(value)) {
-    urlErr.value = 'Введите корректный HTTPS URL'
+    urlErr.value = uiText.webhooks.invalidUrl
     return
   }
   // Дубликат ловится и здесь, и на сервере: локальная проверка избавляет от
   // лишнего шага модалки, серверный UNIQUE закрывает гонку двух вкладок.
   if (props.existingUrls.includes(value)) {
-    urlErr.value = 'Вебхук с этим URL уже существует'
+    urlErr.value = uiText.webhooks.duplicateUrl
     return
   }
   urlErr.value = ''
@@ -173,7 +174,7 @@ async function submit() {
     // вкладке, пока эта модалка была открыта.
     if (e.response?.status === 409) {
       step.value = 1
-      urlErr.value = 'Вебхук с этим URL уже существует'
+      urlErr.value = uiText.webhooks.duplicateUrl
       return
     }
     if (e.response?.status === 412) {
@@ -187,11 +188,11 @@ async function submit() {
 const statusMeta = computed(() => {
   const u = url.value.trim()
   return {
-    checking: { color: '#3B82F6', icon: 'loader', text: `Проверяем GET ${u}…` },
+    checking: { color: '#3B82F6', icon: 'loader', text: uiText.webhooks.checking(u) },
     // Текст фиксированный — серверную причину отказа не показываем.
-    failed:   { color: 'var(--sem-warning)', icon: 'alertTriangle', text: `Домен не подтверждён. Проверьте: GET ${u} доступен снаружи, отвечает 200,\nа в теле ответа — токен и ничего лишнего.` },
-    ok:       { color: 'var(--sem-success)', icon: 'check', text: 'Домен подтверждён. Выберите события.' },
-    idle:     { color: 'var(--fg-muted)', icon: 'info', text: 'Разместите токен на сервере и нажмите «Проверить снова»' },
+    failed:   { color: 'var(--sem-warning)', icon: 'alertTriangle', text: uiText.webhooks.verificationFailed(u) },
+    ok:       { color: 'var(--sem-success)', icon: 'check', text: uiText.webhooks.verified },
+    idle:     { color: 'var(--fg-muted)', icon: 'info', text: uiText.webhooks.verifyPending },
   }[check.value]
 })
 

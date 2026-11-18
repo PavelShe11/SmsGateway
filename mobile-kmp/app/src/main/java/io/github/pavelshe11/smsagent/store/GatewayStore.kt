@@ -1,10 +1,12 @@
 package io.github.pavelshe11.smsagent.store
 
+import androidx.annotation.StringRes
 import com.arkivanov.mvikotlin.core.store.Reducer
 import com.arkivanov.mvikotlin.core.store.Store
 import com.arkivanov.mvikotlin.core.store.StoreFactory
 import com.arkivanov.mvikotlin.extensions.coroutines.CoroutineBootstrapper
 import com.arkivanov.mvikotlin.extensions.coroutines.CoroutineExecutor
+import io.github.pavelshe11.smsagent.R
 import io.github.pavelshe11.smsagent.repository.AccountRepository
 import io.github.pavelshe11.smsagent.data.AppStorage
 import io.github.pavelshe11.smsagent.data.DeviceInfo
@@ -70,7 +72,7 @@ data class GatewayState(
     val agentId: String = "",
     val appVersion: String = "",
     val urlDraft: String = "",
-    val urlError: String? = null,
+    @param:StringRes val urlError: Int? = null,
     val drainingSessionsCount: Int = 0,
     val unbindPhase: UnbindPhase = UnbindPhase.NONE,
 ) {
@@ -109,7 +111,7 @@ private sealed interface GatewayMsg {
         val appVersion: String,
     ) : GatewayMsg
     data class UrlDraftUpdated(val url: String) : GatewayMsg
-    data class UrlErrorUpdated(val error: String?) : GatewayMsg
+    data class UrlErrorUpdated(@param:StringRes val error: Int?) : GatewayMsg
     data class DrainingSessionsCountUpdated(val count: Int) : GatewayMsg
     data class UnbindPhaseChanged(val phase: UnbindPhase) : GatewayMsg
 }
@@ -505,12 +507,13 @@ private class GatewayExecutor(
     }
 }
 
-private fun validateUrl(url: String): String? {
+@StringRes
+private fun validateUrl(url: String): Int? {
     val trimmed = url.trim()
-    if (trimmed.isEmpty()) return "Адрес не может быть пустым"
-    if (trimmed.contains(' ')) return "Адрес не должен содержать пробелы"
+    if (trimmed.isEmpty()) return R.string.settings_url_required
+    if (trimmed.contains(' ')) return R.string.settings_url_spaces
     if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
-        return "Адрес должен начинаться с http:// или https://"
+        return R.string.settings_url_scheme
     }
     return null
 }

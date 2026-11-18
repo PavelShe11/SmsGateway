@@ -1,3 +1,4 @@
+import { uiText } from '../resources/uiText.js'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { sendCode, verifyCode, logout as apiLogout } from '../api/auth'
@@ -23,7 +24,7 @@ export const useAuthStore = defineStore('auth', () => {
       codeExpiresAt.value = res.data?.expires_at ?? null
       return true
     } catch (e) {
-      error.value = 'Не удалось отправить код'
+      error.value = uiText.auth.sendCodeFailed
       return false
     } finally {
       loading.value = false
@@ -40,7 +41,7 @@ export const useAuthStore = defineStore('auth', () => {
       isAuthenticated.value = true
       return true
     } catch (e) {
-      error.value = 'Код неверен или срок его действия истёк'
+      error.value = uiText.auth.invalidCode
       return false
     } finally {
       loading.value = false

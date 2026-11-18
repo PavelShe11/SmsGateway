@@ -3,7 +3,7 @@
        таблица не меняет размер и useFitRows не перезапрашивает страницу. Рамка толще пагинационной
        на 1px — на столько же меньше паддинг сверху. -->
   <div v-if="count > 0" style="display:flex;align-items:center;gap:8px;padding:7px 16px 8px;background:var(--bg-card);border-top:2px solid #FF6400;flex-shrink:0">
-    <span :title="hotkeyTitle(count === total ? 'Снять все' : 'Выбрать все', 'ctx.all')" style="display:inline-flex;align-items:center;gap:6px">
+    <span :title="hotkeyTitle(count === total ? uiText.common.deselectAll : uiText.common.selectAll, 'ctx.all')" style="display:inline-flex;align-items:center;gap:6px">
       <BaseCheckbox
         :checked="count === total"
         :indeterminate="count > 0 && count < total"
@@ -12,7 +12,7 @@
       <KeyHint id="ctx.all"/>
     </span>
     <span style="font-size:13px;font-weight:700;color:var(--fg);margin-left:4px;white-space:nowrap">
-      {{ count }} <span style="color:var(--fg-muted);font-weight:500">из {{ total }}</span>
+      {{ count }} <span style="color:var(--fg-muted);font-weight:500">{{ uiText.common.of }} {{ total }}</span>
     </span>
     <span style="flex:1"/>
     <!-- на телефоне — одни иконки: с подписями три действия не влезают в строку -->
@@ -28,11 +28,12 @@
     >
       <span class="hide-mobile">{{ a.label }}</span>
     </BaseButton>
-    <BaseButton variant="ghost" size="sm" hotkey="esc" @click="$emit('clear')">Снять</BaseButton>
+    <BaseButton variant="ghost" size="sm" hotkey="esc" @click="$emit('clear')">{{ uiText.controls.clearSelection }}</BaseButton>
   </div>
 </template>
 
 <script setup>
+import { uiText } from '../../resources/uiText.js'
 import BaseCheckbox from './BaseCheckbox.vue'
 import BaseButton from './BaseButton.vue'
 import KeyHint from '../hotkeys/KeyHint.vue'

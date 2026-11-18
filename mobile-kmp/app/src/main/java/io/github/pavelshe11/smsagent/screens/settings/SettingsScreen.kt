@@ -1,5 +1,6 @@
 package io.github.pavelshe11.smsagent.screens.settings
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -41,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -48,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.arkivanov.decompose.extensions.compose.subscribeAsState
+import io.github.pavelshe11.smsagent.R
 import io.github.pavelshe11.smsagent.appGraph
 import io.github.pavelshe11.smsagent.store.GatewayState
 import io.github.pavelshe11.smsagent.ui.compose.AgentScreen
@@ -91,14 +94,18 @@ fun SettingsScreen(component: SettingsComponent) {
 internal fun SettingsScreenContent(
     state: GatewayState,
     urlDraft: String = "",
-    urlError: String? = null,
+    @StringRes urlError: Int? = null,
     onUnbind: () -> Unit,
     onUrlDraftChange: (String) -> Unit,
     onSaveUrl: () -> Unit,
     isDefaultSmsApp: Boolean = false,
     onSetAsDefaultSmsApp: () -> Unit = {},
 ) {
-    AgentScreen(eyebrow = "агент", title = "Настройки", spacing = 20.dp) {
+    AgentScreen(
+        eyebrow = stringResource(R.string.agent_eyebrow),
+        title = stringResource(R.string.settings_title),
+        spacing = 20.dp,
+    ) {
         ServerSection(
             serverUrl = state.serverUrl ?: "",
             urlDraft = urlDraft,
@@ -127,20 +134,20 @@ internal fun SettingsScreenContent(
 private fun ServerSection(
     serverUrl: String,
     urlDraft: String,
-    urlError: String?,
+    @StringRes urlError: Int?,
     onUrlDraftChange: (String) -> Unit,
     onSaveUrl: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val saved = urlDraft.trim() == serverUrl
     Column {
-        SectionLabel("Сервер")
+        SectionLabel(stringResource(R.string.settings_server_section))
         OutlinedCard {
             OutlinedTextField(
                 value = urlDraft,
                 onValueChange = onUrlDraftChange,
                 modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp),
-                label = { Text("Адрес сервера") },
+                label = { Text(stringResource(R.string.settings_server_address)) },
                 leadingIcon = { Icon(Icons.Outlined.Dns, contentDescription = null) },
                 textStyle = MaterialTheme.typography.bodyMedium.copy(
                     fontFamily = FontFamily.Monospace,
@@ -148,7 +155,7 @@ private fun ServerSection(
                 ),
                 singleLine = true,
                 isError = urlError != null,
-                supportingText = urlError?.let { { Text(it) } },
+                supportingText = urlError?.let { { Text(stringResource(it)) } },
                 shape = MaterialTheme.shapes.small,
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = colors.background,
@@ -173,19 +180,19 @@ private fun ServerSection(
                         )
                     }
                     Text(
-                        text = if (saved) "Сохранено" else "Не сохранено",
+                        text = stringResource(if (saved) R.string.settings_server_saved else R.string.settings_server_unsaved),
                         style = MaterialTheme.typography.labelMedium,
                         color = if (saved) MaterialTheme.extendedColors.success else colors.onSurfaceVariant,
                     )
                 }
                 if (saved) {
-                    GhostButton(onClick = onSaveUrl, enabled = false, compact = true) { Text("Сохранить") }
+                    GhostButton(onClick = onSaveUrl, enabled = false, compact = true) { Text(stringResource(R.string.settings_server_save)) }
                 } else {
-                    CtaButton(onClick = onSaveUrl, compact = true) { Text("Сохранить") }
+                    CtaButton(onClick = onSaveUrl, compact = true) { Text(stringResource(R.string.settings_server_save)) }
                 }
             }
         }
-        Hint("URL api, к которому подключён агент.")
+        Hint(stringResource(R.string.settings_server_hint))
     }
 }
 
@@ -193,22 +200,22 @@ private fun ServerSection(
 private fun DeviceSection(deviceName: String, agentId: String, appVersion: String, isDefaultSmsApp: Boolean) {
     val colors = MaterialTheme.colorScheme
     Column {
-        SectionLabel("Устройство")
+        SectionLabel(stringResource(R.string.settings_device_section))
         OutlinedCard {
-            InfoRow(label = "Привязано как", value = deviceName)
+            InfoRow(label = stringResource(R.string.settings_device_name), value = deviceName)
             HorizontalDivider()
-            InfoRow(label = "ID агента", value = agentId, mono = true)
+            InfoRow(label = stringResource(R.string.settings_agent_id), value = agentId, mono = true)
             HorizontalDivider()
             InfoRow(
-                label = "Источник SMS-доступа",
-                value = if (isDefaultSmsApp) "По умолчанию" else "Прямое разрешение",
+                label = stringResource(R.string.settings_sms_access),
+                value = if (isDefaultSmsApp) stringResource(R.string.permissions_default_tab) else stringResource(R.string.settings_sms_access_direct),
                 dot = if (isDefaultSmsApp) colors.primary else MaterialTheme.extendedColors.success,
             )
             HorizontalDivider()
-            InfoRow(label = "Версия приложения", value = appVersion)
+            InfoRow(label = stringResource(R.string.settings_app_version), value = appVersion)
         }
         if (isDefaultSmsApp) {
-            Hint("SMS-доступ удерживается ролью. Если снять роль — разрешение будет отозвано.")
+            Hint(stringResource(R.string.settings_sms_role_hint))
         }
     }
 }
@@ -217,14 +224,14 @@ private fun DeviceSection(deviceName: String, agentId: String, appVersion: Strin
 private fun DefaultSmsSection(onSetAsDefault: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Column {
-        SectionLabel("Апгрейд")
+        SectionLabel(stringResource(R.string.settings_upgrade_section))
         OutlinedCard {
             ListItem(
                 leadingContent = { IconTile(Icons.Outlined.StarBorder, tint = colors.primary) },
                 headlineContent = {
-                    Text("Не приложение по умолчанию", style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.settings_not_default), style = MaterialTheme.typography.titleSmall)
                 },
-                supportingContent = { Text("Стабильнее фоновая работа и доставка") },
+                supportingContent = { Text(stringResource(R.string.settings_default_benefits)) },
             )
             HorizontalDivider()
             ToneOutlinedButton(
@@ -235,10 +242,10 @@ private fun DefaultSmsSection(onSetAsDefault: () -> Unit) {
             ) {
                 Icon(Icons.Outlined.StarBorder, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Сделать приложением по умолчанию", textAlign = TextAlign.Center)
+                Text(stringResource(R.string.settings_set_default), textAlign = TextAlign.Center)
             }
         }
-        Hint("Опциональный апгрейд. Можно включить в любой момент.")
+        Hint(stringResource(R.string.settings_default_hint))
     }
 }
 
@@ -252,10 +259,10 @@ private fun UnbindSection(onConfirm: () -> Unit) {
         ) {
             Icon(Icons.Outlined.LinkOff, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Отвязать устройство")
+            Text(stringResource(R.string.settings_unbind_device))
         }
         Text(
-            "Устройство будет отвязано. Очередь SMS будет отменена.",
+            stringResource(R.string.settings_unbind_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.muted,
             textAlign = TextAlign.Center,
@@ -339,12 +346,12 @@ private fun UnbindConfirmSheet(onCancel: () -> Unit, onConfirm: () -> Unit) {
                 }
             }
             Text(
-                "Отвязать устройство?",
+                stringResource(R.string.settings_unbind_confirm_title),
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.padding(top = 14.dp),
             )
             Text(
-                "Устройство будет отвязано от аккаунта. Не отправленные SMS всё равно будут отправлены и синхронизированы с сервером",
+                stringResource(R.string.settings_unbind_confirm_message),
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.onSurfaceVariant,
                 modifier = Modifier.padding(top = 8.dp),
@@ -353,9 +360,9 @@ private fun UnbindConfirmSheet(onCancel: () -> Unit, onConfirm: () -> Unit) {
                 modifier = Modifier.padding(top = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                GhostButton(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("Отмена") }
+                GhostButton(onClick = onCancel, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.action_cancel)) }
                 ToneOutlinedButton(onClick = onConfirm, tone = colors.error, modifier = Modifier.weight(1f)) {
-                    Text("Отвязать")
+                    Text(stringResource(R.string.settings_unbind_confirm))
                 }
             }
         }

@@ -6,7 +6,7 @@
           <span style="display:flex;align-items:center;gap:8px"><slot name="header-start"/>{{ title }}</span>
           <span style="display:inline-flex;align-items:center;gap:6px">
             <KeyHint id="esc"/>
-            <button title="Закрыть (Esc)" @click="$emit('close')" style="border:none;background:transparent;color:var(--fg-muted);cursor:pointer;padding:4px;border-radius:6px;display:inline-flex">
+            <button :title="uiText.common.closeWithEscape" @click="$emit('close')" style="border:none;background:transparent;color:var(--fg-muted);cursor:pointer;padding:4px;border-radius:6px;display:inline-flex">
               <AppIcon name="x" :size="16" color="currentColor"/>
             </button>
           </span>
@@ -18,6 +18,7 @@
 </template>
 
 <script setup>
+import { uiText } from '../../resources/uiText.js'
 import { computed, toRef } from 'vue'
 import AppIcon from './AppIcon.vue'
 import KeyHint from '../hotkeys/KeyHint.vue'

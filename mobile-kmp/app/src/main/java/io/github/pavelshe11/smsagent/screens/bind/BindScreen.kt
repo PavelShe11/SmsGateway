@@ -56,16 +56,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.core.content.ContextCompat
+import io.github.pavelshe11.smsagent.R
 import io.github.pavelshe11.smsagent.appGraph
 import io.github.pavelshe11.smsagent.store.BindStore
 import io.github.pavelshe11.smsagent.store.UnbindPhase
@@ -205,9 +206,9 @@ private fun ErrorDialog(message: String, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Outlined.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-        title = { Text("Ошибка") },
+        title = { Text(stringResource(R.string.bind_error_title)) },
         text = { Text(message) },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("ОК") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_ok)) } },
     )
 }
 
@@ -222,27 +223,30 @@ private fun BindHeader() {
         IconTile(Icons.Outlined.Power, tint = colors.primary, large = true)
 
         Text(
-            text = "SMS GATEWAY",
+            text = stringResource(R.string.bind_brand),
             style = MaterialTheme.typography.labelSmall,
             letterSpacing = 0.1.em,
             color = colors.onSurfaceVariant,
             modifier = Modifier.padding(top = 16.dp),
         )
         Text(
-            text = "Подключить\nустройство",
+            text = stringResource(R.string.bind_title),
             style = MaterialTheme.typography.headlineLarge,
             modifier = Modifier.padding(top = 4.dp),
         )
+        val action = stringResource(R.string.bind_instructions_action)
+        val instructions = stringResource(R.string.bind_instructions, action)
+        val actionStart = instructions.indexOf(action)
         Text(
             text = buildAnnotatedString {
-                withStyle(SpanStyle(color = colors.onSurfaceVariant)) {
-                    append("Откройте веб-панель, нажмите ")
-                }
-                withStyle(SpanStyle(fontWeight = FontWeight.W700, color = colors.onSurface)) {
-                    append("«Подключить устройство»")
-                }
-                withStyle(SpanStyle(color = colors.onSurfaceVariant)) {
-                    append(" и используйте ссылку или QR-код.")
+                append(instructions)
+                addStyle(SpanStyle(color = colors.onSurfaceVariant), 0, length)
+                if (actionStart >= 0) {
+                    addStyle(
+                        SpanStyle(fontWeight = FontWeight.W700, color = colors.onSurface),
+                        actionStart,
+                        actionStart + action.length,
+                    )
                 }
             },
             style = MaterialTheme.typography.bodyMedium,
@@ -275,7 +279,7 @@ private fun MethodSwitch(
                     })
                 },
             ) {
-                Text(if (method == BindStore.BindMethod.Paste) "Вставить ссылку" else "Сканировать QR")
+                Text(if (method == BindStore.BindMethod.Paste) stringResource(R.string.bind_method_paste) else stringResource(R.string.bind_method_scan))
             }
         }
     }
@@ -320,7 +324,7 @@ private fun QrScannerCard(
             }
         }
         Text(
-            "Наведите камеру на QR-код из веб-панели",
+            stringResource(R.string.bind_scan_hint),
             style = MaterialTheme.typography.bodySmall,
             color = colors.muted,
             textAlign = TextAlign.Center,
@@ -375,7 +379,7 @@ private fun BindFooter(
                     onClick = onRequestCamera,
                     tone = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("Разрешить доступ к камере") }
+                ) { Text(stringResource(R.string.bind_camera_permission)) }
                 state.isLoading -> ConnectButton(enabled = false, isLoading = true, onClick = {})
                 else -> Unit
             }
@@ -393,7 +397,7 @@ private fun ConnectButton(enabled: Boolean, isLoading: Boolean, onClick: () -> U
                 strokeWidth = 2.dp,
             )
         } else {
-            Text("Подключить")
+            Text(stringResource(R.string.bind_connect))
             if (enabled) {
                 Spacer(Modifier.width(8.dp))
                 Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -436,7 +440,7 @@ private fun LinkInputField(
             Box(Modifier.size(4.dp).background(colors.muted, CircleShape))
             Spacer(Modifier.width(6.dp))
             Text(
-                "Скопируйте ссылку из модального окна веб-панели",
+                stringResource(R.string.bind_link_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.muted,
             )
@@ -471,7 +475,7 @@ private fun BindScreenLoadingPreview() {
 private fun BindScreenErrorPreview() {
     SmsAgentTheme {
         BindScreenContent(
-            state = BindStore.State(error = "Не удалось подключить устройство"),
+            state = BindStore.State(error = stringResource(R.string.bind_error_generic)),
             onIntent = {},
         )
     }

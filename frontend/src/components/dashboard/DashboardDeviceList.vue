@@ -19,20 +19,21 @@
         <div style="flex:1;min-width:0">
           <div style="font-size:13px;font-weight:600;color:var(--fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ d.name }}</div>
           <div style="font-size:11px;color:var(--fg-muted);font-family:'JetBrains Mono',monospace;margin-top:2px">
-            <span>{{ !d.is_online ? `offline · ${timeAgo(d.last_online_date)}` : 'online' }}</span>
-            <span v-if="displayQueue[d.device_id] > 0" style="color:var(--sem-warning)"> · {{ displayQueue[d.device_id] }} в очереди</span>
+            <span>{{ !d.is_online ? uiText.dashboard.offlineSince(timeAgo(d.last_online_date)) : uiText.common.online }}</span>
+            <span v-if="displayQueue[d.device_id] > 0" style="color:var(--sem-warning)">{{ uiText.dashboard.inQueue(displayQueue[d.device_id]) }}</span>
           </div>
         </div>
         <span :style="{ fontFamily: '\'JetBrains Mono\', monospace', fontSize: '12px', color: batteryColor(d.is_online ? d.battery : null) }">
-          {{ d.is_online && d.battery != null ? `${d.battery}%` : '—' }}
+          {{ d.is_online && d.battery != null ? uiText.common.percentage(d.battery) : uiText.common.unavailable }}
         </span>
       </div>
     </TransitionGroup>
-    <EmptyState v-else text="// нет привязанных устройств" hint="Подключите устройство на вкладке «Устройства»."/>
+    <EmptyState v-else :text="uiText.dashboard.noDevices" :hint="uiText.dashboard.connectDeviceHint"/>
   </div>
 </template>
 
 <script setup>
+import { uiText } from '../../resources/uiText.js'
 import { ref, computed, watch, onUnmounted } from 'vue'
 import EmptyState from '../ui/EmptyState.vue'
 import { useFitRows } from '../../composables/useFitRows'
@@ -89,11 +90,11 @@ function batteryColor(b) {
 }
 
 function timeAgo(ts) {
-  if (!ts) return 'ещё не подключалось'
+  if (!ts) return uiText.dashboard.neverConnected
   const sec = Math.floor(Date.now() / 1000) - ts
-  if (sec < 60) return 'только что'
-  if (sec < 3600) return `${Math.floor(sec / 60)} мин назад`
-  if (sec < 86400) return `${Math.floor(sec / 3600)} ч назад`
-  return `${Math.floor(sec / 86400)} дн назад`
+  if (sec < 60) return uiText.common.justNow
+  if (sec < 3600) return uiText.common.minutesAgo(Math.floor(sec / 60))
+  if (sec < 86400) return uiText.common.hoursAgo(Math.floor(sec / 3600))
+  return uiText.common.daysAgo(Math.floor(sec / 86400))
 }
 </script>

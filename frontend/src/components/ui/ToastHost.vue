@@ -4,7 +4,7 @@
       <div v-for="t in toasts" :key="t.id" :style="getToastStyle(t)" class="toast-item">
         <AppIcon :name="iconFor(t.kind)" :size="14" :color="colorFor(t.kind)" style="margin-top:1px;flex-shrink:0"/>
         <span style="flex:1;white-space:pre-line;line-height:1.5">{{ t.text }}</span>
-        <button class="toast-close" title="Закрыть" @click="dismiss(t.id)">
+        <button class="toast-close" :title="uiText.common.close" @click="dismiss(t.id)">
           <AppIcon name="x" :size="12" color="currentColor"/>
         </button>
       </div>
@@ -13,6 +13,7 @@
 </template>
 
 <script setup>
+import { uiText } from '../../resources/uiText.js'
 import { useToast } from '../../composables/useToast'
 import AppIcon from './AppIcon.vue'
 

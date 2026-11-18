@@ -1,6 +1,7 @@
 package io.github.pavelshe11.smsagent.store
 
 import com.arkivanov.mvikotlin.main.store.DefaultStoreFactory
+import io.github.pavelshe11.smsagent.R
 import io.github.pavelshe11.smsagent.data.*
 import io.github.pavelshe11.smsagent.repository.AccountRepository
 import io.github.pavelshe11.smsagent.repository.SmsRepository
@@ -427,9 +428,9 @@ class GatewayStoreTest {
     fun `url validation rejects empty spaces and missing scheme without writing or disconnecting`() {
         start()
         val cases = listOf(
-            "  " to "Адрес не может быть пустым",
-            "https://bad address" to "Адрес не должен содержать пробелы",
-            "example.com" to "Адрес должен начинаться с http:// или https://",
+            "  " to R.string.settings_url_required,
+            "https://bad address" to R.string.settings_url_spaces,
+            "example.com" to R.string.settings_url_scheme,
         )
         for ((url, error) in cases) {
             accept(GatewayIntent.SaveServerUrl(url))

@@ -5,15 +5,16 @@
         <span style="opacity:0.45">{{ typed }}</span>{{ h.code.slice(typed.length) }}
       </span>
       <div style="position:absolute;left:50%;bottom:20px;transform:translateX(-50%);padding:8px 14px;border-radius:8px;background:var(--bg-card);box-shadow:0 8px 24px rgba(0,0,0,0.5);display:flex;gap:14px;font-family:'Manrope',system-ui,sans-serif;font-size:12px;color:var(--fg-muted);white-space:nowrap">
-        <span style="color:var(--fg);font-weight:600">Введите букву метки</span>
-        <span><span style="font-family:'JetBrains Mono',monospace">⌫</span> назад</span>
-        <span><span style="font-family:'JetBrains Mono',monospace">Esc</span> отмена</span>
+        <span style="color:var(--fg);font-weight:600">{{ uiText.controls.hintPrompt }}</span>
+        <span><span style="font-family:'JetBrains Mono',monospace">{{ uiText.controls.backspaceKey }}</span> {{ uiText.controls.hintBack }}</span>
+        <span><span style="font-family:'JetBrains Mono',monospace">{{ uiText.controls.escapeKey }}</span> {{ uiText.controls.hintCancel }}</span>
       </div>
     </div>
   </Teleport>
 </template>
 
 <script setup>
+import { uiText } from '../../resources/uiText.js'
 import { computed } from 'vue'
 
 const props = defineProps({

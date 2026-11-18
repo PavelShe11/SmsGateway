@@ -6,7 +6,7 @@
       <!-- Desktop sidebar -->
       <div class="az-sidebar-desktop" :style="{ display: 'flex', position: 'relative', flexShrink: 0, width: sidebarWidth + 'px' }">
         <AppSidebar @open-settings="settingsOpen = true"/>
-        <ResizeHandle v-model="sidebarWidth" :min="180" :max="360" label="Ширина левой панели" style="position:absolute;right:-4px;top:0;bottom:0;width:8px"/>
+        <ResizeHandle v-model="sidebarWidth" :min="180" :max="360" :label="uiText.layout.sidebarWidth" style="position:absolute;right:-4px;top:0;bottom:0;width:8px"/>
       </div>
 
       <!-- Mobile drawer -->
@@ -37,15 +37,15 @@
             </button>
             <!-- device-detail breadcrumb: [←] / Title ... [shortId] [●online] [actions] -->
             <template v-if="topbar.shortId">
-              <HkButton hk="ctx.back" class="az-back-crumb" title="Назад к списку устройств" aria-label="Назад: устройства" @click="router.push('/devices')">
-                <AppIcon name="chevronLeft" :size="15" color="currentColor"/><span class="az-back-label">устройства<KeyHint id="ctx.back" class="az-rk" style="margin-left:6px"/></span>
+              <HkButton hk="ctx.back" class="az-back-crumb" :title="uiText.common.backToDevices" :aria-label="uiText.common.backDevicesLabel" @click="router.push('/devices')">
+                <AppIcon name="chevronLeft" :size="15" color="currentColor"/><span class="az-back-label">{{ uiText.layout.deviceBreadcrumb }}<KeyHint id="ctx.back" class="az-rk" style="margin-left:6px"/></span>
               </HkButton>
               <span class="az-crumb-sep" style="color:var(--fg-disabled);font-size:17px;font-weight:300;flex-shrink:0">/</span>
               <div id="az-topbar-title" style="flex:1 1 60px;min-width:0;overflow:hidden"/>
               <span class="az-device-short-id" style="font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:600;color:var(--fg-muted);flex-shrink:0;white-space:nowrap">{{ topbar.shortId }}</span>
               <span v-if="topbar.isOnline !== null" style="display:inline-flex;align-items:center;gap:5px;flex-shrink:0">
                 <span :style="{ width:'7px', height:'7px', borderRadius:'50%', flexShrink:0, background: topbar.isOnline ? 'var(--sem-success)' : 'var(--fg-muted)' }"/>
-                <span v-if="topbarW >= 580" :style="{ fontFamily:'\'JetBrains Mono\',monospace', fontSize:'12px', fontWeight:600, color: topbar.isOnline ? 'var(--sem-success)' : 'var(--fg-muted)', whiteSpace:'nowrap' }">{{ topbar.isOnline ? 'online' : 'offline' }}</span>
+                <span v-if="topbarW >= 580" :style="{ fontFamily:'\'JetBrains Mono\',monospace', fontSize:'12px', fontWeight:600, color: topbar.isOnline ? 'var(--sem-success)' : 'var(--fg-muted)', whiteSpace:'nowrap' }">{{ topbar.isOnline ? uiText.common.online : uiText.common.offline }}</span>
               </span>
             </template>
 
@@ -78,12 +78,12 @@
         <div class="az-statusbar" style="height:26px;flex-shrink:0;background:var(--bg-base);border-top:1px solid var(--border-sub);display:flex;align-items:center;gap:16px;padding:0 14px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--fg-muted)">
           <span style="display:inline-flex;align-items:center;gap:5px">
             <span style="width:6px;height:6px;border-radius:50%;background:var(--sem-success)"/>
-            {{ summary.online }}/{{ summary.total }} online
+            {{ uiText.layout.onlineCount(summary.online, summary.total) }}
           </span>
           <span style="color:var(--fg-disabled)">·</span>
-          <span>{{ summary.total_queue }} in queue</span>
+          <span>{{ uiText.layout.queueCount(summary.total_queue) }}</span>
           <span style="flex:1"/>
-          <span>v1.0.0</span>
+          <span>{{ uiText.layout.version }}</span>
         </div>
       </div>
     </div>
@@ -94,6 +94,7 @@
 </template>
 
 <script setup>
+import { uiText } from '../../resources/uiText.js'
 import { ref, computed, onMounted, onBeforeUnmount, watch, provide, readonly } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useDevicesStore } from '../../stores/devices'
@@ -140,11 +141,11 @@ function onSettingsFromDrawer() {
 }
 
 const ROUTE_META = {
-  dashboard:  { italic: 'обзор',      title: 'Dashboard' },
-  sms:        { italic: 'сообщения',  title: 'SMS' },
-  devices:    { italic: 'управление', title: 'Устройства' },
-  'api-keys': { italic: 'доступ',     title: 'API Ключи' },
-  webhooks:   { italic: 'интеграции', title: 'Вебхуки' },
+  dashboard:  { italic: uiText.layout.overview,      title: uiText.common.dashboardTitle },
+  sms:        { italic: uiText.layout.messagesSection,  title: uiText.common.sms },
+  devices:    { italic: uiText.layout.management, title: uiText.common.devices },
+  'api-keys': { italic: uiText.layout.access,     title: uiText.layout.apiKeysTitle },
+  webhooks:   { italic: uiText.layout.integrations, title: uiText.common.webhooks },
 }
 
 const topbar = computed(() => {
@@ -153,8 +154,8 @@ const topbar = computed(() => {
     const id = route.params.id
     const dev = devicesStore.details[id]
     return {
-      italic: 'устройства',
-      title: dev?.name || '...',
+      italic: uiText.layout.deviceBreadcrumb,
+      title: dev?.name || uiText.common.pendingValue,
       shortId: '#' + String(id || '').slice(0, 6),
       isOnline: dev ? dev.is_online : null,
     }

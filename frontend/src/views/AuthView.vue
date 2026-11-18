@@ -5,17 +5,17 @@
       <!-- Logo -->
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:24px">
         <AppLogo :size="28"/>
-        <span style="font-size:14px;font-weight:800;color:var(--fg)">SMS Gateway</span>
+        <span style="font-size:14px;font-weight:800;color:var(--fg)">{{ uiText.common.appName }}</span>
       </div>
 
       <!-- Subtitle two-line aeza style -->
-      <div style="font-size:11px;font-style:italic;color:var(--fg-muted);margin-bottom:4px">панель управления</div>
+      <div style="font-size:11px;font-style:italic;color:var(--fg-muted);margin-bottom:4px">{{ uiText.auth.controlPanel }}</div>
       <div style="font-size:22px;font-weight:900;color:var(--fg);letter-spacing:-0.02em;margin-bottom:6px">
-        {{ step === 'email' ? 'Войти в систему' : 'Введите код' }}
+        {{ step === 'email' ? uiText.auth.signInTitle : uiText.auth.enterCode }}
       </div>
       <div style="font-size:13px;color:var(--fg-muted);line-height:1.5;margin-bottom:20px">
-        <template v-if="step === 'email'">Мы отправим 6-значный код на ваш email.</template>
-        <template v-else>Код отправлен на <span style="color:var(--fg);font-family:'JetBrains Mono',monospace;font-size:12px">{{ auth.email }}</span></template>
+        <template v-if="step === 'email'">{{ uiText.auth.deliveryHelp }}</template>
+        <template v-else>{{ uiText.auth.sentTo }} <span style="color:var(--fg);font-family:'JetBrains Mono',monospace;font-size:12px">{{ auth.email }}</span></template>
       </div>
 
       <Transition name="slide" mode="out-in">
@@ -36,6 +36,7 @@
 </template>
 
 <script setup>
+import { uiText } from '../resources/uiText.js'
 import { ref, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'

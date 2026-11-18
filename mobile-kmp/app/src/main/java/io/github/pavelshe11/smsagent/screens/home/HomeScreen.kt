@@ -128,7 +128,7 @@ internal fun HomeScreenContent(
     onOpenOutgoingQueue: () -> Unit = {},
     onOpenIncomingQueue: () -> Unit = {},
 ) {
-    AgentScreen(eyebrow = "агент", title = "Главная") {
+    AgentScreen(eyebrow = stringResource(R.string.agent_eyebrow), title = stringResource(R.string.home_title)) {
         ConnectionCard(
             isConnected = state.isConnected,
             connectionRequested = state.connectionRequested,
@@ -152,7 +152,7 @@ internal fun HomeScreenContent(
             enabled = state.panelUrl.isNotEmpty(),
             modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
         ) {
-            Text("Открыть панель управления")
+            Text(stringResource(R.string.home_open_dashboard))
             Spacer(Modifier.width(8.dp))
             Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
         }
@@ -174,7 +174,7 @@ private fun ConnectionCard(
     ConnectionFrame(isConnecting = isConnecting) {
         Column {
             Text(
-                "СОЕДИНЕНИЕ",
+                stringResource(R.string.home_connection_title),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
@@ -265,9 +265,9 @@ private fun ConnectionStatus(
 ) {
     val colors = MaterialTheme.colorScheme
     val statusText = when {
-        isConnected -> "Online"
-        isConnecting -> "Подключение"
-        else -> "Offline"
+        isConnected -> stringResource(R.string.home_online)
+        isConnecting -> stringResource(R.string.home_connecting)
+        else -> stringResource(R.string.home_offline)
     }
     val dotColor = when {
         isConnected -> MaterialTheme.extendedColors.success
@@ -391,10 +391,10 @@ private fun SendingCard(isSendingEnabled: Boolean) {
             leadingContent = {
                 IconTile(Icons.Outlined.Sms, tint = if (isSendingEnabled) colors.primary else colors.muted)
             },
-            overlineContent = { Text("ОТПРАВКА SMS", style = MaterialTheme.typography.labelSmall) },
+            overlineContent = { Text(stringResource(R.string.home_sending_title), style = MaterialTheme.typography.labelSmall) },
             headlineContent = {
                 Text(
-                    if (isSendingEnabled) "Включена" else "Отключена",
+                    if (isSendingEnabled) stringResource(R.string.home_sending_enabled) else stringResource(R.string.home_sending_disabled),
                     style = MaterialTheme.typography.titleMedium,
                 )
             },
@@ -418,7 +418,7 @@ private fun SendingCard(isSendingEnabled: Boolean) {
         )
         HorizontalDivider()
         Text(
-            "Управляется из веб-панели",
+            stringResource(R.string.home_sending_managed),
             style = MaterialTheme.typography.bodySmall,
             color = colors.muted,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
@@ -451,7 +451,7 @@ private fun QueueCard(
     } else 1f
     OutlinedCard {
         Text(
-            "В ОЧЕРЕДИ",
+            stringResource(R.string.home_queue_title),
             style = MaterialTheme.typography.labelSmall,
             color = colors.onSurfaceVariant,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 13.dp, bottom = 12.dp),
@@ -459,7 +459,7 @@ private fun QueueCard(
         // Два направления рядом, разделённые вертикальной линией (grid 1fr 1px 1fr в макете).
         Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
             QueueTile(
-                label = "Исходящие",
+                label = stringResource(R.string.queue_outgoing),
                 count = outgoingCount,
                 tint = colors.primary,
                 icon = Icons.Rounded.ArrowUpward,
@@ -468,7 +468,7 @@ private fun QueueCard(
             )
             VerticalDivider()
             QueueTile(
-                label = "Входящие",
+                label = stringResource(R.string.queue_incoming),
                 count = incomingCount,
                 tint = colors.tertiary,
                 icon = Icons.Rounded.ArrowDownward,
@@ -483,7 +483,7 @@ private fun QueueCard(
             horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
             Box(Modifier.size(6.dp).background(statusColor.copy(alpha = dotAlpha), CircleShape))
-            Crossfade(targetState = status.label, animationSpec = tween(180), label = "queue_status_text") { label ->
+            Crossfade(targetState = stringResource(status.labelRes), animationSpec = tween(180), label = "queue_status_text") { label ->
                 Text(
                     label,
                     style = MaterialTheme.typography.bodySmall,
@@ -534,7 +534,7 @@ private fun QueueTile(
                 color = if (count > 0) tint else colors.onSurfaceVariant,
             )
             Text(
-                "SMS",
+                stringResource(R.string.permissions_sms_tab),
                 style = MaterialTheme.typography.labelLarge,
                 color = colors.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 3.dp),

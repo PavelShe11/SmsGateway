@@ -1,5 +1,6 @@
 package io.github.pavelshe11.smsagent.store
 
+import io.github.pavelshe11.smsagent.R
 import io.github.pavelshe11.smsagent.data.PendingIncomingSms
 import io.github.pavelshe11.smsagent.data.PendingSmsStatus
 import io.github.pavelshe11.smsagent.data.SmsStatus
@@ -43,7 +44,7 @@ class QueueStatusTest {
     @Test fun `empty queue is idle and only syncing pulses`() {
         assertEquals(QueueStatus.IDLE, queueStatus(GatewayState(), QueueTransfer()))
         assertEquals(listOf(QueueStatus.SYNCING), QueueStatus.entries.filter { it.pulse })
-        assertEquals("Синхронизация с сервером", QueueStatus.SYNCING.label)
+        assertEquals(R.string.queue_status_syncing, QueueStatus.SYNCING.labelRes)
     }
 
     @Test fun `incoming alone waits for connection or retry without pulse`() {

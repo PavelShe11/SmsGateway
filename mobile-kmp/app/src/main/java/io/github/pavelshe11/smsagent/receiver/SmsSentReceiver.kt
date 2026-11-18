@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import io.github.pavelshe11.smsagent.R
 import io.github.pavelshe11.smsagent.appGraph
 import io.github.pavelshe11.smsagent.data.SmsBroadcastContract
 import io.github.pavelshe11.smsagent.data.SmsStatus
@@ -30,7 +31,7 @@ class SmsSentReceiver : BroadcastReceiver() {
                 userId,
                 smsId,
                 if (ok) SmsStatus.SENT else SmsStatus.SEND_ERROR,
-                if (ok) null else "Result code: $resultCode",
+                if (ok) null else context.getString(R.string.sms_result_code, resultCode.toString()),
                 slot,
                 statusAt = statusAt,
             )

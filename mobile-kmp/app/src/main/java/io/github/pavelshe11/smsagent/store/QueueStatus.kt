@@ -1,15 +1,17 @@
 package io.github.pavelshe11.smsagent.store
 
+import androidx.annotation.StringRes
+import io.github.pavelshe11.smsagent.R
 import io.github.pavelshe11.smsagent.repository.QueueTransfer
 
-enum class QueueStatus(val label: String, val pulse: Boolean = false) {
-    SYNCING("Синхронизация с сервером", true),
-    OFFLINE("Ожидание подключения к серверу"),
-    RETRY("Не удалось синхронизировать — ожидание повтора"),
-    WAITING("Ожидание синхронизации с сервером"),
-    SMS_PENDING("SMS ожидают отправки телефоном"),
-    SMS_PAUSED("Отправка SMS отключена"),
-    IDLE("Нет данных для синхронизации"),
+enum class QueueStatus(@param:StringRes val labelRes: Int, val pulse: Boolean = false) {
+    SYNCING(R.string.queue_status_syncing, true),
+    OFFLINE(R.string.queue_status_offline),
+    RETRY(R.string.queue_status_retry),
+    WAITING(R.string.queue_status_waiting),
+    SMS_PENDING(R.string.queue_status_sms_pending),
+    SMS_PAUSED(R.string.queue_status_sms_paused),
+    IDLE(R.string.queue_status_idle),
 }
 
 internal fun queueStatus(state: GatewayState, transfer: QueueTransfer): QueueStatus {

@@ -5,7 +5,7 @@
     <div ref="controls" class="pagination-controls">
     <div style="display:inline-flex;gap:2px">
       <KeyHint v-if="width >= 450" id="page.prev" class="az-rk" style="align-self:center;margin-right:6px"/>
-      <HkButton hk="page.prev" title="Предыдущая" :disabled="page <= 1" :style="navBtnStyle(page <= 1)" @click="$emit('page', page - 1)">
+      <HkButton hk="page.prev" :title="uiText.controls.previousPage" :disabled="page <= 1" :style="navBtnStyle(page <= 1)" @click="$emit('page', page - 1)">
         <AppIcon name="chevronLeft" :size="13" color="currentColor"/>
       </HkButton>
       <template v-for="(p, i) in pages" :key="i">
@@ -13,24 +13,25 @@
         <button
           v-else
           :aria-current="p === page ? 'page' : undefined"
-          :aria-label="`Страница ${p}`"
+          :aria-label="uiText.controls.pageLabel(p)"
           :style="pageBtnStyle(p === page)"
           @click="$emit('page', p)"
         >{{ p }}</button>
       </template>
-      <HkButton hk="page.next" title="Следующая" :disabled="page >= totalPages" :style="navBtnStyle(page >= totalPages)" @click="$emit('page', page + 1)">
+      <HkButton hk="page.next" :title="uiText.controls.nextPage" :disabled="page >= totalPages" :style="navBtnStyle(page >= totalPages)" @click="$emit('page', page + 1)">
         <AppIcon name="chevronRight" :size="13" color="currentColor"/>
       </HkButton>
       <KeyHint v-if="width >= 450" id="page.next" class="az-rk" style="align-self:center;margin-left:6px"/>
     </div>
     </div>
     <span class="pagination-count" style="white-space:nowrap;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--fg-muted)">
-      {{ total ? `${from}–${to}` : 0 }} <span style="color:var(--fg-disabled)">из</span> {{ total }}
+      {{ total ? `${from}–${to}` : 0 }} <span style="color:var(--fg-disabled)">{{ uiText.common.of }}</span> {{ total }}
     </span>
   </div>
 </template>
 
 <script setup>
+import { uiText } from '../../resources/uiText.js'
 import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
 import AppIcon from './AppIcon.vue'
 import HkButton from '../hotkeys/HkButton.vue'

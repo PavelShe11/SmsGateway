@@ -5,13 +5,13 @@
     <!-- Page-level period bar -->
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 12px;background:var(--bg-card);border:1px solid var(--border-str);border-radius:12px">
       <div style="display:flex;flex-direction:column;gap:2px;flex:1;min-width:200px">
-        <span style="font-size:13px;font-weight:700;color:var(--fg)">Период для всей страницы</span>
-        <span style="font-size:12px;color:var(--fg-muted)">Применяется к исходящим и входящим</span>
+        <span style="font-size:13px;font-weight:700;color:var(--fg)">{{ uiText.dashboard.period }}</span>
+        <span style="font-size:12px;color:var(--fg-muted)">{{ uiText.dashboard.periodHelp }}</span>
       </div>
       <PeriodSwitch hint-left :modelValue="stats.period" :options="periodOptions" @update:modelValue="stats.setPeriod($event)"/>
     </div>
 
-    <DashGroup icon="arrowUpRight" :tint="JB.accent" title="Исходящие" meta="по статусам">
+    <DashGroup icon="arrowUpRight" :tint="JB.accent" :title="uiText.common.outgoing" :meta="uiText.dashboard.byStatus">
       <div class="az-grid-7 dashboard-outgoing-tiles">
         <KpiTile
           v-for="s in statusKpis"
@@ -27,16 +27,16 @@
     </DashGroup>
 
     <div class="dashboard-summary" style="display:grid;gap:16px">
-      <DashGroup class="dashboard-incoming-summary" icon="arrowDownLeft" :tint="JB.semInfo" title="Входящие" >
-        <KpiTile label="Получено" :value="incomingCount.toLocaleString()" icon="inbox" :loading="stats.incomingSkeleton" />
+      <DashGroup class="dashboard-incoming-summary" icon="arrowDownLeft" :tint="JB.semInfo" :title="uiText.common.incoming" >
+        <KpiTile :label="uiText.common.received" :value="incomingCount.toLocaleString()" icon="inbox" :loading="stats.incomingSkeleton" />
       </DashGroup>
-      <DashGroup class="dashboard-device-summary" icon="smartphone" :tint="JB.semSuccess" title="Устройства" meta="сводка">
+      <DashGroup class="dashboard-device-summary" icon="smartphone" :tint="JB.semSuccess" :title="uiText.common.devices" :meta="uiText.dashboard.summary">
         <!-- Held — при стратегии hold или пока есть SMS, застрявшие с прошлого hold -->
         <TransitionGroup tag="div" name="az-tile" move-class="az-tile-move" :class="['dashboard-device-tiles', showHeld ? 'az-grid-4' : 'az-grid-3']" style="flex:1;position:relative" @before-leave="pinTile">
-          <KpiTile key="online" label="Online" :value="`${devicesOnline} / ${devicesTotal}`" icon="smartphone" :sub="`Offline: ${devicesTotal - devicesOnline}`"/>
-          <KpiTile key="queue" label="Общая очередь" :value="totalQueue" icon="zap" :sub="`Устройств с очередью: ${devicesWithQueue}`"/>
-          <KpiTile v-if="showHeld" key="held" label="Удержано" :value="heldBacklog" icon="clock" sub="ждут возврата якоря"/>
-          <KpiTile key="battery" label="Мин. заряд" :value="minBatteryDisplay" icon="battery" :sub="minBatteryDevice"/>
+          <KpiTile key="online" :label="uiText.common.onlineTitle" :value="`${devicesOnline} / ${devicesTotal}`" icon="smartphone" :sub="uiText.dashboard.offlineCount(devicesTotal - devicesOnline)"/>
+          <KpiTile key="queue" :label="uiText.dashboard.totalQueue" :value="totalQueue" icon="zap" :sub="uiText.dashboard.devicesWithQueue(devicesWithQueue)"/>
+          <KpiTile v-if="showHeld" key="held" :label="uiText.dashboard.held" :value="heldBacklog" icon="clock" :sub="uiText.dashboard.heldHint"/>
+          <KpiTile key="battery" :label="uiText.dashboard.minBattery" :value="minBatteryDisplay" icon="battery" :sub="minBatteryDevice"/>
         </TransitionGroup>
       </DashGroup>
     </div>
@@ -45,18 +45,18 @@
     <div class="az-grid-2-1 az-dash-split-desktop" :style="{ flex: 1, minHeight: 0, gap: 0, gridTemplateColumns: `minmax(0,${smsWidth}fr) 16px minmax(0,${100 - smsWidth}fr)` }">
       <div style="display:flex;flex-direction:column;min-width:0;min-height:0">
         <SectionHead>
-          Последние SMS
+          {{ uiText.dashboard.recentSms }}
           <template #right>
-            <button class="az-link-btn" :title="hotkeyTitle('Все сообщения', 'nav.sms')" @click="$router.push('/sms')">Все сообщения <span class="az-link-arrow">→</span><KeyHint id="nav.sms" style="margin-left:6px"/></button>
+            <button class="az-link-btn" :title="hotkeyTitle(uiText.dashboard.allMessages, 'nav.sms')" @click="$router.push('/sms')">{{ uiText.dashboard.allMessages }} <span class="az-link-arrow">→</span><KeyHint id="nav.sms" style="margin-left:6px"/></button>
           </template>
         </SectionHead>
         <DashboardRecentSms :recent-sms="recentSms" :devices="devicesStore.devices" @open="openSms"/>
       </div>
 
-      <ResizeHandle v-model="smsWidth" :min="30" :max="80" percent label="Ширина списка SMS относительно устройств"/>
+      <ResizeHandle v-model="smsWidth" :min="30" :max="80" percent :label="uiText.dashboard.smsListWidth"/>
       <div style="display:flex;flex-direction:column;min-width:0;min-height:0">
         <!-- высота как у заголовка Recent SMS: кнопка 26px + отступ 8px -->
-        <SectionHead style="min-height:34px">Устройства</SectionHead>
+        <SectionHead style="min-height:34px">{{ uiText.common.devices }}</SectionHead>
         <DashboardDeviceList :devices="deviceList" @fit="onDevicesFit"/>
       </div>
     </div>
@@ -76,6 +76,7 @@
 </template>
 
 <script setup>
+import { uiText } from '../resources/uiText.js'
 import { ref, computed } from 'vue'
 import { useDevicesStore } from '../stores/devices'
 import { useStatsStore } from '../stores/stats'
@@ -112,35 +113,35 @@ async function openSms(message) {
     const full = await getSmsById(message.id)
     if (request === detailRequest) smsDetail.value = full
   } catch {
-    if (request === detailRequest) emitToast({ text: 'Не удалось обновить SMS', kind: 'error' })
+    if (request === detailRequest) emitToast({ text: uiText.dashboard.refreshSmsFailed, kind: 'error' })
   }
 }
 function closeSms() { detailRequest++; smsDetail.value = null }
 useEscLayer(() => !!smsDetail.value, closeSms)
 async function cancelSms(message) {
-  try { await smsStore.cancel(message.id); emitToast({ text: 'Сообщение отменено' }) }
-  catch { emitToast({ text: 'Не удалось отменить', kind: 'error' }) }
+  try { await smsStore.cancel(message.id); emitToast({ text: uiText.common.messageCanceled }) }
+  catch { emitToast({ text: uiText.common.cancelFailed, kind: 'error' }) }
 }
 async function removeSms(message) {
-  try { await smsStore.remove(message.id); await smsStore.fetchRecent(); emitToast({ text: 'Сообщение удалено' }) }
-  catch { emitToast({ text: 'Не удалось удалить', kind: 'error' }) }
+  try { await smsStore.remove(message.id); await smsStore.fetchRecent(); emitToast({ text: uiText.common.messageDeleted }) }
+  catch { emitToast({ text: uiText.common.deleteFailed, kind: 'error' }) }
 }
 function copySms(message) {
   navigator.clipboard?.writeText(message.message || '')
-  emitToast({ text: 'Текст скопирован в буфер обмена' })
+  emitToast({ text: uiText.common.textCopied })
 }
 
 const mobileTab = ref('sms')
 const mobileTabs = [
-  { id: 'sms',  label: 'Последние SMS' },
-  { id: 'devs', label: 'Устройства' },
+  { id: 'sms',  label: uiText.dashboard.recentSms },
+  { id: 'devs', label: uiText.common.devices },
 ]
 
 const periodOptions = [
-  { value: '24h', label: '24 ч' },
-  { value: '7d',  label: '7 дн' },
-  { value: '30d', label: '30 дн' },
-  { value: 'all', label: 'Всё время' },
+  { value: '24h', label: uiText.dashboard.periodDay },
+  { value: '7d',  label: uiText.dashboard.periodWeek },
+  { value: '30d', label: uiText.dashboard.periodMonth },
+  { value: 'all', label: uiText.dashboard.periodAll },
 ]
 
 const statusOrder = ['pending', 'canceled', 'on_device', 'sent', 'delivered', 'send_error', 'delivery_error']
@@ -177,7 +178,7 @@ function pinTile(el) {
 const devicesWithQueue = computed(() => deviceList.value.filter(d => d.queue > 0).length)
 
 const minBattery = computed(() => deviceSummary.value.min_battery)
-const minBatteryDisplay = computed(() => minBattery.value ? `${minBattery.value.battery}%` : '—')
+const minBatteryDisplay = computed(() => minBattery.value ? uiText.common.percentage(minBattery.value.battery) : uiText.common.unavailable)
 const minBatteryDevice = computed(() => minBattery.value?.name || '')
 const recentSms = computed(() => smsStore.recentList)
 

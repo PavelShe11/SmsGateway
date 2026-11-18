@@ -1,3 +1,4 @@
+import { uiText } from '../resources/uiText.js'
 import { shallowReactive, onMounted, onBeforeUnmount, watch, toValue, unref } from 'vue'
 
 export const IS_MAC = /Mac|iPhone|iPad/.test(navigator.userAgent)
@@ -8,26 +9,26 @@ const HOLD_MS = 450
 // then: вторая клавиша последовательности (⌘G, затем буква).
 // scope/group: раздел палитры; команды без них — только подсказки и обработчики.
 export const COMMANDS = [
-  { id: 'hints',           label: 'Метки на всех элементах экрана', keys: ['Mod', '.'], group: 'tool', icon: 'zap', kw: 'клик нажать кнопка выбрать элемент' },
-  { id: 'nav.dashboard',   label: 'Дашборд',    keys: ['Mod', 'G'], then: 'D', group: 'nav', icon: 'layoutDashboard', kw: 'dashboard обзор главная' },
-  { id: 'nav.sms',         label: 'Сообщения',  keys: ['Mod', 'G'], then: 'S', group: 'nav', icon: 'messageSquare', kw: 'sms смс' },
-  { id: 'nav.devices',     label: 'Устройства', keys: ['Mod', 'G'], then: 'U', group: 'nav', icon: 'smartphone', kw: 'devices телефоны' },
-  { id: 'nav.apikeys',     label: 'API ключи',  keys: ['Mod', 'G'], then: 'K', group: 'nav', icon: 'key', kw: 'api keys токен' },
-  { id: 'nav.webhooks',    label: 'Вебхуки',    keys: ['Mod', 'G'], then: 'V', group: 'nav', icon: 'webhook', kw: 'webhooks hooks' },
-  { id: 'settings',        label: 'Настройки',  keys: ['Mod', 'G'], then: 'O', group: 'nav', icon: 'settings', kw: 'settings опции балансировка' },
-  { id: 'nav.account',     label: 'Меню аккаунта', keys: ['Mod', 'G'], then: 'A', group: 'nav', icon: 'user', kw: 'account профиль' },
-  { id: 'nav.logout',      label: 'Выйти',      keys: ['Mod', 'G'], then: 'X', group: 'nav', icon: 'logOut', kw: 'logout выход' },
-  { id: 'sms.send',        label: 'Отправить SMS', keys: ['Mod', 'Enter'], scope: 'sms', icon: 'send', kw: 'send' },
-  { id: 'sms.phone',       label: 'Новое сообщение', scope: 'sms', icon: 'edit', kw: 'написать номер compose' },
-  { id: 'sms.search',      label: 'Поиск по сообщениям', scope: 'sms', icon: 'search', kw: 'найти фильтр' },
-  { id: 'sms.refresh',     label: 'Обновить список', keys: ['Mod', 'R'], scope: 'sms', icon: 'refresh' },
-  { id: 'devices.connect', label: 'Подключить устройство', keys: ['Mod', 'B'], scope: 'devices', icon: 'plus', kw: 'добавить qr' },
-  { id: 'devices.refresh', label: 'Обновить список', keys: ['Mod', 'R'], scope: 'devices', icon: 'refresh' },
-  { id: 'apikeys.refresh', label: 'Обновить список', keys: ['Mod', 'R'], scope: 'apikeys', icon: 'refresh' },
-  { id: 'webhooks.refresh', label: 'Обновить список', keys: ['Mod', 'R'], scope: 'webhooks', icon: 'refresh' },
-  { id: 'device.refresh', label: 'Обновить данные', keys: ['Mod', 'R'], scope: 'device', icon: 'refresh' },
-  { id: 'apikeys.create',  label: 'Создать API-ключ', keys: ['Mod', 'B'], scope: 'apikeys', icon: 'plus', kw: 'новый ключ' },
-  { id: 'webhooks.create', label: 'Создать вебхук', keys: ['Mod', 'B'], scope: 'webhooks', icon: 'plus', kw: 'новый webhook' },
+  { id: 'hints',           label: uiText.hotkeys.showHints, keys: ['Mod', '.'], group: 'tool', icon: 'zap', kw: uiText.hotkeys.hintKeywords },
+  { id: 'nav.dashboard',   label: uiText.hotkeys.dashboard,    keys: ['Mod', 'G'], then: 'D', group: 'nav', icon: 'layoutDashboard', kw: uiText.hotkeys.dashboardKeywords },
+  { id: 'nav.sms',         label: uiText.common.messages,  keys: ['Mod', 'G'], then: 'S', group: 'nav', icon: 'messageSquare', kw: uiText.hotkeys.messagesKeywords },
+  { id: 'nav.devices',     label: uiText.common.devices, keys: ['Mod', 'G'], then: 'U', group: 'nav', icon: 'smartphone', kw: uiText.hotkeys.devicesKeywords },
+  { id: 'nav.apikeys',     label: uiText.common.apiKeys,  keys: ['Mod', 'G'], then: 'K', group: 'nav', icon: 'key', kw: uiText.hotkeys.apiKeysKeywords },
+  { id: 'nav.webhooks',    label: uiText.common.webhooks,    keys: ['Mod', 'G'], then: 'V', group: 'nav', icon: 'webhook', kw: uiText.hotkeys.webhooksKeywords },
+  { id: 'settings',        label: uiText.common.settings,  keys: ['Mod', 'G'], then: 'O', group: 'nav', icon: 'settings', kw: uiText.hotkeys.settingsKeywords },
+  { id: 'nav.account',     label: uiText.hotkeys.accountMenu, keys: ['Mod', 'G'], then: 'A', group: 'nav', icon: 'user', kw: uiText.hotkeys.accountKeywords },
+  { id: 'nav.logout',      label: uiText.common.signOut,      keys: ['Mod', 'G'], then: 'X', group: 'nav', icon: 'logOut', kw: uiText.hotkeys.signOutKeywords },
+  { id: 'sms.send',        label: uiText.hotkeys.sendSms, keys: ['Mod', 'Enter'], scope: 'sms', icon: 'send', kw: uiText.hotkeys.sendKeywords },
+  { id: 'sms.phone',       label: uiText.hotkeys.composeSms, scope: 'sms', icon: 'edit', kw: uiText.hotkeys.composeKeywords },
+  { id: 'sms.search',      label: uiText.hotkeys.searchSms, scope: 'sms', icon: 'search', kw: uiText.hotkeys.searchKeywords },
+  { id: 'sms.refresh',     label: uiText.common.refreshList, keys: ['Mod', 'R'], scope: 'sms', icon: 'refresh' },
+  { id: 'devices.connect', label: uiText.common.connectDevice, keys: ['Mod', 'B'], scope: 'devices', icon: 'plus', kw: uiText.hotkeys.connectKeywords },
+  { id: 'devices.refresh', label: uiText.common.refreshList, keys: ['Mod', 'R'], scope: 'devices', icon: 'refresh' },
+  { id: 'apikeys.refresh', label: uiText.common.refreshList, keys: ['Mod', 'R'], scope: 'apikeys', icon: 'refresh' },
+  { id: 'webhooks.refresh', label: uiText.common.refreshList, keys: ['Mod', 'R'], scope: 'webhooks', icon: 'refresh' },
+  { id: 'device.refresh', label: uiText.hotkeys.refreshData, keys: ['Mod', 'R'], scope: 'device', icon: 'refresh' },
+  { id: 'apikeys.create',  label: uiText.hotkeys.createApiKey, keys: ['Mod', 'B'], scope: 'apikeys', icon: 'plus', kw: uiText.hotkeys.createApiKeyKeywords },
+  { id: 'webhooks.create', label: uiText.common.createWebhook, keys: ['Mod', 'B'], scope: 'webhooks', icon: 'plus', kw: uiText.hotkeys.createWebhookKeywords },
   // контекстные: один аккорд, смысл определяет верхний слой (модалка › drawer › экран)
   { id: 'ctx.primary',  keys: ['Mod', 'Enter'] },
   { id: 'ctx.retry',    keys: ['Mod', 'R'] },
@@ -46,13 +47,16 @@ export const COMMANDS = [
   { id: 'tab.next',     keys: ['Mod', "'"] },
   { id: 'opt.prev',     keys: ['Mod', '↑'], noType: true },
   { id: 'opt.next',     keys: ['Mod', '↓'], noType: true },
-  { id: 'esc',          label: 'Закрыть', keys: ['Esc'] },
+  { id: 'esc',          label: uiText.common.close, keys: ['Esc'] },
 ]
 export const HK = Object.fromEntries(COMMANDS.map(h => [h.id, h]))
 
 const CODE_MAP = { '/': 'Slash', '.': 'Period', ',': 'Comma', ';': 'Semicolon', "'": 'Quote', '[': 'BracketLeft', '←': 'ArrowLeft', '→': 'ArrowRight', '↑': 'ArrowUp', '↓': 'ArrowDown', Backspace: 'Backspace' }
 const CODES = k => k === 'Enter' ? ['Enter', 'NumpadEnter'] : CODE_MAP[k] ? [CODE_MAP[k]] : /^\d$/.test(k) ? ['Digit' + k, 'Numpad' + k] : ['Key' + k]
-const keyLabel = k => k === 'Backspace' ? '⌫' : k === '↑' || k === '↓' ? k : k === 'Mod' ? (IS_MAC ? '⌘' : 'Ctrl') : k === 'Enter' ? (IS_MAC ? '↵' : 'Enter') : k
+const keyLabel = k => k === 'Backspace' ? uiText.controls.backspaceKey
+  : k === 'Mod' ? (IS_MAC ? uiText.hotkeys.commandKey : uiText.hotkeys.controlKey)
+  : k === 'Enter' ? (IS_MAC ? uiText.hotkeys.returnKey : uiText.hotkeys.enterKey)
+  : k
 export const chordText = keys => keys[0] === '↑' ? keys.join('') : keys.map(keyLabel).join(IS_MAC ? '' : '+')
 export const hotkeyText = id => { const h = HK[id]; if (!h?.keys) return ''; return chordText(h.keys) + (h.then ? ' ' + h.then : '') }
 export const hotkeyTitle = (label, id) => hotkeyText(id) ? `${label} (${hotkeyText(id)})` : label

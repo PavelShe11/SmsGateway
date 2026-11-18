@@ -1,3 +1,4 @@
+import { uiText } from '../resources/uiText.js'
 import { defineStore } from 'pinia'
 import { ref, reactive } from 'vue'
 import { isCancel } from 'axios'
@@ -61,7 +62,7 @@ export const useSmsStore = defineStore('sms', () => {
       Object.assign(counters, data)
       syncTotal()
     } catch (e) {
-      if (seq === countersSeq && !isCancel(e)) error.value = 'Не удалось загрузить счётчики SMS'
+      if (seq === countersSeq && !isCancel(e)) error.value = uiText.sms.loadCountersFailed
     }
   }
 
@@ -92,7 +93,7 @@ export const useSmsStore = defineStore('sms', () => {
       smsList.value = data.sms_list
       Object.assign(pagination, data.pagination)
     } catch (e) {
-      if (seq === fetchSeq && !isCancel(e)) error.value = 'Не удалось загрузить SMS'
+      if (seq === fetchSeq && !isCancel(e)) error.value = uiText.sms.loadFailed
     } finally {
       clearTimeout(timer)
       if (seq === fetchSeq) { loading.value = false; skeleton.value = false }

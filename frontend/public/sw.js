@@ -2,7 +2,7 @@
 // страницы не прошёл. Кроме неё ничего не кэширует, поэтому устаревшую панель отдать
 // не может. При правке offline.html поменять имя кэша: по нему браузер поймёт, что
 // service worker изменился, и перечитает страницу.
-const CACHE = 'offline-v1'
+const CACHE = 'offline-v2'
 const OFFLINE_URL = '/offline.html'
 const DOWN = [502, 503, 504]
 

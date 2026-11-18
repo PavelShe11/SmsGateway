@@ -5,12 +5,12 @@
         <div @click.stop :style="cardStyle" class="settings-card" data-hk-layer="modal">
           <div :style="headerStyle" class="settings-header">
             <div class="settings-title">
-              <span style="font-size:14px;font-style:normal;color:var(--fg-muted);font-weight:500">настройки</span>
+              <span style="font-size:14px;font-style:normal;color:var(--fg-muted);font-weight:500">{{ uiText.settings.heading }}</span>
               <span style="font-size:18px;font-weight:900;color:var(--fg);letter-spacing:-0.02em">{{ activeTabTitle }}</span>
             </div>
             <span style="display:inline-flex;align-items:center;gap:6px">
             <KeyHint id="esc"/>
-            <button @click="$emit('close')" :style="closeBtnStyle" title="Закрыть (Esc)"
+            <button @click="$emit('close')" :style="closeBtnStyle" :title="uiText.common.closeWithEscape"
               @mouseenter="e => { e.currentTarget.style.color = '#FFFFFF'; e.currentTarget.style.background = 'var(--row-hover)' }"
               @mouseleave="e => { e.currentTarget.style.color = 'var(--fg-muted)'; e.currentTarget.style.background = 'var(--bg-editor)' }">
               <AppIcon name="x" :size="14" color="currentColor"/>
@@ -23,8 +23,8 @@
               <BalancingScreen
                 v-if="activeTab === 'balancing'"
                 @changed="v => changes.balancing = v"
-                @weights-changed="ok => changes.weights = ok === false ? null : 'Веса устройств: обновлены'"
-                @defaults-changed="ok => changes.defaults = ok === false ? null : 'Настройки новых устройств: обновлены'"
+                @weights-changed="ok => changes.weights = ok === false ? null : uiText.settings.weightsUpdated"
+                @defaults-changed="ok => changes.defaults = ok === false ? null : uiText.settings.deviceDefaultsUpdated"
               />
               <UnbindStrategyScreen v-else-if="activeTab === 'unbind'" @changed="v => changes.unbind = v"/>
               <DeviceDefaultsScreen v-else @changed="v => changes.defaults = v"/>
@@ -37,6 +37,7 @@
 </template>
 
 <script setup>
+import { uiText } from '../../resources/uiText.js'
 import { ref, reactive, computed, watch, onBeforeUnmount } from 'vue'
 import AppIcon from './AppIcon.vue'
 import TabStrip from './TabStrip.vue'
@@ -55,9 +56,9 @@ const emit = defineEmits(['close'])
 useEscLayer(() => props.open, () => emit('close'), { modal: true })
 
 const tabs = [
-  { id: 'balancing', label: 'Балансировка', title: 'Балансировка устройств' },
-  { id: 'unbind',    label: 'Отвязка',      title: 'Отвязка устройств' },
-  { id: 'defaults',  label: 'Новые устройства', title: 'Настройки новых устройств' },
+  { id: 'balancing', label: uiText.settings.balancing, title: uiText.settings.balancingTitle },
+  { id: 'unbind',    label: uiText.settings.unbind,      title: uiText.settings.unbindTitle },
+  { id: 'defaults',  label: uiText.settings.deviceDefaults, title: uiText.settings.deviceDefaultsTitle },
 ]
 const activeTab = ref('balancing')
 const activeTabTitle = computed(() => tabs.find(t => t.id === activeTab.value)?.title)
@@ -99,7 +100,7 @@ function onAfterLeave() {
   bodyH.value = null
   const parts = [changes.balancing, changes.weights, changes.unbind, changes.defaults].filter(Boolean)
   if (parts.length) {
-    emitToast({ text: ['Настройки сохранены', ...parts.map(p => `· ${p}`)].join('\n') })
+    emitToast({ text: [uiText.settings.settingsSaved, ...parts.map(p => `· ${p}`)].join('\n') })
   }
   changes.balancing = null
   changes.weights = null

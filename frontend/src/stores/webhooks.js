@@ -1,3 +1,4 @@
+import { uiText } from '../resources/uiText.js'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { getWebhooks, toggleWebhook, deleteWebhook, updateWebhookEvents } from '../api/webhooks'
@@ -5,13 +6,13 @@ import { getWebhooks, toggleWebhook, deleteWebhook, updateWebhookEvents } from '
 export const WEBHOOK_LIMIT = 10
 
 export const WEBHOOK_EVENTS = [
-  { id: 'sms:created',     label: 'Исходящее SMS создано',       group: 'sms' },
-  { id: 'sms:status',      label: 'Статус SMS изменён',          group: 'sms' },
-  { id: 'sms:deleted',     label: 'SMS удалено',                 group: 'sms' },
-  { id: 'sms:received',    label: 'Входящее SMS',                group: 'sms' },
-  { id: 'device:register', label: 'Устройство зарегистрировано', group: 'device' },
-  { id: 'device:info_updated', label: 'Данные устройства обновлены', group: 'device' },
-  { id: 'device:deleted', label: 'Устройство удалено', group: 'device' },
+  { id: 'sms:created',     label: uiText.webhooks.smsCreatedEvent,       group: 'sms' },
+  { id: 'sms:status',      label: uiText.webhooks.smsStatusEvent,          group: 'sms' },
+  { id: 'sms:deleted',     label: uiText.webhooks.smsDeletedEvent,                 group: 'sms' },
+  { id: 'sms:received',    label: uiText.webhooks.smsReceivedEvent,                group: 'sms' },
+  { id: 'device:register', label: uiText.webhooks.deviceRegisteredEvent, group: 'device' },
+  { id: 'device:info_updated', label: uiText.webhooks.deviceInfoUpdatedEvent, group: 'device' },
+  { id: 'device:deleted', label: uiText.webhooks.deviceDeletedEvent, group: 'device' },
 ]
 
 export const useWebhooksStore = defineStore('webhooks', () => {
@@ -25,7 +26,7 @@ export const useWebhooksStore = defineStore('webhooks', () => {
     try {
       hooks.value = await getWebhooks()
     } catch (e) {
-      error.value = 'Не удалось загрузить вебхуки'
+      error.value = uiText.webhooks.loadFailed
     } finally {
       loading.value = false
     }

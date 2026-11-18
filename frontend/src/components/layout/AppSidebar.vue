@@ -6,7 +6,7 @@
       <!-- Popup menu -->
       <div v-if="popupOpen" :style="popupStyle">
         <div style="padding:10px 14px;border-bottom:1px solid var(--border-sub)">
-          <span style="font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--fg-muted)">{{ auth.email || '—' }}</span>
+          <span style="font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--fg-muted)">{{ auth.email || uiText.common.unavailable }}</span>
         </div>
         <button v-for="item in popupItems" :key="item.label" @click="item.action"
           :style="popupItemStyle"
@@ -22,7 +22,7 @@
           @mouseenter="e => e.currentTarget.style.background = 'rgba(232,64,64,0.08)'"
           @mouseleave="e => e.currentTarget.style.background = 'transparent'">
           <AppIcon name="logout" :size="14" color="currentColor"/>
-          Выйти
+          {{ uiText.common.signOut }}
           <KeyHint id="nav.logout" style="margin-left:auto"/>
         </button>
       </div>
@@ -35,8 +35,8 @@
         <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1">
           <AppLogo :size="24"/>
           <div style="min-width:0">
-            <div style="font-size:12px;font-weight:800;color:var(--fg);letter-spacing:-0.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">SMS Gateway</div>
-            <div style="font-size:10px;color:var(--fg-muted);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ auth.email || '—' }}</div>
+            <div style="font-size:12px;font-weight:800;color:var(--fg);letter-spacing:-0.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ uiText.common.appName }}</div>
+            <div style="font-size:10px;color:var(--fg-muted);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ auth.email || uiText.common.unavailable }}</div>
           </div>
         </div>
         <AppIcon :name="popupOpen ? 'chevronDown' : 'chevronUp'" :size="13" color="var(--fg-muted)" style="flex-shrink:0"/>
@@ -49,7 +49,7 @@
         v-for="item in navItems"
         :key="item.path"
         class="az-nav"
-        :title="'Перейти: ' + hotkeyText(item.hk)"
+        :title="uiText.layout.navigateTo(hotkeyText(item.hk))"
         :style="getItemStyle(item.path)"
         @mouseenter="hovered = item.path"
         @mouseleave="hovered = null"
@@ -68,14 +68,14 @@
     <div style="flex:1"/>
 
     <!-- Подпись -->
-    <div style="height:26px;margin-bottom:8px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;letter-spacing:0.08em;color:var(--fg-disabled)">by PavelShe11</div>
+    <div style="height:26px;margin-bottom:8px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;letter-spacing:0.08em;color:var(--fg-disabled)">{{ uiText.layout.credit }}</div>
 
     <JbConfirm
       :open="confirmLogout"
-      title="Выйти из системы?"
-      body="Вы будете перенаправлены на экран входа."
-      confirm-label="Выйти"
-      cancel-label="Отмена"
+      :title="uiText.layout.signOutTitle"
+      :body="uiText.layout.signOutBody"
+      :confirm-label="uiText.common.signOut"
+      :cancel-label="uiText.common.cancel"
       destructive
       @cancel="confirmLogout = false"
       @confirm="doLogout"
@@ -84,6 +84,7 @@
 </template>
 
 <script setup>
+import { uiText } from '../../resources/uiText.js'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../../stores/auth'
@@ -112,11 +113,11 @@ onMounted(() => document.addEventListener('mousedown', onOutsideClick))
 onUnmounted(() => document.removeEventListener('mousedown', onOutsideClick))
 
 const navItems = [
-  { hk: 'nav.dashboard', path: '/dashboard', label: 'dashboard',  icon: 'grid' },
-  { hk: 'nav.sms', path: '/sms',       label: 'сообщения',  icon: 'sms' },
-  { hk: 'nav.devices', path: '/devices',   label: 'устройства', icon: 'devices' },
-  { hk: 'nav.apikeys', path: '/api-keys',  label: 'api ключи',  icon: 'key' },
-  { hk: 'nav.webhooks', path: '/webhooks',  label: 'вебхуки',    icon: 'webhook' },
+  { hk: 'nav.dashboard', path: '/dashboard', label: uiText.layout.dashboardNav,  icon: 'grid' },
+  { hk: 'nav.sms', path: '/sms',       label: uiText.layout.messagesNav,  icon: 'sms' },
+  { hk: 'nav.devices', path: '/devices',   label: uiText.layout.devicesNav, icon: 'devices' },
+  { hk: 'nav.apikeys', path: '/api-keys',  label: uiText.layout.apiKeysNav,  icon: 'key' },
+  { hk: 'nav.webhooks', path: '/webhooks',  label: uiText.layout.webhooksNav,    icon: 'webhook' },
 ]
 
 const emit = defineEmits(['open-settings'])
@@ -126,8 +127,8 @@ useHotkey('nav.logout', () => { confirmLogout.value = true }, { el: root })
 useEscLayer(popupOpen, () => { popupOpen.value = false })
 
 const popupItems = [
-  { label: 'Настройки', hk: 'settings', icon: 'settings', action: () => { popupOpen.value = false; emit('open-settings') } },
-  { label: 'Документация', icon: 'externalLink', action: () => { popupOpen.value = false; window.open(`${API_BASE}/swagger/all/index.html`, '_blank', 'noopener') } },
+  { label: uiText.common.settings, hk: 'settings', icon: 'settings', action: () => { popupOpen.value = false; emit('open-settings') } },
+  { label: uiText.layout.documentation, icon: 'externalLink', action: () => { popupOpen.value = false; window.open(`${API_BASE}/swagger/all/index.html`, '_blank', 'noopener') } },
 ]
 
 const isActive = (path) => route.path === path || route.path.startsWith(path + '/')
@@ -217,10 +218,10 @@ async function doLogout() {
   confirmLogout.value = false
   try {
     await auth.signOut()
-    emitToast({ text: 'Вы вышли из аккаунта' })
+    emitToast({ text: uiText.layout.signedOut })
     router.push('/auth')
   } catch {
-    emitToast({ text: 'Не удалось выйти из аккаунта', kind: 'error' })
+    emitToast({ text: uiText.layout.signOutFailed, kind: 'error' })
   }
 }
 </script>

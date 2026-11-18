@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8"/>
     <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-    <title>SMS Gateway — нет соединения</title>
+    <title>%OFFLINE_TITLE%</title>
     <style>
         html, body { height: 100%; margin: 0; background: #0C0C0C; }
         body {
@@ -23,9 +23,9 @@
 </head>
 <body>
 <main>
-    <h1>// нет соединения с сервером</h1>
-    <p>Панель недоступна. Страница откроется сама, когда сервер ответит.</p>
-    <button onclick="location.reload()">Обновить</button>
+    <h1>%OFFLINE_HEADING%</h1>
+    <p>%OFFLINE_DESCRIPTION%</p>
+    <button onclick="location.reload()">%REFRESH_LABEL%</button>
 </main>
 <script>
     // Страницу отдал service worker вместо запрошенной. Раз в 5 секунд проверяем, отвечает

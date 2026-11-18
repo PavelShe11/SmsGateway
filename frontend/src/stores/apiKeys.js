@@ -1,3 +1,4 @@
+import { uiText } from '../resources/uiText.js'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { getApiKeys, createApiKey, toggleApiKey, deleteApiKey } from '../api/apiKeys'
@@ -14,7 +15,7 @@ export const useApiKeysStore = defineStore('apiKeys', () => {
     try {
       keys.value = await getApiKeys()
     } catch (e) {
-      error.value = 'Не удалось загрузить ключи'
+      error.value = uiText.apiKeys.loadFailed
     } finally {
       loading.value = false
     }

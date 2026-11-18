@@ -2,23 +2,21 @@
   <div style="flex:1;display:flex;flex-direction:column;background:var(--bg-page);color:var(--fg);min-height:0">
     <div style="flex:1;overflow:auto;padding:20px;display:flex;flex-direction:column;gap:16px">
 
-      <div v-if="loading" style="font-size:15px;color:var(--fg-muted)">Загрузка...</div>
+      <div v-if="loading" style="font-size:15px;color:var(--fg-muted)">{{ uiText.common.loading }}</div>
 
       <div v-else>
         <div style="font-size:15px;color:var(--fg);line-height:1.65;margin-bottom:14px">
-          С какими значениями заводится устройство, впервые привязанное к этому аккаунту.
-          Уже привязанные устройства не затрагиваются — их настройки правятся на карточке
-          устройства и сохраняются даже после отвязки.
+          {{ uiText.settings.deviceDefaultsDescription }}
         </div>
 
         <div style="display:flex;flex-direction:column;gap:12px;max-width:420px">
           <label :style="rowStyle">
-            <span :style="labelStyle">Отправка SMS включена</span>
+            <span :style="labelStyle">{{ uiText.settings.sendingEnabled }}</span>
             <input type="checkbox" v-model="form.is_active" :disabled="saving" @change="save"/>
           </label>
 
           <label :style="rowStyle">
-            <span :style="labelStyle">Ёмкость очереди<br><span :style="hintStyle">1–200</span></span>
+            <span :style="labelStyle">{{ uiText.settings.queueCapacity }}<br><span :style="hintStyle">{{ uiText.controls.queueCapacityRange }}</span></span>
             <input type="number" min="1" max="200" v-model.number="form.queue_capacity"
                    :disabled="saving" @change="save" :style="inputStyle"/>
           </label>
@@ -33,6 +31,7 @@
 </template>
 
 <script setup>
+import { uiText } from '../../resources/uiText.js'
 import { ref, reactive, onMounted } from 'vue'
 import { getUserSettings, updateDeviceDefaults } from '../../api/user'
 import { emitToast } from '../../composables/useToast'
@@ -52,7 +51,7 @@ onMounted(async () => {
     Object.assign(form, res.data.device_defaults)
     saved = { ...form }
   } catch {
-    emitToast({ text: 'Не удалось загрузить настройки' })
+    emitToast({ text: uiText.settings.loadSettingsFailed })
   } finally {
     loading.value = false
   }
@@ -64,10 +63,10 @@ async function save() {
   try {
     await updateDeviceDefaults({ ...form })
     saved = { ...form }
-    emit('changed', 'Настройки новых устройств: обновлены')
+    emit('changed', uiText.settings.deviceDefaultsUpdated)
   } catch {
     Object.assign(form, saved)
-    emitToast({ text: 'Не удалось сохранить настройки' })
+    emitToast({ text: uiText.settings.saveSettingsFailed })
   } finally {
     saving.value = false
   }

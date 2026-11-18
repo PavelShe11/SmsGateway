@@ -1,3 +1,4 @@
+import { uiText } from './resources/uiText.js'
 // Aeza-inspired tokens (v3)
 
 export const JB = {
@@ -60,14 +61,14 @@ export default {
 }
 
 export const STATUS_META = {
-  pending:        { label: 'В ожидании',        color: JB.semWarning, icon: 'clock' },
-  received:       { label: 'Получено',       color: JB.semInfo,    icon: 'arrowDownLeft' },
-  canceled:       { label: 'Отменено',       color: JB.semTrace,   icon: 'ban' },
-  on_device:     { label: 'На устройстве',     color: JB.semInfo,    icon: 'loader' },
-  sent:           { label: 'Отправлено',           color: JB.fgMuted,    icon: 'send' },
-  delivered:      { label: 'Доставлено',      color: JB.semSuccess, icon: 'checkCheck' },
-  send_error:     { label: 'Ошибка отправки',     color: JB.semError,   icon: 'alertTriangle' },
-  delivery_error: { label: 'Ошибка доставки', color: JB.semError,   icon: 'alertOctagon' },
+  pending:        { label: uiText.common.pending,        color: JB.semWarning, icon: 'clock' },
+  received:       { label: uiText.common.received,       color: JB.semInfo,    icon: 'arrowDownLeft' },
+  canceled:       { label: uiText.common.canceled,       color: JB.semTrace,   icon: 'ban' },
+  on_device:     { label: uiText.common.onDevice,     color: JB.semInfo,    icon: 'loader' },
+  sent:           { label: uiText.common.sent,           color: JB.fgMuted,    icon: 'send' },
+  delivered:      { label: uiText.common.delivered,      color: JB.semSuccess, icon: 'checkCheck' },
+  send_error:     { label: uiText.common.sendError,     color: JB.semError,   icon: 'alertTriangle' },
+  delivery_error: { label: uiText.common.deliveryError, color: JB.semError,   icon: 'alertOctagon' },
 }
 
 export const STATUS_ORDER = ['pending','canceled','on_device','sent','delivered','send_error','delivery_error']

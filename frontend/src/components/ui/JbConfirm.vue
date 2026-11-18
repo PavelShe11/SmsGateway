@@ -11,15 +11,16 @@
 </template>
 
 <script setup>
+import { uiText } from '../../resources/uiText.js'
 import JbModal from './JbModal.vue'
 import BaseButton from './BaseButton.vue'
 
 defineProps({
   open:         { type: Boolean, default: false },
-  title:        { type: String, default: 'Подтверждение' },
+  title:        { type: String, default: uiText.controls.confirmTitle },
   body:         { type: String, default: '' },
-  confirmLabel: { type: String, default: 'Подтвердить' },
-  cancelLabel:  { type: String, default: 'Отмена' },
+  confirmLabel: { type: String, default: uiText.controls.confirm },
+  cancelLabel:  { type: String, default: uiText.common.cancel },
   destructive:  { type: Boolean, default: false },
 })
 

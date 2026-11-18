@@ -6,7 +6,7 @@
         style="width:100%;height:28px;box-sizing:border-box;background:var(--bg-input);border:1px solid #FF6400;border-radius:6px;padding:0 8px;font-size:16px;font-weight:800;color:var(--fg);letter-spacing:-0.02em;outline:none;font-family:inherit"
         @blur="commitName" @keyup.enter="$event.target.blur()" @keyup.esc="cancelNameEdit"
       />
-      <span v-else @click="startEditName" title="Нажмите, чтобы переименовать"
+      <span v-else @click="startEditName" :title="uiText.devices.renameHint"
         style="display:block;font-size:16px;font-weight:800;color:var(--fg);letter-spacing:-0.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;border-radius:6px;padding:2px 4px;margin:-2px -4px;transition:background 80ms"
         @mouseenter="e=>e.currentTarget.style.background='var(--row-hover)'"
         @mouseleave="e=>e.currentTarget.style.background='transparent'"
@@ -14,11 +14,11 @@
     </Teleport>
 
     <Teleport defer to="#az-topbar-extra">
-      <BaseButton class="device-refresh" variant="secondary" icon="refresh" hotkey="device.refresh" aria-label="Обновить" @click="refresh"><span class="device-refresh-label">Обновить</span></BaseButton>
+      <BaseButton class="device-refresh" variant="secondary" icon="refresh" hotkey="device.refresh" :aria-label="uiText.common.refresh" @click="refresh"><span class="device-refresh-label">{{ uiText.common.refresh }}</span></BaseButton>
     </Teleport>
 
     <div v-if="!d" class="az-page" style="flex:1;font-family:'JetBrains Mono',monospace;color:var(--fg-muted)">
-      // загрузка...
+      {{ uiText.common.loadingComment }}
     </div>
 
     <div v-else class="az-page" style="flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column">
@@ -26,21 +26,21 @@
       <!-- KPI strip -->
       <div class="device-kpis">
         <KpiTile
-          label="Батарея"
-          :value="d.is_online ? `${d.battery}%` : '—'"
-          :sub="d.is_online ? (d.is_charging ? 'заряжается' : 'от батареи') : 'offline'"
+          :label="uiText.devices.battery"
+          :value="d.is_online ? uiText.common.percentage(d.battery) : uiText.common.unavailable"
+          :sub="d.is_online ? (d.is_charging ? uiText.devices.charging : uiText.devices.onBattery) : uiText.common.offline"
           icon="battery"
         />
         <KpiTile
-          label="Очередь"
-          :value="d.is_online ? String(d.queue) : '—'"
-          :sub="d.is_online ? (d.queue > 0 ? 'в ожидании' : 'простой') : 'offline'"
+          :label="uiText.devices.queue"
+          :value="d.is_online ? String(d.queue) : uiText.common.unavailable"
+          :sub="d.is_online ? (d.queue > 0 ? uiText.devices.waiting : uiText.devices.idle) : uiText.common.offline"
           icon="layers"
         />
         <KpiTile
           class="hide-mobile"
-          label="SIM карты"
-          :value="String((d.sim_list || []).length || '—')"
+          :label="uiText.devices.simCards"
+          :value="String((d.sim_list || []).length || uiText.common.unavailable)"
           :sub="simSummary"
           icon="smartphone"
         />
@@ -49,23 +49,23 @@
       <!-- Settings + SIM cards -->
       <div class="az-grid-2">
         <div style="background:var(--bg-card);border:1px solid var(--border-sub);border-radius:10px;padding:16px">
-          <SectionHead>Настройки</SectionHead>
+          <SectionHead>{{ uiText.common.settings }}</SectionHead>
 
           <div :style="settingRowStyle">
             <div style="flex:1 1 160px">
-              <div style="font-size:13px;font-weight:600;color:var(--fg)">Активно</div>
-              <div style="font-size:12px;color:var(--fg-muted);margin-top:2px">Отключить — перестанет отправлять.</div>
+              <div style="font-size:13px;font-weight:600;color:var(--fg)">{{ uiText.devices.enabled }}</div>
+              <div style="font-size:12px;color:var(--fg-muted);margin-top:2px">{{ uiText.devices.enabledHint }}</div>
             </div>
             <BaseToggle :modelValue="d.is_active" :disabled="saving" @update:modelValue="setActive"/>
           </div>
 
           <div :style="settingRowStyle">
             <div style="flex:1 1 160px">
-              <div style="font-size:13px;font-weight:600;color:var(--fg)">Ёмкость очереди</div>
-              <div style="font-size:12px;color:var(--fg-muted);margin-top:2px">Макс. количество SMS, которые могут ожидать отправки на этом устройстве.</div>
+              <div style="font-size:13px;font-weight:600;color:var(--fg)">{{ uiText.devices.queueCapacity }}</div>
+              <div style="font-size:12px;color:var(--fg-muted);margin-top:2px">{{ uiText.devices.queueCapacityHint }}</div>
             </div>
             <div style="display:inline-flex;align-items:center;gap:6px;font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--fg-muted);white-space:nowrap;flex-shrink:0">
-              <span :title="d.backlog > 0 ? `${d.queue} назначено + ${d.backlog} ожидает свободного места` : null">{{ d.queue }}<template v-if="d.backlog > 0"> + <span style="color:#FF6400">{{ d.backlog }}</span></template> /</span>
+              <span :title="d.backlog > 0 ? uiText.devices.backlogHint(d.queue, d.backlog) : null">{{ d.queue }}<template v-if="d.backlog > 0"> + <span style="color:#FF6400">{{ d.backlog }}</span></template> /</span>
               <BaseInput
                 type="number"
                 mono
@@ -81,16 +81,16 @@
 
           <div :style="settingRowStyle">
             <div style="flex:1 1 160px">
-              <div style="font-size:13px;font-weight:600;color:var(--fg)">SIM по умолчанию</div>
-              <div style="font-size:12px;color:var(--fg-muted);margin-top:2px">Используется, если SIM не указана.</div>
+              <div style="font-size:13px;font-weight:600;color:var(--fg)">{{ uiText.devices.defaultSim }}</div>
+              <div style="font-size:12px;color:var(--fg-muted);margin-top:2px">{{ uiText.devices.defaultSimHelp }}</div>
             </div>
             <BaseSelect :modelValue="d.default_sim_id || ''" :options="simOptions" @update:modelValue="setDefaultSim"/>
           </div>
 
           <div v-if="isWeighted" :style="settingRowStyle">
             <div style="flex:1 1 160px">
-              <div style="font-size:13px;font-weight:600;color:var(--fg)">Вес (Weighted RR)</div>
-              <div style="font-size:12px;color:var(--fg-muted);margin-top:2px">SMS подряд через это устройство до перехода к следующему.</div>
+              <div style="font-size:13px;font-weight:600;color:var(--fg)">{{ uiText.devices.weight }}</div>
+              <div style="font-size:12px;color:var(--fg-muted);margin-top:2px">{{ uiText.devices.weightHelp }}</div>
             </div>
             <div style="display:flex;align-items:center;gap:10px">
               <BaseInput
@@ -103,32 +103,32 @@
                 @update:modelValue="onWeightInput"
                 @blur="commitWeight"
               />
-              <span style="font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--fg-muted);white-space:nowrap">{{ trafficPct }}% трафика</span>
+              <span style="font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--fg-muted);white-space:nowrap">{{ trafficPct }}{{ uiText.devices.trafficPercent }}</span>
             </div>
           </div>
 
           <div v-if="isWeighted" style="margin-top:4px;padding:12px;background:var(--bg-editor);border:1px solid var(--border-sub);border-radius:8px">
-            <div style="font-size:10px;font-weight:700;color:var(--fg-muted);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:8px">Доля трафика</div>
+            <div style="font-size:10px;font-weight:700;color:var(--fg-muted);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:8px">{{ uiText.devices.trafficShare }}</div>
             <div style="display:flex;align-items:center;gap:10px">
               <div style="flex:1;height:4px;background:var(--row-hover);border-radius:2px;overflow:hidden">
                 <div :style="{ height:'100%', width: trafficPct + '%', background: '#FF6400', borderRadius:'2px', transition:'width 150ms' }"/>
               </div>
-              <span style="font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:700;color:#FF6400;flex-shrink:0">{{ trafficPct }}%</span>
-              <span style="font-size:12px;color:var(--fg-muted);flex-shrink:0;white-space:nowrap">{{ deviceWeight }} из {{ totalWeight }} SMS</span>
+              <span style="font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:700;color:#FF6400;flex-shrink:0">{{ uiText.common.percentage(trafficPct) }}</span>
+              <span style="font-size:12px;color:var(--fg-muted);flex-shrink:0;white-space:nowrap">{{ deviceWeight }} {{ uiText.common.of }} {{ totalWeight }} {{ uiText.common.sms }}</span>
             </div>
           </div>
 
           <div style="display:flex;gap:6px;margin-top:12px;justify-content:flex-end;border-top:1px solid var(--border-sub);padding-top:12px">
-            <BaseButton data-test="reconnect" variant="secondary" icon="rotateCcw" hotkey="ctx.reconnect" :disabled="!d.is_online || reconnecting" @click="confirmReconnect = true">Переподключить</BaseButton>
-            <BaseButton variant="destructive" icon="unlink" hotkey="ctx.delete" @click="confirmDelete = true">Отвязать</BaseButton>
+            <BaseButton data-test="reconnect" variant="secondary" icon="rotateCcw" hotkey="ctx.reconnect" :disabled="!d.is_online || reconnecting" @click="confirmReconnect = true">{{ uiText.devices.reconnect }}</BaseButton>
+            <BaseButton variant="destructive" icon="unlink" hotkey="ctx.delete" @click="confirmDelete = true">{{ uiText.common.unbind }}</BaseButton>
           </div>
         </div>
 
         <div style="background:var(--bg-card);border:1px solid var(--border-sub);border-radius:10px;padding:16px">
           <SectionHead>
-            SIM карты
+            {{ uiText.devices.simCards }}
             <template v-if="!d.is_online && (d.sim_list || []).length" #right>
-              <span style="font-size:10px;color:var(--fg-disabled);font-family:'JetBrains Mono',monospace">последние данные</span>
+              <span style="font-size:10px;color:var(--fg-disabled);font-family:'JetBrains Mono',monospace">{{ uiText.devices.latestData }}</span>
             </template>
           </SectionHead>
           <div :style="{ display:'flex', flexDirection:'column', gap:'8px', opacity: d.is_online ? 1 : 0.5 }">
@@ -139,13 +139,13 @@
                 {{ s.slot }}
               </div>
               <div style="flex:1">
-                <div style="font-size:13px;font-weight:600;color:var(--fg)">Слот {{ s.slot }}</div>
-                <div style="font-size:11px;color:var(--fg-muted)">{{ s.operator || '—' }}</div>
+                <div style="font-size:13px;font-weight:600;color:var(--fg)">{{ uiText.devices.slotHeader }} {{ s.slot }}</div>
+                <div style="font-size:11px;color:var(--fg-muted)">{{ s.operator || uiText.common.unavailable }}</div>
                 <div v-if="s.phone_number" style="font-size:11px;color:var(--fg-muted);font-family:'JetBrains Mono',monospace;margin-top:1px">{{ s.phone_number }}</div>
               </div>
-              <span v-if="d.is_online" style="font-size:11px;color:var(--sem-success);font-weight:600">сигнал ок</span>
+              <span v-if="d.is_online" style="font-size:11px;color:var(--sem-success);font-weight:600">{{ uiText.devices.signalOk }}</span>
             </div>
-            <div v-if="!(d.sim_list || []).length" style="font-size:12px;color:var(--fg-muted);padding:8px;font-family:'JetBrains Mono',monospace">// SIM не обнаружены</div>
+            <div v-if="!(d.sim_list || []).length" style="font-size:12px;color:var(--fg-muted);padding:8px;font-family:'JetBrains Mono',monospace">{{ uiText.devices.noSim }}</div>
           </div>
         </div>
       </div>
@@ -153,9 +153,9 @@
       <!-- Recent activity -->
       <div :style="{ background: 'var(--bg-card)', border: '1px solid var(--border-sub)', borderRadius: '10px', padding: '16px', display: 'flex', flexDirection: 'column', flex: fillRecent ? '1 0 auto' : '0 0 auto' }">
         <SectionHead>
-          Последние сообщения
+          {{ uiText.devices.recentMessages }}
           <template #right>
-            <BaseButton variant="ghost" size="sm" iconRight="chevronRight" hotkey="ctx.open" @click="$router.push('/sms')">Все</BaseButton>
+            <BaseButton variant="ghost" size="sm" iconRight="chevronRight" hotkey="ctx.open" @click="$router.push('/sms')">{{ uiText.common.all }}</BaseButton>
           </template>
         </SectionHead>
 
@@ -163,12 +163,12 @@
         <table v-if="recentSms.length" :class="['az-fit', { 'az-full': fillRecent && fit.full(visibleSms.length) }]" :style="{ '--row-h': (fillRecent ? fit.rowH : ROW_MIN) + 'px' }" style="min-width:560px;width:100%;border-collapse:collapse;font-family:inherit;font-size:12px">
           <thead>
             <tr>
-              <th :style="thStyle">ВРЕМЯ СТАТУСА</th>
-              <th :style="thStyle">НАПР.</th>
-              <th :style="thStyle">СТАТУС</th>
-              <th :style="thStyle">ТЕЛЕФОН</th>
-              <th :style="thStyle">ТЕКСТ</th>
-              <th :style="thStyle">SIM</th>
+              <th :style="thStyle">{{ uiText.common.statusTimeHeader }}</th>
+              <th :style="thStyle">{{ uiText.common.directionHeader }}</th>
+              <th :style="thStyle">{{ uiText.common.statusHeader }}</th>
+              <th :style="thStyle">{{ uiText.common.phoneHeader }}</th>
+              <th :style="thStyle">{{ uiText.common.messageTextHeader }}</th>
+              <th :style="thStyle">{{ uiText.common.sim }}</th>
             </tr>
           </thead>
           <TransitionGroup tag="tbody" v-bind="rowMotion">
@@ -186,20 +186,20 @@
               </td>
               <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px' }">{{ r.correspondent_phone_number }}</td>
               <td :style="{ ...tdStyle, color: 'var(--fg-muted)', maxWidth: '360px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }">{{ r.message }}</td>
-              <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px', color: 'var(--fg-muted)' }">{{ r.sim_took_slot != null ? `Слот ${r.sim_took_slot}` : '—' }}</td>
+              <td :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px', color: 'var(--fg-muted)' }">{{ r.sim_took_slot != null ? uiText.common.slot(r.sim_took_slot) : uiText.common.unavailable }}</td>
             </tr>
           </TransitionGroup>
         </table>
         </div>
-        <div v-if="!recentSms.length" style="font-size:13px;color:var(--fg-muted);padding:8px 4px">Сообщений нет.</div>
+        <div v-if="!recentSms.length" style="font-size:13px;color:var(--fg-muted);padding:8px 4px">{{ uiText.devices.noMessages }}</div>
       </div>
     </div>
 
     <JbConfirm
       :open="confirmDelete"
-      title="Отвязать устройство?"
-      :body="`Устройство «${d?.name}» будет отвязано и отключено от шлюза.`"
-      confirm-label="Отвязать"
+      :title="uiText.common.unbindDeviceTitle"
+      :body="uiText.common.unbindDeviceBody(d?.name)"
+      :confirm-label="uiText.common.unbind"
       destructive
       @cancel="confirmDelete = false"
       @confirm="doDelete"
@@ -208,9 +208,9 @@
     <JbConfirm
       data-test="reconnect-confirm"
       :open="confirmReconnect"
-      title="Переподключить агент?"
-      body="Устройство ненадолго отключится от шлюза, активные SMS вернутся в очередь."
-      confirm-label="Переподключить"
+      :title="uiText.devices.reconnectTitle"
+      :body="uiText.devices.reconnectBody"
+      :confirm-label="uiText.devices.reconnect"
       @cancel="confirmReconnect = false"
       @confirm="doReconnect"
     />
@@ -218,6 +218,7 @@
 </template>
 
 <script setup>
+import { uiText } from '../resources/uiText.js'
 import { ref, computed, nextTick, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useDevicesStore } from '../stores/devices'
@@ -265,15 +266,15 @@ async function commitQueueCap() {
   queueCapDraft.value = null
   if (n == null || n === d.value?.queue_capacity) return
   if (n < QUEUE_CAP_MIN || n > QUEUE_CAP_MAX) {
-    emitToast({ text: `Ёмкость очереди: от ${QUEUE_CAP_MIN} до ${QUEUE_CAP_MAX}`, kind: 'error' })
+    emitToast({ text: uiText.devices.queueCapacityRange(QUEUE_CAP_MIN, QUEUE_CAP_MAX), kind: 'error' })
     return
   }
   try {
     await store.updateDevice(deviceId.value, { queue_capacity: n })
     d.value.queue_capacity = n
-    emitToast({ text: 'Ёмкость очереди обновлена' })
+    emitToast({ text: uiText.devices.queueCapacityUpdated })
   } catch {
-    emitToast({ text: 'Не удалось обновить', kind: 'error' })
+    emitToast({ text: uiText.devices.updateFailed, kind: 'error' })
   }
 }
 
@@ -304,9 +305,9 @@ async function commitWeight() {
   try {
     await store.updateDevice(deviceId.value, { balancer_weight: n })
     if (d.value) d.value.balancer_weight = n
-    emitToast({ text: 'Вес обновлён' })
+    emitToast({ text: uiText.devices.weightUpdated })
   } catch {
-    emitToast({ text: 'Не удалось обновить', kind: 'error' })
+    emitToast({ text: uiText.devices.updateFailed, kind: 'error' })
   }
 }
 
@@ -337,15 +338,15 @@ async function commitName() {
   const val = nameDraft.value.trim()
   if (val === (d.value?.name || '')) return
   if (!val) {
-    emitToast({ text: 'Имя не может быть пустым', kind: 'error' })
+    emitToast({ text: uiText.devices.emptyName, kind: 'error' })
     return
   }
   try {
     await store.updateDevice(deviceId.value, { name: val })
     d.value.name = val
-    emitToast({ text: 'Имя устройства обновлено' })
+    emitToast({ text: uiText.devices.nameUpdated })
   } catch {
-    emitToast({ text: 'Не удалось обновить имя', kind: 'error' })
+    emitToast({ text: uiText.devices.updateNameFailed, kind: 'error' })
   }
 }
 
@@ -363,29 +364,29 @@ async function load() {
 
 // При сбое load уводит на список устройств — тост нужен только об успехе.
 async function refresh() {
-  if (await load()) emitToast({ text: 'Данные обновлены' })
+  if (await load()) emitToast({ text: uiText.devices.dataUpdated })
 }
 
 const simOptions = computed(() => {
   const sims = (d.value?.sim_list || []).map(s => ({
     value: s.id,
-    label: `Слот ${s.slot}${s.operator ? ` · ${s.operator}` : ''}${s.phone_number ? ` · ${s.phone_number}` : ''}`,
+    label: uiText.devices.simDetails(s.slot, s.operator, s.phone_number),
   }))
   return [
-    { value: '', label: 'Авто' },
+    { value: '', label: uiText.common.automatic },
     ...sims,
   ]
 })
 
 const simSummary = computed(() => {
   const sims = d.value?.sim_list || []
-  if (!sims.length) return 'нет SIM'
-  return sims.map(s => s.operator).filter(Boolean).join(' · ') || '—'
+  if (!sims.length) return uiText.devices.noSimAvailable
+  return sims.map(s => s.operator).filter(Boolean).join(' · ') || uiText.common.unavailable
 })
 
 function simTooltip(s) {
   const parts = []
-  if (s.carrier_id != null) parts.push(`ID оператора: ${s.carrier_id}`)
+  if (s.carrier_id != null) parts.push(uiText.devices.carrierId(s.carrier_id))
   return parts.join('\n')
 }
 
@@ -411,7 +412,7 @@ const settingRowStyle = {
 }
 
 function formatTime(ts) {
-  if (!ts) return '—'
+  if (!ts) return uiText.common.unavailable
   const date = new Date(typeof ts === 'number' ? ts * 1000 : ts)
   return date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 }
@@ -421,9 +422,9 @@ async function setActive(val) {
   try {
     await store.updateDevice(deviceId.value, { is_active: val })
     if (d.value) d.value.is_active = val
-    emitToast({ text: `Устройство ${val ? 'активировано' : 'деактивировано'}` })
+    emitToast({ text: val ? uiText.common.deviceActivated : uiText.common.deviceDeactivated })
   } catch {
-    emitToast({ text: 'Не удалось обновить', kind: 'error' })
+    emitToast({ text: uiText.devices.updateFailed, kind: 'error' })
   } finally {
     saving.value = false
   }
@@ -434,9 +435,9 @@ async function setDefaultSim(val) {
   try {
     await store.updateDevice(deviceId.value, { default_sim_id: val })
     if (d.value) d.value.default_sim_id = val || null
-    emitToast({ text: 'SIM по умолчанию обновлена' })
+    emitToast({ text: uiText.devices.defaultSimUpdated })
   } catch {
-    emitToast({ text: 'Не удалось обновить', kind: 'error' })
+    emitToast({ text: uiText.devices.updateFailed, kind: 'error' })
   } finally {
     saving.value = false
   }
@@ -448,9 +449,9 @@ async function doReconnect() {
   reconnecting.value = true
   try {
     await reconnectDevice(deviceId.value)
-    emitToast({ text: 'Команда переподключения отправлена' })
+    emitToast({ text: uiText.devices.reconnectSent })
   } catch {
-    emitToast({ text: 'Не удалось переподключить', kind: 'error' })
+    emitToast({ text: uiText.devices.reconnectFailed, kind: 'error' })
   } finally {
     reconnecting.value = false
   }
@@ -460,10 +461,10 @@ async function doDelete() {
   const name = d.value?.name
   try {
     await store.removeDevice(deviceId.value)
-    emitToast({ text: `Устройство «${name}» отвязано` })
+    emitToast({ text: uiText.common.deviceUnbound(name) })
     router.push('/devices')
   } catch {
-    emitToast({ text: 'Не удалось отвязать', kind: 'error' })
+    emitToast({ text: uiText.common.unbindFailed, kind: 'error' })
   }
   confirmDelete.value = false
 }

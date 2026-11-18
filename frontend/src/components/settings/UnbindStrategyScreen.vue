@@ -2,13 +2,11 @@
   <div style="flex:1;display:flex;flex-direction:column;background:var(--bg-page);color:var(--fg);min-height:0">
     <div style="flex:1;overflow:auto;padding:20px;display:flex;flex-direction:column;gap:16px">
 
-      <div v-if="loading" style="font-size:15px;color:var(--fg-muted)">Загрузка...</div>
+      <div v-if="loading" style="font-size:15px;color:var(--fg-muted)">{{ uiText.common.loading }}</div>
 
       <div v-else>
         <div style="font-size:15px;color:var(--fg);line-height:1.65;margin-bottom:14px">
-          Что делать с ещё не отправленными SMS, когда устройство отвязывается от аккаунта
-          или SIM физически покидает его (переезжает на другое устройство/аккаунт). Одна стратегия
-          применяется и к устройствам, и к SIM.
+          {{ uiText.settings.unbindStrategyDescription }}
         </div>
         <div class="strategy-grid">
           <button
@@ -28,8 +26,8 @@
 
         <div v-if="strategy === 'hold'" style="display:flex;align-items:flex-start;gap:12px;padding:14px 0;border-top:1px solid var(--border-sub);margin-top:14px;flex-wrap:wrap">
           <div style="flex:1 1 160px">
-            <div style="font-size:15px;font-weight:600;color:var(--fg)">Переназначать при смене аккаунта</div>
-            <div style="font-size:14px;color:var(--fg-muted);margin-top:2px">Если устройство/SIM закрепится за другим аккаунтом — уйти через любое доступное вместо бессрочного ожидания.</div>
+            <div style="font-size:15px;font-weight:600;color:var(--fg)">{{ uiText.settings.reassignOnAccountChange }}</div>
+            <div style="font-size:14px;color:var(--fg-muted);margin-top:2px">{{ uiText.settings.reassignOnAccountChangeDescription }}</div>
           </div>
           <BaseToggle :modelValue="holdDegrade" :disabled="savingHoldDegrade" @update:modelValue="handleHoldDegradeToggle"/>
         </div>
@@ -40,6 +38,7 @@
 </template>
 
 <script setup>
+import { uiText } from '../../resources/uiText.js'
 import { ref, onMounted } from 'vue'
 import AppIcon from '../ui/AppIcon.vue'
 import BaseToggle from '../ui/BaseToggle.vue'
@@ -49,9 +48,9 @@ import { emitToast } from '../../composables/useToast'
 const emit = defineEmits(['changed'])
 
 const STRATS = [
-  { id: 'reassign', label: 'Переназначить', icon: 'shuffle', desc: 'SMS сразу отвязывается от устройства и SIM — уйдёт через любое другое доступное.' },
-  { id: 'cancel',   label: 'Отменить',   icon: 'ban',     desc: 'SMS сразу помечается отменённой, отправка не состоится.' },
-  { id: 'hold',     label: 'Удерживать',     icon: 'pause',   desc: 'SMS удерживается за устройством/SIM и ждёт их возврата; уйдёт через другое доступное только если якорь окончательно перешёл к другому аккаунту.' },
+  { id: 'reassign', label: uiText.common.reassign, icon: 'shuffle', desc: uiText.settings.reassignDescription },
+  { id: 'cancel',   label: uiText.common.cancelOperation,   icon: 'ban',     desc: uiText.settings.cancelDescription },
+  { id: 'hold',     label: uiText.common.hold,     icon: 'pause',   desc: uiText.settings.holdDescription },
 ]
 
 const loading = ref(true)
@@ -66,7 +65,7 @@ onMounted(async () => {
     strategy.value = res.data.unbind_pending_sms_strategy
     holdDegrade.value = res.data.hold_degrade_to_reassign
   } catch {
-    emitToast({ text: 'Не удалось загрузить настройки' })
+    emitToast({ text: uiText.settings.loadSettingsFailed })
   } finally {
     loading.value = false
   }
@@ -80,7 +79,7 @@ async function handleHoldDegradeToggle(enabled) {
     await updateHoldDegradeToReassign(enabled)
   } catch {
     holdDegrade.value = prev
-    emitToast({ text: 'Не удалось сохранить настройку' })
+    emitToast({ text: uiText.settings.saveSettingFailed })
   } finally {
     savingHoldDegrade.value = false
   }
@@ -93,10 +92,10 @@ async function handleSelect(id) {
   saving.value = true
   try {
     await updateUnbindStrategy(id)
-    emit('changed', `Отвязка: ${STRATS.find(s => s.id === id)?.label}`)
+    emit('changed', uiText.settings.unbindStrategyUpdated(STRATS.find(s => s.id === id)?.label))
   } catch {
     strategy.value = prev
-    emitToast({ text: 'Не удалось сохранить стратегию' })
+    emitToast({ text: uiText.settings.saveStrategyFailed })
   } finally {
     saving.value = false
   }

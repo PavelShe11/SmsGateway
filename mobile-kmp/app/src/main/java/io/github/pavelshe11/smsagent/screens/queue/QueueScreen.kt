@@ -54,11 +54,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.arkivanov.decompose.extensions.compose.subscribeAsState
+import io.github.pavelshe11.smsagent.R
 import io.github.pavelshe11.smsagent.data.PendingIncomingSms
 import io.github.pavelshe11.smsagent.data.PendingSmsStatus
 import io.github.pavelshe11.smsagent.data.SmsStatus
@@ -138,7 +140,7 @@ fun QueueSheet(component: QueueComponent) {
 private fun OfflineBanner() {
     val warning = MaterialTheme.extendedColors.warning
     Text(
-        "Соединение с сервером не установлено",
+        stringResource(R.string.queue_server_disconnected),
         style = MaterialTheme.typography.bodySmall,
         fontWeight = FontWeight.W600,
         color = warning,
@@ -152,7 +154,7 @@ private fun OfflineBanner() {
 @Composable
 private fun OutgoingQueueList(queue: List<PendingSmsStatus>, onClick: (PendingSmsStatus) -> Unit) {
     if (queue.isEmpty()) {
-        QueueEmptyState("Нет исходящих")
+        QueueEmptyState(stringResource(R.string.queue_no_outgoing))
         return
     }
     LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 6.dp)) {
@@ -161,7 +163,7 @@ private fun OutgoingQueueList(queue: List<PendingSmsStatus>, onClick: (PendingSm
                 tab = QueueComponent.QueueTab.OUTGOING,
                 phone = item.phone,
                 idChip = item.smsId.take(8),
-                text = item.text.ifEmpty { "отчёт о доставке" },
+                text = item.text.ifEmpty { stringResource(R.string.queue_delivery_report) },
                 status = item.status.style(),
                 age = formatAge(item.createdAt),
                 onClick = { onClick(item) },
@@ -174,7 +176,7 @@ private fun OutgoingQueueList(queue: List<PendingSmsStatus>, onClick: (PendingSm
 @Composable
 private fun IncomingQueueList(queue: List<PendingIncomingSms>, onClick: (PendingIncomingSms) -> Unit) {
     if (queue.isEmpty()) {
-        QueueEmptyState("Нет входящих")
+        QueueEmptyState(stringResource(R.string.queue_no_incoming))
         return
     }
     LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 6.dp)) {
@@ -188,7 +190,7 @@ private fun IncomingQueueList(queue: List<PendingIncomingSms>, onClick: (Pending
                 idChip = null,
                 text = item.message,
                 // Единственное состояние входящей в очереди: получена, ждёт передачи на сервер.
-                status = StatusStyle("Получено", MaterialTheme.extendedColors.warning, pulse = true),
+                status = StatusStyle(stringResource(R.string.queue_received), MaterialTheme.extendedColors.warning, pulse = true),
                 age = null,
                 onClick = { onClick(item) },
                 modifier = Modifier.animateItem(),
@@ -203,7 +205,7 @@ private fun OutgoingSmsDialog(item: PendingSmsStatus, onClose: () -> Unit) {
         tab = QueueComponent.QueueTab.OUTGOING,
         status = item.status.style(),
         phone = item.phone,
-        message = item.text.ifEmpty { "отчёт о доставке" },
+        message = item.text.ifEmpty { stringResource(R.string.queue_delivery_report) },
         smsId = item.smsId,
         error = item.error?.takeIf { item.status.isError },
         onClose = onClose,
@@ -214,7 +216,7 @@ private fun OutgoingSmsDialog(item: PendingSmsStatus, onClose: () -> Unit) {
 private fun IncomingSmsDialog(item: PendingIncomingSms, onClose: () -> Unit) {
     SmsDetailDialog(
         tab = QueueComponent.QueueTab.INCOMING,
-        status = StatusStyle("Получено", MaterialTheme.extendedColors.warning, pulse = false),
+        status = StatusStyle(stringResource(R.string.queue_received), MaterialTheme.extendedColors.warning, pulse = false),
         phone = item.correspondentPhoneNumber,
         message = item.message,
         smsId = null,
@@ -235,7 +237,7 @@ private fun QueueHeader(tab: QueueComponent.QueueTab, count: Int, onClose: () ->
     ) {
         Column {
             Text(
-                if (tab == QueueComponent.QueueTab.OUTGOING) "ОЧЕРЕДЬ · ИСХОДЯЩИЕ" else "ОЧЕРЕДЬ · ВХОДЯЩИЕ",
+                if (tab == QueueComponent.QueueTab.OUTGOING) stringResource(R.string.queue_outgoing_heading) else stringResource(R.string.queue_incoming_heading),
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.muted,
                 modifier = Modifier.padding(bottom = 4.dp),
@@ -247,7 +249,7 @@ private fun QueueHeader(tab: QueueComponent.QueueTab, count: Int, onClose: () ->
                     color = if (count > 0) tab.tint() else colors.onSurfaceVariant,
                 )
                 Text(
-                    "SMS",
+                    stringResource(R.string.permissions_sms_tab),
                     style = MaterialTheme.typography.titleSmall,
                     color = colors.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 4.dp),
@@ -262,7 +264,7 @@ private fun QueueHeader(tab: QueueComponent.QueueTab, count: Int, onClose: () ->
                 contentColor = colors.onSurfaceVariant,
             ),
         ) {
-            Icon(Icons.Rounded.Close, contentDescription = "Закрыть", modifier = Modifier.size(18.dp))
+            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.permissions_close), modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -319,7 +321,7 @@ private fun DirectionNote(tab: QueueComponent.QueueTab) {
         ) {
             Icon(tab.icon(), contentDescription = null, tint = tab.tint(), modifier = Modifier.size(12.dp))
             Text(
-                if (tab == QueueComponent.QueueTab.OUTGOING) "Отправка с устройства" else "Передача на сервер",
+                if (tab == QueueComponent.QueueTab.OUTGOING) stringResource(R.string.queue_outgoing_note) else stringResource(R.string.queue_incoming_note),
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.W600,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -360,7 +362,7 @@ private fun QueueRow(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(tab.icon(), contentDescription = null, tint = tab.tint(), modifier = Modifier.size(14.dp))
                     Text(
-                        phone.ifEmpty { "—" },
+                        phone.ifEmpty { stringResource(R.string.value_missing) },
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.W700,
                         fontFamily = FontFamily.Monospace,
@@ -370,7 +372,7 @@ private fun QueueRow(
                     )
                     if (idChip != null) {
                         Text(
-                            "#$idChip",
+                            stringResource(R.string.queue_sms_id_chip, idChip),
                             style = MaterialTheme.typography.labelSmall,
                             fontFamily = FontFamily.Monospace,
                             color = colors.muted,
@@ -419,7 +421,7 @@ private fun SmsDetailDialog(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(tab.icon(), contentDescription = null, tint = tab.tint(), modifier = Modifier.size(16.dp))
                 Text(
-                    if (tab == QueueComponent.QueueTab.OUTGOING) "Исходящее SMS" else "Входящее SMS",
+                    if (tab == QueueComponent.QueueTab.OUTGOING) stringResource(R.string.queue_outgoing_sms) else stringResource(R.string.queue_incoming_sms),
                     style = MaterialTheme.typography.titleSmall,
                 )
             }
@@ -429,17 +431,17 @@ private fun SmsDetailDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                DetailSection("Статус") { StatusPill(label = status.label, tone = status.tone) }
-                DetailSection(if (tab == QueueComponent.QueueTab.OUTGOING) "Получатель" else "Отправитель") {
+                DetailSection(stringResource(R.string.queue_sms_status)) { StatusPill(label = status.label, tone = status.tone) }
+                DetailSection(if (tab == QueueComponent.QueueTab.OUTGOING) stringResource(R.string.queue_recipient) else stringResource(R.string.queue_sender)) {
                     Text(
-                        phone.ifEmpty { "—" },
+                        phone.ifEmpty { stringResource(R.string.value_missing) },
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.W700,
                         fontFamily = FontFamily.Monospace,
                         color = colors.onSurface,
                     )
                 }
-                DetailSection("Сообщение") {
+                DetailSection(stringResource(R.string.queue_sms_message)) {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = MaterialTheme.shapes.small,
@@ -455,7 +457,7 @@ private fun SmsDetailDialog(
                     }
                 }
                 if (smsId != null) {
-                    DetailSection("ID сообщения") {
+                    DetailSection(stringResource(R.string.queue_sms_id)) {
                         Text(
                             smsId,
                             style = MaterialTheme.typography.bodySmall,
@@ -468,14 +470,14 @@ private fun SmsDetailDialog(
                 if (error != null) {
                     ToneCallout(tone = colors.error) {
                         Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                            Text("ТЕКСТ ОШИБКИ", style = MaterialTheme.typography.labelSmall, color = colors.error)
+                            Text(stringResource(R.string.queue_sms_error), style = MaterialTheme.typography.labelSmall, color = colors.error)
                             Text(error, style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
                         }
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onClose) { Text("Закрыть") } },
+        confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.permissions_close)) } },
     )
 }
 
@@ -494,17 +496,18 @@ private fun SmsStatus.style(): StatusStyle {
     val colors = MaterialTheme.colorScheme
     val extended = MaterialTheme.extendedColors
     return when (this) {
-        SmsStatus.ON_DEVICE     -> StatusStyle("В ожидании", extended.warning, pulse = true)
-        SmsStatus.SENT           -> StatusStyle("Отправлено", colors.onSurfaceVariant)
-        SmsStatus.DELIVERED      -> StatusStyle("Доставлено", extended.success)
-        SmsStatus.SEND_ERROR     -> StatusStyle("Ошибка отправки", colors.error)
-        SmsStatus.DELIVERY_ERROR -> StatusStyle("Ошибка доставки", colors.error)
+        SmsStatus.ON_DEVICE     -> StatusStyle(stringResource(R.string.queue_pending), extended.warning, pulse = true)
+        SmsStatus.SENT           -> StatusStyle(stringResource(R.string.queue_sent), colors.onSurfaceVariant)
+        SmsStatus.DELIVERED      -> StatusStyle(stringResource(R.string.queue_delivered), extended.success)
+        SmsStatus.SEND_ERROR     -> StatusStyle(stringResource(R.string.queue_send_error), colors.error)
+        SmsStatus.DELIVERY_ERROR -> StatusStyle(stringResource(R.string.queue_delivery_error), colors.error)
     }
 }
 
+@Composable
 private fun QueueComponent.QueueTab.label(): String = when (this) {
-    QueueComponent.QueueTab.OUTGOING -> "Исходящие"
-    QueueComponent.QueueTab.INCOMING -> "Входящие"
+    QueueComponent.QueueTab.OUTGOING -> stringResource(R.string.queue_outgoing)
+    QueueComponent.QueueTab.INCOMING -> stringResource(R.string.queue_incoming)
 }
 
 private fun QueueComponent.QueueTab.icon(): ImageVector = when (this) {
@@ -519,12 +522,13 @@ private fun QueueComponent.QueueTab.tint(): Color = when (this) {
     QueueComponent.QueueTab.INCOMING -> MaterialTheme.colorScheme.tertiary
 }
 
+@Composable
 private fun formatAge(createdAt: Long): String {
     val diff = System.currentTimeMillis() - createdAt
     val minutes = diff / 60_000
     return when {
-        minutes < 1  -> "только что"
-        minutes < 60 -> "$minutes мин"
+        minutes < 1  -> stringResource(R.string.queue_age_now)
+        minutes < 60 -> stringResource(R.string.queue_age_minutes, minutes)
         else         -> SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(createdAt))
     }
 }

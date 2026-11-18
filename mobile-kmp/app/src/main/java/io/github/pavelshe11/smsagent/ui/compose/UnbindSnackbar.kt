@@ -40,8 +40,10 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.pavelshe11.smsagent.R
 import io.github.pavelshe11.smsagent.store.UnbindPhase
 import kotlin.math.PI
 import kotlin.math.cos
@@ -112,9 +114,9 @@ private fun UnbindSnackbar(phase: UnbindPhase) {
             Spacer(Modifier.width(12.dp))
             Text(
                 when (phase) {
-                    UnbindPhase.IN_PROGRESS -> "Отвязка устройства…"
-                    UnbindPhase.DETACHED -> "Устройство отвязано из панели"
-                    else -> "Устройство отвязано"
+                    UnbindPhase.IN_PROGRESS -> stringResource(R.string.unbind_in_progress)
+                    UnbindPhase.DETACHED -> stringResource(R.string.unbind_detached)
+                    else -> stringResource(R.string.unbind_done)
                 },
                 style = MaterialTheme.typography.bodyLarge,
             )

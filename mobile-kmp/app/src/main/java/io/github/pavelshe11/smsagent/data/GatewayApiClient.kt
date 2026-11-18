@@ -31,6 +31,8 @@ data class BindResponse(
     @SerialName("user_id") val userId: String,
 )
 
+internal class BindHttpException(val statusCode: Int) : IOException()
+
 /**
  * Сервер не признал device-токен: device-сессии больше нет.
  * Наследник IOException — иначе OkHttp не пропустит его через свой Callback.
@@ -106,9 +108,10 @@ class GatewayApiClient(private val http: HttpClient) {
         val response = http.post(connectUrl.trim()) {
             setBody(BindRequest(deviceName, androidId))
         }
-        check(response.status.isSuccess()) {
-            runCatching { response.body<ErrorResponse>().error }.getOrNull()
-                ?: "HTTP ${response.status.value}"
+        if (!response.status.isSuccess()) {
+            val serverMessage = runCatching { response.body<ErrorResponse>().error }.getOrNull()
+            if (serverMessage != null) throw IllegalStateException(serverMessage)
+            throw BindHttpException(response.status.value)
         }
         response.body<BindResponse>()
     }

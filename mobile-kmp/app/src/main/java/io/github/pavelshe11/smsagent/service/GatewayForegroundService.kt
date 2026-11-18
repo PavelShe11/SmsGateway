@@ -131,22 +131,22 @@ class GatewayForegroundService : Service() {
 
     private fun buildConnectingNotification(dots: Int): Notification =
         baseBuilder()
-            .setContentTitle("Подключение" + ".".repeat(dots))
+            .setContentTitle(getString(R.string.notification_connecting, ".".repeat(dots)))
             .setContentText(deviceLine())
             .setOngoing(true)
             .build()
 
     private fun buildConnectedNotification(state: GatewayState): Notification {
         val queueText = if (state.queueCapacity > 0) {
-            "${state.queueCount}/${state.queueCapacity}"
+            getString(R.string.permissions_progress, state.queueCount, state.queueCapacity)
         } else {
             state.queueCount.toString()
         }
-        val sendingText = if (state.isSendingEnabled) "отправка вкл" else "отправка выкл"
+        val sendingText = if (state.isSendingEnabled) getString(R.string.notification_sending_enabled) else getString(R.string.notification_sending_disabled)
 
         return baseBuilder()
-            .setContentTitle("Подключено")
-            .setContentText("Очередь: $queueText · $sendingText")
+            .setContentTitle(getString(R.string.notification_connected))
+            .setContentText(getString(R.string.notification_queue, queueText, sendingText))
             .setSubText(deviceLine(state))
             .setOngoing(true)
             .addAction(disconnectAction())
@@ -155,15 +155,15 @@ class GatewayForegroundService : Service() {
 
     private fun buildDisconnectedNotification(): Notification =
         baseBuilder()
-            .setContentTitle("Не подключено")
+            .setContentTitle(getString(R.string.notification_disconnected))
             .setContentText(deviceLine())
             .addAction(connectAction())
             .build()
 
     private fun buildDrainingNotification(count: Int): Notification =
         baseBuilder()
-            .setContentTitle("Завершается отвязка устройства")
-            .setContentText("Досылается статусов: $count")
+            .setContentTitle(getString(R.string.notification_draining))
+            .setContentText(getString(R.string.notification_drain_count, count))
             .setOngoing(true)
             .build()
 
@@ -181,9 +181,9 @@ class GatewayForegroundService : Service() {
         .setPriority(NotificationCompat.PRIORITY_LOW)
 
     private fun deviceLine(state: GatewayState = appGraph.gatewayStore.state): String {
-        val name = state.deviceName.ifEmpty { "устройство" }
-        val id   = state.agentId.ifEmpty { "—" }
-        return "$name · $id"
+        val name = state.deviceName.ifEmpty { getString(R.string.notification_device_fallback) }
+        val id   = state.agentId.ifEmpty { getString(R.string.value_missing) }
+        return getString(R.string.notification_device_line, name, id)
     }
 
     private fun connectAction(): NotificationCompat.Action {
@@ -194,7 +194,7 @@ class GatewayForegroundService : Service() {
             },
             PendingIntent.FLAG_IMMUTABLE,
         )
-        return NotificationCompat.Action.Builder(0, "Подключиться", pi).build()
+        return NotificationCompat.Action.Builder(0, getString(R.string.notification_connect), pi).build()
     }
 
     private fun disconnectAction(): NotificationCompat.Action {
@@ -205,15 +205,15 @@ class GatewayForegroundService : Service() {
             },
             PendingIntent.FLAG_IMMUTABLE,
         )
-        return NotificationCompat.Action.Builder(0, "Отключиться", pi).build()
+        return NotificationCompat.Action.Builder(0, getString(R.string.notification_disconnect), pi).build()
     }
 
     private fun notificationManager() = getSystemService(NotificationManager::class.java)
 
     private fun createNotificationChannel() {
         val channel = NotificationChannelCompat.Builder(CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_LOW)
-            .setName("SmsAgent")
-            .setDescription("Поддерживает соединение с сервером")
+            .setName(getString(R.string.app_name))
+            .setDescription(getString(R.string.notification_channel_description))
             .build()
         NotificationManagerCompat.from(this).createNotificationChannel(channel)
     }

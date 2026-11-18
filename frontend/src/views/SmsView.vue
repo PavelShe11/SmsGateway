@@ -4,14 +4,14 @@
 
     <!-- Send form -->
     <div style="padding:14px 16px;background:var(--bg-card);border:1px solid var(--border-sub);border-radius:10px;flex-shrink:0;display:flex;flex-direction:column;gap:8px">
-      <div style="font-size:11px;font-weight:700;color:var(--fg-muted);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:4px">Отправить сообщение</div>
+      <div style="font-size:11px;font-weight:700;color:var(--fg-muted);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:4px">{{ uiText.sms.sendTitle }}</div>
       <div class="az-send-grid">
-        <BaseInput v-model="phoneNumber" placeholder="+7 921 555 0142" icon="smartphone" mono full hotkey="sms.phone"/>
+        <BaseInput v-model="phoneNumber" :placeholder="uiText.sms.phonePlaceholder" icon="smartphone" mono full hotkey="sms.phone"/>
         <div>
           <textarea
             v-model="messageText"
-            maxlength="300"
-            placeholder="Текст сообщения..."
+            :maxlength="MESSAGE_MAX_LENGTH"
+            :placeholder="uiText.sms.textPlaceholder"
             :style="textareaStyle"
           />
           <div :style="{
@@ -19,33 +19,33 @@
             color: overLimit ? 'var(--sem-error)' : (messageText.length > 240 ? 'var(--sem-warning)' : 'var(--fg-muted)'),
             display:'flex', alignItems:'center', justifyContent:'flex-end'
           }">
-            <span>{{ messageText.length }}/300</span>
+            <span>{{ uiText.sms.characterCount(messageText.length, MESSAGE_MAX_LENGTH) }}</span>
           </div>
         </div>
         <BaseSelect v-model="selectedDevice" :options="deviceOptions" full :disabled="noDevices"/>
         <BaseSelect v-model="selectedSim" :options="simOptions" full/>
         <BaseButton variant="primary" icon="send" hotkey="sms.send" :disabled="!canSend" @click="handleSend">
-          Отправить
+          {{ uiText.sms.send }}
         </BaseButton>
       </div>
       <div v-if="noDevices" style="font-size:11px;color:var(--sem-warning);font-family:'JetBrains Mono',monospace;display:flex;align-items:center;gap:5px">
         <AppIcon name="alertTriangle" :size="11" color="currentColor"/>
-        Нет онлайн-устройств — подключите устройство, чтобы отправить.
+        {{ uiText.sms.noOnlineDevices }}
       </div>
       <div v-else-if="hasInactiveOnly" style="font-size:11px;color:var(--sem-warning);font-family:'JetBrains Mono',monospace;display:flex;align-items:center;gap:5px">
         <AppIcon name="alertTriangle" :size="11" color="currentColor"/>
-        Все устройства деактивированы — включите устройство в настройках.
+        {{ uiText.sms.noActiveDevices }}
       </div>
     </div>
 
     <div class="az-table-card" style="flex:1 0 auto">
     <!-- Filter row -->
     <div class="az-filter-row" style="display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--border-sub)">
-      <BaseInput v-model="searchQuery" icon="search" placeholder="Поиск по номеру или тексту..." :style="{ width: '240px' }" hotkey="sms.search"/>
+      <BaseInput v-model="searchQuery" icon="search" :placeholder="uiText.sms.searchPlaceholder" :style="{ width: '240px' }" hotkey="sms.search"/>
       <BaseSelect v-model="dirFilter" :options="dirOptions"/>
       <BaseSelect v-model="deviceFilter" :options="deviceFilterOptions"/>
       <span class="hide-mobile" style="flex:1"/>
-      <BaseButton variant="secondary" icon="refresh" hotkey="sms.refresh" @click="refresh">Обновить</BaseButton>
+      <BaseButton variant="secondary" icon="refresh" hotkey="sms.refresh" @click="refresh">{{ uiText.common.refresh }}</BaseButton>
     </div>
 
     <!-- Tabs -->
@@ -54,8 +54,8 @@
     <!-- Table -->
     <div ref="tableContainer" style="flex:1;min-height:420px;overflow-x:auto;overflow-y:hidden;background:var(--bg-editor)">
       <EmptyState v-if="!sms.smsList.length && !sms.loading"
-        text="// нет сообщений по этим фильтрам"
-        hint="Попробуйте сбросить поиск или фильтр по статусу."/>
+        :text="uiText.sms.empty"
+        :hint="uiText.sms.emptyHint"/>
       <table v-else :class="['az-fit', { 'az-full': fit.full(sms.smsList.length) }]" :style="{ '--row-h': fit.rowH + 'px' }" style="min-width:100%;border-collapse:collapse;font-family:inherit;font-size:13px">
         <thead>
           <tr style="background:var(--bg-gutter);position:sticky;top:0;z-index:1">
@@ -66,13 +66,13 @@
                 @click="selected.size === sms.smsList.length ? clearSel() : selectAll()"
               />
             </th>
-            <th :style="thStyle">ВРЕМЯ СТАТУСА</th>
-            <th :style="thStyle">НАПР.</th>
-            <th :style="thStyle">СТАТУС</th>
-            <th :style="thStyle">ТЕЛЕФОН</th>
-            <th :style="thStyle">ТЕКСТ</th>
-            <th :style="thStyle">УСТРОЙСТВО</th>
-            <th :style="thStyle">SIM</th>
+            <th :style="thStyle">{{ uiText.common.statusTimeHeader }}</th>
+            <th :style="thStyle">{{ uiText.common.directionHeader }}</th>
+            <th :style="thStyle">{{ uiText.common.statusHeader }}</th>
+            <th :style="thStyle">{{ uiText.common.phoneHeader }}</th>
+            <th :style="thStyle">{{ uiText.common.messageTextHeader }}</th>
+            <th :style="thStyle">{{ uiText.common.deviceHeader }}</th>
+            <th :style="thStyle">{{ uiText.common.sim }}</th>
             <th :style="{ ...thStyle, width: '60px' }"/>
           </tr>
         </thead>
@@ -116,13 +116,13 @@
             </td>
             <td :style="tdStyle">
               <div style="display:flex;gap:2px;justify-content:flex-end">
-                <button v-if="r.status === 'pending'" @click.stop="cancel(r)" title="Отменить" :style="actionBtnStyle" @mouseenter="e => e.currentTarget.style.background = 'var(--border-str)'" @mouseleave="e => e.currentTarget.style.background = 'transparent'">
+                <button v-if="r.status === 'pending'" @click.stop="cancel(r)" :title="uiText.common.cancelOperation" :style="actionBtnStyle" @mouseenter="e => e.currentTarget.style.background = 'var(--border-str)'" @mouseleave="e => e.currentTarget.style.background = 'transparent'">
                   <AppIcon name="ban" :size="12" color="currentColor"/>
                 </button>
-                <button @click.stop="copyText(r)" title="Копировать" :style="actionBtnStyle" @mouseenter="e => e.currentTarget.style.background = 'var(--border-str)'" @mouseleave="e => e.currentTarget.style.background = 'transparent'">
+                <button @click.stop="copyText(r)" :title="uiText.common.copy" :style="actionBtnStyle" @mouseenter="e => e.currentTarget.style.background = 'var(--border-str)'" @mouseleave="e => e.currentTarget.style.background = 'transparent'">
                   <AppIcon name="copy" :size="12" color="currentColor"/>
                 </button>
-                <button @click.stop="remove(r)" title="Удалить" :style="{ ...actionBtnStyle, color: 'var(--sem-error)' }" @mouseenter="e => e.currentTarget.style.background = 'var(--border-str)'" @mouseleave="e => e.currentTarget.style.background = 'transparent'">
+                <button @click.stop="remove(r)" :title="uiText.common.delete" :style="{ ...actionBtnStyle, color: 'var(--sem-error)' }" @mouseenter="e => e.currentTarget.style.background = 'var(--border-str)'" @mouseleave="e => e.currentTarget.style.background = 'transparent'">
                   <AppIcon name="trash" :size="12" color="currentColor"/>
                 </button>
               </div>
@@ -158,6 +158,7 @@
 
 
 <script setup>
+import { uiText } from '../resources/uiText.js'
 import { ref, computed, watch, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getSmsById } from '../api/sms'
@@ -238,7 +239,7 @@ watch(() => route.query.detail, async (id, previousId, onCleanup) => {
     if (active) detail.value = message
   } catch {
     if (active) {
-      emitToast({ text: 'Не удалось загрузить SMS', type: 'error' })
+      emitToast({ text: uiText.sms.loadFailed, type: 'error' })
       closeDetail()
     }
   }
@@ -268,18 +269,18 @@ const bulkActions = computed(() => {
   const list = sms.smsList.filter(r => selected.value.has(r.id))
   const out = []
   if (list.some(r => r.status === 'pending')) {
-    out.push({ label: 'Отменить', icon: 'ban', danger: true, onClick: () => bulkCancel() })
+    out.push({ label: uiText.common.cancelOperation, icon: 'ban', danger: true, onClick: () => bulkCancel() })
   }
   if (list.some(r => r.status === 'send_error' || r.status === 'delivery_error')) {
-    out.push({ label: 'Повторить', icon: 'rotateCcw', onClick: () => bulkRetry() })
+    out.push({ label: uiText.sms.retry, icon: 'rotateCcw', onClick: () => bulkRetry() })
   }
-  out.push({ label: 'Удалить', icon: 'trash', danger: true, onClick: () => bulkDelete() })
+  out.push({ label: uiText.common.delete, icon: 'trash', danger: true, onClick: () => bulkDelete() })
   return out
 })
 
 async function refresh() {
   await sms.reload({ withSkeleton: true })
-  emitToast(sms.error ? { text: 'Не удалось обновить список', kind: 'error' } : { text: 'Список обновлён' })
+  emitToast(sms.error ? { text: uiText.common.refreshListFailed, kind: 'error' } : { text: uiText.common.listUpdated })
 }
 
 async function bulkCancel() {
@@ -288,11 +289,11 @@ async function bulkCancel() {
     try { await sms.cancel(id, false) } catch {}
   }
   await sms.reload()
-  emitToast({ text: `Отменено ${ids.length}` })
+  emitToast({ text: uiText.sms.canceledCount(ids.length) })
   clearSel()
 }
 async function bulkRetry() {
-  emitToast({ text: `Повтор ${selected.value.size}` })
+  emitToast({ text: uiText.sms.retriedCount(selected.value.size) })
   clearSel()
 }
 async function bulkDelete() {
@@ -301,18 +302,19 @@ async function bulkDelete() {
     try { await sms.remove(id, false) } catch {}
   }
   await sms.reload()
-  emitToast({ text: `Удалено ${ids.length}` })
+  emitToast({ text: uiText.common.deletedCount(ids.length) })
   clearSel()
 }
 
-const overLimit = computed(() => messageText.value.length > 300)
+const MESSAGE_MAX_LENGTH = 300
+const overLimit = computed(() => messageText.value.length > MESSAGE_MAX_LENGTH)
 const onlineDevices = computed(() => devicesStore.devices.filter(d => d.is_online))
 const noDevices = computed(() => onlineDevices.value.length === 0)
 const hasInactiveOnly = computed(() => !noDevices.value && onlineDevices.value.every(d => !d.is_active))
 const canSend = computed(() => phoneNumber.value && messageText.value && !overLimit.value && !noDevices.value)
 
 const deviceOptions = computed(() => [
-  { value: '', label: 'Авто' },
+  { value: '', label: uiText.common.automatic },
   ...onlineDevices.value.map(d => ({
     value: d.device_id,
     label: d.name + (d.queue > 0 ? ` (${d.queue})` : ''),
@@ -321,35 +323,35 @@ const deviceOptions = computed(() => [
 
 const simOptions = computed(() => {
   const dev = devicesStore.devices.find(d => d.device_id === selectedDevice.value)
-  if (!dev || !dev.sim_list?.length) return [{ value: '-2', label: 'Авто' }]
+  if (!dev || !dev.sim_list?.length) return [{ value: '-2', label: uiText.common.automatic }]
   return [
-    { value: '-2', label: 'Авто' },
+    { value: '-2', label: uiText.common.automatic },
     ...dev.sim_list.filter(s => s.id).map(s => ({
       value: s.id,
-      label: `Слот ${s.slot} · ${s.operator || ''}${s.phone_number ? ` · ${s.phone_number}` : ''}`,
+      label: uiText.sms.simOption(s.slot, s.operator || '', s.phone_number),
     })),
   ]
 })
 
 const dirOptions = [
-  { value: 'all', label: 'Все направления' },
-  { value: 'outgoing', label: 'Исходящие' },
-  { value: 'incoming', label: 'Входящие' },
+  { value: 'all', label: uiText.sms.allDirections },
+  { value: 'outgoing', label: uiText.common.outgoing },
+  { value: 'incoming', label: uiText.common.incoming },
 ]
 
 const deviceFilterOptions = computed(() => [
-  { value: '', label: 'Все устройства' },
+  { value: '', label: uiText.sms.allDevices },
   ...devicesStore.devices.map(d => ({ value: d.device_id, label: d.name })),
 ])
 
 const statusTabs = computed(() => [
-  { id: 'all',        label: 'Все',        count: sms.counters.total },
-  { id: 'pending',    label: 'В ожидании',    count: sms.counters.pending },
-  { id: 'on_device', label: 'На устройстве', count: sms.counters.on_device },
-  { id: 'sent',       label: 'Отправлено',       count: sms.counters.sent },
-  { id: 'delivered',  label: 'Доставлено',  count: sms.counters.delivered },
-  { id: 'received',   label: 'Получено',   count: sms.counters.received },
-  { id: 'errors',     label: 'Ошибки',     count: sms.counters.send_error + sms.counters.delivery_error },
+  { id: 'all',        label: uiText.common.all,        count: sms.counters.total },
+  { id: 'pending',    label: uiText.common.pending,    count: sms.counters.pending },
+  { id: 'on_device', label: uiText.common.onDevice, count: sms.counters.on_device },
+  { id: 'sent',       label: uiText.common.sent,       count: sms.counters.sent },
+  { id: 'delivered',  label: uiText.common.delivered,  count: sms.counters.delivered },
+  { id: 'received',   label: uiText.common.received,   count: sms.counters.received },
+  { id: 'errors',     label: uiText.sms.errors,     count: sms.counters.send_error + sms.counters.delivery_error },
 ])
 
 const deviceLinkStyle = {
@@ -389,7 +391,7 @@ const textareaStyle = computed(() => ({
 
 
 function formatTime(ts) {
-  if (!ts) return '—'
+  if (!ts) return uiText.common.unavailable
   const d = new Date(typeof ts === 'number' ? ts * 1000 : ts)
   return d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 }
@@ -410,9 +412,9 @@ function tookSim(r) {
 }
 
 function simSlot(r) {
-  if (r.sim_took_slot == null) return '—'
+  if (r.sim_took_slot == null) return uiText.common.unavailable
   const operator = tookSim(r)?.operator
-  return `Слот ${r.sim_took_slot}${operator ? ` · ${operator}` : ''}`
+  return uiText.common.slotWithOperator(r.sim_took_slot, operator)
 }
 
 function simPhone(r) {
@@ -427,33 +429,33 @@ async function handleSend() {
     await sms.send(payload)
     phoneNumber.value = ''
     messageText.value = ''
-    emitToast({ text: 'Сообщение добавлено в очередь' })
+    emitToast({ text: uiText.sms.queued })
   } catch {
-    emitToast({ text: 'Не удалось отправить сообщение', kind: 'error' })
+    emitToast({ text: uiText.sms.sendFailed, kind: 'error' })
   }
 }
 
 async function cancel(r) {
   try {
     await sms.cancel(r.id)
-    emitToast({ text: 'Сообщение отменено' })
+    emitToast({ text: uiText.common.messageCanceled })
   } catch {
-    emitToast({ text: 'Не удалось отменить', kind: 'error' })
+    emitToast({ text: uiText.common.cancelFailed, kind: 'error' })
   }
 }
 
 async function remove(r) {
   try {
     await sms.remove(r.id)
-    emitToast({ text: 'Сообщение удалено' })
+    emitToast({ text: uiText.common.messageDeleted })
   } catch {
-    emitToast({ text: 'Не удалось удалить', kind: 'error' })
+    emitToast({ text: uiText.common.deleteFailed, kind: 'error' })
   }
 }
 
 function copyText(r) {
   navigator.clipboard?.writeText(r.message || '')
-  emitToast({ text: 'Текст скопирован в буфер обмена' })
+  emitToast({ text: uiText.common.textCopied })
 }
 
 

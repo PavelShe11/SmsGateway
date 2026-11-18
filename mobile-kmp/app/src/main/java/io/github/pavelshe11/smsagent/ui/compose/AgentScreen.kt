@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -38,6 +39,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import io.github.pavelshe11.smsagent.R
 import io.github.pavelshe11.smsagent.ui.theme.muted
 
 // Геометрия сворачивающейся шапки из макета (CollapsingScreen, режим inline), в dp.
@@ -163,7 +165,7 @@ private fun CollapsingHeader(eyebrow: String, title: String, progress: () -> Flo
                 // «агент ·» стоит слева от заголовка и места в строке не занимает (ширина 0):
                 // заголовок остаётся на своём месте, а пара центрируется сдвигом выше.
                 Text(
-                    text = "$eyebrow ·",
+                    text = stringResource(R.string.agent_heading_prefix, eyebrow),
                     style = MaterialTheme.typography.bodyLarge,
                     fontSize = 15.sp,
                     fontStyle = FontStyle.Italic,

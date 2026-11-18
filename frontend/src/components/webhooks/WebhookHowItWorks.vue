@@ -2,12 +2,12 @@
   <div style="background:var(--bg-card);border:1px solid var(--border-sub);border-radius:10px;overflow:hidden;flex-shrink:0">
     <div style="padding:12px 16px;display:flex;align-items:center;gap:8px">
       <AppIcon name="info" :size="14" color="var(--fg-muted)"/>
-      <span style="font-size:14px;font-weight:800;color:var(--fg);letter-spacing:-0.01em">Как это работает</span>
+      <span style="font-size:14px;font-weight:800;color:var(--fg);letter-spacing:-0.01em">{{ uiText.webhooks.howItWorks }}</span>
     </div>
     <div style="padding:0 16px 16px;display:flex;flex-direction:column;gap:16px">
       <div style="font-size:13px;color:var(--fg-muted);line-height:1.6">
-        Вебхук — HTTP-запрос, который отправляется на ваш сервер при наступлении события. Сервер должен отвечать кодом
-        <span style="font-family:'JetBrains Mono',monospace;color:var(--fg)">2xx</span>.
+        {{ uiText.webhooks.description }}
+        <span style="font-family:'JetBrains Mono',monospace;color:var(--fg)">{{ uiText.webhooks.successStatus }}</span>.
       </div>
       <div style="display:flex;flex-direction:column">
         <div v-for="(s, i) in STEPS" :key="i" style="display:flex;gap:12px">
@@ -19,7 +19,7 @@
         </div>
       </div>
       <div style="display:flex;flex-direction:column;gap:8px">
-        <div style="font-size:11px;font-weight:700;color:var(--fg-muted);text-transform:uppercase;letter-spacing:0.06em">доступные события</div>
+        <div style="font-size:11px;font-weight:700;color:var(--fg-muted);text-transform:uppercase;letter-spacing:0.06em">{{ uiText.webhooks.availableEvents }}</div>
         <div style="display:flex;flex-wrap:wrap;gap:6px">
           <span v-for="e in WEBHOOK_EVENTS" :key="e.id"
             :style="{ display: 'inline-flex', alignItems: 'center', height: '26px', padding: '0 10px', borderRadius: '6px', background: webhookEventColor(e.group) + '14', color: webhookEventColor(e.group), fontSize: '12px', fontWeight: 600, whiteSpace: 'nowrap' }">
@@ -32,15 +32,16 @@
 </template>
 
 <script setup>
+import { uiText } from '../../resources/uiText.js'
 import AppIcon from '../ui/AppIcon.vue'
 import { WEBHOOK_EVENTS } from '../../stores/webhooks'
 import { webhookEventColor } from './eventColor'
 
 const STEPS = [
-  'Укажите HTTPS URL и разместите токен верификации для проверки адреса',
-  'Выберите события, на которые хотите подписаться',
-  'Принимайте подписанные JSON-пакеты с группировкой событий по сущностям',
-  'Надёжно сохраняйте весь пакет и быстро отвечайте 2xx; события одной сущности обрабатывайте последовательно',
+  uiText.webhooks.setupAddress,
+  uiText.webhooks.chooseSubscription,
+  uiText.webhooks.acceptBatches,
+  uiText.webhooks.processBatches,
 ]
 
 </script>

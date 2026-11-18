@@ -1,3 +1,4 @@
+import { uiText } from '../resources/uiText.js'
 // frontend/src/stores/devices.js
 import { defineStore } from 'pinia'
 import { ref, reactive } from 'vue'
@@ -24,7 +25,7 @@ export const useDevicesStore = defineStore('devices', () => {
     try {
       devices.value = await getDevices()
     } catch (e) {
-      error.value = 'Не удалось загрузить устройства'
+      error.value = uiText.devices.loadFailed
     } finally {
       loading.value = false
     }
@@ -43,7 +44,7 @@ export const useDevicesStore = defineStore('devices', () => {
       const data = await getDevicesPage(params, pageAbort.signal)
       if (seq === pageSeq) page.value = data
     } catch (e) {
-      if (seq === pageSeq && !isCancel(e)) error.value = 'Не удалось загрузить устройства'
+      if (seq === pageSeq && !isCancel(e)) error.value = uiText.devices.loadFailed
     } finally {
       if (seq === pageSeq) pageLoading.value = false
     }

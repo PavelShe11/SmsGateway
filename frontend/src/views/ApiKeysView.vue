@@ -2,10 +2,10 @@
   <div class="az-page api-keys-page" style="flex:1;display:flex;flex-direction:column;background:var(--bg-page);color:var(--fg);min-height:0">
 
     <div class="az-page-head">
-      <div style="font-size:13px;color:var(--fg-muted)">Используйте для отправки SMS через HTTP API.</div>
+      <div style="font-size:13px;color:var(--fg-muted)">{{ uiText.apiKeys.intro }}</div>
       <div style="display:flex;align-items:center;gap:8px">
-        <BaseButton variant="secondary" icon="refresh" hotkey="apikeys.refresh" @click="refresh">Обновить</BaseButton>
-        <BaseButton variant="primary" icon="plus" hotkey="apikeys.create" @click="creating = true" :disabled="creating">Создать ключ</BaseButton>
+        <BaseButton variant="secondary" icon="refresh" hotkey="apikeys.refresh" @click="refresh">{{ uiText.common.refresh }}</BaseButton>
+        <BaseButton variant="primary" icon="plus" hotkey="apikeys.create" @click="creating = true" :disabled="creating">{{ uiText.apiKeys.createKey }}</BaseButton>
       </div>
     </div>
 
@@ -13,18 +13,18 @@
       <!-- Inline create -->
       <div v-if="creating" class="api-key-create" style="padding:10px 16px;border-bottom:1px solid var(--border-sub);background:rgba(255,100,0,0.04);display:flex;align-items:center;gap:8px">
         <AppIcon class="hide-mobile" name="key" :size="14" color="#FF6400"/>
-        <BaseInput class="api-key-name" v-model="newName" aria-label="Название ключа" placeholder="Название ключа" :style="{ flex: 1, maxWidth: '400px' }" @enter="handleCreate"/>
+        <BaseInput class="api-key-name" v-model="newName" :aria-label="uiText.apiKeys.name" :placeholder="uiText.apiKeys.name" :style="{ flex: 1, maxWidth: '400px' }" @enter="handleCreate"/>
         <div class="api-key-create-actions">
-          <BaseButton variant="primary" :disabled="!newName" @click="handleCreate">Создать</BaseButton>
-          <BaseButton variant="secondary" @click="cancelCreate">Отмена</BaseButton>
+          <BaseButton variant="primary" :disabled="!newName" @click="handleCreate">{{ uiText.apiKeys.create }}</BaseButton>
+          <BaseButton variant="secondary" @click="cancelCreate">{{ uiText.common.cancel }}</BaseButton>
         </div>
       </div>
 
       <!-- Table -->
       <div ref="tableWrap" class="api-keys-table" style="flex:1;min-height:0;overflow-x:auto;overflow-y:hidden;background:var(--bg-editor)">
         <EmptyState v-if="!store.keys.length"
-          text="// ещё нет ключей"
-          hint="Нажмите «Создать ключ», чтобы создать первый."/>
+          :text="uiText.apiKeys.empty"
+          :hint="uiText.apiKeys.createFirstHint"/>
         <table v-else :class="['az-fit', { 'az-full': fit.full(pageKeys.length) }]" :style="{ '--row-h': fit.rowH + 'px' }" style="width:100%;border-collapse:collapse;font-family:inherit;font-size:12px">
           <thead>
             <tr style="background:var(--bg-gutter);position:sticky;top:0;z-index:1">
@@ -35,17 +35,17 @@
                   @click="selected.size === store.keys.length ? clearSel() : selectAll()"
                 />
               </th>
-              <th :style="thStyle">НАЗВАНИЕ</th>
-              <th class="hide-mobile" :style="thStyle">КЛЮЧ</th>
-              <th :style="thStyle">СТАТУС</th>
-              <th class="hide-mobile" :style="thStyle">СОЗДАН</th>
-              <th class="hide-mobile" :style="thStyle">ИСПОЛЬЗОВАН</th>
+              <th :style="thStyle">{{ uiText.apiKeys.nameHeader }}</th>
+              <th class="hide-mobile" :style="thStyle">{{ uiText.apiKeys.keyHeader }}</th>
+              <th :style="thStyle">{{ uiText.common.statusHeader }}</th>
+              <th class="hide-mobile" :style="thStyle">{{ uiText.apiKeys.createdHeader }}</th>
+              <th class="hide-mobile" :style="thStyle">{{ uiText.apiKeys.usedHeader }}</th>
               <th :style="{ ...thStyle, width: '100px' }"/>
             </tr>
           </thead>
           <TransitionGroup tag="tbody" v-bind="rowMotion">
             <tr v-if="store.loading && !store.keys.length" key="loading">
-              <td colspan="7" style="padding:24px;text-align:center;color:var(--fg-muted);font-family:'JetBrains Mono',monospace">// загрузка...</td>
+              <td colspan="7" style="padding:24px;text-align:center;color:var(--fg-muted);font-family:'JetBrains Mono',monospace">{{ uiText.common.loadingComment }}</td>
             </tr>
             <tr v-for="k in pageKeys" :key="k.id" v-flash="JSON.stringify(k)"
               @mouseenter="hovered = k.id" @mouseleave="hovered = null"
@@ -58,7 +58,7 @@
               <td :style="tdStyle">
                 <span :style="{ display:'inline-flex', alignItems:'center', gap:'4px', fontSize:'11px', color: k.is_active ? 'var(--sem-success)' : 'var(--fg-disabled)', fontWeight:600 }">
                   <span :style="{ width:'6px', height:'6px', borderRadius:'50%', background: k.is_active ? 'var(--sem-success)' : 'var(--fg-disabled)' }"/>
-                  {{ k.is_active ? 'активен' : 'отозван' }}
+                  {{ k.is_active ? uiText.common.active : uiText.apiKeys.revoked }}
                 </span>
               </td>
               <td class="hide-mobile" :style="{ ...tdStyle, fontFamily: '\'JetBrains Mono\', monospace', fontSize: '11px', color: 'var(--fg-muted)' }">{{ formatDate(k.created_at) }}</td>
@@ -66,7 +66,7 @@
               <td :style="tdStyle">
                 <div style="display:flex;gap:4px">
                   <BaseButton variant="ghost" size="sm" :icon="k.is_active ? 'ban' : 'check'" @click="toggleKey(k)">
-                    {{ k.is_active ? 'Выключить' : 'Включить' }}
+                    {{ k.is_active ? uiText.apiKeys.disable : uiText.common.enable }}
                   </BaseButton>
                   <BaseButton variant="ghost" size="sm" icon="trash" @click="pendingDelete = k"/>
                 </div>
@@ -88,28 +88,28 @@
     </div>
 
     <!-- One-time reveal -->
-    <JbModal :open="!!store.newKeyValue" title="Новый API ключ" :width="520" @close="closeReveal">
+    <JbModal :open="!!store.newKeyValue" :title="uiText.apiKeys.newKeyTitle" :width="520" @close="closeReveal">
       <div style="padding:18px">
         <div style="padding:10px;background:rgba(255,184,108,0.08);border:1px solid color-mix(in srgb, var(--sem-warning) 33%, transparent);border-radius:10px;margin-bottom:14px">
           <div style="font-size:12px;color:var(--sem-warning);font-weight:600;display:inline-flex;align-items:center;gap:5px;margin-bottom:4px">
-            <AppIcon name="alertTriangle" :size="12" color="currentColor"/> Сохраните ключ сейчас
+            <AppIcon name="alertTriangle" :size="12" color="currentColor"/> {{ uiText.apiKeys.saveKeyNow }}
           </div>
-          <div style="font-size:12px;color:var(--fg);line-height:1.5">Ключ показывается только один раз. Сохраните его в безопасном месте — восстановить его потом будет невозможно.</div>
+          <div style="font-size:12px;color:var(--fg);line-height:1.5">{{ uiText.apiKeys.revealWarning }}</div>
         </div>
-        <div style="font-size:11px;color:var(--fg-muted);text-transform:uppercase;letter-spacing:0.06em;font-weight:600;margin-bottom:6px">Ключ:</div>
+        <div style="font-size:11px;color:var(--fg-muted);text-transform:uppercase;letter-spacing:0.06em;font-weight:600;margin-bottom:6px">{{ uiText.apiKeys.keyLabel }}</div>
         <div style="padding:12px;background:var(--bg-editor);border:1px solid var(--border-str);border-radius:10px;font-family:'JetBrains Mono',monospace;font-size:13px;color:#FF6400;word-break:break-all;line-height:1.6">{{ store.newKeyValue }}</div>
       </div>
       <div style="padding:10px 14px;border-top:1px solid var(--border-sub);display:flex;gap:8px;justify-content:flex-end">
-        <BaseButton variant="secondary" icon="copy" hotkey="ctx.copy" @click="copyKey">Копировать</BaseButton>
-        <BaseButton variant="primary" hotkey="ctx.primary" @click="closeReveal">Сохранил</BaseButton>
+        <BaseButton variant="secondary" icon="copy" hotkey="ctx.copy" @click="copyKey">{{ uiText.common.copy }}</BaseButton>
+        <BaseButton variant="primary" hotkey="ctx.primary" @click="closeReveal">{{ uiText.apiKeys.saved }}</BaseButton>
       </div>
     </JbModal>
 
     <JbConfirm
       :open="!!pendingDelete"
-      title="Удалить API ключ?"
-      :body="`Ключ «${pendingDelete?.name}» перестанет работать немедленно и не подлежит восстановлению.`"
-      confirm-label="Удалить"
+      :title="uiText.apiKeys.deleteTitle"
+      :body="uiText.apiKeys.deleteBody(pendingDelete?.name)"
+      :confirm-label="uiText.common.delete"
       destructive
       @cancel="pendingDelete = null"
       @confirm="doDelete"
@@ -118,6 +118,7 @@
 </template>
 
 <script setup>
+import { uiText } from '../resources/uiText.js'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useApiKeysStore } from '../stores/apiKeys'
 import { useScreenData } from '../composables/useScreenData'
@@ -164,66 +165,66 @@ onMounted(() => {
 onUnmounted(() => clearInterval(lastUsedClock))
 
 const bulkActions = computed(() => [
-  { label: 'Деактив.', icon: 'pause', onClick: async () => {
+  { label: uiText.apiKeys.deactivateShort, icon: 'pause', onClick: async () => {
     const ids = [...selected.value]
     for (const id of ids) {
       try { await store.toggle(id, false) } catch {}
     }
-    emitToast({ text: `Деактивировано ${ids.length}` })
+    emitToast({ text: uiText.apiKeys.deactivatedCount(ids.length) })
     clearSel()
   }},
-  { label: 'Актив.', icon: 'play', onClick: async () => {
+  { label: uiText.apiKeys.activateShort, icon: 'play', onClick: async () => {
     const ids = [...selected.value]
     for (const id of ids) {
       try { await store.toggle(id, true) } catch {}
     }
-    emitToast({ text: `Активировано ${ids.length}` })
+    emitToast({ text: uiText.apiKeys.activatedCount(ids.length) })
     clearSel()
   }},
-  { label: 'Удалить', icon: 'trash', danger: true, onClick: async () => {
+  { label: uiText.common.delete, icon: 'trash', danger: true, onClick: async () => {
     const ids = [...selected.value]
     for (const id of ids) {
       try { await store.remove(id) } catch {}
     }
-    emitToast({ text: `Удалено ${ids.length}` })
+    emitToast({ text: uiText.common.deletedCount(ids.length) })
     clearSel()
   }},
 ])
 
 function formatDate(ts) {
-  if (!ts) return '—'
+  if (!ts) return uiText.common.unavailable
   return new Date(typeof ts === 'number' ? ts * 1000 : ts).toLocaleDateString('ru-RU', { year: 'numeric', month: '2-digit', day: '2-digit' })
 }
 
 function formatLastUsed(ts) {
-  if (ts == null) return 'Не использовался'
+  if (ts == null) return uiText.apiKeys.neverUsed
   const timestamp = new Date(typeof ts === 'number' ? ts * 1000 : ts).getTime()
-  if (!Number.isFinite(timestamp)) return '—'
+  if (!Number.isFinite(timestamp)) return uiText.common.unavailable
 
   const days = Math.floor(Math.max(0, lastUsedNow.value - timestamp) / 86_400_000)
-  if (days === 0) return 'В течение дня'
+  if (days === 0) return uiText.apiKeys.today
 
   let count = days
-  let forms = { one: 'день', few: 'дня', many: 'дней', other: 'дня' }
-  let singular = 'День назад'
+  let forms = { one: uiText.apiKeys.dayOne, few: uiText.apiKeys.dayFew, many: uiText.apiKeys.dayMany, other: uiText.apiKeys.dayFew }
+  let singular = uiText.apiKeys.dayAgo
   if (days >= 365) {
     count = Math.floor(days / 365)
-    forms = { one: 'год', few: 'года', many: 'лет', other: 'года' }
-    singular = 'Год назад'
+    forms = { one: uiText.apiKeys.yearOne, few: uiText.apiKeys.yearFew, many: uiText.apiKeys.yearMany, other: uiText.apiKeys.yearFew }
+    singular = uiText.apiKeys.yearAgo
   } else if (days >= 30) {
     count = Math.floor(days / 30)
-    forms = { one: 'месяц', few: 'месяца', many: 'месяцев', other: 'месяца' }
-    singular = 'Месяц назад'
+    forms = { one: uiText.apiKeys.monthOne, few: uiText.apiKeys.monthFew, many: uiText.apiKeys.monthMany, other: uiText.apiKeys.monthFew }
+    singular = uiText.apiKeys.monthAgo
   }
   return count === 1
     ? singular
-    : `${count} ${forms[lastUsedPluralRules.select(count)]} назад`
+    : uiText.apiKeys.lastUsedAgo(count, forms[lastUsedPluralRules.select(count)])
 }
 
 function copyKey() {
   if (store.newKeyValue) {
     navigator.clipboard?.writeText(store.newKeyValue)
-    emitToast({ text: 'Ключ скопирован в буфер обмена' })
+    emitToast({ text: uiText.apiKeys.copied })
   }
 }
 
@@ -237,9 +238,9 @@ async function handleCreate() {
     await store.create(newName.value)
     creating.value = false
     newName.value = ''
-    emitToast({ text: 'API key created' })
+    emitToast({ text: uiText.apiKeys.created })
   } catch {
-    emitToast({ text: 'Не удалось создать ключ', kind: 'error' })
+    emitToast({ text: uiText.apiKeys.createFailed, kind: 'error' })
   }
 }
 
@@ -251,9 +252,9 @@ function cancelCreate() {
 async function toggleKey(k) {
   try {
     await store.toggle(k.id, !k.is_active)
-    emitToast({ text: k.is_active ? 'Ключ активирован' : 'Ключ отозван' })
+    emitToast({ text: k.is_active ? uiText.apiKeys.activated : uiText.apiKeys.revokedToast })
   } catch {
-    emitToast({ text: 'Не удалось обновить ключ', kind: 'error' })
+    emitToast({ text: uiText.apiKeys.updateFailed, kind: 'error' })
   }
 }
 
@@ -262,16 +263,16 @@ async function doDelete() {
   const name = pendingDelete.value.name
   try {
     await store.remove(pendingDelete.value.id)
-    emitToast({ text: `Ключ «${name}» удалён` })
+    emitToast({ text: uiText.apiKeys.deleted(name) })
   } catch {
-    emitToast({ text: 'Не удалось удалить', kind: 'error' })
+    emitToast({ text: uiText.common.deleteFailed, kind: 'error' })
   }
   pendingDelete.value = null
 }
 
 async function refresh() {
   await store.fetchKeys()
-  emitToast(store.error ? { text: 'Не удалось обновить список', kind: 'error' } : { text: 'Список обновлён' })
+  emitToast(store.error ? { text: uiText.common.refreshListFailed, kind: 'error' } : { text: uiText.common.listUpdated })
 }
 
 useScreenData({

@@ -13,7 +13,7 @@
         type="text"
         inputmode="numeric"
         autocomplete="one-time-code"
-        aria-label="Код подтверждения из 6 цифр"
+        :aria-label="uiText.auth.otpLabel"
         :disabled="loading"
         @focus="focused = true"
         @blur="focused = false"
@@ -30,25 +30,26 @@
       </p>
 
     <div style="display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--fg-muted);font-family:'JetBrains Mono',monospace">
-      <span>{{ resendCooldown > 0 ? formatCd(resendCooldown) : 'Код истёк' }}</span>
+      <span>{{ resendCooldown > 0 ? formatCd(resendCooldown) : uiText.auth.otpExpired }}</span>
       <HkButton hk="ctx.retry" :disabled="resendCooldown > 0 || loading" @click="emit('resend')" :style="{
         background:'transparent',border:'none',cursor: resendCooldown > 0 ? 'not-allowed' : 'pointer',
         color: resendCooldown > 0 ?'var(--fg-disabled)' : 'var(--accent)',
         fontFamily:'\'Manrope\',system-ui,sans-serif',fontSize:'12px',fontWeight:600,padding:0
-      }">Выслать снова</HkButton>
+      }">{{ uiText.auth.resendCode }}</HkButton>
     </div>
 
     <BaseButton variant="primary" size="lg" full hotkey="ctx.primary" :disabled="!isFull || loading" @click="submit">
-      {{ loading ? 'Проверка...' : 'Войти' }}
+      {{ loading ? uiText.auth.verifying : uiText.auth.signIn }}
     </BaseButton>
 
     <HkButton hk="ctx.back" @click="emit('back')" style="background:transparent;border:none;cursor:pointer;color:var(--fg-muted);font-size:12px;font-family:inherit;padding:4px 0;text-align:center">
-      ← Другой email
+      {{ uiText.auth.changeEmail }}
     </HkButton>
   </div>
 </template>
 
 <script setup>
+import { uiText } from '../../resources/uiText.js'
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import BaseButton from '../ui/BaseButton.vue'
 import AppIcon from '../ui/AppIcon.vue'

@@ -72,4 +72,123 @@
     <string name="permissions_status_denied">Отклонено</string>
     <string name="permissions_status_granted">Разрешено</string>
     <string name="permissions_status_idle">Не запрошено</string>
+
+    <string name="action_cancel">Отмена</string>
+    <string name="action_ok">ОК</string>
+
+    <string name="agent_eyebrow">агент</string>
+    <string name="agent_heading_prefix">%1$s ·</string>
+
+    <string name="bind_brand">SMS GATEWAY</string>
+    <string name="bind_camera_permission">Разрешить доступ к камере</string>
+    <string name="bind_connect">Подключить</string>
+    <string name="bind_error_generic">Не удалось подключить устройство</string>
+    <string name="bind_error_http">HTTP %1$d</string>
+    <string name="bind_error_title">Ошибка</string>
+    <string name="bind_instructions">Откройте веб-панель, нажмите %1$s и используйте ссылку или QR-код.</string>
+    <string name="bind_instructions_action">«Подключить устройство»</string>
+    <string name="bind_link_hint">Скопируйте ссылку из модального окна веб-панели</string>
+    <string name="bind_method_paste">Вставить ссылку</string>
+    <string name="bind_method_scan">Сканировать QR</string>
+    <string name="bind_scan_hint">Наведите камеру на QR-код из веб-панели</string>
+    <string name="bind_title">Подключить\nустройство</string>
+
+    <string name="exit_repeat_back">Повторите чтобы выйти</string>
+
+    <string name="home_connecting">Подключение</string>
+    <string name="home_connection_title">СОЕДИНЕНИЕ</string>
+    <string name="home_offline">Offline</string>
+    <string name="home_online">Online</string>
+    <string name="home_open_dashboard">Открыть панель управления</string>
+    <string name="home_queue_title">В ОЧЕРЕДИ</string>
+    <string name="home_sending_disabled">Отключена</string>
+    <string name="home_sending_enabled">Включена</string>
+    <string name="home_sending_managed">Управляется из веб-панели</string>
+    <string name="home_sending_title">ОТПРАВКА SMS</string>
+    <string name="home_title">Главная</string>
+
+    <string name="notification_channel_description">Поддерживает соединение с сервером</string>
+    <string name="notification_connect">Подключиться</string>
+    <string name="notification_connected">Подключено</string>
+    <string name="notification_connecting">Подключение%1$s</string>
+    <string name="notification_device_fallback">устройство</string>
+    <string name="notification_device_line">%1$s · %2$s</string>
+    <string name="notification_disconnect">Отключиться</string>
+    <string name="notification_disconnected">Не подключено</string>
+    <string name="notification_drain_count">Досылается статусов: %1$d</string>
+    <string name="notification_draining">Завершается отвязка устройства</string>
+    <string name="notification_queue">Очередь: %1$s · %2$s</string>
+    <string name="notification_sending_disabled">отправка выкл</string>
+    <string name="notification_sending_enabled">отправка вкл</string>
+
+    <string name="queue_age_minutes">%1$d мин</string>
+    <string name="queue_age_now">только что</string>
+    <string name="queue_delivered">Доставлено</string>
+    <string name="queue_delivery_error">Ошибка доставки</string>
+    <string name="queue_delivery_report">отчёт о доставке</string>
+    <string name="queue_incoming">Входящие</string>
+    <string name="queue_incoming_heading">ОЧЕРЕДЬ · ВХОДЯЩИЕ</string>
+    <string name="queue_incoming_note">Передача на сервер</string>
+    <string name="queue_incoming_sms">Входящее SMS</string>
+    <string name="queue_no_incoming">Нет входящих</string>
+    <string name="queue_no_outgoing">Нет исходящих</string>
+    <string name="queue_outgoing">Исходящие</string>
+    <string name="queue_outgoing_heading">ОЧЕРЕДЬ · ИСХОДЯЩИЕ</string>
+    <string name="queue_outgoing_note">Отправка с устройства</string>
+    <string name="queue_outgoing_sms">Исходящее SMS</string>
+    <string name="queue_pending">В ожидании</string>
+    <string name="queue_received">Получено</string>
+    <string name="queue_recipient">Получатель</string>
+    <string name="queue_send_error">Ошибка отправки</string>
+    <string name="queue_sender">Отправитель</string>
+    <string name="queue_sent">Отправлено</string>
+    <string name="queue_server_disconnected">Соединение с сервером не установлено</string>
+    <string name="queue_sms_error">ТЕКСТ ОШИБКИ</string>
+    <string name="queue_sms_id">ID сообщения</string>
+    <string name="queue_sms_id_chip">#%1$s</string>
+    <string name="queue_sms_message">Сообщение</string>
+    <string name="queue_sms_status">Статус</string>
+    <string name="queue_status_idle">Нет данных для синхронизации</string>
+    <string name="queue_status_offline">Ожидание подключения к серверу</string>
+    <string name="queue_status_retry">Не удалось синхронизировать — ожидание повтора</string>
+    <string name="queue_status_sms_paused">Отправка SMS отключена</string>
+    <string name="queue_status_sms_pending">SMS ожидают отправки телефоном</string>
+    <string name="queue_status_syncing">Синхронизация с сервером</string>
+    <string name="queue_status_waiting">Ожидание синхронизации с сервером</string>
+
+    <string name="settings_agent_id">ID агента</string>
+    <string name="settings_app_version">Версия приложения</string>
+    <string name="settings_default_benefits">Стабильнее фоновая работа и доставка</string>
+    <string name="settings_default_hint">Опциональный апгрейд. Можно включить в любой момент.</string>
+    <string name="settings_device_name">Привязано как</string>
+    <string name="settings_device_section">Устройство</string>
+    <string name="settings_not_default">Не приложение по умолчанию</string>
+    <string name="settings_server_address">Адрес сервера</string>
+    <string name="settings_server_hint">URL api, к которому подключён агент.</string>
+    <string name="settings_server_save">Сохранить</string>
+    <string name="settings_server_saved">Сохранено</string>
+    <string name="settings_server_section">Сервер</string>
+    <string name="settings_server_unsaved">Не сохранено</string>
+    <string name="settings_set_default">Сделать приложением по умолчанию</string>
+    <string name="settings_sms_access">Источник SMS-доступа</string>
+    <string name="settings_sms_access_direct">Прямое разрешение</string>
+    <string name="settings_sms_role_hint">SMS-доступ удерживается ролью. Если снять роль — разрешение будет отозвано.</string>
+    <string name="settings_title">Настройки</string>
+    <string name="settings_unbind_confirm">Отвязать</string>
+    <string name="settings_unbind_confirm_message">Устройство будет отвязано от аккаунта. Не отправленные SMS всё равно будут отправлены и синхронизированы с сервером</string>
+    <string name="settings_unbind_confirm_title">Отвязать устройство?</string>
+    <string name="settings_unbind_device">Отвязать устройство</string>
+    <string name="settings_unbind_hint">Устройство будет отвязано. Очередь SMS будет отменена.</string>
+    <string name="settings_upgrade_section">Апгрейд</string>
+    <string name="settings_url_required">Адрес не может быть пустым</string>
+    <string name="settings_url_scheme">Адрес должен начинаться с http:// или https://</string>
+    <string name="settings_url_spaces">Адрес не должен содержать пробелы</string>
+
+    <string name="sms_result_code" translatable="false">Result code: %1$s</string>
+
+    <string name="unbind_detached">Устройство отвязано из панели</string>
+    <string name="unbind_done">Устройство отвязано</string>
+    <string name="unbind_in_progress">Отвязка устройства…</string>
+
+    <string name="value_missing">—</string>
 </resources>

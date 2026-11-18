@@ -18,8 +18,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import com.arkivanov.decompose.extensions.compose.stack.Children
 import com.arkivanov.decompose.extensions.compose.subscribeAsState
+import io.github.pavelshe11.smsagent.R
 import io.github.pavelshe11.smsagent.screens.home.HomeScreen
 import io.github.pavelshe11.smsagent.screens.queue.QueueSheet
 import io.github.pavelshe11.smsagent.screens.settings.SettingsScreen
@@ -57,7 +59,7 @@ fun MainScreen(component: MainComponent) {
                             contentDescription = null,
                         )
                     },
-                    label = { Text("Главная") },
+                    label = { Text(stringResource(R.string.home_title)) },
                 )
                 NavigationBarItem(
                     selected = !isHome,
@@ -68,7 +70,7 @@ fun MainScreen(component: MainComponent) {
                             contentDescription = null,
                         )
                     },
-                    label = { Text("Настройки") },
+                    label = { Text(stringResource(R.string.settings_title)) },
                 )
             }
         },
