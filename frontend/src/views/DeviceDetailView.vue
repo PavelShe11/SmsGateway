@@ -23,10 +23,6 @@
 
     <div v-else class="az-page" style="flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column">
 
-      <div :style="{ marginBottom: '12px', fontSize: '12px', fontWeight: 600, color: !d.is_online ? 'var(--fg-disabled)' : 'var(--sem-success)' }">
-        {{ !d.is_online ? 'offline' : 'online' }}
-      </div>
-
       <!-- KPI strip -->
       <div class="device-kpis">
         <KpiTile

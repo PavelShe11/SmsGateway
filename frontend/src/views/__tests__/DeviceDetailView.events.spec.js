@@ -37,21 +37,22 @@ describe('DeviceDetailView — push-обновления', () => {
     getDevice.mockClear()
   })
 
-  it('скрывает готовность и обновляет online при событии устройства', async () => {
+  it('показывает доступность только в карточке батареи', async () => {
     const d = { device_id: 'dev-1', is_online: true, status: 'syncing', queue: 0, sim_list: [] }
     getDevice.mockResolvedValue(d)
     const wrapper = shallowMount(DeviceDetailView, { global: { stubs: { teleport: true } } })
     await flushPromises()
-    expect(wrapper.text()).toContain('online')
+    expect(wrapper.text()).not.toMatch(/online|offline|синхронизация|готов/)
     getDevice.mockResolvedValue({ ...d, status: 'ready' })
     handlers.device()
     await flushPromises()
-    expect(wrapper.text()).toContain('online')
+    expect(wrapper.text()).not.toMatch(/online|offline|синхронизация|готов/)
     getDevice.mockResolvedValue({ ...d, status: 'ready', is_online: false })
     handlers.device()
     await flushPromises()
     expect(wrapper.text()).not.toContain('online')
-    expect(wrapper.text()).toContain('offline')
+    expect(wrapper.text()).not.toContain('offline')
+    expect(wrapper.findComponent({ name: 'KpiTile' }).props('sub')).toBe('offline')
     wrapper.unmount()
   })
 
