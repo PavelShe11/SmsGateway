@@ -1,5 +1,6 @@
 package io.github.pavelshe11.smsagent.screens.main
 
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
@@ -20,6 +21,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.arkivanov.decompose.extensions.compose.stack.Children
+import com.arkivanov.decompose.extensions.compose.stack.animation.fade
+import com.arkivanov.decompose.extensions.compose.stack.animation.stackAnimation
 import com.arkivanov.decompose.extensions.compose.subscribeAsState
 import io.github.pavelshe11.smsagent.R
 import io.github.pavelshe11.smsagent.screens.home.HomeScreen
@@ -75,7 +78,11 @@ fun MainScreen(component: MainComponent) {
             }
         },
     ) { padding ->
-        Children(stack, modifier = Modifier.padding(padding).consumeWindowInsets(padding)) { child ->
+        Children(
+            stack = stack,
+            modifier = Modifier.padding(padding).consumeWindowInsets(padding),
+            animation = stackAnimation(fade(tween(durationMillis = 250))),
+        ) { child ->
             when (val instance = child.instance) {
                 is MainComponent.Child.Home -> HomeScreen(instance.component)
                 is MainComponent.Child.Settings -> SettingsScreen(instance.component)
