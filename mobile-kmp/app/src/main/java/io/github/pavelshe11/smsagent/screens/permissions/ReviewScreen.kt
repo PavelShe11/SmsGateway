@@ -23,8 +23,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import io.github.pavelshe11.smsagent.R
 import io.github.pavelshe11.smsagent.appGraph
 import io.github.pavelshe11.smsagent.ui.compose.rememberOnResumeState
 import io.github.pavelshe11.smsagent.ui.theme.extendedColors
@@ -43,6 +45,10 @@ internal fun ReviewScreen(component: ReviewComponent, canFinish: Boolean) {
         ctx.appGraph.smsPermissionChecker.isDefaultSmsApp()
     }
 
+    val backgroundAllowed = component.rememberOnResumeState {
+        it.appGraph.smsPermissionChecker.isBackgroundOperationAllowed()
+    }
+
     data class ReviewRow(
         val label: String,
         val status: PermissionStatus,
@@ -52,23 +58,30 @@ internal fun ReviewScreen(component: ReviewComponent, canFinish: Boolean) {
     )
 
     val rows = buildList {
-        add(ReviewRow("Риск принят", if (state.riskAccepted) PermissionStatus.Granted else PermissionStatus.Idle, true, null, actions.risk))
-        add(ReviewRow("SMS", if (smsGranted) PermissionStatus.Granted else PermissionStatus.Idle, true, if (isDefault) "через роль" else null, actions.sms))
-        add(ReviewRow("Телефон", if (phoneGranted) PermissionStatus.Granted else PermissionStatus.Idle, false, null, actions.phone))
+        add(ReviewRow(stringResource(R.string.permissions_review_risk), if (state.riskAccepted) PermissionStatus.Granted else PermissionStatus.Idle, true, null, actions.risk))
+        add(ReviewRow(stringResource(R.string.permissions_sms_tab), if (smsGranted) PermissionStatus.Granted else PermissionStatus.Idle, true, if (isDefault) stringResource(R.string.permissions_review_via_role) else null, actions.sms))
+        add(ReviewRow(stringResource(R.string.permissions_phone_title), if (phoneGranted) PermissionStatus.Granted else PermissionStatus.Idle, false, null, actions.phone))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            add(ReviewRow("Уведомления", if (notifGranted) PermissionStatus.Granted else PermissionStatus.Idle, false, null, actions.notifications ?: {}))
+            add(ReviewRow(stringResource(R.string.permissions_notifications_title), if (notifGranted) PermissionStatus.Granted else PermissionStatus.Idle, false, null, actions.notifications ?: {}))
         }
-        add(ReviewRow("Приложение по умолчанию", if (isDefault) PermissionStatus.Granted else PermissionStatus.Idle, false, null, actions.default))
+        add(ReviewRow(stringResource(R.string.permissions_review_default), if (isDefault) PermissionStatus.Granted else PermissionStatus.Idle, false, null, actions.default))
+        add(ReviewRow(
+            label = stringResource(R.string.permissions_background_title),
+            status = if (backgroundAllowed) PermissionStatus.Granted else PermissionStatus.Idle,
+            required = false,
+            note = stringResource(R.string.permissions_review_battery),
+            onJump = actions.background,
+        ))
     }
 
     PermPage(
         icon = Icons.Rounded.Check,
-        tag = "Финальная проверка",
-        title = "Фактические статусы",
+        tag = stringResource(R.string.permissions_review_tag),
+        title = stringResource(R.string.permissions_review_title),
         tone = MaterialTheme.extendedColors.success,
     ) {
         Text(
-            "Проверьте реальные статусы. Если чего-то не хватает — вернитесь и запросите ещё раз.",
+            stringResource(R.string.permissions_review_description),
             style = MaterialTheme.typography.bodyMedium,
             color = colors.onSurfaceVariant,
         )
@@ -90,7 +103,7 @@ internal fun ReviewScreen(component: ReviewComponent, canFinish: Boolean) {
                                 Text(row.note, style = MaterialTheme.typography.labelSmall, color = colors.muted)
                             }
                             if (row.required && row.status != PermissionStatus.Granted) {
-                                Text("· нужно", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.W800, color = colors.primary)
+                                Text(stringResource(R.string.permissions_review_required), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.W800, color = colors.primary)
                             }
                         }
                     },
@@ -111,8 +124,8 @@ internal fun ReviewScreen(component: ReviewComponent, canFinish: Boolean) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = warning, modifier = Modifier.size(15.dp))
                 Text(
-                    if (!state.riskAccepted) "Примите риск на первой странице, чтобы завершить."
-                    else "Кнопка «Готово» станет активной, когда SMS будет «Разрешено».",
+                    if (!state.riskAccepted) stringResource(R.string.permissions_review_accept_risk)
+                    else stringResource(R.string.permissions_review_grant_sms),
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.W600,
                     color = warning,

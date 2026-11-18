@@ -2,7 +2,9 @@ package io.github.pavelshe11.smsagent.screens.permissions
 
 import android.Manifest
 import android.os.Build
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,10 +18,14 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.outlined.BatteryChargingFull
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material.icons.outlined.Shield
@@ -44,12 +50,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import com.arkivanov.decompose.extensions.compose.subscribeAsState
+import io.github.pavelshe11.smsagent.R
 import io.github.pavelshe11.smsagent.appGraph
 import io.github.pavelshe11.smsagent.ui.compose.CtaButton
 import io.github.pavelshe11.smsagent.ui.compose.ToneCallout
@@ -140,16 +148,16 @@ private fun PageContent(child: PermissionsComponent.Child, canFinish: Boolean) {
             component = child.component,
             permissions = arrayOf(Manifest.permission.SEND_SMS, Manifest.permission.RECEIVE_SMS),
             icon = Icons.Outlined.Sms,
-            tag = "Обязательное условие",
-            title = "Доступ к SMS",
-            description = "Без этого разрешения приложение неработоспособно — оно не сможет читать входящие и отправлять исходящие сообщения.",
-            actionLabel = "Разрешить доступ к SMS",
+            tag = stringResource(R.string.permissions_required),
+            title = stringResource(R.string.permissions_sms_title),
+            description = stringResource(R.string.permissions_sms_description),
+            actionLabel = stringResource(R.string.permissions_sms_action),
             headerExtra = {
                 val accent = MaterialTheme.colorScheme.primary
                 ToneCallout(tone = accent) {
                     Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = accent, modifier = Modifier.size(15.dp))
                     Text(
-                        "Это не опция, а необходимое условие для завершения настройки.",
+                        stringResource(R.string.permissions_sms_required),
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.W600,
                     )
@@ -163,32 +171,33 @@ private fun PageContent(child: PermissionsComponent.Child, canFinish: Boolean) {
             else
                 arrayOf(Manifest.permission.READ_PHONE_STATE),
             icon = Icons.Outlined.Phone,
-            tag = "Опционально",
-            title = "Телефон",
-            description = "Нужно для определения количества SIM-карт, их номеров и выбора конкретной SIM для отправки сообщений.",
-            actionLabel = "Разрешить доступ к телефону",
-            consequence = "выбор SIM в настройках будет недоступен — используется SIM по умолчанию системы, а привязка SIM к серверу будет менее точной.",
+            tag = stringResource(R.string.permissions_optional),
+            title = stringResource(R.string.permissions_phone_title),
+            description = stringResource(R.string.permissions_phone_description),
+            actionLabel = stringResource(R.string.permissions_phone_action),
+            consequence = stringResource(R.string.permissions_phone_consequence),
         )
         is PermissionsComponent.Child.Notifications -> PermissionScreen(
             component = child.component,
             permissions = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
                 arrayOf(Manifest.permission.POST_NOTIFICATIONS) else emptyArray(),
             icon = Icons.Outlined.Notifications,
-            tag = "Опционально",
-            title = "Уведомления",
-            description = "Статус фоновой работы будет отображаться в шторке уведомлений без необходимости открывать приложение.",
-            actionLabel = "Разрешить уведомления",
-            consequence = "статус «online / offline» будет виден только внутри приложения.",
+            tag = stringResource(R.string.permissions_optional),
+            title = stringResource(R.string.permissions_notifications_title),
+            description = stringResource(R.string.permissions_notifications_description),
+            actionLabel = stringResource(R.string.permissions_notifications_action),
+            consequence = stringResource(R.string.permissions_notifications_consequence),
         )
         is PermissionsComponent.Child.Default -> DefaultScreen(child.component)
+        is PermissionsComponent.Child.Background -> BackgroundScreen(child.component)
         is PermissionsComponent.Child.Review -> ReviewScreen(child.component, canFinish)
     }
 }
 
-/** Счётчик «2/6», шесть шагов-вкладок с переходом на любой и крестик «Закрыть» на каждой странице. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Счётчик, вкладки шагов и кнопка закрытия мастера. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-private fun PermissionsNavBar(
+internal fun PermissionsNavBar(
     configs: List<PermissionsComponent.Config>,
     selectedIndex: Int,
     onClose: () -> Unit,
@@ -202,32 +211,43 @@ private fun PermissionsNavBar(
     ) {
         // Ширина 48dp — как у IconButton справа: вкладки остаются по центру между краями.
         Text(
-            "${selectedIndex + 1}/${configs.size}",
+            stringResource(R.string.permissions_progress, selectedIndex + 1, configs.size),
             style = MaterialTheme.typography.labelMedium,
             color = colors.muted,
             textAlign = TextAlign.Center,
             modifier = Modifier.width(48.dp),
         )
 
-        PrimaryTabRow(
-            selectedTabIndex = selectedIndex,
-            modifier = Modifier.weight(1f),
-            containerColor = Color.Transparent,
-            divider = {},
-        ) {
-            configs.forEachIndexed { index, config ->
-                Tab(
-                    selected = index == selectedIndex,
-                    onClick = { onJump(index) },
-                    icon = { Icon(config.icon(), contentDescription = config.label(), modifier = Modifier.size(20.dp)) },
-                    selectedContentColor = colors.primary,
-                    unselectedContentColor = if (index < selectedIndex) colors.onSurfaceVariant else colors.muted,
-                )
+        val tabWidth = 48.dp
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            Box(Modifier.horizontalScroll(rememberScrollState())) {
+                PrimaryTabRow(
+                    selectedTabIndex = selectedIndex,
+                    modifier = Modifier.width(tabWidth * configs.size),
+                    containerColor = Color.Transparent,
+                    divider = {},
+                ) {
+                    configs.forEachIndexed { index, config ->
+                        val requester = remember(config) { BringIntoViewRequester() }
+                        val selected = index == selectedIndex
+                        LaunchedEffect(requester, selected) {
+                            if (selected) requester.bringIntoView()
+                        }
+                        Tab(
+                            modifier = Modifier.width(tabWidth).bringIntoViewRequester(requester),
+                            selected = selected,
+                            onClick = { onJump(index) },
+                            icon = { Icon(config.icon(), contentDescription = stringResource(config.labelRes()), modifier = Modifier.size(20.dp)) },
+                            selectedContentColor = colors.primary,
+                            unselectedContentColor = if (index < selectedIndex) colors.onSurfaceVariant else colors.muted,
+                        )
+                    }
+                }
             }
         }
 
         IconButton(onClick = onClose) {
-            Icon(imageVector = Icons.Rounded.Close, contentDescription = "Закрыть")
+            Icon(imageVector = Icons.Rounded.Close, contentDescription = stringResource(R.string.permissions_close))
         }
     }
 }
@@ -238,16 +258,18 @@ private fun PermissionsComponent.Config.icon(): ImageVector = when (this) {
     PermissionsComponent.Config.Phone -> Icons.Outlined.Phone
     PermissionsComponent.Config.Notifications -> Icons.Outlined.Notifications
     PermissionsComponent.Config.Default -> Icons.Outlined.StarBorder
+    PermissionsComponent.Config.Background -> Icons.Outlined.BatteryChargingFull
     PermissionsComponent.Config.Review -> Icons.Rounded.Check
 }
 
-private fun PermissionsComponent.Config.label(): String = when (this) {
-    PermissionsComponent.Config.Risk -> "Риск"
-    PermissionsComponent.Config.Sms -> "SMS"
-    PermissionsComponent.Config.Phone -> "Телефон"
-    PermissionsComponent.Config.Notifications -> "Уведомления"
-    PermissionsComponent.Config.Default -> "По умолчанию"
-    PermissionsComponent.Config.Review -> "Обзор"
+private fun PermissionsComponent.Config.labelRes(): Int = when (this) {
+    PermissionsComponent.Config.Risk -> R.string.permissions_risk_tab
+    PermissionsComponent.Config.Sms -> R.string.permissions_sms_tab
+    PermissionsComponent.Config.Phone -> R.string.permissions_phone_title
+    PermissionsComponent.Config.Notifications -> R.string.permissions_notifications_title
+    PermissionsComponent.Config.Default -> R.string.permissions_default_tab
+    PermissionsComponent.Config.Background -> R.string.permissions_background_title
+    PermissionsComponent.Config.Review -> R.string.permissions_review_tab
 }
 
 @Composable
@@ -263,12 +285,12 @@ private fun PermissionsFooter(
             CtaButton(onClick = onFinish, enabled = canFinish, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Готово")
+                Text(stringResource(R.string.permissions_done))
             }
         } else {
             val isRisk = config is PermissionsComponent.Config.Risk
             CtaButton(onClick = onNext, enabled = !(isRisk && !riskAccepted), modifier = Modifier.fillMaxWidth()) {
-                Text(if (isRisk) "Принять и продолжить" else "Далее")
+                Text(if (isRisk) stringResource(R.string.permissions_accept_continue) else stringResource(R.string.permissions_next))
                 Spacer(Modifier.width(8.dp))
                 Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
             }

@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -41,6 +42,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import io.github.pavelshe11.smsagent.R
 import io.github.pavelshe11.smsagent.ui.compose.CtaButton
 import io.github.pavelshe11.smsagent.ui.compose.IconTile
 import io.github.pavelshe11.smsagent.ui.compose.StatusPill
@@ -109,7 +111,7 @@ internal fun PermActionRow(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("СТАТУС", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+            Text(stringResource(R.string.permissions_status), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             StatusBadge(status)
         }
         HorizontalDivider()
@@ -122,7 +124,7 @@ internal fun PermActionRow(
                 ) {
                     Icon(Icons.Rounded.Check, contentDescription = null, tint = success, modifier = Modifier.size(17.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Разрешено", style = MaterialTheme.typography.labelLarge, color = success)
+                    Text(stringResource(R.string.permissions_status_granted), style = MaterialTheme.typography.labelLarge, color = success)
                 }
                 PermissionStatus.Blocked -> Column {
                     ToneOutlinedButton(
@@ -130,9 +132,9 @@ internal fun PermActionRow(
                         tone = colors.primary,
                         compact = true,
                         modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Открыть настройки") }
+                    ) { Text(stringResource(R.string.permissions_open_settings)) }
                     Text(
-                        "Android заблокировал повторный запрос — включите разрешение вручную.",
+                        stringResource(R.string.permissions_status_blocked),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.muted,
                         textAlign = TextAlign.Center,
@@ -144,7 +146,7 @@ internal fun PermActionRow(
                     tone = colors.primary,
                     compact = true,
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("Запросить снова") }
+                ) { Text(stringResource(R.string.permissions_retry)) }
                 PermissionStatus.Idle -> CtaButton(
                     onClick = onRequest,
                     compact = true,
@@ -158,15 +160,16 @@ internal fun PermActionRow(
 @Composable
 internal fun StatusBadge(status: PermissionStatus) {
     val (label, tone) = when (status) {
-        PermissionStatus.Idle -> "Не запрошено" to MaterialTheme.colorScheme.onSurfaceVariant
-        PermissionStatus.Granted -> "Разрешено" to MaterialTheme.extendedColors.success
-        PermissionStatus.Denied, PermissionStatus.Blocked -> "Отклонено" to MaterialTheme.colorScheme.error
+        PermissionStatus.Idle -> stringResource(R.string.permissions_status_idle) to MaterialTheme.colorScheme.onSurfaceVariant
+        PermissionStatus.Granted -> stringResource(R.string.permissions_status_granted) to MaterialTheme.extendedColors.success
+        PermissionStatus.Denied, PermissionStatus.Blocked -> stringResource(R.string.permissions_status_denied) to MaterialTheme.colorScheme.error
     }
     StatusPill(label = label, tone = tone, uppercase = false)
 }
 
 @Composable
 internal fun Consequence(text: String) {
+    val prefix = stringResource(R.string.permissions_consequence_prefix)
     val colors = MaterialTheme.colorScheme
     OutlinedCard {
         Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -179,7 +182,7 @@ internal fun Consequence(text: String) {
             Text(
                 buildAnnotatedString {
                     withStyle(SpanStyle(color = colors.onSurface, fontWeight = FontWeight.W700)) {
-                        append("Если отказать: ")
+                        append(prefix)
                     }
                     append(text)
                 },

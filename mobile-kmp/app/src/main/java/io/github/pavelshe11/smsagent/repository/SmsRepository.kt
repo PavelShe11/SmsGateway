@@ -197,8 +197,7 @@ class SmsRepository(
             transfer(userId) {
                 apiClient.sendSmsAll(incoming, token = account.deviceToken, baseUrl = account.serverUrl)
             }
-        }
-            .onSuccess { queue.dropIncoming(incoming.size) }
+        }.onSuccess { queue.dropIncoming(incoming.size) }
     }
 
     // WHY: Mutex нереентрантный, поэтому тело вынесено сюда — иначе syncAll встал бы на

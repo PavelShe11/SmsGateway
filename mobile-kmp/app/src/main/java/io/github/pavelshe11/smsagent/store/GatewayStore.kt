@@ -269,6 +269,7 @@ private class GatewayExecutor(
         if (status == QueueStatus.SYNCING) {
             // Short requests should not flash; completion and errors still arrive immediately.
             queueStatusJob = scope.launch {
+                delay(250.milliseconds)
                 dispatch(GatewayMsg.QueueStatusUpdated(status))
             }
         } else {

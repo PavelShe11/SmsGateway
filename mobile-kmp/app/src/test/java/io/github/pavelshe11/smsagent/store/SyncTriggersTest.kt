@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -34,9 +35,13 @@ class SyncTriggersTest {
             syncTriggers(emptyFlow<Unit>(), incoming, retry = 1.hours).collect { wakeups += this@runTest.currentTime }
         }
 
-        advanceTimeBy(1.seconds)   // стартовый тик отстрелялся
-        incoming.emit(Unit)        // приёмник положил входящую на диск
-        advanceTimeBy(1.seconds)
+        advanceTimeBy(2.seconds)
+        runCurrent()
+        assertEquals(listOf(2_000L), wakeups)
+
+        incoming.emit(Unit)
+        advanceTimeBy(2.seconds)
+        runCurrent()
         job.cancel()
 
         assertEquals(2, wakeups.size)

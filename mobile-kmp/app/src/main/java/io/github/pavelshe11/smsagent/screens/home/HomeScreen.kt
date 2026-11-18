@@ -60,6 +60,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -69,6 +70,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import io.github.pavelshe11.smsagent.R
 import io.github.pavelshe11.smsagent.appGraph
 import io.github.pavelshe11.smsagent.data.PendingIncomingSms
 import io.github.pavelshe11.smsagent.store.QueueStatus
@@ -91,14 +93,18 @@ fun HomeScreen(component: HomeComponent) {
     val smsGranted = component.rememberOnResumeState { ctx -> ctx.appGraph.smsPermissionChecker.isSmsGranted() }
     val phoneGranted = component.rememberOnResumeState { ctx -> ctx.appGraph.smsPermissionChecker.isPhoneGranted() }
     val notifGranted = component.rememberOnResumeState { ctx -> ctx.appGraph.smsPermissionChecker.isNotificationsGranted() }
+    val backgroundAllowed = component.rememberOnResumeState {
+        it.appGraph.smsPermissionChecker.isBackgroundOperationAllowed()
+    }
 
     val mandatoryGranted = riskAccepted && smsGranted
-    val allGranted = mandatoryGranted && phoneGranted && notifGranted
+    val allGranted = mandatoryGranted && phoneGranted && notifGranted && backgroundAllowed
 
     HomeScreenContent(
         state = state,
         mandatoryGranted = mandatoryGranted,
         allGranted = allGranted,
+        backgroundAllowed = backgroundAllowed,
         onShowPermissions = component.onShowPermissions,
         onOpenControlPanel = {
             val url = state.panelUrl
@@ -115,6 +121,7 @@ internal fun HomeScreenContent(
     state: GatewayState,
     mandatoryGranted: Boolean = true,
     allGranted: Boolean = true,
+    backgroundAllowed: Boolean = true,
     onShowPermissions: () -> Unit = {},
     onOpenControlPanel: () -> Unit = {},
     onToggleConnection: () -> Unit = {},
@@ -129,6 +136,7 @@ internal fun HomeScreenContent(
             onToggleConnection = onToggleConnection,
             mandatoryGranted = mandatoryGranted,
             allGranted = allGranted,
+            backgroundAllowed = backgroundAllowed,
             onShowPermissions = onShowPermissions,
         )
         SendingCard(isSendingEnabled = state.isSendingEnabled)
@@ -159,6 +167,7 @@ private fun ConnectionCard(
     onToggleConnection: () -> Unit,
     mandatoryGranted: Boolean,
     allGranted: Boolean,
+    backgroundAllowed: Boolean,
     onShowPermissions: () -> Unit,
 ) {
     val isConnecting = connectionRequested && !isConnected
@@ -191,7 +200,11 @@ private fun ConnectionCard(
             }
             if (!allGranted) {
                 HorizontalDivider()
-                PermissionWarning(mandatoryGranted = mandatoryGranted, onShowPermissions = onShowPermissions)
+                PermissionWarning(
+                    mandatoryGranted = mandatoryGranted,
+                    backgroundAllowed = backgroundAllowed,
+                    onShowPermissions = onShowPermissions,
+                )
             }
         }
     }
@@ -299,7 +312,21 @@ private fun ConnectionStatus(
 
 /** Нет обязательных разрешений — красным, не хватает необязательных — жёлтым. */
 @Composable
-private fun PermissionWarning(mandatoryGranted: Boolean, onShowPermissions: () -> Unit) {
+private fun PermissionWarning(
+    mandatoryGranted: Boolean,
+    backgroundAllowed: Boolean,
+    onShowPermissions: () -> Unit,
+) {
+    val headline = when {
+        !mandatoryGranted -> stringResource(R.string.permissions_missing_required)
+        !backgroundAllowed -> stringResource(R.string.permissions_background_restricted)
+        else -> stringResource(R.string.permissions_missing_optional)
+    }
+    val description = when {
+        !mandatoryGranted -> stringResource(R.string.permissions_missing_required_description)
+        !backgroundAllowed -> stringResource(R.string.permissions_background_restricted_description)
+        else -> stringResource(R.string.permissions_missing_optional_description)
+    }
     val colors = MaterialTheme.colorScheme
     val tone = if (mandatoryGranted) MaterialTheme.extendedColors.warning else colors.error
     Column(
@@ -311,13 +338,10 @@ private fun PermissionWarning(mandatoryGranted: Boolean, onShowPermissions: () -
             Text(
                 buildAnnotatedString {
                     withStyle(SpanStyle(color = tone, fontWeight = FontWeight.W800)) {
-                        append(if (mandatoryGranted) "Не все разрешения выданы. " else "Нет обязательных разрешений. ")
+                        append(headline)
                     }
                     withStyle(SpanStyle(color = colors.onSurfaceVariant)) {
-                        append(
-                            if (mandatoryGranted) "Некоторые функции могут быть ограничены."
-                            else "Необходимо подтвердить риски и выдать доступ к SMS."
-                        )
+                        append(description)
                     }
                 },
                 style = MaterialTheme.typography.bodySmall,
@@ -329,7 +353,7 @@ private fun PermissionWarning(mandatoryGranted: Boolean, onShowPermissions: () -
             tone = tone,
             compact = true,
             modifier = Modifier.fillMaxWidth(),
-        ) { Text("Дать разрешения") }
+        ) { Text(stringResource(R.string.permissions_setup_action)) }
     }
 }
 
@@ -353,7 +377,7 @@ private fun PowerButton(isOnline: Boolean, isConnecting: Boolean, onClick: () ->
     ) {
         Icon(
             imageVector = if (showStop) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
-            contentDescription = if (showStop) "Остановить агента" else "Запустить агента",
+            contentDescription = if (showStop) stringResource(R.string.home_stop_agent) else stringResource(R.string.home_start_agent),
             modifier = Modifier.size(28.dp),
         )
     }

@@ -23,6 +23,7 @@ class ReviewComponent(
         val phone: () -> Unit,
         val notifications: (() -> Unit)?,
         val default: () -> Unit,
+        val background: () -> Unit,
     )
 
     data class State(val riskAccepted: Boolean)

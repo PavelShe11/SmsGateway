@@ -18,7 +18,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import io.github.pavelshe11.smsagent.R
 import io.github.pavelshe11.smsagent.appGraph
 import io.github.pavelshe11.smsagent.ui.compose.ToneCallout
 import io.github.pavelshe11.smsagent.ui.compose.rememberOnResumeState
@@ -40,18 +42,18 @@ internal fun DefaultScreen(component: DefaultComponent) {
 
     PermPage(
         icon = Icons.Outlined.StarBorder,
-        tag = "Опционально · апгрейд",
-        title = "SMS-приложение\nпо умолчанию",
+        tag = stringResource(R.string.permissions_default_tag),
+        title = stringResource(R.string.permissions_default_title),
     ) {
         Text(
-            "Это не условие работы, а расширение возможностей: снимаются ограничения на фоновую работу и повышается стабильность доставки.",
+            stringResource(R.string.permissions_default_description),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(18.dp))
         PermActionRow(
             status = status,
-            actionLabel = "Сделать по умолчанию",
+            actionLabel = stringResource(R.string.permissions_default_action),
             onRequest = {
                 val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     context.getSystemService(RoleManager::class.java)
@@ -70,7 +72,7 @@ internal fun DefaultScreen(component: DefaultComponent) {
             ToneCallout(tone = success) {
                 Icon(Icons.Rounded.Check, contentDescription = null, tint = success, modifier = Modifier.size(15.dp))
                 Text(
-                    "SMS-доступ удерживается ролью — шаг «Доступ к SMS» больше не нужен как отдельное разрешение.",
+                    stringResource(R.string.permissions_default_sms_access),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

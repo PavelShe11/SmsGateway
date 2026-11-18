@@ -50,6 +50,7 @@ class PermissionsComponent(
         @Serializable data object Phone : Config
         @Serializable data object Notifications : Config
         @Serializable data object Default : Config
+        @Serializable data object Background : Config
         @Serializable data object Review : Config
     }
 
@@ -59,6 +60,7 @@ class PermissionsComponent(
         data class Phone(val component: PermissionComponent) : Child
         data class Notifications(val component: PermissionComponent) : Child
         data class Default(val component: DefaultComponent) : Child
+        data class Background(val component: PermissionComponent) : Child
         data class Review(val component: ReviewComponent) : Child
     }
 
@@ -76,6 +78,7 @@ class PermissionsComponent(
                 add(Config.Phone)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add(Config.Notifications)
                 add(Config.Default)
+                add(Config.Background)
                 add(Config.Review)
             }
 
@@ -103,6 +106,7 @@ class PermissionsComponent(
         Config.Phone -> Child.Phone(PermissionComponent(ctx))
         Config.Notifications -> Child.Notifications(PermissionComponent(ctx))
         Config.Default -> Child.Default(DefaultComponent(ctx))
+        Config.Background -> Child.Background(PermissionComponent(ctx))
         Config.Review -> Child.Review(
             ReviewComponent(
                 ctx = ctx,
@@ -114,6 +118,7 @@ class PermissionsComponent(
                     notifications = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
                         ({ jumpToConfig(Config.Notifications) }) else null,
                     default = { jumpToConfig(Config.Default) },
+                    background = { jumpToConfig(Config.Background) },
                 ),
             )
         )

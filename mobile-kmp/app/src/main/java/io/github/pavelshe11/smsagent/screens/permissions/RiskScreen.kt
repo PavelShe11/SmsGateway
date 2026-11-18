@@ -25,8 +25,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import io.github.pavelshe11.smsagent.R
 
 @Composable
 internal fun RiskScreen(component: RiskComponent) {
@@ -35,11 +37,11 @@ internal fun RiskScreen(component: RiskComponent) {
 
     PermPage(
         icon = Icons.Outlined.Shield,
-        tag = "Прежде чем продолжить",
-        title = "Риск и доверие",
+        tag = stringResource(R.string.permissions_risk_tag),
+        title = stringResource(R.string.permissions_risk_title),
     ) {
         Text(
-            "Приложение получает доступ к чтению и отправке SMS. Уровень риска равен уровню доверия к тому, кто управляет этим аккаунтом.",
+            stringResource(R.string.permissions_risk_description),
             style = MaterialTheme.typography.bodyMedium,
             color = colors.onSurfaceVariant,
         )
@@ -49,9 +51,9 @@ internal fun RiskScreen(component: RiskComponent) {
         OutlinedCard {
             Column(modifier = Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 listOf(
-                    "Не привязывайте устройство к чужому или непроверенному аккаунту",
-                    "Проверяйте журнал активности в личном кабинете",
-                    "При подозрении — сразу отключайте устройство",
+                    stringResource(R.string.permissions_risk_account_warning),
+                    stringResource(R.string.permissions_risk_activity_warning),
+                    stringResource(R.string.permissions_risk_disconnect_warning),
                 ).forEach { text ->
                     Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                         Box(Modifier.padding(top = 7.dp).size(4.dp).background(colors.primary, CircleShape))
@@ -78,7 +80,7 @@ internal fun RiskScreen(component: RiskComponent) {
                 // onCheckedChange = null: нажатие обрабатывает вся карточка, а не сам чекбокс.
                 Checkbox(checked = state.riskAccepted, onCheckedChange = null)
                 Text(
-                    "Я понимаю риски и осознанно привязываю устройство",
+                    stringResource(R.string.permissions_risk_acceptance),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.W700,
                     modifier = Modifier.weight(1f),

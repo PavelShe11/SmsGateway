@@ -474,16 +474,16 @@ class GatewayStoreTest {
         status.value = GatewayWsClient.Status.CONNECTED
         scheduler.runCurrent()
         coEvery { sms.syncAll("current") } returns Result.failure(IllegalStateException("offline"))
-        tick(300)
+        tick(2_000)
         coVerify(exactly = 1) { sms.syncAll("current") }
         tick(15_000)
         coVerify(exactly = 2) { sms.syncAll("current") }
         outgoing.value = listOf(PendingSmsStatus("one", status = SmsStatus.ON_DEVICE))
         scheduler.runCurrent()
-        tick(300)
+        tick(2_000)
         incoming.value = listOf(PendingIncomingSms("123", "hello"))
         scheduler.runCurrent()
-        tick(300)
+        tick(2_000)
         coVerify(exactly = 4) { sms.syncAll("current") }
         status.value = GatewayWsClient.Status.DISABLE
         scheduler.runCurrent()
@@ -491,7 +491,7 @@ class GatewayStoreTest {
         coVerify(exactly = 4) { sms.syncAll("current") }
         status.value = GatewayWsClient.Status.CONNECTED
         scheduler.runCurrent()
-        tick(300)
+        tick(2_000)
         coVerify(exactly = 5) { sms.syncAll("current") }
     }
 
@@ -500,7 +500,7 @@ class GatewayStoreTest {
         start()
         status.value = GatewayWsClient.Status.CONNECTED
         scheduler.runCurrent()
-        tick(300)
+        tick(2_000)
         activeUser.value = "second"
         scheduler.runCurrent()
         tick(15_000)
@@ -508,7 +508,7 @@ class GatewayStoreTest {
         coVerify(exactly = 0) { sms.syncAll("second") }
         status.value = GatewayWsClient.Status.CONNECTED
         scheduler.runCurrent()
-        tick(300)
+        tick(2_000)
         coVerify(exactly = 1) { sms.syncAll("second") }
         // Hold the detach handler so the worker itself sees the missing account.
         coEvery { storage.saveConnectionRequested(false) } coAnswers { awaitCancellation() }
@@ -692,13 +692,13 @@ class GatewayStoreTest {
         start()
         status.value = GatewayWsClient.Status.CONNECTED
         scheduler.runCurrent()
-        tick(300)
+        tick(2_000)
         status.value = GatewayWsClient.Status.DISABLE
         scheduler.runCurrent()
         assertEquals(1, cancelled)
         status.value = GatewayWsClient.Status.CONNECTED
         scheduler.runCurrent()
-        tick(300)
+        tick(2_000)
         coVerify(exactly = 2) { sms.syncAll("current") }
         store.dispose()
         scheduler.runCurrent()
