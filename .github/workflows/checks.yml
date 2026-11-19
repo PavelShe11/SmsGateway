@@ -42,7 +42,7 @@ jobs:
       - working-directory: mobile-kmp
         run: >-
           ./gradlew --no-daemon :app:testDebugUnitTest
-          :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease
+          :app:lintRelease :app:assembleRelease
   backend:
     if: inputs.component == '' || inputs.component == 'all' || inputs.component == 'backend'
     runs-on: ubuntu-24.04
