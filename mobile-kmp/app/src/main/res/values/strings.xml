@@ -127,6 +127,13 @@
     <string name="queue_delivery_error">Ошибка доставки</string>
     <string name="queue_delivery_report">отчёт о доставке</string>
     <string name="queue_incoming">Входящие</string>
+    <string name="queue_menu">Действия с очередью</string>
+    <string name="queue_clear_outgoing">Очистить исходящую очередь</string>
+    <string name="queue_clear_incoming">Очистить входящую очередь</string>
+    <string name="queue_clear_action">Очистить</string>
+    <string name="queue_clear_outgoing_message">Удалить все локальные записи исходящих SMS? Несинхронизированные статусы будут потеряны. Отправленные SMS не отменятся; сервер может повторно выдать неподтверждённые задачи, что приведёт к повторной отправке.</string>
+    <string name="queue_clear_incoming_message">Удалить все входящие SMS из локальной очереди? Они больше не будут переданы на сервер. SMS в системном приложении останутся.</string>
+    <string name="queue_clear_failed">Не удалось очистить очередь. Попробуйте ещё раз.</string>
     <string name="queue_incoming_heading">ОЧЕРЕДЬ · ВХОДЯЩИЕ</string>
     <string name="queue_incoming_note">Передача на сервер</string>
     <string name="queue_incoming_sms">Входящее SMS</string>
