@@ -19,7 +19,7 @@ import (
 )
 
 func TestWebhookBackend_QueueToHTTPPacketAcrossTwoSubscribers(t *testing.T) {
-	f := newWHFixture(t, nil)
+	f := newWHFixture(t)
 	key := []byte("e2e-key")
 	type wireEvent struct {
 		ID       uuid.UUID `json:"delivery_id"`

@@ -21,7 +21,7 @@ type whFixture struct {
 	tx    *postgres.TxManager
 }
 
-func newWHBaseFixture(t *testing.T, migrations []string, legacy func(*sql.DB)) *whFixture {
+func newWHFixture(t *testing.T) *whFixture {
 	t.Helper()
 	dsn := os.Getenv("TEST_DATABASE_URL")
 	if dsn == "" {
@@ -49,30 +49,22 @@ func newWHBaseFixture(t *testing.T, migrations []string, legacy func(*sql.DB)) *
 			t.Errorf("cleanup schema: %v", e)
 		}
 	})
-	if _, err = db.Exec(`CREATE TABLE users(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), email text UNIQUE, created_at timestamptz DEFAULT now())`); err != nil {
-		t.Fatal(err)
+	files, err := filepath.Glob(filepath.Join("..", "..", "..", "..", "..", "db", "migrations", "*.up.sql"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("find migrations: files=%v err=%v", files, err)
 	}
-	applyWHMigration(t, db, "000030_webhooks.up.sql")
-	if legacy != nil {
-		legacy(db)
-	}
-	for _, name := range migrations {
-		applyWHMigration(t, db, name)
+	for _, file := range files {
+		raw, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(string(raw)); err != nil {
+			t.Fatalf("migration %s: %v", file, err)
+		}
 	}
 	f := &whFixture{t: t, db: db, owner: uuid.New(), tx: postgres.NewTxManager(db)}
 	f.exec(`INSERT INTO users(id,email) VALUES($1,$2)`, f.owner, f.owner.String()+"@test.local")
 	return f
-}
-func applyWHMigration(t *testing.T, db *sql.DB, name string) {
-	t.Helper()
-	path := filepath.Join("..", "..", "..", "..", "..", "db", "migrations", name)
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = db.Exec(string(raw)); err != nil {
-		t.Fatalf("migration %s: %v", name, err)
-	}
 }
 func (f *whFixture) exec(query string, args ...any) {
 	f.t.Helper()

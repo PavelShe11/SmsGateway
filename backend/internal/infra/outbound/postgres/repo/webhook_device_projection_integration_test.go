@@ -53,7 +53,7 @@ func TestWebhookDevice_OnlyAllowedChangesGenerateInfoUpdated(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			f := newWHFixture(t, nil)
+			f := newWHFixture(t)
 			f.hook([]string{"device:info_updated"}, true)
 			before := deviceProjectionFixture()
 			raw, err := json.Marshal(before)
@@ -79,7 +79,7 @@ func TestWebhookDevice_OnlyAllowedChangesGenerateInfoUpdated(t *testing.T) {
 	}
 }
 func TestWebhookPayload_AllSmsEventsExcludeMessageAndCorrespondent(t *testing.T) {
-	f := newWHFixture(t, nil)
+	f := newWHFixture(t)
 	events := []string{"sms:created", "sms:status", "sms:received", "sms:deleted"}
 	f.hook(events, true)
 	enq := postgres.NewWebhookEnqueuer(postgres.NewTxDB(f.db))
@@ -97,7 +97,7 @@ func TestWebhookPayload_AllSmsEventsExcludeMessageAndCorrespondent(t *testing.T)
 	whNeed(t, f.count(`SELECT count(*) FROM webhook_deliveries WHERE payload ? 'message' OR payload ? 'correspondent_phone_number'`) == 0, "private fields leaked")
 }
 func TestWebhookEnqueuer_RequiresServiceTransaction(t *testing.T) {
-	f := newWHFixture(t, nil)
+	f := newWHFixture(t)
 	enq := postgres.NewWebhookEnqueuer(postgres.NewTxDB(f.db))
 	err := enq.EnqueueDevice(context.Background(), f.owner, "device:register", deviceProjectionFixture())
 	whNeed(t, err != nil, "enqueue outside transaction should be rejected")

@@ -19,7 +19,7 @@ func TestWebhookQueue_SameTimePriorityAndDateFirst(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.want[0], func(t *testing.T) {
-			f := newWHFixture(t, nil)
+			f := newWHFixture(t)
 			h := f.hook(tc.events, true)
 			id := uuid.New()
 			at := whPast()
@@ -34,7 +34,7 @@ func TestWebhookQueue_SameTimePriorityAndDateFirst(t *testing.T) {
 		})
 	}
 	t.Run("date_before_priority", func(t *testing.T) {
-		f := newWHFixture(t, nil)
+		f := newWHFixture(t)
 		h := f.hook([]string{"device:register", "device:deleted"}, true)
 		id := uuid.New()
 		at := whPast()
@@ -44,14 +44,14 @@ func TestWebhookQueue_SameTimePriorityAndDateFirst(t *testing.T) {
 		whNeed(t, len(rows) == 2 && rows[0].Event == "device:deleted", "priority must not override date")
 	})
 	t.Run("created_received_equal_rank", func(t *testing.T) {
-		f := newWHFixture(t, nil)
+		f := newWHFixture(t)
 		whNeed(t, f.count(`SELECT webhook_event_priority('sms:created')-webhook_event_priority('sms:received')`) == 0, "creation causes should have equal rank")
 	})
 }
 func TestWebhookQueue_FutureHeadAndActiveLeaseBlockWholeEntity(t *testing.T) {
 	for _, state := range []string{"backoff", "lease"} {
 		t.Run(state, func(t *testing.T) {
-			f := newWHFixture(t, nil)
+			f := newWHFixture(t)
 			h := f.hook([]string{"sms:created", "sms:status"}, true)
 			id := uuid.New()
 			at := whPast()
@@ -70,7 +70,7 @@ func TestWebhookQueue_FutureHeadAndActiveLeaseBlockWholeEntity(t *testing.T) {
 	}
 }
 func TestWebhookQueue_PacketGroupsAndSelectedOnlyLease(t *testing.T) {
-	f := newWHFixture(t, nil)
+	f := newWHFixture(t)
 	h := f.hook([]string{"sms:created"}, true)
 	at := whPast()
 	entities := []uuid.UUID{uuid.New(), uuid.New(), uuid.New()}
@@ -90,7 +90,7 @@ func TestWebhookQueue_PacketGroupsAndSelectedOnlyLease(t *testing.T) {
 	}
 }
 func TestWebhookQueue_PacketNeverMixesWebhooksAndSameEntityIsIndependent(t *testing.T) {
-	f := newWHFixture(t, nil)
+	f := newWHFixture(t)
 	a := f.hook([]string{"sms:status"}, true)
 	b := f.hook([]string{"sms:status"}, true)
 	id := uuid.New()
@@ -102,7 +102,7 @@ func TestWebhookQueue_PacketNeverMixesWebhooksAndSameEntityIsIndependent(t *test
 }
 
 func TestWebhookQueue_EntityOverTwentyContinuesAfterCompletion(t *testing.T) {
-	f := newWHFixture(t, nil)
+	f := newWHFixture(t)
 	h := f.hook([]string{"sms:created"}, true)
 	id := uuid.New()
 	at := whPast()
@@ -119,7 +119,7 @@ func TestWebhookQueue_EntityOverTwentyContinuesAfterCompletion(t *testing.T) {
 }
 
 func TestWebhookQueue_ClaimUsesConfiguredSizeAboveTwenty(t *testing.T) {
-	f := newWHFixture(t, nil)
+	f := newWHFixture(t)
 	h := f.hook([]string{"sms:created"}, true)
 	id := uuid.New()
 	for i := 0; i < 35; i++ {
@@ -133,7 +133,7 @@ func TestWebhookQueue_ClaimUsesConfiguredSizeAboveTwenty(t *testing.T) {
 }
 
 func TestWebhookQueue_RetryCanIncludeNewEventsWithoutChangingOldID(t *testing.T) {
-	f := newWHFixture(t, nil)
+	f := newWHFixture(t)
 	f.hook([]string{"sms:created", "sms:status"}, true)
 	id := uuid.New()
 	f.enqueue("sms:created", id, `{}`)

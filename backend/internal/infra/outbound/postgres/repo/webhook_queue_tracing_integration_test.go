@@ -10,7 +10,7 @@ import (
 )
 
 func TestWebhookTracing_ClaimAndResultInheritAttemptContext(t *testing.T) {
-	f := newWHFixture(t, nil)
+	f := newWHFixture(t)
 	f.hook([]string{"sms:status"}, true)
 	f.enqueue("sms:status", uuid.New(), `{}`)
 	exporter := tracetest.NewInMemoryExporter()

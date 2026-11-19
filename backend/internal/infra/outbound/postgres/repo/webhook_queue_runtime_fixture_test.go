@@ -2,17 +2,12 @@ package repo
 
 import (
 	"context"
-	"database/sql"
 	"github.com/PavelShe11/SmsGateway/backend/internal/entity"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres"
 	"github.com/PavelShe11/SmsGateway/backend/internal/service"
-	"testing"
 	"time"
 )
 
-func newWHFixture(t *testing.T, legacy func(*sql.DB)) *whFixture {
-	return newWHBaseFixture(t, []string{"000045_webhook_delivery_groups.up.sql", "000046_webhook_enqueue_groups.up.sql", "000047_webhook_claim_groups.up.sql", "000048_webhook_batch_size.up.sql"}, legacy)
-}
 func (f *whFixture) queue() *service.WebhookDeliveryService {
 	return service.NewWebhookDeliveryService(f.tx, NewWebhookPacketRepo(postgres.NewTxDB(f.db)))
 }

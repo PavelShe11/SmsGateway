@@ -1,3 +1,0 @@
-ALTER TABLE device_binding_codes RENAME TO device_connect_tokens;
-ALTER INDEX idx_device_binding_codes_code RENAME TO idx_device_connect_tokens_code;
-ALTER INDEX idx_device_binding_codes_user_id RENAME TO idx_device_connect_tokens_user_id;

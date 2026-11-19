@@ -11,7 +11,7 @@ import (
 func TestWebhookQueue_ExpiredLeaseDropsStaleSameType(t *testing.T) {
 	for _, event := range []string{"sms:status", "device:info_updated"} {
 		t.Run(event, func(t *testing.T) {
-			f := newWHFixture(t, nil)
+			f := newWHFixture(t)
 			h := f.hook([]string{event}, true)
 			id := uuid.New()
 			f.enqueue(event, id, `{"v":1}`)
@@ -29,7 +29,7 @@ func TestWebhookQueue_ExpiredLeaseDropsStaleSameType(t *testing.T) {
 	}
 }
 func TestWebhookQueue_ExpiredLeaseWithoutNewVersionReclaimsAndFences(t *testing.T) {
-	f := newWHFixture(t, nil)
+	f := newWHFixture(t)
 	f.hook([]string{"sms:status"}, true)
 	id := uuid.New()
 	f.enqueue("sms:status", id, `{}`)
@@ -44,7 +44,7 @@ func TestWebhookQueue_ExpiredLeaseWithoutNewVersionReclaimsAndFences(t *testing.
 	whNeed(t, f.count(`SELECT count(*) FROM webhook_deliveries WHERE delivered_at IS NOT NULL AND lease_token IS NULL`) == 1, "current owner failed to complete")
 }
 func TestWebhookQueue_FifthLostAttemptTerminatesAndUnblocks(t *testing.T) {
-	f := newWHFixture(t, nil)
+	f := newWHFixture(t)
 	h := f.hook([]string{"sms:created", "sms:status"}, true)
 	id := uuid.New()
 	firstID := f.raw(h, id, "sms:created", whPast())
@@ -58,7 +58,7 @@ func TestWebhookQueue_FifthLostAttemptTerminatesAndUnblocks(t *testing.T) {
 	whNeed(t, f.count(`SELECT count(*) FROM webhook_deliveries WHERE id=$1 AND attempts=5 AND failed_at IS NOT NULL`, firstID) == 1, "fifth lost attempt not finalised")
 }
 func TestWebhookQueue_FifthHTTPFailureAndMixedBudgets(t *testing.T) {
-	f := newWHFixture(t, nil)
+	f := newWHFixture(t)
 	h := f.hook([]string{"sms:created", "sms:status"}, true)
 	id := uuid.New()
 	first := f.raw(h, id, "sms:created", whPast())
@@ -78,7 +78,7 @@ func TestWebhookQueue_FifthHTTPFailureAndMixedBudgets(t *testing.T) {
 	whNeed(t, f.count(`SELECT count(*) FROM webhook_deliveries WHERE event='sms:status' AND attempts=1 AND failed_at IS NULL AND next_attempt_at>clock_timestamp() AND lease_token IS NULL`) == 1, "new event lost retry")
 }
 func TestWebhookQueue_GroupResultIsAtomicIfOneTokenChanged(t *testing.T) {
-	f := newWHFixture(t, nil)
+	f := newWHFixture(t)
 	h := f.hook([]string{"sms:created", "sms:status"}, true)
 	id := uuid.New()
 	at := whPast()
@@ -91,7 +91,7 @@ func TestWebhookQueue_GroupResultIsAtomicIfOneTokenChanged(t *testing.T) {
 	whNeed(t, f.count(`SELECT count(*) FROM webhook_deliveries WHERE delivered_at IS NOT NULL`) == 0, "partially accepted stale group")
 }
 func TestWebhookQueue_BackoffAndCreateAtPersist(t *testing.T) {
-	f := newWHFixture(t, nil)
+	f := newWHFixture(t)
 	f.hook([]string{"sms:status"}, true)
 	id := uuid.New()
 	f.enqueue("sms:status", id, `{}`)

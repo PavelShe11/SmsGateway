@@ -10,7 +10,7 @@ import (
 )
 
 func TestWebhookQueue_MultipleInstancesNeverLeaseEntityTwice(t *testing.T) {
-	f := newWHFixture(t, nil)
+	f := newWHFixture(t)
 	h := f.hook([]string{"sms:created", "sms:status"}, true)
 	at := whPast()
 	for i := 0; i < 40; i++ {
@@ -52,7 +52,7 @@ func TestWebhookQueue_MultipleInstancesNeverLeaseEntityTwice(t *testing.T) {
 func TestWebhookQueue_BusyAdvisorySkippedThenReleased(t *testing.T) {
 	for _, end := range []string{"commit", "rollback"} {
 		t.Run(end, func(t *testing.T) {
-			f := newWHFixture(t, nil)
+			f := newWHFixture(t)
 			h := f.hook([]string{"sms:status"}, true)
 			id := uuid.New()
 			f.enqueue("sms:status", id, `{}`)
@@ -81,7 +81,7 @@ func TestWebhookQueue_BusyAdvisorySkippedThenReleased(t *testing.T) {
 	}
 }
 func TestWebhookQueue_EnqueueWaitsForGroupLockThenPreservesLease(t *testing.T) {
-	f := newWHFixture(t, nil)
+	f := newWHFixture(t)
 	h := f.hook([]string{"sms:status"}, true)
 	id := uuid.New()
 	f.enqueue("sms:status", id, `{"v":1}`)
@@ -141,7 +141,7 @@ wait:
 	whNeed(t, f.count(`SELECT count(*) FROM webhook_deliveries WHERE entity_id=$1 AND lease_token IS NULL`, id) == 1, "next version missing")
 }
 func TestWebhookQueue_ClaimRollbackDoesNotConsumeAttempt(t *testing.T) {
-	f := newWHFixture(t, nil)
+	f := newWHFixture(t)
 	f.hook([]string{"sms:status"}, true)
 	id := uuid.New()
 	f.enqueue("sms:status", id, `{}`)
@@ -163,7 +163,7 @@ func TestWebhookQueue_ClaimRollbackDoesNotConsumeAttempt(t *testing.T) {
 }
 
 func TestWebhookQueue_ClaimReleasesAdvisoryButKeepsDatabaseLease(t *testing.T) {
-	f := newWHFixture(t, nil)
+	f := newWHFixture(t)
 	h := f.hook([]string{"sms:status"}, true)
 	id := uuid.New()
 	f.enqueue("sms:status", id, `{}`)

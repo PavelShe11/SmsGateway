@@ -1,5 +1,0 @@
-ALTER TABLE sms DROP COLUMN sim_took_id;
-ALTER TABLE sms DROP COLUMN sim_id;
-ALTER TABLE sms ADD COLUMN to_sim INTEGER;
-
-DROP TABLE sims;

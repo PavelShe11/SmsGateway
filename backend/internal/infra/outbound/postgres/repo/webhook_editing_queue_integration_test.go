@@ -13,7 +13,7 @@ func TestWebhookEventEditing_PreservesPendingAndRetryDeliveries(t *testing.T) {
 			name = "retry"
 		}
 		t.Run(name, func(t *testing.T) {
-			f := newWHFixture(t, nil)
+			f := newWHFixture(t)
 			h := f.hook([]string{"sms:received"}, true)
 			id := uuid.New()
 			f.enqueue("sms:received", id, `{"status":"received"}`)
@@ -36,7 +36,7 @@ func TestWebhookEventEditing_PreservesPendingAndRetryDeliveries(t *testing.T) {
 	}
 }
 func TestWebhookEventEditing_StatusSupersedingStillRemovesExcludedEvent(t *testing.T) {
-	f := newWHFixture(t, nil)
+	f := newWHFixture(t)
 	h := f.hook([]string{"sms:status"}, true)
 	id := uuid.New()
 	f.enqueue("sms:status", id, `{"status":"sent"}`)

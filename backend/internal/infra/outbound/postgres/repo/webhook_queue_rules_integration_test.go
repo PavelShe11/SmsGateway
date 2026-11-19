@@ -6,7 +6,7 @@ import (
 )
 
 func TestWebhookQueue_UnsentDeviceLifecycleCancelsInSQL(t *testing.T) {
-	f := newWHBaseFixture(t, []string{"000045_webhook_delivery_groups.up.sql", "000046_webhook_enqueue_groups.up.sql"}, nil)
+	f := newWHFixture(t)
 	f.hook([]string{"device:register", "device:info_updated", "device:deleted"}, true)
 	id := uuid.New()
 	f.enqueue("device:register", id, `{}`)
@@ -15,7 +15,7 @@ func TestWebhookQueue_UnsentDeviceLifecycleCancelsInSQL(t *testing.T) {
 	whNeed(t, f.count(`SELECT count(*) FROM webhook_deliveries`) == 0, "unseen device lifecycle should cancel")
 }
 func TestWebhookQueue_SQLPendingStatusKeepsLatestAndCreation(t *testing.T) {
-	f := newWHBaseFixture(t, []string{"000045_webhook_delivery_groups.up.sql", "000046_webhook_enqueue_groups.up.sql"}, nil)
+	f := newWHFixture(t)
 	f.hook([]string{"sms:created", "sms:status"}, true)
 	id := uuid.New()
 	f.enqueue("sms:created", id, `{}`)
