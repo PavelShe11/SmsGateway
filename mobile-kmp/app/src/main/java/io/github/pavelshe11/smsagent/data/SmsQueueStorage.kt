@@ -7,6 +7,7 @@ import io.github.pavelshe11.smsagent.di.AppGraph
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
+import java.io.IOException
 
 @Inject
 @SingleIn(AppGraph::class)
@@ -32,7 +33,8 @@ class SmsQueueStorage(
     
     suspend fun forget(userId: String) {
         mutex.withLock { instances.remove(userId) }?.close()
-        file(userId).delete()
+        val file = file(userId)
+        if (!file.delete() && file.exists()) throw IOException("Could not delete ${file.name}")
     }
 
     companion object {

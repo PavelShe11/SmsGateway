@@ -8,6 +8,7 @@ import com.arkivanov.mvikotlin.extensions.coroutines.CoroutineBootstrapper
 import com.arkivanov.mvikotlin.extensions.coroutines.CoroutineExecutor
 import io.github.pavelshe11.smsagent.R
 import io.github.pavelshe11.smsagent.repository.AccountRepository
+import io.github.pavelshe11.smsagent.data.AccountSettings
 import io.github.pavelshe11.smsagent.data.AppStorage
 import io.github.pavelshe11.smsagent.data.DeviceInfo
 import io.github.pavelshe11.smsagent.data.GatewayWsClient
@@ -19,6 +20,8 @@ import io.github.pavelshe11.smsagent.data.UnauthorizedException
 import io.github.pavelshe11.smsagent.repository.SmsRepository
 import io.github.pavelshe11.smsagent.repository.QueueTransfer
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -251,7 +254,13 @@ private class GatewayExecutor(
             is GatewayAction.SendingEnabledChanged -> dispatch(GatewayMsg.SendingEnabledUpdated(action.isEnabled))
             is GatewayAction.ConnectionStatusChanged ->
                 onConnectionStatusChanged(action.isConnected)
-            is GatewayAction.ConnectionRequestedRestored -> if (action.value) startConnection()
+            is GatewayAction.ConnectionRequestedRestored -> {
+                if (action.value) {
+                    startConnection(persistRequest = false)
+                } else if (state().connectionRequested) {
+                    scope.launch { disconnect() }
+                }
+            }
             is GatewayAction.QueueCapacityChanged -> dispatch(GatewayMsg.QueueCapacityUpdated(action.capacity))
             is GatewayAction.ResumeDraining -> launchDrainWorker(action.userId)
             GatewayAction.AccountChanged -> scope.launch { wsClient.disconnect() }
@@ -292,11 +301,11 @@ private class GatewayExecutor(
         }
     }
 
-    private fun startConnection() {
+    private fun startConnection(persistRequest: Boolean = true) {
         if (state().connectionRequested) return
         dispatch(GatewayMsg.ConnectionRequestedChanged(true))
         val epoch = ++connectionEpoch
-        scope.launch { storage.saveConnectionRequested(true) }
+        if (persistRequest) scope.launch { storage.saveConnectionRequested(true) }
         scope.launch(Dispatchers.Default) {
             connectionMutex.withLock {
                 if (wsClient.status.value != Status.CONNECTED) {
@@ -308,8 +317,6 @@ private class GatewayExecutor(
 
     private suspend fun runConnectionLoop(epoch: Long) {
         var attempt = 0
-        // Цикл живёт ровно столько, сколько взведён флаг, а гасит его и «Отключиться»,
-        // и onDestroy сервиса — то есть сессия не переживает смерть сервиса.
         while (state().connectionRequested && connectionEpoch == epoch) {
             val userId = storage.activeUserId.first()
             val account = userId?.let { accountRepository.settingsForAccount(it) }
@@ -339,7 +346,11 @@ private class GatewayExecutor(
                         val error = result.exceptionOrNull()
                         if (error is CancellationException) throw error
                         if (error is UnauthorizedException) {
-                            if (storage.activeUserId.first() == userId) storage.saveActiveUserId(null)
+                            storage.clearBound(userId!!) {
+                                accountRepository.settingsForAccount(userId).let {
+                                    it.serverUrl == account.serverUrl && it.deviceToken == account.deviceToken
+                                }
+                            }
                             throw error
                         }
                         if (result.isSuccess) {
@@ -389,8 +400,12 @@ private class GatewayExecutor(
     }
 
     private suspend fun stopConnection() {
-        connectionEpoch++
+        disconnect()
         storage.saveConnectionRequested(false)
+    }
+
+    private suspend fun disconnect() {
+        connectionEpoch++
         dispatch(GatewayMsg.ConnectionRequestedChanged(false))
         wsClient.disconnect()
     }
@@ -414,7 +429,8 @@ private class GatewayExecutor(
     }
 
     private suspend fun onAccountDetached(wasBound: Boolean) {
-        stopConnection()
+        if (storage.activeUserId.first() != null) return
+        if (state().connectionRequested || !wasBound) disconnect()
         if (suppressNextDetachNotice) {
             suppressNextDetachNotice = false
             return
@@ -428,13 +444,15 @@ private class GatewayExecutor(
     }
 
     private suspend fun unbindLocally() {
+        if (state().unbindPhase == UnbindPhase.IN_PROGRESS || state().unbindPhase == UnbindPhase.DONE) return
         val userId = storage.activeUserId.first() ?: return
         // Отвязка занимает до UNBIND_NOTIFY_TIMEOUT и всё это время экран стоит мёртвый —
         // флаг поднимает снекбар с крутилкой, пока навигация не сменит экран на привязку.
         suppressNextDetachNotice = true
         dispatch(GatewayMsg.UnbindPhaseChanged(UnbindPhase.IN_PROGRESS))
         try {
-            stopConnection()
+            disconnect()
+            val account = accountRepository.settingsForAccount(userId)
             // Единственное действие, которое сеть не гейтит: пользователь нажал кнопку и должен
             // получить результат. Уведомление сервера — best-effort; не дошло — устройство
             // останется в веб-панели, и об этом предупреждает лист подтверждения.
@@ -442,10 +460,12 @@ private class GatewayExecutor(
             // в зависший лист все дефолтные 10 с connect + 10 с read.
             withTimeoutOrNull(UNBIND_NOTIFY_TIMEOUT) { accountRepository.unbind(userId) }
             dispatch(GatewayMsg.UnbindPhaseChanged(UnbindPhase.DONE))
-            // Галочка отыгрывает, пока экран ещё жив: saveActiveUserId уносит MainScreen
+            // Галочка отыгрывает, пока экран ещё жив: clearBound уносит MainScreen
             // вместе со снекбаром, и после него показывать успех уже негде.
             delay(UNBIND_SUCCESS_DWELL)
-            storage.saveActiveUserId(null)
+            storage.clearBound(userId) {
+                accountRepository.settingsForAccount(userId).deviceToken == account.deviceToken
+            }
         } finally {
             // Гасим всегда: и чтобы сорвавшаяся отвязка не оставила крутилку висеть навсегда,
             // и чтобы после повторной привязки снекбар не вернулся с галочкой от прошлой.
@@ -453,34 +473,40 @@ private class GatewayExecutor(
         }
     }
 
-    private val drainMutex = Mutex()
+    // Drain worker registration and state dispatch run on the store's main scope.
     private val drainingUserIds = mutableSetOf<String>()
+    private val drainRequestedAgain = mutableSetOf<String>()
 
     private fun launchDrainWorker(userId: String) {
-        scope.launch {
-            val count = drainMutex.withLock { if (drainingUserIds.add(userId)) drainingUserIds.size else null }
-                ?: return@launch
-            dispatch(GatewayMsg.DrainingSessionsCountUpdated(count))
-            drainUntilEmpty(userId)
-            forgetAccount(userId)
-            val remaining = drainMutex.withLock { drainingUserIds.remove(userId); drainingUserIds.size }
-            dispatch(GatewayMsg.DrainingSessionsCountUpdated(remaining))
+        if (!drainingUserIds.add(userId)) {
+            drainRequestedAgain.add(userId)
+            return
         }
-    }
-
-    private suspend fun drainUntilEmpty(userId: String) {
-        smsRepository.clearIncoming(userId)
-        while (!smsRepository.isQueueEmpty(userId)) {
-            // 401 означает, что device-сессии больше нет: очередь никогда не опустеет,
-            // потому что записи удаляются только по успешному ответу сервера.
-            if (smsRepository.flush(userId).exceptionOrNull() is UnauthorizedException) return
-            delay(5_000.milliseconds)
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                dispatch(GatewayMsg.DrainingSessionsCountUpdated(drainingUserIds.size))
+                var session: AccountSettings? = null
+                while (true) {
+                    try {
+                        val current = session ?: accountRepository.startDraining(userId) ?: break
+                        session = current
+                        if (accountRepository.finishDraining(userId, current, rejected = false)) break
+                        val failure = smsRepository.flush(userId, current).exceptionOrNull()
+                        if (failure is CancellationException) throw failure
+                        if (accountRepository.finishDraining(userId, current, rejected = failure is UnauthorizedException)) break
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (_: Exception) {
+                        // Disk failures affect this account only. Retry its pass after the same delay.
+                    }
+                    delay(5_000.milliseconds)
+                }
+            } finally {
+                drainingUserIds.remove(userId)
+                dispatch(GatewayMsg.DrainingSessionsCountUpdated(drainingUserIds.size))
+                if (drainRequestedAgain.remove(userId) && scope.isActive) launchDrainWorker(userId)
+            }
         }
-    }
-
-    private suspend fun forgetAccount(userId: String) {
-        if (storage.activeUserId.first() == userId) return
-        accountRepository.forget(userId)
     }
 
     private companion object {

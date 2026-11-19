@@ -33,6 +33,7 @@ class GatewayStoreTest {
         deviceToken = "token", deviceName = "Phone", shortDeviceId = "agent",
         serverUrl = "https://old.example/api", panelUrl = "https://panel.example", queueCapacity = 5,
     ))
+    private val oldSession = AccountSettings(deviceToken = "old-token", serverUrl = "https://old.example")
     private val status = MutableStateFlow(GatewayWsClient.Status.DISABLE)
     private val outgoing = MutableStateFlow<List<PendingSmsStatus>>(emptyList())
     private val incoming = MutableStateFlow<List<PendingIncomingSms>>(emptyList())
@@ -53,7 +54,12 @@ class GatewayStoreTest {
         every { storage.connectionRequested } returns requested
         every { storage.riskAccepted } returns risk
         coEvery { storage.saveConnectionRequested(any()) } coAnswers { requested.value = firstArg() }
-        coEvery { storage.saveActiveUserId(any()) } coAnswers { activeUser.value = firstArg() }
+        coEvery { storage.clearBound(any(), any()) } coAnswers {
+            if (activeUser.value == firstArg<String>() && secondArg<suspend () -> Boolean>().invoke()) {
+                activeUser.value = null
+                requested.value = false
+            }
+        }
         every { accounts.activeSettings } returns settings
         every { accounts.accountIds } answers { accountIds }
         coEvery { accounts.activeSettingsOrNull() } coAnswers { settings.value }
@@ -62,14 +68,17 @@ class GatewayStoreTest {
             settings.value = firstArg<(AccountSettings) -> AccountSettings>()(settings.value!!)
         }
         coEvery { accounts.unbind(any()) } returns Result.success(Unit)
-        coEvery { accounts.forget(any()) } returns Unit
+        coEvery { accounts.startDraining(any()) } coAnswers {
+            oldSession.takeUnless { activeUser.value == firstArg<String>() }
+        }
+        coEvery { accounts.finishDraining(any(), oldSession, any()) } coAnswers {
+            activeUser.value == firstArg<String>() || thirdArg<Boolean>()
+        }
         every { sms.activeOutgoing } returns outgoing
         every { sms.activeIncoming } returns incoming
         every { sms.queueTransfers } returns transfers
         coEvery { sms.syncAll(any()) } returns Result.success(Unit)
-        coEvery { sms.clearIncoming(any()) } returns Unit
-        coEvery { sms.isQueueEmpty(any()) } returns true
-        coEvery { sms.flush(any()) } returns Result.success(Unit)
+        coEvery { sms.flush(any(), oldSession) } returns Result.success(Unit)
         every { ws.status } returns status
         every { ws.ready } returns MutableStateFlow(true)
         coEvery { sms.synchronizeBeforeReady(any()) } returns Result.success(Unit)
@@ -249,6 +258,24 @@ class GatewayStoreTest {
         accept(GatewayIntent.StartConnection)
         assertNull(activeUser.value)
         assertFalse(store.state.connectionRequested)
+    }
+
+    @Test
+    fun `delayed unauthorized response does not detach a replacement account`() {
+        val response = CompletableDeferred<Result<Unit>>()
+        coEvery { sms.synchronizeBeforeReady("current") } coAnswers { response.await() }
+        coEvery { ws.connect(any(), any(), any(), any(), any()) } coAnswers {
+            status.value = GatewayWsClient.Status.CONNECTED
+            thirdArg<suspend () -> Unit>().invoke()
+        }
+        start()
+        accept(GatewayIntent.StartConnection)
+        activeUser.value = "replacement"
+        scheduler.runCurrent()
+        response.complete(Result.failure(UnauthorizedException()))
+        scheduler.runCurrent()
+        assertEquals("replacement", activeUser.value)
+        assertTrue(requested.value)
     }
 
     @Test
@@ -596,75 +623,108 @@ class GatewayStoreTest {
     fun `orphan drainage clears incoming retries outgoing and forgets only after empty`() {
         accountIds = setOf("current", "old")
         var empty = false
-        coEvery { sms.isQueueEmpty("old") } coAnswers { empty }
-        coEvery { sms.flush("old") } returns Result.failure(IllegalStateException("offline"))
+        coEvery { accounts.finishDraining("old", oldSession, false) } coAnswers { empty }
+        coEvery { sms.flush("old", oldSession) } returns Result.failure(IllegalStateException("offline"))
         start()
         assertEquals(1, store.state.drainingSessionsCount)
-        coVerifyOrder { sms.clearIncoming("old"); sms.isQueueEmpty("old"); sms.flush("old") }
-        coVerify(exactly = 0) { accounts.forget(any()) }
+        coVerifyOrder { accounts.startDraining("old"); accounts.finishDraining("old", oldSession, false); sms.flush("old", oldSession) }
         tick(5_000)
-        coVerify(exactly = 2) { sms.flush("old") }
+        coVerify(exactly = 2) { sms.flush("old", oldSession) }
         empty = true
         tick(5_000)
-        coVerify(exactly = 1) { accounts.forget("old") }
-        coVerify(exactly = 0) { sms.clearIncoming("current") }
+        coVerify(exactly = 0) { accounts.startDraining("current") }
         assertEquals(0, store.state.drainingSessionsCount)
     }
 
     @Test
     fun `unauthorized orphan is forgotten without retrying`() {
         accountIds = setOf("old")
-        coEvery { sms.isQueueEmpty("old") } returns false
-        coEvery { sms.flush("old") } returns Result.failure(UnauthorizedException())
+        coEvery { sms.flush("old", oldSession) } returns Result.failure(UnauthorizedException())
         start()
         tick(20_000)
-        coVerify(exactly = 1) { sms.flush("old") }
-        coVerify(exactly = 1) { accounts.forget("old") }
+        coVerify(exactly = 1) { sms.flush("old", oldSession) }
+        coVerify(exactly = 1) { accounts.finishDraining("old", oldSession, true) }
         assertEquals(0, store.state.drainingSessionsCount)
     }
 
     @Test
     fun `empty orphan is forgotten without flushing`() {
         accountIds = setOf("old")
+        coEvery { accounts.finishDraining("old", oldSession, false) } returns true
         start()
-        coVerify(exactly = 1) { sms.clearIncoming("old") }
-        coVerify(exactly = 0) { sms.flush(any()) }
-        coVerify(exactly = 1) { accounts.forget("old") }
+        coVerify(exactly = 1) { accounts.startDraining("old") }
+        coVerify(exactly = 0) { sms.flush(any(), oldSession) }
+        assertEquals(0, store.state.drainingSessionsCount)
     }
 
     @Test
     fun `drain workers are deduplicated and do not forget an account reactivated while draining`() {
         accountIds = setOf("old", "other", "current")
         var empty = false
-        coEvery { sms.isQueueEmpty(any()) } coAnswers { empty }
+        coEvery { accounts.finishDraining(any(), oldSession, false) } coAnswers {
+            activeUser.value == firstArg<String>() || empty
+        }
         start()
         assertEquals(2, store.state.drainingSessionsCount)
         activeUser.value = "second"
         scheduler.runCurrent()
         assertEquals(3, store.state.drainingSessionsCount)
-        coVerify(exactly = 1) { sms.clearIncoming("old") }
+        coVerify(exactly = 1) { accounts.startDraining("old") }
         activeUser.value = "old"
         scheduler.runCurrent()
         empty = true
         tick(5_000)
-        coVerify(exactly = 0) { accounts.forget("old") }
-        coVerify(exactly = 1) { accounts.forget("other") }
         assertEquals(0, store.state.drainingSessionsCount)
     }
 
     @Test
     fun `dispose cancels reconnect sync and drain workers`() {
         accountIds = setOf("old")
-        coEvery { sms.isQueueEmpty("old") } returns false
         coEvery { ws.connect(any(), any(), any(), any(), any()) } throws IllegalStateException("offline")
         start()
         accept(GatewayIntent.StartConnection)
         store.dispose()
         tick(30_000)
         coVerify(exactly = 1) { ws.connect(any(), any(), any(), any(), any()) }
-        coVerify(exactly = 1) { sms.flush("old") }
-        coVerify(exactly = 0) { accounts.forget("old") }
+        coVerify(exactly = 1) { sms.flush("old", oldSession) }
     }
+
+    @Test
+    fun `one drain retries disk errors while another finishes and connection stays requested`() {
+        accountIds = linkedSetOf("a", "b", "current")
+        requested.value = true
+        var attempts = 0
+        coEvery { accounts.startDraining("a") } coAnswers {
+            if (++attempts == 1) throw java.io.IOException("disk unavailable")
+            oldSession
+        }
+        coEvery { accounts.finishDraining("b", oldSession, false) } returnsMany listOf(false, true)
+        coEvery { accounts.finishDraining("a", oldSession, false) } returns true
+        start()
+        assertEquals(1, store.state.drainingSessionsCount)
+        coVerify(exactly = 1) { sms.flush("b", oldSession) }
+        assertTrue(store.state.connectionRequested)
+        tick(5_000)
+        assertEquals(2, attempts)
+        assertEquals(0, store.state.drainingSessionsCount)
+        assertTrue(store.state.connectionRequested)
+    }
+
+    @Test
+    fun `cancelled drain releases account for a later start`() {
+        accountIds = setOf("old")
+        coEvery { sms.flush("old", oldSession) } throws CancellationException()
+        start()
+        assertEquals(0, store.state.drainingSessionsCount)
+
+        coEvery { accounts.finishDraining("old", oldSession, false) } returns true
+        activeUser.value = "second"
+        scheduler.runCurrent()
+
+        coVerify(exactly = 2) { accounts.startDraining("old") }
+        assertEquals(0, store.state.drainingSessionsCount)
+    }
+
     @Test
     fun `stop during failed connection delay and immediate restart keeps a single reconnect loop`() {
         val attempts = mutableListOf<Long>()

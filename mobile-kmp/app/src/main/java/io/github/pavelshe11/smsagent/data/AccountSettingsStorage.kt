@@ -8,10 +8,12 @@ import dev.zacsweers.metro.SingleIn
 import io.github.pavelshe11.smsagent.di.AppGraph
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
+import java.io.IOException
 
 @Inject
 @SingleIn(AppGraph::class)
@@ -39,8 +41,9 @@ class AccountSettingsStorage(private val context: Context) {
     fun exists(userId: String): Boolean = file(userId).exists()
 
     suspend fun forget(userId: String) {
-        mutex.withLock { instances.remove(userId)?.scope?.cancel() }
-        file(userId).delete()
+        mutex.withLock { instances.remove(userId) }?.scope?.coroutineContext?.job?.cancelAndJoin()
+        val file = file(userId)
+        if (!file.delete() && file.exists()) throw IOException("Could not delete ${file.name}")
     }
 
     companion object {

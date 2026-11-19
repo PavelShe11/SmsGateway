@@ -7,6 +7,7 @@ import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.SingleIn
 import io.github.pavelshe11.smsagent.BuildConfig
 import io.github.pavelshe11.smsagent.repository.AccountRepository
+import io.github.pavelshe11.smsagent.data.AccountSettingsStorage
 import io.github.pavelshe11.smsagent.data.AppStorage
 import io.github.pavelshe11.smsagent.data.DeviceInfo
 import io.github.pavelshe11.smsagent.data.GatewayWsClient
@@ -28,6 +29,7 @@ import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.KotlinxWebsocketSerializationConverter
 import io.ktor.serialization.kotlinx.json.*
+import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.Json
 
 @SingleIn(AppGraph::class)
@@ -47,7 +49,7 @@ interface AppGraph {
     fun provideStoreFactory(): StoreFactory = createStoreFactory()
 
     @Provides
-    fun provideHttpClient(appStorage: AppStorage): HttpClient = HttpClient(OkHttp) {
+    fun provideHttpClient(appStorage: AppStorage, settingsStorage: AccountSettingsStorage): HttpClient = HttpClient(OkHttp) {
         engine {
             // WHY: именно OkHttp-интерцептор, а не Ktor-плагин. При отказе WS-хендшейка движок
             // завершает originResponse исключением, и HttpResponsePipeline не выполняется вовсе —
@@ -69,8 +71,14 @@ interface AppGraph {
         // requestPipeline. Исключение он после себя пробрасывает, так что Result.failure у
         // вызывающих сохраняется.
         HttpResponseValidator {
-            handleResponseExceptionWithRequest { cause, _ ->
-                if (cause is UnauthorizedException) appStorage.saveActiveUserId(null)
+            handleResponseExceptionWithRequest { cause, request ->
+                if (cause is UnauthorizedException) {
+                    val token = request.headers["X-Device-Token"] ?: return@handleResponseExceptionWithRequest
+                    val userId = appStorage.activeUserId.first() ?: return@handleResponseExceptionWithRequest
+                    appStorage.clearBound(userId) {
+                        settingsStorage.forAccount(userId).data.first().deviceToken == token
+                    }
+                }
             }
         }
         if (BuildConfig.DEBUG) {

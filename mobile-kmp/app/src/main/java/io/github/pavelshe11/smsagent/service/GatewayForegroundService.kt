@@ -5,7 +5,6 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
-import android.net.Uri
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
@@ -16,19 +15,25 @@ import androidx.core.app.ServiceCompat
 import com.arkivanov.mvikotlin.extensions.coroutines.stateFlow
 import io.github.pavelshe11.smsagent.R
 import io.github.pavelshe11.smsagent.appGraph
+import io.github.pavelshe11.smsagent.data.GatewaySnapshot
 import io.github.pavelshe11.smsagent.receiver.NotificationActionReceiver
-import io.github.pavelshe11.smsagent.store.GatewayStore
 import io.github.pavelshe11.smsagent.store.GatewayState
-import io.github.pavelshe11.smsagent.store.GatewayIntent
+import io.github.pavelshe11.smsagent.store.UnbindPhase
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.core.net.toUri
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -37,11 +42,13 @@ class GatewayForegroundService : Service() {
     companion object {
         private const val CHANNEL_ID    = "gateway_channel"
         const val NOTIFICATION_ID       = 1
+        private const val DRAIN_NOTIFICATION_ID = 2
     }
 
     private val scope   = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var dotJob: Job? = null
     private var dotCount = 1
+    private val lifetimeDecision = MutableStateFlow<GatewayLifetimeDecision?>(null)
 
     override fun onCreate() {
         super.onCreate()
@@ -52,63 +59,95 @@ class GatewayForegroundService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, initial)
         }
-        
+        val stateFlow = appGraph.gatewayStore.stateFlow(scope)
+        observeLifetime(stateFlow)
+        observeState(stateFlow)
+    }
+
+    private fun observeLifetime(stateFlow: Flow<GatewayState>) {
+        val store = appGraph.gatewayStore
+        val snapshots = appGraph.storage.gatewaySnapshot
+        val inputs = combine(snapshots, stateFlow) { snapshot, state ->
+            GatewayLifetimeInput(snapshot, state.unbindPhase, state.drainingSessionsCount)
+        }.distinctUntilChanged()
         scope.launch {
-            val requested = appGraph.storage.connectionRequested.first()
-            val activeUserId = appGraph.storage.activeUserId.first()
-            val hasDraining = appGraph.accountRepository.accountIds.any { it != activeUserId }
-            if (!requested && !hasDraining) { stopSelf(); return@launch }
-            if (requested) appGraph.gatewayStore.accept(GatewayIntent.StartConnection)
-            observeState()
+            gatewayLifetimeDecisions(inputs) {
+                withContext(Dispatchers.IO) { appGraph.accountRepository.accountIds }
+            }.collect { decision ->
+                val snapshot = snapshots.first()
+                val state = store.state
+                if (decision.input == GatewayLifetimeInput(snapshot, state.unbindPhase, state.drainingSessionsCount)) {
+                    lifetimeDecision.value = decision
+                    if (!decision.keepRunning) stopSelf()
+                }
+            }
         }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
 
     override fun onDestroy() {
-        appGraph.gatewayStore.accept(GatewayIntent.StopConnection)
         dotJob?.cancel()
         scope.cancel()
+        notificationManager().cancel(DRAIN_NOTIFICATION_ID)
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    private fun observeState() {
-        val stateFlow = appGraph.gatewayStore.stateFlow(scope)
+    private fun observeState(stateFlow: Flow<GatewayState>) {
         scope.launch {
-            stateFlow
+            combine(stateFlow, appGraph.storage.gatewaySnapshot, lifetimeDecision, ::NotificationState)
                 .debounce(750.milliseconds)
-                .collect { state -> applyState(state) }
+                .collect { applyState(it) }
         }
     }
 
-    private fun applyState(state: GatewayState) {
+    private data class NotificationState(
+        val state: GatewayState,
+        val snapshot: GatewaySnapshot,
+        val decision: GatewayLifetimeDecision?,
+    )
+
+    private fun applyState(notification: NotificationState) {
+        val (state, snapshot, decision) = notification
+        val queueCount = decision
+            ?.takeIf { it.input == GatewayLifetimeInput(snapshot, state.unbindPhase, state.drainingSessionsCount) }
+            ?.orphanedQueueCount
+        val drainCount = maxOf(state.drainingSessionsCount, queueCount ?: 0).takeIf { it > 0 }
+        val detaching = state.unbindPhase == UnbindPhase.IN_PROGRESS || state.unbindPhase == UnbindPhase.DONE
+        val showConnection = state.connectionRequested || (snapshot.connectionRequested && !detaching)
         val nm = notificationManager()
+        if (!showConnection || drainCount == null) {
+            nm.cancel(DRAIN_NOTIFICATION_ID)
+        }
         when {
-            state.isConnected -> {
+            showConnection && state.isConnected -> {
                 stopDotAnimation()
                 nm.notify(NOTIFICATION_ID, buildConnectedNotification(state))
             }
-            state.connectionRequested -> {
+            showConnection -> {
                 startDotAnimationIfNeeded()
             }
-            state.drainingSessionsCount > 0 -> {
+            drainCount != null || queueCount == null || detaching -> {
                 stopDotAnimation()
-                nm.notify(NOTIFICATION_ID, buildDrainingNotification(state.drainingSessionsCount))
+                nm.notify(NOTIFICATION_ID, buildDrainingNotification(drainCount))
             }
             else -> {
                 stopDotAnimation()
                 nm.notify(NOTIFICATION_ID, buildDisconnectedNotification())
             }
         }
+        if (showConnection && drainCount != null) {
+            nm.notify(DRAIN_NOTIFICATION_ID, buildDrainingNotification(drainCount, secondary = true))
+        }
     }
 
     private fun startDotAnimationIfNeeded() {
         if (dotJob?.isActive == true) return
         dotCount = 1
-        dotJob = scope.launch {
+        dotJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             while (true) {
                 notificationManager().notify(NOTIFICATION_ID, buildConnectingNotification(dotCount))
                 dotCount = dotCount % 3 + 1
@@ -123,10 +162,9 @@ class GatewayForegroundService : Service() {
     }
 
     private fun buildNotification(state: GatewayState): Notification = when {
-        state.isConnected              -> buildConnectedNotification(state)
+        state.connectionRequested && state.isConnected -> buildConnectedNotification(state)
         state.connectionRequested      -> buildConnectingNotification(1)
-        state.drainingSessionsCount > 0 -> buildDrainingNotification(state.drainingSessionsCount)
-        else                           -> buildDisconnectedNotification()
+        else -> buildDrainingNotification(state.drainingSessionsCount.takeIf { it > 0 })
     }
 
     private fun buildConnectingNotification(dots: Int): Notification =
@@ -134,6 +172,7 @@ class GatewayForegroundService : Service() {
             .setContentTitle(getString(R.string.notification_connecting, ".".repeat(dots)))
             .setContentText(deviceLine())
             .setOngoing(true)
+            .addAction(disconnectAction())
             .build()
 
     private fun buildConnectedNotification(state: GatewayState): Notification {
@@ -160,10 +199,10 @@ class GatewayForegroundService : Service() {
             .addAction(connectAction())
             .build()
 
-    private fun buildDrainingNotification(count: Int): Notification =
-        baseBuilder()
+    private fun buildDrainingNotification(count: Int?, secondary: Boolean = false): Notification =
+        baseBuilder(group = if (secondary) "gateway_drain" else "gateway_foreground")
             .setContentTitle(getString(R.string.notification_draining))
-            .setContentText(getString(R.string.notification_drain_count, count))
+            .setContentText(count?.let { getString(R.string.notification_drain_count, it) })
             .setOngoing(true)
             .build()
 
@@ -175,7 +214,8 @@ class GatewayForegroundService : Service() {
         return PendingIntent.getActivity(this, 2, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
-    private fun baseBuilder() = NotificationCompat.Builder(this, CHANNEL_ID)
+    private fun baseBuilder(group: String = "gateway_foreground") = NotificationCompat.Builder(this, CHANNEL_ID)
+        .setGroup(group)
         .setSmallIcon(R.drawable.ic_status_bar)
         .setContentIntent(contentIntent())
         .setPriority(NotificationCompat.PRIORITY_LOW)

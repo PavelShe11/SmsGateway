@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.map
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "app_prefs")
 
+data class GatewaySnapshot(val activeUserId: String?, val connectionRequested: Boolean)
+
 @Inject
 class AppStorage(private val context: Context) {
 
@@ -24,8 +26,11 @@ class AppStorage(private val context: Context) {
     }
 
     val riskAccepted: Flow<Boolean> = context.dataStore.data.map { it[KEY_RISK_ACCEPTED] ?: false }.distinctUntilChanged()
-    val activeUserId: Flow<String?> = context.dataStore.data.map { it[KEY_ACTIVE_USER_ID] }.distinctUntilChanged()
-    val connectionRequested: Flow<Boolean> = context.dataStore.data.map { it[KEY_CONNECTION_REQUESTED] ?: false }.distinctUntilChanged()
+    val gatewaySnapshot: Flow<GatewaySnapshot> = context.dataStore.data.map {
+        it.toGatewaySnapshot()
+    }.distinctUntilChanged()
+    val activeUserId: Flow<String?> = gatewaySnapshot.map { it.activeUserId }.distinctUntilChanged()
+    val connectionRequested: Flow<Boolean> = gatewaySnapshot.map { it.connectionRequested }.distinctUntilChanged()
 
     suspend fun saveRiskAccepted(value: Boolean) {
         context.dataStore.edit { it[KEY_RISK_ACCEPTED] = value }
@@ -38,13 +43,25 @@ class AppStorage(private val context: Context) {
         }
     }
 
-    suspend fun saveActiveUserId(userId: String?) {
+    suspend fun clearBound(expectedUserId: String, matchesSession: suspend () -> Boolean = { true }) {
         context.dataStore.edit {
-            if (userId == null) it.remove(KEY_ACTIVE_USER_ID) else it[KEY_ACTIVE_USER_ID] = userId
+            if (it[KEY_ACTIVE_USER_ID] == expectedUserId && matchesSession()) {
+                it.remove(KEY_ACTIVE_USER_ID)
+                it[KEY_CONNECTION_REQUESTED] = false
+            }
         }
     }
 
     suspend fun saveConnectionRequested(value: Boolean) {
         context.dataStore.edit { it[KEY_CONNECTION_REQUESTED] = value }
     }
+
+    internal suspend fun clearConnectionRequest(expected: GatewaySnapshot) {
+        context.dataStore.edit {
+            if (it.toGatewaySnapshot() == expected) it[KEY_CONNECTION_REQUESTED] = false
+        }
+    }
+
+    private fun Preferences.toGatewaySnapshot() =
+        GatewaySnapshot(this[KEY_ACTIVE_USER_ID], this[KEY_CONNECTION_REQUESTED] ?: false)
 }

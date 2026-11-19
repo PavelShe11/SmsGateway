@@ -10,7 +10,6 @@ import com.arkivanov.mvikotlin.extensions.coroutines.CoroutineExecutor
 import io.github.pavelshe11.smsagent.R
 import io.github.pavelshe11.smsagent.data.BindHttpException
 import io.github.pavelshe11.smsagent.repository.AccountRepository
-import io.github.pavelshe11.smsagent.data.AppStorage
 import io.github.pavelshe11.smsagent.data.DeviceInfo
 import dev.zacsweers.metro.Inject
 import kotlinx.coroutines.launch
@@ -52,7 +51,6 @@ private sealed interface Result {
 
 private class BindExecutor(
     private val context: Context,
-    private val appStorage: AppStorage,
     private val accountRepository: AccountRepository,
     private val deviceInfo: DeviceInfo,
 ) : CoroutineExecutor<BindStore.Intent, Nothing, BindStore.State, Result, BindStore.Label>() {
@@ -75,10 +73,8 @@ private class BindExecutor(
         scope.launch {
             dispatch(Result.Loading)
             accountRepository.bind(connectUrl, Build.MODEL, deviceInfo.getAndroidId())
-                .onSuccess { userId ->
-                    dispatch(Result.Success)
-                    appStorage.saveBound(userId)
-                }.onFailure { e ->
+                .onSuccess { dispatch(Result.Success) }
+                .onFailure { e ->
                     val message = when (e) {
                         is BindHttpException -> context.getString(R.string.bind_error_http, e.statusCode)
                         else -> e.message ?: context.getString(R.string.bind_error_generic)
@@ -103,7 +99,6 @@ private object BindReducer : Reducer<BindStore.State, Result> {
 @Inject
 class BindStoreFactory(
     private val context: Context,
-    private val appStorage: AppStorage,
     private val accountRepository: AccountRepository,
     private val deviceInfo: DeviceInfo,
     private val storeFactory: StoreFactory,
@@ -112,7 +107,7 @@ class BindStoreFactory(
         object : BindStore, Store<BindStore.Intent, BindStore.State, BindStore.Label> by storeFactory.create(
             name = NAME_STORE,
             initialState = stateKeeper.consume(NAME_STATE, BindStore.State.serializer()) ?: BindStore.State(),
-            executorFactory = { BindExecutor(context, appStorage, accountRepository, deviceInfo) },
+            executorFactory = { BindExecutor(context, accountRepository, deviceInfo) },
             reducer = BindReducer,
         ) {}.also {
             stateKeeper.register(NAME_STATE, BindStore.State.serializer()) {

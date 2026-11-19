@@ -107,7 +107,7 @@
     <string name="home_sending_title">ОТПРАВКА SMS</string>
     <string name="home_title">Главная</string>
 
-    <string name="notification_channel_description">Поддерживает соединение с сервером</string>
+    <string name="notification_channel_description">Поддерживает соединение с сервером и досылает статусы SMS</string>
     <string name="notification_connect">Подключиться</string>
     <string name="notification_connected">Подключено</string>
     <string name="notification_connecting">Подключение%1$s</string>
@@ -115,8 +115,8 @@
     <string name="notification_device_line">%1$s · %2$s</string>
     <string name="notification_disconnect">Отключиться</string>
     <string name="notification_disconnected">Не подключено</string>
-    <string name="notification_drain_count">Досылается статусов: %1$d</string>
-    <string name="notification_draining">Завершается отвязка устройства</string>
+    <string name="notification_drain_count">Аккаунтов в обработке: %1$d</string>
+    <string name="notification_draining">Досылка статусов SMS</string>
     <string name="notification_queue">Очередь: %1$s · %2$s</string>
     <string name="notification_sending_disabled">отправка выкл</string>
     <string name="notification_sending_enabled">отправка вкл</string>

@@ -23,7 +23,7 @@ class SmsRepositoryReadyTest {
     private val account = mockk<DataStore<AccountSettings>>()
     private val api = mockk<GatewayApiClient>()
     private val items = MutableStateFlow(listOf(PendingSmsStatus("one", status = SmsStatus.ON_DEVICE)))
-    private val repo = SmsRepository(queues, settings, api, mockk(relaxed = true))
+    private val repo = SmsRepository(queues, settings, api, mockk(relaxed = true), mockk())
 
     init {
         coEvery { queues.forAccount("user") } returns queue

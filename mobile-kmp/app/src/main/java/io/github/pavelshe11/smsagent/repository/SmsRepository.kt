@@ -2,6 +2,7 @@ package io.github.pavelshe11.smsagent.repository
 
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import io.github.pavelshe11.smsagent.data.AccountSettings
 import io.github.pavelshe11.smsagent.data.AccountSettingsStorage
 import io.github.pavelshe11.smsagent.data.AppStorage
 import io.github.pavelshe11.smsagent.data.DeviceInfo
@@ -53,6 +54,7 @@ class SmsRepository(
     private val settingsStorage: AccountSettingsStorage,
     private val apiClient: GatewayApiClient,
     private val appStorage: AppStorage,
+    private val accountRepository: AccountRepository,
 ) {
     // Запись в очередь и выход в сеть разделены намеренно: enqueue/updateStatus/saveIncomingSms
     // трогают только диск — их зовут broadcast-ресиверы, а ресивер ничего не отправляет. В сеть
@@ -106,12 +108,6 @@ class SmsRepository(
         if (id == null) emptyFlow() else queueStorage.forAccount(id).incoming
     }
 
-    suspend fun isQueueEmpty(userId: String): Boolean = queueStorage.forAccount(userId).isEmpty()
-
-    suspend fun clearIncoming(userId: String) {
-        queueStorage.forAccount(userId).replaceIncoming(emptyList())
-    }
-
     /** @return true — задача новая и её нужно физически отправить; false — дубль, статус просто досылается заново. */
     suspend fun enqueue(userId: String, smsId: String, phone: String, text: String, statusAt: Long = System.currentTimeMillis()): Boolean =
         queueStorage.forAccount(userId).add(smsId, phone, text, statusAt)
@@ -125,11 +121,11 @@ class SmsRepository(
         /** Нужен только воссозданной записи — у живой телефон уже есть. */
         phone: String = "",
         statusAt: Long = System.currentTimeMillis(),
-    ) {
+    ) = accountRepository.withAccountSession(userId) {
         // Аккаунт отдренирован и забыт: отчитываться уже нечем и некуда. Без этой проверки
         // поздний delivered воссоздал бы через addReport файл очереди-сироту без настроек —
         // при следующем старте дренаж нашёл бы его на диске и крутил бы вечно.
-        if (!settingsStorage.exists(userId)) return
+        if (!settingsStorage.exists(userId)) return@withAccountSession
         val queue = queueStorage.forAccount(userId)
         val current = queue.outgoing.first().find { it.smsId == smsId }
         if (current == null) {
@@ -139,9 +135,9 @@ class SmsRepository(
             if (status == SmsStatus.DELIVERED || status == SmsStatus.DELIVERY_ERROR) {
                 queue.addReport(smsId, status, error, simSlot, phone, statusAt)
             }
-            return
+            return@withAccountSession
         }
-        if (status.rank <= current.status.rank) return
+        if (status.rank <= current.status.rank) return@withAccountSession
 
         queue.updateStatus(smsId, status, error, simSlot, statusAt)
     }
@@ -171,6 +167,9 @@ class SmsRepository(
      * @return failure с [UnauthorizedException], если сервер отверг устройство — досылать больше некуда.
      */
     suspend fun flush(userId: String): Result<Unit> = lockFor(userId).withLock { flushLocked(userId) }
+
+    internal suspend fun flush(userId: String, session: AccountSettings): Result<Unit> =
+        lockFor(userId).withLock { flushLocked(userId, session) }
 
     /** Only outgoing acknowledgements form the connection's readiness barrier. */
     suspend fun synchronizeBeforeReady(userId: String): Result<Unit> = lockFor(userId).withLock {
@@ -202,18 +201,22 @@ class SmsRepository(
 
     // WHY: Mutex нереентрантный, поэтому тело вынесено сюда — иначе syncAll встал бы на
     // собственном локе насмерть.
-    private suspend fun flushLocked(userId: String): Result<Unit> {
-        val account = settingsStorage.forAccount(userId).data.first()
+    private suspend fun flushLocked(userId: String, drainSession: AccountSettings? = null): Result<Unit> {
+        val account = drainSession ?: settingsStorage.forAccount(userId).data.first()
         // Токена нет — устройство для этого аккаунта не авторизовано, слать нечем. Дренаж
         // читает тот же признак: иначе осиротевшая очередь (файл настроек уже удалён) держала
         // бы drainUntilEmpty в вечном цикле — ни пустой очереди, ни 401, то есть без выхода.
         if (account.deviceToken.isEmpty()) return Result.failure(UnauthorizedException())
-        val queue = queueStorage.forAccount(userId)
-        // Очередь читается уже под локом: тот, кто ждал на нём, увидит результат чужого прогона
-        // и второй раз ту же запись не пошлёт.
-        val pending = queue.outgoing.first().filterNot { it.synced }
+        // Read and apply drain work only while the captured account session is still current.
+        val (queue, pending) = withFlushSession(userId, drainSession) {
+            val queue = queueStorage.forAccount(userId)
+            queue to queue.outgoing.first().filterNot { it.synced }
+        } ?: return Result.success(Unit)
         for (chunk in pending.chunked(STATUS_BATCH_SIZE)) {
             val confirmed = retryOnRateLimit {
+                if (drainSession != null && accountRepository.withDrainSession(userId, drainSession) { Unit } == null) {
+                    return@retryOnRateLimit Result.success(emptySet())
+                }
                 transfer(userId) {
                     apiClient.updateSmsStatuses(chunk, token = account.deviceToken, baseUrl = account.serverUrl)
                 }
@@ -222,7 +225,9 @@ class SmsRepository(
                 if (e is CancellationException) throw e
                 return Result.failure(e)
             }
-            chunk.filter { it.smsId in confirmed }.forEach { queue.confirmSynced(it.smsId, it.status) }
+            withFlushSession(userId, drainSession) {
+                chunk.filter { it.smsId in confirmed }.forEach { queue.confirmSynced(it.smsId, it.status) }
+            } ?: return Result.success(Unit)
             if (chunk.any { it.smsId !in confirmed }) {
                 transfers.update { it + (userId to QueueTransfer(retryPending = true)) }
                 return Result.failure(IllegalStateException("Unconfirmed SMS statuses"))
@@ -230,4 +235,9 @@ class SmsRepository(
         }
         return Result.success(Unit)
     }
+    private suspend fun <T : Any> withFlushSession(
+        userId: String,
+        drainSession: AccountSettings?,
+        action: suspend () -> T,
+    ): T? = if (drainSession == null) action() else accountRepository.withDrainSession(userId, drainSession, action)
 }
