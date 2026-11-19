@@ -37,7 +37,8 @@ jobs:
         with:
           cache-read-only: true
       - uses: android-actions/setup-android@v3
-      - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
       - working-directory: mobile-kmp
         run: >-
           ./gradlew --no-daemon :app:testDebugUnitTest
