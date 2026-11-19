@@ -67,6 +67,37 @@ class SmsRepositoryReadyTest {
         coVerify(exactly = 0) { api.updateSmsStatuses(any(), any(), any()) }
     }
 
+    @Test fun `blocked submission allows ready without acknowledging or changing it`() = runTest {
+        items.value = listOf(items.value.single().copy(submissionPending = true))
+        assertTrue(repo.synchronizeBeforeReady("user").isSuccess)
+        assertTrue(items.value.single().submissionPending)
+        assertFalse(items.value.single().synced)
+        coVerify(exactly = 0) { api.updateSmsStatuses(any(), any(), any()) }
+        coVerify(exactly = 0) { queue.confirmSynced(any(), any()) }
+    }
+
+    @Test fun `ready confirms eligible reports alongside a blocked submission`() = runTest {
+        items.value = listOf(items.value.single().copy(submissionPending = true), PendingSmsStatus("two", status = SmsStatus.SENT))
+        coEvery { api.updateSmsStatuses(any(), any(), any()) } coAnswers {
+            assertEquals(listOf("two"), firstArg<List<PendingSmsStatus>>().map { it.smsId })
+            Result.success(setOf("two"))
+        }
+        assertTrue(repo.synchronizeBeforeReady("user").isSuccess)
+        assertFalse(items.value.first().synced)
+        assertTrue(items.value.last().synced)
+        coVerify(exactly = 1) { api.updateSmsStatuses(any(), any(), any()) }
+    }
+
+    @Test fun `syncAll skips blocked outgoing but still delivers incoming`() = runTest {
+        items.value = listOf(items.value.single().copy(submissionPending = true))
+        every { queue.incoming } returns MutableStateFlow(listOf(PendingIncomingSms("123", "hello")))
+        coEvery { api.sendSmsAll(any(), any(), any()) } returns Result.success(Unit)
+        coEvery { queue.dropIncoming(1) } just Runs
+        assertTrue(repo.syncAll("user").isSuccess)
+        coVerify(exactly = 0) { api.updateSmsStatuses(any(), any(), any()) }
+        coVerify(exactly = 1) { api.sendSmsAll(any(), any(), any()) }
+    }
+
     @Test fun `rate limit delays the barrier until acknowledgement`() = runTest {
         coEvery { api.updateSmsStatuses(any(), any(), any()) } returnsMany listOf(
             Result.failure(RateLimitedException(3.seconds)), Result.success(setOf("one")),

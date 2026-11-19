@@ -25,8 +25,11 @@ import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -69,6 +72,7 @@ import io.github.pavelshe11.smsagent.ui.compose.ToneCallout
 import io.github.pavelshe11.smsagent.ui.theme.extendedColors
 import io.github.pavelshe11.smsagent.ui.theme.muted
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -82,6 +86,9 @@ fun QueueSheet(component: QueueComponent) {
     val isConnected by component.isConnected.collectAsState()
     val detailSlot by component.detailSheet.subscribeAsState()
     var incomingSelected by remember { mutableStateOf<PendingIncomingSms?>(null) }
+    var clearTab by remember { mutableStateOf<QueueComponent.QueueTab?>(null) }
+    var clearing by remember { mutableStateOf(false) }
+    var clearFailed by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     val tabs = QueueComponent.QueueTab.entries
@@ -103,7 +110,12 @@ fun QueueSheet(component: QueueComponent) {
         val activeCount = if (activeTab == QueueComponent.QueueTab.OUTGOING) outgoingQueue.size else incomingQueue.size
 
         Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
-            QueueHeader(tab = activeTab, count = activeCount, onClose = component.onClose)
+            QueueHeader(
+                tab = activeTab,
+                count = activeCount,
+                onClose = component.onClose,
+                onClear = { clearFailed = false; clearTab = activeTab },
+            )
 
             QueueDirectionSwitch(
                 activeTab = activeTab,
@@ -133,6 +145,47 @@ fun QueueSheet(component: QueueComponent) {
 
         detailSlot.child?.instance?.also { detail -> OutgoingSmsDialog(detail.item, onClose = detail.onClose) }
         incomingSelected?.also { item -> IncomingSmsDialog(item, onClose = { incomingSelected = null }) }
+        clearTab?.let { tab ->
+            AlertDialog(
+                onDismissRequest = { if (!clearing) clearTab = null },
+                title = { Text(stringResource(tab.clearLabel())) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(stringResource(
+                            if (tab == QueueComponent.QueueTab.OUTGOING) R.string.queue_clear_outgoing_message
+                            else R.string.queue_clear_incoming_message,
+                        ))
+                        if (clearFailed) Text(stringResource(R.string.queue_clear_failed), color = colors.error)
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = !clearing,
+                        onClick = {
+                            clearing = true
+                            clearFailed = false
+                            pagerScope.launch {
+                                try {
+                                    component.clearQueue(tab)
+                                    clearTab = null
+                                } catch (error: CancellationException) {
+                                    throw error
+                                } catch (_: Exception) {
+                                    clearFailed = true
+                                } finally {
+                                    clearing = false
+                                }
+                            }
+                        },
+                    ) { Text(stringResource(R.string.queue_clear_action), color = colors.error) }
+                },
+                dismissButton = {
+                    TextButton(enabled = !clearing, onClick = { clearTab = null }) {
+                        Text(stringResource(R.string.action_cancel))
+                    }
+                },
+            )
+        }
     }
 }
 
@@ -226,8 +279,9 @@ private fun IncomingSmsDialog(item: PendingIncomingSms, onClose: () -> Unit) {
 }
 
 @Composable
-private fun QueueHeader(tab: QueueComponent.QueueTab, count: Int, onClose: () -> Unit) {
+private fun QueueHeader(tab: QueueComponent.QueueTab, count: Int, onClose: () -> Unit, onClear: () -> Unit) {
     val colors = MaterialTheme.colorScheme
+    var menuExpanded by remember(tab) { mutableStateOf(false) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -256,17 +310,43 @@ private fun QueueHeader(tab: QueueComponent.QueueTab, count: Int, onClose: () ->
                 )
             }
         }
-        OutlinedIconButton(
-            onClick = onClose,
-            border = BorderStroke(1.dp, colors.outlineVariant),
-            colors = IconButtonDefaults.outlinedIconButtonColors(
-                containerColor = colors.surface,
-                contentColor = colors.onSurfaceVariant,
-            ),
-        ) {
-            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.permissions_close), modifier = Modifier.size(18.dp))
+        Row {
+            Box {
+                OutlinedIconButton(
+                    onClick = { menuExpanded = true },
+                    border = BorderStroke(1.dp, colors.outlineVariant),
+                    colors = IconButtonDefaults.outlinedIconButtonColors(
+                        containerColor = colors.surface,
+                        contentColor = colors.onSurfaceVariant,
+                    ),
+                ) {
+                    Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.queue_menu), modifier = Modifier.size(18.dp))
+                }
+                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(tab.clearLabel())) },
+                        enabled = count > 0,
+                        onClick = { menuExpanded = false; onClear() },
+                    )
+                }
+            }
+            OutlinedIconButton(
+                onClick = onClose,
+                border = BorderStroke(1.dp, colors.outlineVariant),
+                colors = IconButtonDefaults.outlinedIconButtonColors(
+                    containerColor = colors.surface,
+                    contentColor = colors.onSurfaceVariant,
+                ),
+            ) {
+                Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.permissions_close), modifier = Modifier.size(18.dp))
+            }
         }
     }
+}
+
+private fun QueueComponent.QueueTab.clearLabel(): Int = when (this) {
+    QueueComponent.QueueTab.OUTGOING -> R.string.queue_clear_outgoing
+    QueueComponent.QueueTab.INCOMING -> R.string.queue_clear_incoming
 }
 
 @Composable

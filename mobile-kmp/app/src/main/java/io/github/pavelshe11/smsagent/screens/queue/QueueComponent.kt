@@ -14,6 +14,7 @@ import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import io.github.pavelshe11.smsagent.data.PendingIncomingSms
 import io.github.pavelshe11.smsagent.data.PendingSmsStatus
+import io.github.pavelshe11.smsagent.repository.SmsRepository
 import io.github.pavelshe11.smsagent.store.GatewayStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -29,6 +30,7 @@ class QueueComponent(
     /** Стартовая вкладка: с какой плитки на главной пришли. Дальше вкладку ведёт пейджер. */
     @Assisted val initialTab: QueueTab,
     gatewayStore: GatewayStore,
+    private val smsRepository: SmsRepository,
 ) : ComponentContext by componentContext {
 
     @AssistedFactory
@@ -80,6 +82,10 @@ class QueueComponent(
     }
 
     fun showDetail(item: PendingSmsStatus) = detailNav.activate(DetailConfig(item))
+
+    suspend fun clearQueue(tab: QueueTab) {
+        smsRepository.clearActiveQueue(outgoing = tab == QueueTab.OUTGOING)
+    }
 
     fun dismissSheets() = detailNav.dismiss()
 }

@@ -64,6 +64,7 @@ class AccountDrainTest {
                 AccountSettings(deviceId = userId, deviceToken = "$userId-token", serverUrl = "http://$userId.example/api")
             }
             queues.forAccount(userId).add(smsId, "", "")
+            queues.forAccount(userId).markSubmitted(smsId)
             if (status != SmsStatus.ON_DEVICE) sms.updateStatus(userId, smsId, status)
         }
 
@@ -121,6 +122,26 @@ class AccountDrainTest {
         } finally {
             f.close("a", "b")
         }
+    }
+
+    @Test
+    fun `drain keeps unknown submission blocked and later sends callback result`() = runTest {
+        var requests = 0
+        val f = Fixture { requests++; jsonResponse(applied("a1")) }
+        try {
+            f.seed("a", "seed")
+            val queue = f.queues.forAccount("a")
+            queue.confirmSynced("seed", SmsStatus.SENT)
+            f.sms.enqueue("a", "a1", "", "")
+            val session = f.accounts.startDraining("a")!!
+            assertTrue(f.sms.flush("a", session).isSuccess)
+            assertEquals(0, requests)
+            assertFalse(f.accounts.finishDraining("a", session, rejected = false))
+            f.sms.updateStatus("a", "a1", SmsStatus.SEND_ERROR)
+            assertTrue(f.sms.flush("a", session).isSuccess)
+            assertEquals(1, requests)
+            assertTrue(f.accounts.finishDraining("a", session, rejected = false))
+        } finally { f.close("a") }
     }
 
     @Test

@@ -33,7 +33,11 @@ data class PendingSmsStatus(
     /** Слот SIM, с которого фактически ушла SMS; нужен при досылке статуса пачкой. */
     val simSlot: Int? = null,
     val statusAt: Long? = null,
-)
+    /** Локальная запись ещё не подтверждена возвратом вызова Android или callback'ом. */
+    val submissionPending: Boolean = false,
+) {
+    val readyToSync: Boolean get() = !submissionPending && !synced
+}
 
 @Serializable
 data class PendingIncomingSms(
@@ -50,7 +54,11 @@ private data class QueueFile(
 )
 
 private object QueueFileSerializer : Serializer<QueueFile> {
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = Json {
+        ignoreUnknownKeys = true
+        // createdAt имеет динамический default: его пропуск изменил бы время при чтении.
+        encodeDefaults = true
+    }
 
     override val defaultValue = QueueFile()
 
@@ -104,9 +112,20 @@ class SmsQueue private constructor(
             // сверх queue_capacity, а остальное — недосланные отчёты, которые уедут при
             // первом же соединении. Вытеснение по переполнению молча уносило самую старую
             // запись, а вместе с ней — защиту от повторной отправки (§17, §18).
-            q.copy(outgoing = listOf(PendingSmsStatus(smsId, phone, text, SmsStatus.ON_DEVICE, statusAt = statusAt)) + q.outgoing)
+            q.copy(outgoing = listOf(PendingSmsStatus(smsId, phone, text, SmsStatus.ON_DEVICE, statusAt = statusAt, submissionPending = true)) + q.outgoing)
         }
         return added
+    }
+
+    /** Снимает запрет синхронизации после нормального возврата вызова отправки Android. */
+    suspend fun markSubmitted(smsId: String) {
+        store.updateData { q ->
+            q.copy(outgoing = q.outgoing.map { item ->
+                if (item.smsId == smsId && item.submissionPending) {
+                    item.copy(submissionPending = false)
+                } else item
+            })
+        }
     }
 
     suspend fun updateStatus(smsId: String, status: SmsStatus, error: String?, simSlot: Int?, statusAt: Long = System.currentTimeMillis()) {
@@ -121,6 +140,7 @@ class SmsQueue private constructor(
                 error = error,
                 simSlot = simSlot ?: list[idx].simSlot,
                 synced = false,
+                submissionPending = false,
             )
             q.copy(outgoing = list)
         }
@@ -140,7 +160,7 @@ class SmsQueue private constructor(
     suspend fun confirmSynced(smsId: String, status: SmsStatus) {
         store.updateData { q ->
             val idx = q.outgoing.indexOfFirst { it.smsId == smsId }
-            if (idx < 0 || q.outgoing[idx].status != status) return@updateData q
+            if (idx < 0 || q.outgoing[idx].status != status || q.outgoing[idx].submissionPending) return@updateData q
             if (status != SmsStatus.ON_DEVICE) {
                 return@updateData q.copy(outgoing = q.outgoing.filterNot { it.smsId == smsId })
             }
@@ -179,5 +199,9 @@ class SmsQueue private constructor(
 
     suspend fun replaceIncoming(items: List<PendingIncomingSms>) {
         store.updateData { q -> q.copy(incoming = items) }
+    }
+
+    suspend fun clearOutgoing() {
+        store.updateData { q -> q.copy(outgoing = emptyList()) }
     }
 }

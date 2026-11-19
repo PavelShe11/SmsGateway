@@ -112,6 +112,25 @@ class SmsRepository(
     suspend fun enqueue(userId: String, smsId: String, phone: String, text: String, statusAt: Long = System.currentTimeMillis()): Boolean =
         queueStorage.forAccount(userId).add(smsId, phone, text, statusAt)
 
+    suspend fun markSubmitted(userId: String, smsId: String) = accountRepository.withAccountSession(userId) {
+        if (!settingsStorage.exists(userId)) return@withAccountSession
+        queueStorage.forAccount(userId).markSubmitted(smsId)
+    }
+
+    /** Ручная очистка разделяет лок и с syncAll: старый ответ не удалит новые входящие. */
+    suspend fun clearActiveQueue(outgoing: Boolean) {
+        val userId = appStorage.activeUserId.first() ?: return
+        lockFor(userId).withLock {
+            accountRepository.withAccountSession(userId) {
+                if (appStorage.activeUserId.first() != userId || !settingsStorage.exists(userId)) {
+                    return@withAccountSession
+                }
+                val queue = queueStorage.forAccount(userId)
+                if (outgoing) queue.clearOutgoing() else queue.replaceIncoming(emptyList())
+            }
+        }
+    }
+
     suspend fun updateStatus(
         userId: String,
         smsId: String,
@@ -177,7 +196,7 @@ class SmsRepository(
             currentCoroutineContext().ensureActive()
             val result = flushLocked(userId)
             if (result.isFailure) return@withLock result
-        } while (queueStorage.forAccount(userId).outgoing.first().any { !it.synced })
+        } while (queueStorage.forAccount(userId).outgoing.first().any { it.readyToSync })
         Result.success(Unit)
     }
 
@@ -210,7 +229,7 @@ class SmsRepository(
         // Read and apply drain work only while the captured account session is still current.
         val (queue, pending) = withFlushSession(userId, drainSession) {
             val queue = queueStorage.forAccount(userId)
-            queue to queue.outgoing.first().filterNot { it.synced }
+            queue to queue.outgoing.first().filter { it.readyToSync }
         } ?: return Result.success(Unit)
         for (chunk in pending.chunked(STATUS_BATCH_SIZE)) {
             val confirmed = retryOnRateLimit {

@@ -17,6 +17,130 @@ class SmsQueueTest {
     val tempFolder = TemporaryFolder()
 
     @Test
+    fun `new record stays blocked until submitted and submission is idempotent`() = runTest {
+        val queue = SmsQueue.open(tempFolder.newFile("submission.json"))
+        try {
+            queue.add("sms-1", "+7000", "hi", statusAt = 1000)
+            val pending = queue.item("sms-1")!!
+            assertTrue(pending.submissionPending)
+            assertFalse(pending.synced)
+            assertFalse(pending.readyToSync)
+
+            queue.markSubmitted("sms-1")
+            val submitted = pending.copy(submissionPending = false)
+            assertEquals(submitted, queue.item("sms-1"))
+            assertTrue(queue.item("sms-1")!!.readyToSync)
+            queue.markSubmitted("sms-1")
+            assertEquals(submitted, queue.item("sms-1"))
+
+            queue.confirmSynced("sms-1", SmsStatus.ON_DEVICE)
+            queue.markSubmitted("sms-1")
+            assertTrue(queue.item("sms-1")!!.synced)
+            assertFalse(queue.item("sms-1")!!.readyToSync)
+        } finally {
+            queue.close()
+        }
+    }
+
+    @Test
+    fun `submission never recreates a missing or confirmed report`() = runTest {
+        val queue = SmsQueue.open(tempFolder.newFile("missing.json"))
+        try {
+            queue.markSubmitted("missing")
+            assertTrue(queue.isEmpty())
+            queue.add("sms-1", "+7000", "hi")
+            queue.updateStatus("sms-1", SmsStatus.SENT, null, 1)
+            queue.confirmSynced("sms-1", SmsStatus.SENT)
+            queue.markSubmitted("sms-1")
+            assertTrue(queue.isEmpty())
+        } finally {
+            queue.close()
+        }
+    }
+
+    @Test
+    fun `early callbacks and errors release submission without later downgrade`() = runTest {
+        val queue = SmsQueue.open(tempFolder.newFile("early.json"))
+        try {
+            for (status in listOf(SmsStatus.SENT, SmsStatus.DELIVERED, SmsStatus.SEND_ERROR, SmsStatus.DELIVERY_ERROR)) {
+                val id = status.name
+                queue.add(id, "+7000", "hi", statusAt = 1000)
+                queue.updateStatus(id, status, "result", 1, statusAt = 2000)
+                val result = queue.item(id)!!
+                assertFalse(result.submissionPending)
+                assertTrue(result.readyToSync)
+                queue.markSubmitted(id)
+                assertEquals(result, queue.item(id))
+                assertEquals(2000L, result.statusAt)
+                assertEquals(1, result.simSlot)
+            }
+        } finally {
+            queue.close()
+        }
+    }
+
+    @Test
+    fun `duplicates preserve submission gate before and after acceptance`() = runTest {
+        val queue = SmsQueue.open(tempFolder.newFile("duplicates.json"))
+        try {
+            queue.add("sms-1", "+7000", "hi")
+            assertFalse(queue.add("sms-1", "+7000", "hi"))
+            assertTrue(queue.item("sms-1")!!.submissionPending)
+            assertFalse(queue.item("sms-1")!!.readyToSync)
+            queue.markSubmitted("sms-1")
+            queue.confirmSynced("sms-1", SmsStatus.ON_DEVICE)
+            assertFalse(queue.add("sms-1", "+7000", "hi"))
+            assertFalse(queue.item("sms-1")!!.submissionPending)
+            assertTrue(queue.item("sms-1")!!.readyToSync)
+        } finally {
+            queue.close()
+        }
+    }
+
+    @Test
+    fun `submission gate survives restart and legacy records remain eligible`() = runTest {
+        val file = tempFolder.newFile("restart-submission.json")
+        var queue = SmsQueue.open(file)
+        queue.add("blocked", "+7000", "hi")
+        queue.add("submitted", "+7000", "hi")
+        queue.markSubmitted("submitted")
+        val beforeRestart = queue.outgoing.first()
+        queue.close()
+        queue = SmsQueue.open(file)
+        try {
+            assertEquals(beforeRestart, queue.outgoing.first())
+            assertTrue(queue.item("blocked")!!.submissionPending)
+            assertFalse(queue.item("blocked")!!.readyToSync)
+            assertFalse(queue.item("submitted")!!.submissionPending)
+            assertTrue(queue.item("submitted")!!.readyToSync)
+        } finally {
+            queue.close()
+        }
+        val legacyFile = tempFolder.newFile("legacy-submission.json")
+        legacyFile.writeText("""{"outgoing":[{"smsId":"old","status":"on_device","createdAt":1000}]}""")
+        queue = SmsQueue.open(legacyFile)
+        try {
+            assertFalse(queue.item("old")!!.submissionPending)
+            assertTrue(queue.item("old")!!.readyToSync)
+        } finally {
+            queue.close()
+        }
+    }
+
+    @Test
+    fun `confirmation cannot acknowledge a blocked record`() = runTest {
+        val queue = SmsQueue.open(tempFolder.newFile("blocked-confirmation.json"))
+        try {
+            queue.add("sms-1", "+7000", "hi")
+            val pending = queue.item("sms-1")!!
+            queue.confirmSynced("sms-1", SmsStatus.ON_DEVICE)
+            assertEquals(pending, queue.item("sms-1"))
+        } finally {
+            queue.close()
+        }
+    }
+
+    @Test
     fun `legacy processing queue keeps identity and time and writes on_device`() = runTest {
         val file = tempFolder.newFile("legacy-processing.json")
         file.writeText("""{"outgoing":[{"smsId":"old","status":"processing","createdAt":1000,"statusAt":1200,"synced":true}]}""")
@@ -36,6 +160,7 @@ class SmsQueueTest {
         val file = tempFolder.newFile("times.json")
         var queue = SmsQueue.open(file)
         queue.add("sms-1", "+7000", "hi", statusAt = 1000)
+        queue.markSubmitted("sms-1")
         queue.confirmSynced("sms-1", SmsStatus.ON_DEVICE)
         queue.add("sms-1", "+7000", "hi", statusAt = 2000)
         assertEquals(1000L, queue.item("sms-1")!!.statusAt)
@@ -96,6 +221,7 @@ class SmsQueueTest {
         assertTrue(queue.item("sms-1")!!.statusAt!! in before..System.currentTimeMillis())
         assertFalse(queue.item("sms-1")!!.synced)
 
+        queue.markSubmitted("sms-1")
         queue.confirmSynced("sms-1", SmsStatus.ON_DEVICE)
         assertTrue(queue.item("sms-1")!!.synced)
     }
@@ -104,6 +230,7 @@ class SmsQueueTest {
     fun `updateStatus drops synced and stores the sim slot`() = runTest {
         val queue = SmsQueue.open(tempFolder.newFile("queue.json"))
         queue.add("sms-1", phone = "+7000", text = "hi")
+        queue.markSubmitted("sms-1")
         queue.confirmSynced("sms-1", SmsStatus.ON_DEVICE)
 
         queue.updateStatus("sms-1", SmsStatus.SENT, error = null, simSlot = 1)
@@ -158,6 +285,7 @@ class SmsQueueTest {
         queue.add("sms-1", phone = "+7000", text = "hi")
 
         // ON_DEVICE — работа в полёте и окно дедупа: запись обязана жить.
+        queue.markSubmitted("sms-1")
         queue.confirmSynced("sms-1", SmsStatus.ON_DEVICE)
         assertTrue(queue.item("sms-1")!!.synced)
         assertEquals(SmsStatus.ON_DEVICE, queue.item("sms-1")!!.status)
@@ -190,6 +318,7 @@ class SmsQueueTest {
         assertEquals("+7000", item.phone)
         assertEquals("", item.text)
         assertFalse(item.synced)
+        assertTrue(item.readyToSync)
     }
 
     @Test
@@ -224,6 +353,7 @@ class SmsQueueTest {
         queue.add("sms-1", phone = "+7000", text = "hi")
         // Подтверждённый SENT удалил бы запись (§17) — дедуп имеет смысл проверять, пока
         // запись ещё жива, то есть на подтверждённом ON_DEVICE.
+        queue.markSubmitted("sms-1")
         queue.confirmSynced("sms-1", SmsStatus.ON_DEVICE)
 
         // Сервер переоткрыл задачу — значит текущего статуса он не знает.
