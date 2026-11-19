@@ -90,6 +90,8 @@ jobs:
         if: needs.metadata.outputs.component == 'android'
         with:
           cache-disabled: true
+      - uses: android-actions/setup-android@v3
+        if: needs.metadata.outputs.component == 'android'
       - name: Install Android SDK tools
         if: needs.metadata.outputs.component == 'android'
         run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
