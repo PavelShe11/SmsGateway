@@ -1,0 +1,5149 @@
+[
+  {
+    "id": "panel.api-keys.get.success",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /api-keys",
+    "state": "Valid request and required credentials",
+    "status": 200,
+    "expect": "Read response matching array of internal_infra_inbound_http_handler.apiKeyResponse"
+  },
+  {
+    "id": "panel.api-keys.get.unauthorized",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /api-keys",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field; invoke session-expired callback"
+  },
+  {
+    "id": "panel.api-keys.get.rate-limited",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /api-keys",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "panel.api-keys.get.internal-error",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /api-keys",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.api-keys.get.storage-unavailable",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /api-keys",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field; mark server unreachable and preserve session"
+  },
+  {
+    "id": "panel.api-keys.post.success",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /api-keys",
+    "state": "Valid request and required credentials",
+    "status": 201,
+    "expect": "Read response matching internal_infra_inbound_http_handler.createApiKeyResponse"
+  },
+  {
+    "id": "panel.api-keys.post.invalid-input",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /api-keys",
+    "state": "Invalid path, query or body for the operation",
+    "status": 400,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.api-keys.post.unauthorized",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /api-keys",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field; invoke session-expired callback"
+  },
+  {
+    "id": "panel.api-keys.post.rate-limited",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /api-keys",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "panel.api-keys.post.internal-error",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /api-keys",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.api-keys.post.storage-unavailable",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /api-keys",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field; mark server unreachable and preserve session"
+  },
+  {
+    "id": "panel.api-keys.id.delete.success",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "DELETE /api-keys/{id}",
+    "state": "Valid request and required credentials",
+    "status": 204,
+    "expect": "Empty response body"
+  },
+  {
+    "id": "panel.api-keys.id.delete.invalid-input",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "DELETE /api-keys/{id}",
+    "state": "Invalid path, query or body for the operation",
+    "status": 400,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.api-keys.id.delete.unauthorized",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "DELETE /api-keys/{id}",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field; invoke session-expired callback"
+  },
+  {
+    "id": "panel.api-keys.id.delete.rate-limited",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "DELETE /api-keys/{id}",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "panel.api-keys.id.delete.internal-error",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "DELETE /api-keys/{id}",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.api-keys.id.delete.storage-unavailable",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "DELETE /api-keys/{id}",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field; mark server unreachable and preserve session"
+  },
+  {
+    "id": "panel.api-keys.id.patch.success",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /api-keys/{id}",
+    "state": "Valid request and required credentials",
+    "status": 204,
+    "expect": "Empty response body"
+  },
+  {
+    "id": "panel.api-keys.id.patch.invalid-input",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /api-keys/{id}",
+    "state": "Invalid path, query or body for the operation",
+    "status": 400,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.api-keys.id.patch.unauthorized",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /api-keys/{id}",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field; invoke session-expired callback"
+  },
+  {
+    "id": "panel.api-keys.id.patch.rate-limited",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /api-keys/{id}",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "panel.api-keys.id.patch.internal-error",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /api-keys/{id}",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.api-keys.id.patch.storage-unavailable",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /api-keys/{id}",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field; mark server unreachable and preserve session"
+  },
+  {
+    "id": "panel.auth.logout.post.success",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /auth/logout",
+    "state": "Valid request and required credentials",
+    "status": 204,
+    "expect": "Session cookie cleared"
+  },
+  {
+    "id": "panel.auth.logout.post.unauthorized",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /auth/logout",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field; handle within authentication flow"
+  },
+  {
+    "id": "panel.auth.logout.post.rate-limited",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /auth/logout",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "panel.auth.logout.post.internal-error",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /auth/logout",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.auth.logout.post.storage-unavailable",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /auth/logout",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field; mark server unreachable and preserve session"
+  },
+  {
+    "id": "panel.auth.send-code.post.success",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /auth/send-code",
+    "state": "Valid request and required credentials",
+    "status": 200,
+    "expect": "Read expires_at (Unix seconds)"
+  },
+  {
+    "id": "panel.auth.send-code.post.invalid-input",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /auth/send-code",
+    "state": "Invalid path, query or body for the operation",
+    "status": 400,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.auth.send-code.post.rate-limited",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /auth/send-code",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "panel.auth.send-code.post.internal-error",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /auth/send-code",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.auth.send-code.post.storage-unavailable",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /auth/send-code",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field; mark server unreachable and preserve session"
+  },
+  {
+    "id": "panel.auth.send-code.post.active-code",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /auth/send-code",
+    "state": "Previous OTP still valid",
+    "status": 200,
+    "expect": "Read existing expires_at"
+  },
+  {
+    "id": "panel.auth.verify-code.post.success",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /auth/verify-code",
+    "state": "Valid request and required credentials",
+    "status": 200,
+    "expect": "Receive session cookie"
+  },
+  {
+    "id": "panel.auth.verify-code.post.invalid-input",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /auth/verify-code",
+    "state": "Invalid path, query or body for the operation",
+    "status": 400,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.auth.verify-code.post.unauthorized",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /auth/verify-code",
+    "state": "Invalid or expired six-digit code",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field; handle within authentication flow"
+  },
+  {
+    "id": "panel.auth.verify-code.post.rate-limited",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /auth/verify-code",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "panel.auth.verify-code.post.internal-error",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /auth/verify-code",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.auth.verify-code.post.storage-unavailable",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /auth/verify-code",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field; mark server unreachable and preserve session"
+  },
+  {
+    "id": "agent.bind.success",
+    "actor": "SmsAgent",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /connect/{id}",
+    "state": "Valid request and required credentials",
+    "status": 200,
+    "expect": "Read device_id, short_device_id, device_token, api_url and user_id"
+  },
+  {
+    "id": "agent.bind.invalid-input",
+    "actor": "SmsAgent",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /connect/{id}",
+    "state": "Invalid path, query or body for the operation",
+    "status": 400,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "agent.bind.not-found",
+    "actor": "SmsAgent",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /connect/{id}",
+    "state": "Resource unavailable to the requesting account",
+    "status": 404,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "agent.bind.conflict",
+    "actor": "SmsAgent",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /connect/{id}",
+    "state": "Device already belongs to another account",
+    "status": 409,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "agent.bind.rate-limited",
+    "actor": "SmsAgent",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /connect/{id}",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "agent.bind.internal-error",
+    "actor": "SmsAgent",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /connect/{id}",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "agent.bind.storage-unavailable",
+    "actor": "SmsAgent",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /connect/{id}",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field; binding attempt fails"
+  },
+  {
+    "id": "panel.dashboard.counters.incoming.get.success",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /dashboard/counters/incoming",
+    "state": "Valid request and required credentials",
+    "status": 200,
+    "expect": "Read response matching internal_infra_inbound_http_handler.dashboardIncomingResponse"
+  },
+  {
+    "id": "panel.dashboard.counters.incoming.get.unauthorized",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /dashboard/counters/incoming",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field; invoke session-expired callback"
+  },
+  {
+    "id": "panel.dashboard.counters.incoming.get.rate-limited",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /dashboard/counters/incoming",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "panel.dashboard.counters.incoming.get.internal-error",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /dashboard/counters/incoming",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.dashboard.counters.incoming.get.storage-unavailable",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /dashboard/counters/incoming",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field; mark server unreachable and preserve session"
+  },
+  {
+    "id": "panel.dashboard.counters.outgoing.get.success",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /dashboard/counters/outgoing",
+    "state": "Valid request and required credentials",
+    "status": 200,
+    "expect": "Read response matching internal_infra_inbound_http_handler.dashboardOutgoingResponse"
+  },
+  {
+    "id": "panel.dashboard.counters.outgoing.get.unauthorized",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /dashboard/counters/outgoing",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field; invoke session-expired callback"
+  },
+  {
+    "id": "panel.dashboard.counters.outgoing.get.rate-limited",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /dashboard/counters/outgoing",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "panel.dashboard.counters.outgoing.get.internal-error",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /dashboard/counters/outgoing",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.dashboard.counters.outgoing.get.storage-unavailable",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /dashboard/counters/outgoing",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field; mark server unreachable and preserve session"
+  },
+  {
+    "id": "panel.dashboard.devices.get.success",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /dashboard/devices",
+    "state": "Valid request and required credentials",
+    "status": 200,
+    "expect": "Read response matching internal_infra_inbound_http_handler.dashboardDevicesResponse"
+  },
+  {
+    "id": "panel.dashboard.devices.get.invalid-input",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /dashboard/devices",
+    "state": "Invalid path, query or body for the operation",
+    "status": 400,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.dashboard.devices.get.unauthorized",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /dashboard/devices",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field; invoke session-expired callback"
+  },
+  {
+    "id": "panel.dashboard.devices.get.rate-limited",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /dashboard/devices",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "panel.dashboard.devices.get.internal-error",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /dashboard/devices",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.dashboard.devices.get.storage-unavailable",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /dashboard/devices",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field; mark server unreachable and preserve session"
+  },
+  {
+    "id": "panel.devices.get.success",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /devices",
+    "state": "Valid request and required credentials",
+    "status": 200,
+    "expect": "Read response matching internal_infra_inbound_http_handler.devicesPageResponse"
+  },
+  {
+    "id": "panel.devices.get.invalid-input",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /devices",
+    "state": "Invalid path, query or body for the operation",
+    "status": 400,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.devices.get.unauthorized",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /devices",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field; invoke session-expired callback"
+  },
+  {
+    "id": "panel.devices.get.rate-limited",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /devices",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "panel.devices.get.internal-error",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /devices",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.devices.get.storage-unavailable",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /devices",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field; mark server unreachable and preserve session"
+  },
+  {
+    "id": "panel.devices.get.unpaginated",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /devices",
+    "state": "No page_size supplied",
+    "status": 200,
+    "expect": "Read array of devices"
+  },
+  {
+    "id": "external.devices.get.success",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /devices",
+    "state": "Valid request and required credentials",
+    "status": 200,
+    "expect": "Read response matching internal_infra_inbound_http_handler.devicesPageResponse"
+  },
+  {
+    "id": "external.devices.get.invalid-input",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /devices",
+    "state": "Invalid path, query or body for the operation",
+    "status": 400,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.devices.get.unauthorized",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /devices",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.devices.get.rate-limited",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /devices",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "external.devices.get.internal-error",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /devices",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.devices.get.storage-unavailable",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /devices",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.devices.get.unpaginated",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /devices",
+    "state": "No page_size supplied",
+    "status": 200,
+    "expect": "Read array of devices"
+  },
+  {
+    "id": "panel.devices.connect-link.post.success",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /devices/connect-link",
+    "state": "Valid request and required credentials",
+    "status": 200,
+    "expect": "Read response matching internal_infra_inbound_http_handler.connectLinkResponse"
+  },
+  {
+    "id": "panel.devices.connect-link.post.unauthorized",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /devices/connect-link",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field; invoke session-expired callback"
+  },
+  {
+    "id": "panel.devices.connect-link.post.rate-limited",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /devices/connect-link",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "panel.devices.connect-link.post.internal-error",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /devices/connect-link",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.devices.connect-link.post.storage-unavailable",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /devices/connect-link",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field; mark server unreachable and preserve session"
+  },
+  {
+    "id": "panel.devices.connect-link.session-id.get.success",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /devices/connect-link/{session_id}",
+    "state": "Valid request and required credentials",
+    "status": 200,
+    "expect": "Read response matching internal_infra_inbound_http_handler.connectLinkStatusResponse"
+  },
+  {
+    "id": "panel.devices.connect-link.session-id.get.unauthorized",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /devices/connect-link/{session_id}",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field; invoke session-expired callback"
+  },
+  {
+    "id": "panel.devices.connect-link.session-id.get.not-found",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /devices/connect-link/{session_id}",
+    "state": "Resource unavailable to the requesting account",
+    "status": 404,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.devices.connect-link.session-id.get.rate-limited",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /devices/connect-link/{session_id}",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "panel.devices.connect-link.session-id.get.internal-error",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /devices/connect-link/{session_id}",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.devices.connect-link.session-id.get.storage-unavailable",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /devices/connect-link/{session_id}",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field; mark server unreachable and preserve session"
+  },
+  {
+    "id": "panel.devices.connect-link.session-id.get.bound",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /devices/connect-link/{session_id}",
+    "state": "Link has been used",
+    "status": 200,
+    "expect": "Read bound status and device_id"
+  },
+  {
+    "id": "panel.devices.device-id.get.success",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /devices/{device_id}",
+    "state": "Valid request and required credentials",
+    "status": 200,
+    "expect": "Read response matching internal_infra_inbound_http_handler.deviceResponse"
+  },
+  {
+    "id": "panel.devices.device-id.get.invalid-input",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /devices/{device_id}",
+    "state": "Invalid path, query or body for the operation",
+    "status": 400,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.devices.device-id.get.unauthorized",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /devices/{device_id}",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field; invoke session-expired callback"
+  },
+  {
+    "id": "panel.devices.device-id.get.not-found",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /devices/{device_id}",
+    "state": "Resource unavailable to the requesting account",
+    "status": 404,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.devices.device-id.get.rate-limited",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /devices/{device_id}",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "panel.devices.device-id.get.internal-error",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /devices/{device_id}",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.devices.device-id.get.storage-unavailable",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /devices/{device_id}",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field; mark server unreachable and preserve session"
+  },
+  {
+    "id": "external.devices.device-id.get.success",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /devices/{device_id}",
+    "state": "Valid request and required credentials",
+    "status": 200,
+    "expect": "Read response matching internal_infra_inbound_http_handler.deviceResponse"
+  },
+  {
+    "id": "external.devices.device-id.get.invalid-input",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /devices/{device_id}",
+    "state": "Invalid path, query or body for the operation",
+    "status": 400,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.devices.device-id.get.unauthorized",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /devices/{device_id}",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.devices.device-id.get.not-found",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /devices/{device_id}",
+    "state": "Resource unavailable to the requesting account",
+    "status": 404,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.devices.device-id.get.rate-limited",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /devices/{device_id}",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "external.devices.device-id.get.internal-error",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /devices/{device_id}",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.devices.device-id.get.storage-unavailable",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /devices/{device_id}",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.devices.device-id.patch.success",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /devices/{device_id}",
+    "state": "Valid request and required credentials",
+    "status": 204,
+    "expect": "Empty response body"
+  },
+  {
+    "id": "panel.devices.device-id.patch.invalid-input",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /devices/{device_id}",
+    "state": "Invalid path, query or body for the operation",
+    "status": 400,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.devices.device-id.patch.unauthorized",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /devices/{device_id}",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field; invoke session-expired callback"
+  },
+  {
+    "id": "panel.devices.device-id.patch.not-found",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /devices/{device_id}",
+    "state": "Resource unavailable to the requesting account",
+    "status": 404,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.devices.device-id.patch.rate-limited",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /devices/{device_id}",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "panel.devices.device-id.patch.internal-error",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /devices/{device_id}",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.devices.device-id.patch.storage-unavailable",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /devices/{device_id}",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field; mark server unreachable and preserve session"
+  },
+  {
+    "id": "external.devices.device-id.patch.success",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /devices/{device_id}",
+    "state": "Valid request and required credentials",
+    "status": 204,
+    "expect": "Empty response body"
+  },
+  {
+    "id": "external.devices.device-id.patch.invalid-input",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /devices/{device_id}",
+    "state": "Invalid path, query or body for the operation",
+    "status": 400,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.devices.device-id.patch.unauthorized",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /devices/{device_id}",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.devices.device-id.patch.not-found",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /devices/{device_id}",
+    "state": "Resource unavailable to the requesting account",
+    "status": 404,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.devices.device-id.patch.rate-limited",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /devices/{device_id}",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "external.devices.device-id.patch.internal-error",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /devices/{device_id}",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.devices.device-id.patch.storage-unavailable",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /devices/{device_id}",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.devices.device-id.reconnect.post.success",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /devices/{device_id}/reconnect",
+    "state": "Valid request and required credentials",
+    "status": 204,
+    "expect": "Empty response body"
+  },
+  {
+    "id": "panel.devices.device-id.reconnect.post.invalid-input",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /devices/{device_id}/reconnect",
+    "state": "Invalid path, query or body for the operation",
+    "status": 400,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.devices.device-id.reconnect.post.unauthorized",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /devices/{device_id}/reconnect",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field; invoke session-expired callback"
+  },
+  {
+    "id": "panel.devices.device-id.reconnect.post.not-found",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /devices/{device_id}/reconnect",
+    "state": "Resource unavailable to the requesting account",
+    "status": 404,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.devices.device-id.reconnect.post.conflict",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /devices/{device_id}/reconnect",
+    "state": "Operation conflicts with current resource state",
+    "status": 409,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.devices.device-id.reconnect.post.rate-limited",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /devices/{device_id}/reconnect",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "panel.devices.device-id.reconnect.post.internal-error",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /devices/{device_id}/reconnect",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.devices.device-id.reconnect.post.storage-unavailable",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /devices/{device_id}/reconnect",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field; mark server unreachable and preserve session"
+  },
+  {
+    "id": "panel.devices.device-id.unbind.post.success",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /devices/{device_id}/unbind",
+    "state": "Valid request and required credentials",
+    "status": 204,
+    "expect": "Empty response body"
+  },
+  {
+    "id": "panel.devices.device-id.unbind.post.invalid-input",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /devices/{device_id}/unbind",
+    "state": "Invalid path, query or body for the operation",
+    "status": 400,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.devices.device-id.unbind.post.unauthorized",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /devices/{device_id}/unbind",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field; invoke session-expired callback"
+  },
+  {
+    "id": "panel.devices.device-id.unbind.post.rate-limited",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /devices/{device_id}/unbind",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "panel.devices.device-id.unbind.post.internal-error",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /devices/{device_id}/unbind",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.devices.device-id.unbind.post.storage-unavailable",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /devices/{device_id}/unbind",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field; mark server unreachable and preserve session"
+  },
+  {
+    "id": "external.devices.device-id.unbind.post.success",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /devices/{device_id}/unbind",
+    "state": "Valid request and required credentials",
+    "status": 204,
+    "expect": "Empty response body"
+  },
+  {
+    "id": "external.devices.device-id.unbind.post.invalid-input",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /devices/{device_id}/unbind",
+    "state": "Invalid path, query or body for the operation",
+    "status": 400,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.devices.device-id.unbind.post.unauthorized",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /devices/{device_id}/unbind",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.devices.device-id.unbind.post.rate-limited",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /devices/{device_id}/unbind",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "external.devices.device-id.unbind.post.internal-error",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /devices/{device_id}/unbind",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.devices.device-id.unbind.post.storage-unavailable",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /devices/{device_id}/unbind",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "agent.unbind.success",
+    "actor": "SmsAgent",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /devices/{device_id}/unbind",
+    "state": "Valid request and required credentials",
+    "status": 204,
+    "expect": "Empty response body"
+  },
+  {
+    "id": "agent.unbind.invalid-input",
+    "actor": "SmsAgent",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /devices/{device_id}/unbind",
+    "state": "Invalid path, query or body for the operation",
+    "status": 400,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "agent.unbind.unauthorized",
+    "actor": "SmsAgent",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /devices/{device_id}/unbind",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field; remove invalid account binding"
+  },
+  {
+    "id": "agent.unbind.rate-limited",
+    "actor": "SmsAgent",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /devices/{device_id}/unbind",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "agent.unbind.internal-error",
+    "actor": "SmsAgent",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /devices/{device_id}/unbind",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "agent.unbind.storage-unavailable",
+    "actor": "SmsAgent",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /devices/{device_id}/unbind",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field; preserve binding and pending data"
+  },
+  {
+    "id": "agent.unbind.scope-mismatch",
+    "actor": "SmsAgent",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /devices/{device_id}/unbind",
+    "state": "Valid device token belongs to a different device than path",
+    "status": 401,
+    "expect": "Reject unbind of other device"
+  },
+  {
+    "id": "panel.sms.get.success",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /sms",
+    "state": "Valid request and required credentials",
+    "status": 200,
+    "expect": "Read response matching internal_infra_inbound_http_handler.listSmsResponse"
+  },
+  {
+    "id": "panel.sms.get.invalid-input",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /sms",
+    "state": "Invalid path, query or body for the operation",
+    "status": 400,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.sms.get.unauthorized",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /sms",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field; invoke session-expired callback"
+  },
+  {
+    "id": "panel.sms.get.rate-limited",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /sms",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "panel.sms.get.internal-error",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /sms",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.sms.get.storage-unavailable",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /sms",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field; mark server unreachable and preserve session"
+  },
+  {
+    "id": "panel.sms.get.empty",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /sms",
+    "state": "Filter matches no SMS",
+    "status": 200,
+    "expect": "Return empty sms_list and requested pagination"
+  },
+  {
+    "id": "external.sms.get.success",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /sms",
+    "state": "Valid request and required credentials",
+    "status": 200,
+    "expect": "Read response matching internal_infra_inbound_http_handler.listSmsResponse"
+  },
+  {
+    "id": "external.sms.get.invalid-input",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /sms",
+    "state": "Invalid path, query or body for the operation",
+    "status": 400,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.sms.get.unauthorized",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /sms",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.sms.get.rate-limited",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /sms",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "external.sms.get.internal-error",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /sms",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.sms.get.storage-unavailable",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /sms",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.sms.get.empty",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /sms",
+    "state": "Filter matches no SMS",
+    "status": 200,
+    "expect": "Return empty sms_list and requested pagination"
+  },
+  {
+    "id": "panel.sms.counters.get.success",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /sms/counters",
+    "state": "Valid request and required credentials",
+    "status": 200,
+    "expect": "Read response matching internal_infra_inbound_http_handler.smsCountersResponse"
+  },
+  {
+    "id": "panel.sms.counters.get.invalid-input",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /sms/counters",
+    "state": "Invalid path, query or body for the operation",
+    "status": 400,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.sms.counters.get.unauthorized",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /sms/counters",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field; invoke session-expired callback"
+  },
+  {
+    "id": "panel.sms.counters.get.rate-limited",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /sms/counters",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "panel.sms.counters.get.internal-error",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /sms/counters",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.sms.counters.get.storage-unavailable",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /sms/counters",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field; mark server unreachable and preserve session"
+  },
+  {
+    "id": "panel.sms.counters.get.incoming",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /sms/counters",
+    "state": "Filter includes inbound SMS",
+    "status": 200,
+    "expect": "Read numeric received count for matching messages"
+  },
+  {
+    "id": "external.sms.counters.get.success",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /sms/counters",
+    "state": "Valid request and required credentials",
+    "status": 200,
+    "expect": "Read response matching internal_infra_inbound_http_handler.smsCountersResponse"
+  },
+  {
+    "id": "external.sms.counters.get.invalid-input",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /sms/counters",
+    "state": "Invalid path, query or body for the operation",
+    "status": 400,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.sms.counters.get.unauthorized",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /sms/counters",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.sms.counters.get.rate-limited",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /sms/counters",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "external.sms.counters.get.internal-error",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /sms/counters",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.sms.counters.get.storage-unavailable",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /sms/counters",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.sms.counters.get.incoming",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /sms/counters",
+    "state": "Filter includes inbound SMS",
+    "status": 200,
+    "expect": "Read numeric received count for matching messages"
+  },
+  {
+    "id": "agent.receive.success",
+    "actor": "SmsAgent",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /sms/receive",
+    "state": "Valid request and required credentials",
+    "status": 200,
+    "expect": "Acknowledge submitted batch and original event time"
+  },
+  {
+    "id": "agent.receive.invalid-input",
+    "actor": "SmsAgent",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /sms/receive",
+    "state": "Invalid path, query or body for the operation",
+    "status": 400,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "agent.receive.unauthorized",
+    "actor": "SmsAgent",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /sms/receive",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field; remove invalid account binding"
+  },
+  {
+    "id": "agent.receive.rate-limited",
+    "actor": "SmsAgent",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /sms/receive",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "agent.receive.internal-error",
+    "actor": "SmsAgent",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /sms/receive",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "agent.receive.storage-unavailable",
+    "actor": "SmsAgent",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /sms/receive",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field; preserve binding and pending data"
+  },
+  {
+    "id": "panel.sms.send.post.success",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /sms/send",
+    "state": "Valid request and required credentials",
+    "status": 201,
+    "expect": "Read response matching object"
+  },
+  {
+    "id": "panel.sms.send.post.invalid-input",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /sms/send",
+    "state": "Invalid path, query or body for the operation",
+    "status": 400,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.sms.send.post.unauthorized",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /sms/send",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field; invoke session-expired callback"
+  },
+  {
+    "id": "panel.sms.send.post.rate-limited",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /sms/send",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "panel.sms.send.post.internal-error",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /sms/send",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.sms.send.post.storage-unavailable",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /sms/send",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field; mark server unreachable and preserve session"
+  },
+  {
+    "id": "external.sms.send.post.success",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /sms/send",
+    "state": "Valid request and required credentials",
+    "status": 201,
+    "expect": "Read response matching object"
+  },
+  {
+    "id": "external.sms.send.post.invalid-input",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /sms/send",
+    "state": "Invalid path, query or body for the operation",
+    "status": 400,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.sms.send.post.unauthorized",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /sms/send",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.sms.send.post.rate-limited",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /sms/send",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "external.sms.send.post.internal-error",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /sms/send",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.sms.send.post.storage-unavailable",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /sms/send",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "agent.statuses.success",
+    "actor": "SmsAgent",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /sms/statuses",
+    "state": "Valid request and required credentials",
+    "status": 200,
+    "expect": "Acknowledge applied SMS ID"
+  },
+  {
+    "id": "agent.statuses.invalid-input",
+    "actor": "SmsAgent",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /sms/statuses",
+    "state": "Invalid path, query or body for the operation",
+    "status": 400,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "agent.statuses.unauthorized",
+    "actor": "SmsAgent",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /sms/statuses",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field; remove invalid account binding"
+  },
+  {
+    "id": "agent.statuses.rate-limited",
+    "actor": "SmsAgent",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /sms/statuses",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "agent.statuses.internal-error",
+    "actor": "SmsAgent",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /sms/statuses",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "agent.statuses.storage-unavailable",
+    "actor": "SmsAgent",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /sms/statuses",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field; preserve binding and pending data"
+  },
+  {
+    "id": "agent.statuses.mixed-results",
+    "actor": "SmsAgent",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /sms/statuses",
+    "state": "Batch contains applied, conflict, already_handed and rejected items",
+    "status": 200,
+    "expect": "Match results by sms_id; acknowledge terminal items and retain rejected items with original status_at"
+  },
+  {
+    "id": "panel.sms.sms-id.get.success",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /sms/{sms_id}",
+    "state": "Valid request and required credentials",
+    "status": 200,
+    "expect": "Read response matching internal_infra_inbound_http_handler.smsResponse"
+  },
+  {
+    "id": "panel.sms.sms-id.get.invalid-input",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /sms/{sms_id}",
+    "state": "Invalid path, query or body for the operation",
+    "status": 400,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.sms.sms-id.get.unauthorized",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /sms/{sms_id}",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field; invoke session-expired callback"
+  },
+  {
+    "id": "panel.sms.sms-id.get.not-found",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /sms/{sms_id}",
+    "state": "Resource unavailable to the requesting account",
+    "status": 404,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.sms.sms-id.get.rate-limited",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /sms/{sms_id}",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "panel.sms.sms-id.get.internal-error",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /sms/{sms_id}",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.sms.sms-id.get.storage-unavailable",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /sms/{sms_id}",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field; mark server unreachable and preserve session"
+  },
+  {
+    "id": "external.sms.sms-id.get.success",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /sms/{sms_id}",
+    "state": "Valid request and required credentials",
+    "status": 200,
+    "expect": "Read response matching internal_infra_inbound_http_handler.smsResponse"
+  },
+  {
+    "id": "external.sms.sms-id.get.invalid-input",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /sms/{sms_id}",
+    "state": "Invalid path, query or body for the operation",
+    "status": 400,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.sms.sms-id.get.unauthorized",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /sms/{sms_id}",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.sms.sms-id.get.not-found",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /sms/{sms_id}",
+    "state": "Resource unavailable to the requesting account",
+    "status": 404,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.sms.sms-id.get.rate-limited",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /sms/{sms_id}",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "external.sms.sms-id.get.internal-error",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /sms/{sms_id}",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.sms.sms-id.get.storage-unavailable",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /sms/{sms_id}",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.sms.sms-id.delete.success",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "DELETE /sms/{sms_id}",
+    "state": "Valid request and required credentials",
+    "status": 204,
+    "expect": "Empty response body"
+  },
+  {
+    "id": "panel.sms.sms-id.delete.invalid-input",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "DELETE /sms/{sms_id}",
+    "state": "Invalid path, query or body for the operation",
+    "status": 400,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.sms.sms-id.delete.unauthorized",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "DELETE /sms/{sms_id}",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field; invoke session-expired callback"
+  },
+  {
+    "id": "panel.sms.sms-id.delete.rate-limited",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "DELETE /sms/{sms_id}",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "panel.sms.sms-id.delete.internal-error",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "DELETE /sms/{sms_id}",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.sms.sms-id.delete.storage-unavailable",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "DELETE /sms/{sms_id}",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field; mark server unreachable and preserve session"
+  },
+  {
+    "id": "external.sms.sms-id.delete.success",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "DELETE /sms/{sms_id}",
+    "state": "Valid request and required credentials",
+    "status": 204,
+    "expect": "Empty response body"
+  },
+  {
+    "id": "external.sms.sms-id.delete.invalid-input",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "DELETE /sms/{sms_id}",
+    "state": "Invalid path, query or body for the operation",
+    "status": 400,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.sms.sms-id.delete.unauthorized",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "DELETE /sms/{sms_id}",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.sms.sms-id.delete.rate-limited",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "DELETE /sms/{sms_id}",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "external.sms.sms-id.delete.internal-error",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "DELETE /sms/{sms_id}",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.sms.sms-id.delete.storage-unavailable",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "DELETE /sms/{sms_id}",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.sms.sms-id.patch.success",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /sms/{sms_id}",
+    "state": "Valid request and required credentials",
+    "status": 204,
+    "expect": "Empty response body"
+  },
+  {
+    "id": "panel.sms.sms-id.patch.invalid-input",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /sms/{sms_id}",
+    "state": "Invalid path, query or body for the operation",
+    "status": 400,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.sms.sms-id.patch.unauthorized",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /sms/{sms_id}",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field; invoke session-expired callback"
+  },
+  {
+    "id": "panel.sms.sms-id.patch.conflict",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /sms/{sms_id}",
+    "state": "Operation conflicts with current resource state",
+    "status": 409,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.sms.sms-id.patch.rate-limited",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /sms/{sms_id}",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "panel.sms.sms-id.patch.internal-error",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /sms/{sms_id}",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.sms.sms-id.patch.storage-unavailable",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /sms/{sms_id}",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field; mark server unreachable and preserve session"
+  },
+  {
+    "id": "external.sms.sms-id.patch.success",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /sms/{sms_id}",
+    "state": "Valid request and required credentials",
+    "status": 204,
+    "expect": "Empty response body"
+  },
+  {
+    "id": "external.sms.sms-id.patch.invalid-input",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /sms/{sms_id}",
+    "state": "Invalid path, query or body for the operation",
+    "status": 400,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.sms.sms-id.patch.unauthorized",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /sms/{sms_id}",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.sms.sms-id.patch.conflict",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /sms/{sms_id}",
+    "state": "Operation conflicts with current resource state",
+    "status": 409,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.sms.sms-id.patch.rate-limited",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /sms/{sms_id}",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "external.sms.sms-id.patch.internal-error",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /sms/{sms_id}",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.sms.sms-id.patch.storage-unavailable",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /sms/{sms_id}",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.users.me.balancer-strategy.patch.success",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/balancer-strategy",
+    "state": "Valid request and required credentials",
+    "status": 204,
+    "expect": "Empty response body"
+  },
+  {
+    "id": "panel.users.me.balancer-strategy.patch.invalid-input",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/balancer-strategy",
+    "state": "Invalid path, query or body for the operation",
+    "status": 400,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.users.me.balancer-strategy.patch.unauthorized",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/balancer-strategy",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field; invoke session-expired callback"
+  },
+  {
+    "id": "panel.users.me.balancer-strategy.patch.rate-limited",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/balancer-strategy",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "panel.users.me.balancer-strategy.patch.internal-error",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/balancer-strategy",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.users.me.balancer-strategy.patch.storage-unavailable",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/balancer-strategy",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field; mark server unreachable and preserve session"
+  },
+  {
+    "id": "external.users.me.balancer-strategy.patch.success",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/balancer-strategy",
+    "state": "Valid request and required credentials",
+    "status": 204,
+    "expect": "Empty response body"
+  },
+  {
+    "id": "external.users.me.balancer-strategy.patch.invalid-input",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/balancer-strategy",
+    "state": "Invalid path, query or body for the operation",
+    "status": 400,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.users.me.balancer-strategy.patch.unauthorized",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/balancer-strategy",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.users.me.balancer-strategy.patch.rate-limited",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/balancer-strategy",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "external.users.me.balancer-strategy.patch.internal-error",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/balancer-strategy",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.users.me.balancer-strategy.patch.storage-unavailable",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/balancer-strategy",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.users.me.device-defaults.patch.success",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/device-defaults",
+    "state": "Valid request and required credentials",
+    "status": 204,
+    "expect": "Empty response body"
+  },
+  {
+    "id": "panel.users.me.device-defaults.patch.invalid-input",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/device-defaults",
+    "state": "Invalid path, query or body for the operation",
+    "status": 400,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.users.me.device-defaults.patch.unauthorized",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/device-defaults",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field; invoke session-expired callback"
+  },
+  {
+    "id": "panel.users.me.device-defaults.patch.rate-limited",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/device-defaults",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "panel.users.me.device-defaults.patch.internal-error",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/device-defaults",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.users.me.device-defaults.patch.storage-unavailable",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/device-defaults",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field; mark server unreachable and preserve session"
+  },
+  {
+    "id": "external.users.me.device-defaults.patch.success",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/device-defaults",
+    "state": "Valid request and required credentials",
+    "status": 204,
+    "expect": "Empty response body"
+  },
+  {
+    "id": "external.users.me.device-defaults.patch.invalid-input",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/device-defaults",
+    "state": "Invalid path, query or body for the operation",
+    "status": 400,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.users.me.device-defaults.patch.unauthorized",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/device-defaults",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.users.me.device-defaults.patch.rate-limited",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/device-defaults",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "external.users.me.device-defaults.patch.internal-error",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/device-defaults",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.users.me.device-defaults.patch.storage-unavailable",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/device-defaults",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.users.me.hold-degrade-to-reassign.patch.success",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/hold-degrade-to-reassign",
+    "state": "Valid request and required credentials",
+    "status": 204,
+    "expect": "Empty response body"
+  },
+  {
+    "id": "panel.users.me.hold-degrade-to-reassign.patch.invalid-input",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/hold-degrade-to-reassign",
+    "state": "Invalid path, query or body for the operation",
+    "status": 400,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.users.me.hold-degrade-to-reassign.patch.unauthorized",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/hold-degrade-to-reassign",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field; invoke session-expired callback"
+  },
+  {
+    "id": "panel.users.me.hold-degrade-to-reassign.patch.rate-limited",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/hold-degrade-to-reassign",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "panel.users.me.hold-degrade-to-reassign.patch.internal-error",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/hold-degrade-to-reassign",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.users.me.hold-degrade-to-reassign.patch.storage-unavailable",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/hold-degrade-to-reassign",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field; mark server unreachable and preserve session"
+  },
+  {
+    "id": "external.users.me.hold-degrade-to-reassign.patch.success",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/hold-degrade-to-reassign",
+    "state": "Valid request and required credentials",
+    "status": 204,
+    "expect": "Empty response body"
+  },
+  {
+    "id": "external.users.me.hold-degrade-to-reassign.patch.invalid-input",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/hold-degrade-to-reassign",
+    "state": "Invalid path, query or body for the operation",
+    "status": 400,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.users.me.hold-degrade-to-reassign.patch.unauthorized",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/hold-degrade-to-reassign",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.users.me.hold-degrade-to-reassign.patch.rate-limited",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/hold-degrade-to-reassign",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "external.users.me.hold-degrade-to-reassign.patch.internal-error",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/hold-degrade-to-reassign",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.users.me.hold-degrade-to-reassign.patch.storage-unavailable",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/hold-degrade-to-reassign",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.users.me.settings.get.success",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /users/me/settings",
+    "state": "Valid request and required credentials",
+    "status": 200,
+    "expect": "Read response matching internal_infra_inbound_http_handler.userSettingsResponse"
+  },
+  {
+    "id": "panel.users.me.settings.get.unauthorized",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /users/me/settings",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field; invoke session-expired callback"
+  },
+  {
+    "id": "panel.users.me.settings.get.rate-limited",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /users/me/settings",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "panel.users.me.settings.get.internal-error",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /users/me/settings",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.users.me.settings.get.storage-unavailable",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /users/me/settings",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field; mark server unreachable and preserve session"
+  },
+  {
+    "id": "external.users.me.settings.get.success",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /users/me/settings",
+    "state": "Valid request and required credentials",
+    "status": 200,
+    "expect": "Read response matching internal_infra_inbound_http_handler.userSettingsResponse"
+  },
+  {
+    "id": "external.users.me.settings.get.unauthorized",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /users/me/settings",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.users.me.settings.get.rate-limited",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /users/me/settings",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "external.users.me.settings.get.internal-error",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /users/me/settings",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.users.me.settings.get.storage-unavailable",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /users/me/settings",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.users.me.unbind-strategy.patch.success",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/unbind-strategy",
+    "state": "Valid request and required credentials",
+    "status": 204,
+    "expect": "Empty response body"
+  },
+  {
+    "id": "panel.users.me.unbind-strategy.patch.invalid-input",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/unbind-strategy",
+    "state": "Invalid path, query or body for the operation",
+    "status": 400,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.users.me.unbind-strategy.patch.unauthorized",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/unbind-strategy",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field; invoke session-expired callback"
+  },
+  {
+    "id": "panel.users.me.unbind-strategy.patch.rate-limited",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/unbind-strategy",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "panel.users.me.unbind-strategy.patch.internal-error",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/unbind-strategy",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.users.me.unbind-strategy.patch.storage-unavailable",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/unbind-strategy",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field; mark server unreachable and preserve session"
+  },
+  {
+    "id": "external.users.me.unbind-strategy.patch.success",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/unbind-strategy",
+    "state": "Valid request and required credentials",
+    "status": 204,
+    "expect": "Empty response body"
+  },
+  {
+    "id": "external.users.me.unbind-strategy.patch.invalid-input",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/unbind-strategy",
+    "state": "Invalid path, query or body for the operation",
+    "status": 400,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.users.me.unbind-strategy.patch.unauthorized",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/unbind-strategy",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.users.me.unbind-strategy.patch.rate-limited",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/unbind-strategy",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "external.users.me.unbind-strategy.patch.internal-error",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/unbind-strategy",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.users.me.unbind-strategy.patch.storage-unavailable",
+    "actor": "External",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /users/me/unbind-strategy",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.webhooks.get.success",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /webhooks",
+    "state": "Valid request and required credentials",
+    "status": 200,
+    "expect": "Read response matching array of internal_infra_inbound_http_handler.webhookResponse"
+  },
+  {
+    "id": "panel.webhooks.get.unauthorized",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /webhooks",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field; invoke session-expired callback"
+  },
+  {
+    "id": "panel.webhooks.get.rate-limited",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /webhooks",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "panel.webhooks.get.internal-error",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /webhooks",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.webhooks.get.storage-unavailable",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /webhooks",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field; mark server unreachable and preserve session"
+  },
+  {
+    "id": "panel.webhooks.post.success",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /webhooks",
+    "state": "Valid request and required credentials",
+    "status": 201,
+    "expect": "Read response matching internal_infra_inbound_http_handler.webhookResponse"
+  },
+  {
+    "id": "panel.webhooks.post.invalid-input",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /webhooks",
+    "state": "Invalid path, query or body for the operation",
+    "status": 400,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.webhooks.post.unauthorized",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /webhooks",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field; invoke session-expired callback"
+  },
+  {
+    "id": "panel.webhooks.post.conflict",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /webhooks",
+    "state": "Operation conflicts with current resource state",
+    "status": 409,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.webhooks.post.unverified",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /webhooks",
+    "state": "Webhook address ownership unverified",
+    "status": 412,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.webhooks.post.limit-reached",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /webhooks",
+    "state": "Account webhook limit reached",
+    "status": 422,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.webhooks.post.rate-limited",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /webhooks",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "panel.webhooks.post.internal-error",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /webhooks",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.webhooks.post.storage-unavailable",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /webhooks",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field; mark server unreachable and preserve session"
+  },
+  {
+    "id": "panel.webhooks.credentials.post.success",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /webhooks/credentials",
+    "state": "Valid request and required credentials",
+    "status": 200,
+    "expect": "Read response matching internal_infra_inbound_http_handler.webhookCredentialsResponse"
+  },
+  {
+    "id": "panel.webhooks.credentials.post.invalid-input",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /webhooks/credentials",
+    "state": "Invalid path, query or body for the operation",
+    "status": 400,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.webhooks.credentials.post.unauthorized",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /webhooks/credentials",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field; invoke session-expired callback"
+  },
+  {
+    "id": "panel.webhooks.credentials.post.rate-limited",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /webhooks/credentials",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "panel.webhooks.credentials.post.internal-error",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /webhooks/credentials",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.webhooks.credentials.post.storage-unavailable",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /webhooks/credentials",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field; mark server unreachable and preserve session"
+  },
+  {
+    "id": "panel.webhooks.verify.post.success",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /webhooks/verify",
+    "state": "Valid request and required credentials",
+    "status": 200,
+    "expect": "Read response matching internal_infra_inbound_http_handler.webhookVerifyResponse"
+  },
+  {
+    "id": "panel.webhooks.verify.post.invalid-input",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /webhooks/verify",
+    "state": "Invalid path, query or body for the operation",
+    "status": 400,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.webhooks.verify.post.unauthorized",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /webhooks/verify",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field; invoke session-expired callback"
+  },
+  {
+    "id": "panel.webhooks.verify.post.rate-limited",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /webhooks/verify",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "panel.webhooks.verify.post.internal-error",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /webhooks/verify",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.webhooks.verify.post.storage-unavailable",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /webhooks/verify",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field; mark server unreachable and preserve session"
+  },
+  {
+    "id": "panel.webhooks.verify.post.ownership-failed",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "POST /webhooks/verify",
+    "state": "Reachable address omits token",
+    "status": 200,
+    "expect": "Read verified=false"
+  },
+  {
+    "id": "panel.webhooks.id.delete.success",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "DELETE /webhooks/{id}",
+    "state": "Valid request and required credentials",
+    "status": 204,
+    "expect": "Empty response body"
+  },
+  {
+    "id": "panel.webhooks.id.delete.invalid-input",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "DELETE /webhooks/{id}",
+    "state": "Invalid path, query or body for the operation",
+    "status": 400,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.webhooks.id.delete.unauthorized",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "DELETE /webhooks/{id}",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field; invoke session-expired callback"
+  },
+  {
+    "id": "panel.webhooks.id.delete.rate-limited",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "DELETE /webhooks/{id}",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "panel.webhooks.id.delete.internal-error",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "DELETE /webhooks/{id}",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.webhooks.id.delete.storage-unavailable",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "DELETE /webhooks/{id}",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field; mark server unreachable and preserve session"
+  },
+  {
+    "id": "panel.webhooks.id.patch.success",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /webhooks/{id}",
+    "state": "Valid request and required credentials",
+    "status": 204,
+    "expect": "Empty response body"
+  },
+  {
+    "id": "panel.webhooks.id.patch.invalid-input",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /webhooks/{id}",
+    "state": "Invalid path, query or body for the operation",
+    "status": 400,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.webhooks.id.patch.unauthorized",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /webhooks/{id}",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field; invoke session-expired callback"
+  },
+  {
+    "id": "panel.webhooks.id.patch.rate-limited",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /webhooks/{id}",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "panel.webhooks.id.patch.internal-error",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /webhooks/{id}",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.webhooks.id.patch.storage-unavailable",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PATCH /webhooks/{id}",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field; mark server unreachable and preserve session"
+  },
+  {
+    "id": "panel.webhooks.id.events.put.success",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PUT /webhooks/{id}/events",
+    "state": "Valid request and required credentials",
+    "status": 200,
+    "expect": "Read response matching internal_infra_inbound_http_handler.webhookResponse"
+  },
+  {
+    "id": "panel.webhooks.id.events.put.invalid-input",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PUT /webhooks/{id}/events",
+    "state": "Invalid path, query or body for the operation",
+    "status": 400,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.webhooks.id.events.put.unauthorized",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PUT /webhooks/{id}/events",
+    "state": "Credentials absent, invalid or expired",
+    "status": 401,
+    "expect": "Read non-empty error from JSON error field; invoke session-expired callback"
+  },
+  {
+    "id": "panel.webhooks.id.events.put.not-found",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PUT /webhooks/{id}/events",
+    "state": "Resource unavailable to the requesting account",
+    "status": 404,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.webhooks.id.events.put.rate-limited",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PUT /webhooks/{id}/events",
+    "state": "Rate limiter bucket exhausted",
+    "status": 429,
+    "expect": "Read non-empty error from JSON error field; Retry-After has positive integer seconds"
+  },
+  {
+    "id": "panel.webhooks.id.events.put.internal-error",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PUT /webhooks/{id}/events",
+    "state": "Unexpected error during lookup or operation",
+    "status": 500,
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.webhooks.id.events.put.storage-unavailable",
+    "actor": "Panel",
+    "protocol": "REST",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "PUT /webhooks/{id}/events",
+    "state": "Database unavailable during lookup or operation",
+    "status": 503,
+    "expect": "Read non-empty error from JSON error field; mark server unreachable and preserve session"
+  },
+  {
+    "id": "agent.ws.open.connected",
+    "actor": "SmsAgent",
+    "protocol": "WS",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /ws",
+    "state": "bound device sends valid X-Device-Token and Upgrade",
+    "expect": "Current socket opens in syncing state.",
+    "status": 101
+  },
+  {
+    "id": "agent.ws.open.missing-token",
+    "actor": "SmsAgent",
+    "protocol": "WS",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /ws",
+    "state": "no device token",
+    "expect": "Handshake rejected.",
+    "status": 401
+  },
+  {
+    "id": "agent.ws.open.invalid-token",
+    "actor": "SmsAgent",
+    "protocol": "WS",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /ws",
+    "state": "unknown device token",
+    "expect": "Handshake rejected.",
+    "status": 401
+  },
+  {
+    "id": "agent.ws.open.draining",
+    "actor": "SmsAgent",
+    "protocol": "WS",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /ws",
+    "state": "session owner no longer owns device",
+    "expect": "Handshake rejected.",
+    "status": 401
+  },
+  {
+    "id": "agent.ws.open.limited",
+    "actor": "SmsAgent",
+    "protocol": "WS",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /ws",
+    "state": "global client IP limit exhausted",
+    "expect": "Retry-After supplied; no upgraded connection.",
+    "status": 429
+  },
+  {
+    "id": "agent.ws.open.unavailable",
+    "actor": "SmsAgent",
+    "protocol": "WS",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /ws",
+    "state": "device lookup storage unavailable",
+    "expect": "Handshake fails transiently; device binding preserved.",
+    "status": 503
+  },
+  {
+    "id": "agent.ws.open.unexpected",
+    "actor": "SmsAgent",
+    "protocol": "WS",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /ws",
+    "state": "unexpected lookup failure",
+    "expect": "Handshake fails; device binding preserved.",
+    "status": 500
+  },
+  {
+    "id": "agent.ws.open.origin",
+    "actor": "SmsAgent",
+    "protocol": "WS",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /ws",
+    "state": "valid device sends disallowed Origin",
+    "expect": "Upgrade refused.",
+    "status": 403
+  },
+  {
+    "id": "agent.ws.open.invalid-upgrade",
+    "actor": "SmsAgent",
+    "protocol": "WS",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "GET /ws",
+    "state": "valid token but missing Upgrade header",
+    "expect": "No socket registered.",
+    "status": 400
+  },
+  {
+    "id": "agent.ws.config",
+    "actor": "SmsAgent",
+    "protocol": "WS",
+    "directions": [
+      "output"
+    ],
+    "operation": "server:config",
+    "state": "device connects",
+    "expect": "Agent consumes panel_url, version, user_id, name and queue_capacity before any task."
+  },
+  {
+    "id": "agent.ws.config-update",
+    "actor": "SmsAgent",
+    "protocol": "WS",
+    "directions": [
+      "output"
+    ],
+    "operation": "server:config",
+    "state": "panel renames connected device",
+    "expect": "Agent updates the displayed name."
+  },
+  {
+    "id": "agent.ws.active",
+    "actor": "SmsAgent",
+    "protocol": "WS",
+    "directions": [
+      "output"
+    ],
+    "operation": "server:device_state",
+    "state": "initial connection or changed settings",
+    "expect": "Agent reflects is_active."
+  },
+  {
+    "id": "agent.ws.heartbeat",
+    "actor": "SmsAgent",
+    "protocol": "WS",
+    "directions": [
+      "input"
+    ],
+    "operation": "device:heartbeat",
+    "state": "syncing connection sends battery, is_charging, sim_list and optional versions",
+    "expect": "Heartbeat updates device data while readiness stays syncing."
+  },
+  {
+    "id": "agent.ws.malformed-heartbeat",
+    "actor": "SmsAgent",
+    "protocol": "WS",
+    "directions": [
+      "input"
+    ],
+    "operation": "device:heartbeat",
+    "state": "payload has invalid JSON field types",
+    "expect": "Device state stays unchanged."
+  },
+  {
+    "id": "agent.ws.ready",
+    "actor": "SmsAgent",
+    "protocol": "WS",
+    "directions": [
+      "input"
+    ],
+    "operation": "device:ready",
+    "state": "all pending statuses acknowledged for this connection",
+    "expect": "Empty data object opens delivery to the current connection."
+  },
+  {
+    "id": "agent.ws.failed-sync",
+    "actor": "SmsAgent",
+    "protocol": "WS",
+    "directions": [
+      "input"
+    ],
+    "operation": "device:ready",
+    "state": "status synchronization failed, rate limited or has unresolved results",
+    "expect": "Agent withholds ready and retains outstanding work."
+  },
+  {
+    "id": "agent.ws.invalid-ready",
+    "actor": "SmsAgent",
+    "protocol": "WS",
+    "directions": [
+      "input"
+    ],
+    "operation": "device:ready",
+    "state": "payload is null, a scalar or a nonempty object",
+    "expect": "Ready barrier stays closed."
+  },
+  {
+    "id": "agent.ws.duplicate-ready",
+    "actor": "SmsAgent",
+    "protocol": "WS",
+    "directions": [
+      "input"
+    ],
+    "operation": "device:ready",
+    "state": "same connection repeats readiness",
+    "expect": "Readiness is idempotent; no duplicate dispatch attempt."
+  },
+  {
+    "id": "agent.ws.stale-ready",
+    "actor": "SmsAgent",
+    "protocol": "WS",
+    "directions": [
+      "input"
+    ],
+    "operation": "device:ready",
+    "state": "socket replaced before readiness",
+    "expect": "Old socket cannot enable dispatch to the new connection."
+  },
+  {
+    "id": "agent.ws.ready-failure",
+    "actor": "SmsAgent",
+    "protocol": "WS",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "device:ready",
+    "state": "persisting ready fails",
+    "expect": "Backend closes the affected socket."
+  },
+  {
+    "id": "agent.ws.new-session",
+    "actor": "SmsAgent",
+    "protocol": "WS",
+    "directions": [
+      "input",
+      "output"
+    ],
+    "operation": "task:send_sms",
+    "state": "reconnect before ready with deliverable SMS",
+    "expect": "New connection must finish sync and issue ready before delivery."
+  },
+  {
+    "id": "agent.ws.task",
+    "actor": "SmsAgent",
+    "protocol": "WS",
+    "directions": [
+      "output"
+    ],
+    "operation": "task:send_sms",
+    "state": "synced device ready with pending SMS",
+    "expect": "Agent decodes sms_id, message, correspondent_phone_number, to_sim and optional sim_id for the pending SMS."
+  },
+  {
+    "id": "agent.ws.reconnect",
+    "actor": "SmsAgent",
+    "protocol": "WS",
+    "directions": [
+      "output"
+    ],
+    "operation": "command:reconnect",
+    "state": "backend asks connected agent to reconnect",
+    "expect": "Null data command causes agent to reconnect and repeat synchronization."
+  },
+  {
+    "id": "panel.sse.open.connected",
+    "actor": "Panel",
+    "protocol": "SSE",
+    "directions": [
+      "output"
+    ],
+    "operation": "GET /events",
+    "state": "valid session cookie",
+    "expect": "Content-Type text/event-stream; initial flushed comment opens EventSource.",
+    "status": 200
+  },
+  {
+    "id": "panel.sse.open.anonymous",
+    "actor": "Panel",
+    "protocol": "SSE",
+    "directions": [
+      "output"
+    ],
+    "operation": "GET /events",
+    "state": "missing session cookie",
+    "expect": "Stream does not open.",
+    "status": 401
+  },
+  {
+    "id": "panel.sse.open.expired",
+    "actor": "Panel",
+    "protocol": "SSE",
+    "directions": [
+      "output"
+    ],
+    "operation": "GET /events",
+    "state": "session expired",
+    "expect": "Stream does not open.",
+    "status": 401
+  },
+  {
+    "id": "panel.sse.open.unavailable",
+    "actor": "Panel",
+    "protocol": "SSE",
+    "directions": [
+      "output"
+    ],
+    "operation": "GET /events",
+    "state": "session storage unavailable",
+    "expect": "Stream does not open; subscription can recover with same session.",
+    "status": 503
+  },
+  {
+    "id": "panel.sse.open.unexpected",
+    "actor": "Panel",
+    "protocol": "SSE",
+    "directions": [
+      "output"
+    ],
+    "operation": "GET /events",
+    "state": "unexpected session lookup failure",
+    "expect": "Stream does not open.",
+    "status": 500
+  },
+  {
+    "id": "panel.sse.open.limited",
+    "actor": "Panel",
+    "protocol": "SSE",
+    "directions": [
+      "output"
+    ],
+    "operation": "GET /events",
+    "state": "global IP rate limit exhausted",
+    "expect": "No stream; Retry-After present.",
+    "status": 429
+  },
+  {
+    "id": "panel.sse.sms",
+    "actor": "Panel",
+    "protocol": "SSE",
+    "directions": [
+      "output"
+    ],
+    "operation": "sms",
+    "state": "account changes while panel subscribed",
+    "expect": "Event with JSON data causes panel to reload SMS rows and counters for the same account."
+  },
+  {
+    "id": "panel.sse.device",
+    "actor": "Panel",
+    "protocol": "SSE",
+    "directions": [
+      "output"
+    ],
+    "operation": "device",
+    "state": "account changes while panel subscribed",
+    "expect": "Event with JSON data causes panel to reload device list or details for the same account."
+  },
+  {
+    "id": "panel.sse.webhook",
+    "actor": "Panel",
+    "protocol": "SSE",
+    "directions": [
+      "output"
+    ],
+    "operation": "webhook",
+    "state": "account changes while panel subscribed",
+    "expect": "Event with JSON data causes panel to reload webhook subscriptions for the same account."
+  },
+  {
+    "id": "panel.sse.api_key",
+    "actor": "Panel",
+    "protocol": "SSE",
+    "directions": [
+      "output"
+    ],
+    "operation": "api_key",
+    "state": "account changes while panel subscribed",
+    "expect": "Event with JSON data causes panel to reload API key list for the same account."
+  },
+  {
+    "id": "panel.sse.bound",
+    "actor": "Panel",
+    "protocol": "SSE",
+    "directions": [
+      "output"
+    ],
+    "operation": "bound:<id>",
+    "state": "matching pending connection link is bound",
+    "expect": "JSON data includes deviceId; binding dialog completes for its link."
+  },
+  {
+    "id": "panel.sse.isolated",
+    "actor": "Panel",
+    "protocol": "SSE",
+    "directions": [
+      "output"
+    ],
+    "operation": "GET /events",
+    "state": "another account changes SMS",
+    "expect": "Subscribed account receives no notification about the other account."
+  },
+  {
+    "id": "panel.sse.resync",
+    "actor": "Panel",
+    "protocol": "SSE",
+    "directions": [
+      "output"
+    ],
+    "operation": "GET /events",
+    "state": "SMS status changes during disconnect",
+    "expect": "After reconnection panel rereads data and displays the updated row."
+  },
+  {
+    "id": "panel.sse.bound-resync",
+    "actor": "Panel",
+    "protocol": "SSE",
+    "directions": [
+      "output"
+    ],
+    "operation": "GET /events",
+    "state": "binding completes during disconnect",
+    "expect": "After reconnection the dialog discovers completion by rereading link state."
+  },
+  {
+    "id": "panel.sse.heartbeat",
+    "actor": "Panel",
+    "protocol": "SSE",
+    "directions": [
+      "output"
+    ],
+    "operation": "GET /events",
+    "state": "stream remains idle",
+    "expect": "SSE comment keeps the stream open without triggering UI refresh."
+  },
+  {
+    "id": "external.webhook.verify.verified",
+    "actor": "External",
+    "protocol": "WebHook",
+    "directions": [
+      "output",
+      "input"
+    ],
+    "operation": "GET subscription URL",
+    "state": "200 and expected token embedded in response",
+    "expect": "Ownership verified."
+  },
+  {
+    "id": "external.webhook.verify.missing-token",
+    "actor": "External",
+    "protocol": "WebHook",
+    "directions": [
+      "output",
+      "input"
+    ],
+    "operation": "GET subscription URL",
+    "state": "200 without the expected token",
+    "expect": "Ownership verification fails."
+  },
+  {
+    "id": "external.webhook.verify.wrong-status",
+    "actor": "External",
+    "protocol": "WebHook",
+    "directions": [
+      "output",
+      "input"
+    ],
+    "operation": "GET subscription URL",
+    "state": "non-200 even with the expected token",
+    "expect": "Ownership verification fails."
+  },
+  {
+    "id": "external.webhook.verify.unreadable",
+    "actor": "External",
+    "protocol": "WebHook",
+    "directions": [
+      "output",
+      "input"
+    ],
+    "operation": "GET subscription URL",
+    "state": "timeout, connection failure or unreadable response",
+    "expect": "Ownership verification fails."
+  },
+  {
+    "id": "external.webhook.verify.body-limit",
+    "actor": "External",
+    "protocol": "WebHook",
+    "directions": [
+      "output",
+      "input"
+    ],
+    "operation": "GET subscription URL",
+    "state": "token begins after first 64 KiB of body",
+    "expect": "Ownership verification fails."
+  },
+  {
+    "id": "external.webhook.sms.created",
+    "actor": "External",
+    "protocol": "WebHook",
+    "directions": [
+      "output"
+    ],
+    "operation": "sms:created",
+    "state": "subscribed entity produces sms:created",
+    "expect": "Grouped event includes stable delivery_id, event, create_at and payload; snapshot excludes message and correspondent_phone_number."
+  },
+  {
+    "id": "external.webhook.sms.received",
+    "actor": "External",
+    "protocol": "WebHook",
+    "directions": [
+      "output"
+    ],
+    "operation": "sms:received",
+    "state": "subscribed entity produces sms:received",
+    "expect": "Grouped event includes stable delivery_id, event, create_at and payload; snapshot excludes message and correspondent_phone_number."
+  },
+  {
+    "id": "external.webhook.sms.status",
+    "actor": "External",
+    "protocol": "WebHook",
+    "directions": [
+      "output"
+    ],
+    "operation": "sms:status",
+    "state": "subscribed entity produces sms:status",
+    "expect": "Grouped event includes stable delivery_id, event, create_at and payload; snapshot excludes message and correspondent_phone_number."
+  },
+  {
+    "id": "external.webhook.sms.deleted",
+    "actor": "External",
+    "protocol": "WebHook",
+    "directions": [
+      "output"
+    ],
+    "operation": "sms:deleted",
+    "state": "subscribed entity produces sms:deleted",
+    "expect": "Grouped event includes stable delivery_id, event, create_at and payload; snapshot excludes message and correspondent_phone_number."
+  },
+  {
+    "id": "external.webhook.device.register",
+    "actor": "External",
+    "protocol": "WebHook",
+    "directions": [
+      "output"
+    ],
+    "operation": "device:register",
+    "state": "subscribed entity produces device:register",
+    "expect": "Grouped event includes stable delivery_id, event, create_at and payload; snapshot contains device settings and SIM list without battery or queue data."
+  },
+  {
+    "id": "external.webhook.device.info_updated",
+    "actor": "External",
+    "protocol": "WebHook",
+    "directions": [
+      "output"
+    ],
+    "operation": "device:info_updated",
+    "state": "subscribed entity produces device:info_updated",
+    "expect": "Grouped event includes stable delivery_id, event, create_at and payload; snapshot contains device settings and SIM list without battery or queue data."
+  },
+  {
+    "id": "external.webhook.device.deleted",
+    "actor": "External",
+    "protocol": "WebHook",
+    "directions": [
+      "output"
+    ],
+    "operation": "device:deleted",
+    "state": "subscribed entity produces device:deleted",
+    "expect": "Grouped event includes stable delivery_id, event, create_at and payload; snapshot contains device settings and SIM list without battery or queue data."
+  },
+  {
+    "id": "external.webhook.delivery.signed",
+    "actor": "External",
+    "protocol": "WebHook",
+    "directions": [
+      "output"
+    ],
+    "operation": "POST subscription URL",
+    "state": "deliver one or more events",
+    "expect": "Receiver verifies HMAC-SHA256 over timestamp + dot + raw bytes using full subscription secret; headers identify subscription, JSON media type and sender."
+  },
+  {
+    "id": "external.webhook.delivery.tampered",
+    "actor": "External",
+    "protocol": "WebHook",
+    "directions": [
+      "output"
+    ],
+    "operation": "POST subscription URL",
+    "state": "body or signature modified after signing",
+    "expect": "Receiver rejects signature and does not persist the payload."
+  },
+  {
+    "id": "external.webhook.delivery.order",
+    "actor": "External",
+    "protocol": "WebHook",
+    "directions": [
+      "output"
+    ],
+    "operation": "POST subscription URL",
+    "state": "several events for the same entity share a batch",
+    "expect": "Events ordered by create_at and then defined event priority; singleton still uses entities envelope."
+  },
+  {
+    "id": "external.webhook.delivery.acknowledged",
+    "actor": "External",
+    "protocol": "WebHook",
+    "directions": [
+      "input"
+    ],
+    "operation": "POST subscription URL",
+    "state": "receiver persisted entire batch and replies 204",
+    "expect": "Batch confirmed; no further retries."
+  },
+  {
+    "id": "external.webhook.delivery.other-success",
+    "actor": "External",
+    "protocol": "WebHook",
+    "directions": [
+      "input"
+    ],
+    "operation": "POST subscription URL",
+    "state": "receiver replies another 2xx",
+    "expect": "Entire batch confirmed regardless of response body."
+  },
+  {
+    "id": "external.webhook.delivery.retry",
+    "actor": "External",
+    "protocol": "WebHook",
+    "directions": [
+      "input"
+    ],
+    "operation": "POST subscription URL",
+    "state": "non-2xx response",
+    "expect": "Unconfirmed delivery scheduled for retry."
+  },
+  {
+    "id": "external.webhook.delivery.lost-response",
+    "actor": "External",
+    "protocol": "WebHook",
+    "directions": [
+      "output",
+      "input"
+    ],
+    "operation": "POST subscription URL",
+    "state": "receiver durably stores then connection closes before acknowledgment",
+    "expect": "Retry preserves per-event delivery_id; consumer deduplicates the business effect."
+  },
+  {
+    "id": "external.webhook.delivery.exhausted",
+    "actor": "External",
+    "protocol": "WebHook",
+    "directions": [
+      "input"
+    ],
+    "operation": "POST subscription URL",
+    "state": "five unsuccessful attempts",
+    "expect": "Four retries use delays 5, 15, 30, 60 seconds with ±20% jitter; delivery ends in failure."
+  },
+  {
+    "id": "external.webhook.delivery.coalesced",
+    "actor": "External",
+    "protocol": "WebHook",
+    "directions": [
+      "output"
+    ],
+    "operation": "POST subscription URL",
+    "state": "newer pending status or device info update replaces earlier pending snapshot",
+    "expect": "Only newest pending update is required."
+  },
+  {
+    "id": "external.webhook.delivery.deleted",
+    "actor": "External",
+    "protocol": "WebHook",
+    "directions": [
+      "output"
+    ],
+    "operation": "POST subscription URL",
+    "state": "entity deleted while status or device info update pending",
+    "expect": "Pending update is cancelled."
+  },
+  {
+    "id": "external.webhook.delivery.unseen-registration",
+    "actor": "External",
+    "protocol": "WebHook",
+    "directions": [
+      "output"
+    ],
+    "operation": "POST subscription URL",
+    "state": "device deleted before registration ever claimed",
+    "expect": "Registration and deletion cancel each other for that subscription."
+  },
+  {
+    "id": "external.webhook.delivery.seen-registration",
+    "actor": "External",
+    "protocol": "WebHook",
+    "directions": [
+      "output"
+    ],
+    "operation": "POST subscription URL",
+    "state": "device deleted after registration attempted",
+    "expect": "Deletion remains deliverable."
+  }
+]

@@ -37,6 +37,7 @@ export default defineConfig(({ mode }) => {
     },
     test: {
       environment: 'jsdom',
+      include: ['src/**/*.{test,spec}.{js,ts}'],
     },
     server: {
       proxy: {

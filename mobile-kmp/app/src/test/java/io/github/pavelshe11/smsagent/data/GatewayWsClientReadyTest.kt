@@ -8,6 +8,7 @@ import io.mockk.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.test.*
+import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -28,16 +29,18 @@ class GatewayWsClientReadyTest {
 
     private fun client() = GatewayWsClient(mockk<HttpClient>(), handler, info)
 
+    private fun events(name: String) = sent.map { Json.parseToJsonElement(it).jsonObject }
+        .filter { it.getValue("event").jsonPrimitive.content == name }
+
     @Test fun `heartbeat continues but ready waits for confirmed synchronization`() = runTest {
         val confirmed = CompletableDeferred<Unit>()
         val job = backgroundScope.launch { client().runSession(session, userId = "A", synchronizeBeforeReady = { confirmed.await() }) }
         runCurrent()
-        assertTrue(sent.any { it.contains("device:heartbeat") })
-        assertFalse(sent.any { it.contains("device:ready") })
+        assertTrue(events("device:heartbeat").isNotEmpty())
+        assertTrue(events("device:ready").isEmpty())
         confirmed.complete(Unit)
         runCurrent()
-        assertEquals(1, sent.count { it.contains("device:ready") })
-        assertTrue(sent.single { it.contains("device:ready") }.contains("\"data\":{}"))
+        assertEquals(buildJsonObject {}, events("device:ready").single().getValue("data"))
         job.cancelAndJoin()
     }
 
@@ -50,7 +53,7 @@ class GatewayWsClientReadyTest {
         lateResponse.complete(Unit)
         old.join()
         runCurrent()
-        assertFalse(sent.any { it.contains("device:ready") })
+        assertTrue(events("device:ready").isEmpty())
     }
 
     @Test fun `account change suppresses ready after successful sync`() = runTest {
@@ -59,13 +62,13 @@ class GatewayWsClientReadyTest {
         }
         runCurrent()
         job.join()
-        assertFalse(sent.any { it.contains("device:ready") })
+        assertTrue(events("device:ready").isEmpty())
     }
 
     @Test fun `failed synchronization never sends ready`() = runTest {
         val job = backgroundScope.launch { client().runSession(session, userId = "A", synchronizeBeforeReady = { throw UnauthorizedException() }) }
         runCurrent()
         job.join()
-        assertFalse(sent.any { it.contains("device:ready") })
+        assertTrue(events("device:ready").isEmpty())
     }
 }

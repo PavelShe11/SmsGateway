@@ -12,6 +12,13 @@ on:
 permissions:
   contents: read
 jobs:
+  contract-catalog:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-cre dentials: false
+      - run: python3 scripts/check-contract-results.py
   manifest:
     runs-on: ubuntu-24.04
     steps:
