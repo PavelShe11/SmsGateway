@@ -1,5 +1,6 @@
 name: Component release
 on:
+  workflow_dispatch:
   push:
     tags:
       - 'android/v*'
@@ -12,6 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   metadata:
+    if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     outputs:
       component: ${{ steps.meta.outputs.component }}
@@ -141,9 +143,27 @@ jobs:
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - uses: actions/download-artifact@v4
+        if: needs.metadata.outputs.component == 'backend'
+        with:
+          name: compatibility-backend
+          path: .release
+      - uses: actions/download-artifact@v4
+        with:
+          name: compatibility-summary
+          path: dist-release
+      - name: Restore immutable summary on publication retry
+        run: python3 scripts/publish-release.py restore-summary
+      - name: Install OCI archive transport
+        if: needs.metadata.outputs.component == 'backend'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y skopeo
       - name: Publish or reuse immutable image
         if: needs.metadata.outputs.component != 'android'
         run: bash scripts/publish-image.sh
+      - name: Record versioned compatibility materials
+        run: python3 scripts/publish-release.py materials
       - name: Store release payload for publication job
         uses: actions/upload-artifact@v4
         with:
@@ -183,3 +203,54 @@ jobs:
           ALLOCATED_CODE: ${{ needs.android-version.outputs.version_code }}
           PREVIOUS_CODE: ${{ needs.android-version.outputs.previous_code }}
         run: python3 scripts/publish-release.py rollback
+
+  reconcile-published:
+    needs: github-release
+    if: always() && (needs.github-release.result == 'success' || github.event_name == 'workflow_dispatch')
+    uses: ./.github/workflows/checks.yml
+    with:
+      component: published
+  compatibility-docs:
+    needs: [github-release, reconcile-published]
+    if: always() && (needs.github-release.result == 'success' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    env:
+      BRANCH: ${{ github.event.repository.default_branch }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: tools
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          path: history
+      - uses: actions/download-artifact@v4
+        id: reconciliation
+        continue-on-error: true
+        with:
+          name: published-summary
+          path: evidence
+      - name: Merge published results onto the latest documentation
+        working-directory: history
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          shopt -s nullglob
+          reports=(../evidence/*.json)
+          for attempt in {1..6}; do
+            git fetch --tags origin "$BRANCH"
+            git checkout --detach FETCH_HEAD
+            python3 ../tools/scripts/publish-compatibility.py "${reports[@]}"
+            git add docs/compatibility.md docs/compatibility-results
+            if git diff --cached --quiet; then break; fi
+            git commit -m 'docs: update published release compatibility'
+            if git push origin "HEAD:refs/heads/$BRANCH"; then break; fi
+            [[ "$attempt" != 6 ]]
+          done

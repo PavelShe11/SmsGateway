@@ -3,6 +3,7 @@ import { request as httpsRequest } from 'node:https'
 import { once } from 'node:events'
 import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
+import { observe } from './observations.js'
 import { STATUS_META } from '../src/tokens.js'
 
 const origin = process.env.CONTRACT_PANEL_ORIGIN
@@ -42,7 +43,7 @@ test.beforeEach(() => {
 
 test('panel.sse.open.anonymous', async ({ request }) => {
   const response = await request.get('/api/events', { timeout: 5000 })
-  expect(response.status()).toBe(401)
+  observe('panel.sse.open.anonymous', 'GET /events without cookie', 401, response.status())
 })
 
 test('panel.sse.open.connected, panel.sse.sms, panel.sse.resync', async ({ page, context, playwright }) => {
@@ -60,7 +61,7 @@ test('panel.sse.open.connected, panel.sse.sms, panel.sse.resync', async ({ page,
   try {
     const opened = stream()
     await page.goto(proxy.url + '/sms', { waitUntil: 'domcontentloaded' })
-    expect((await opened).status()).toBe(200)
+    observe('panel.sse.open.connected', 'Open authenticated SSE stream', 200, (await opened).status())
     let smsEvent
     cdp.on('Network.eventSourceMessageReceived', frame => {
       if (frame.eventName === 'sms') smsEvent = frame.data
@@ -73,6 +74,7 @@ test('panel.sse.open.connected, panel.sse.sms, panel.sse.resync', async ({ page,
     await expect.poll(() => smsEvent).toBeDefined()
     expect(JSON.parse(smsEvent)).toEqual(expect.any(Object))
     await expect(row).toContainText(STATUS_META.pending.label)
+    observe('panel.sse.sms', 'Consume SMS event and render pending row', true, true)
     await context.setOffline(true)
     proxy.disconnect()
     const canceled = await api.patch('/api/sms/' + id, { data: { status: 'canceled' } })
@@ -81,6 +83,7 @@ test('panel.sse.open.connected, panel.sse.sms, panel.sse.resync', async ({ page,
     await context.setOffline(false)
     expect((await reopened).status()).toBe(200)
     await expect(row).toContainText(STATUS_META.canceled.label)
+    observe('panel.sse.resync', 'Reconnect SSE and reread canceled SMS', true, true)
   } finally {
     if (id) await api.delete('/api/sms/' + id)
     await api.dispose()

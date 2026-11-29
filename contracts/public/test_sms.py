@@ -8,6 +8,16 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 
+def observe(test, scenario, operation, expected, actual):
+    path = os.environ.get("CONTRACT_OBSERVATIONS")
+    if path:
+        result = "passed" if expected == actual else "mismatch"
+        with open(path, "a", encoding="utf-8") as stream:
+            stream.write(json.dumps(dict(id=scenario, result=result, operation=operation,
+                                         expected=expected, actual=actual)) + "\n")
+    test.assertEqual(expected, actual)
+
+
 def request(method, path, payload=None, *, anonymous=False, cookie=None):
     headers = {"Content-Type": "application/json"}
     if cookie:
@@ -27,10 +37,10 @@ def request(method, path, payload=None, *, anonymous=False, cookie=None):
 
 class PublicSms(unittest.TestCase):
     def test_anonymous_operations(self):
-        catalog = Path(__file__).resolve().parents[1] / "catalog.json"
+        catalog = Path(__file__).resolve().parents[1] / "release-scenarios.json"
         scenarios = [case for case in json.loads(catalog.read_text())
                      if case["actor"] == "External" and case["protocol"] == "REST"
-                     and case["status"] == 401]
+                     and case["id"].endswith(".unauthorized")]
         self.assertTrue(scenarios)
         entity_id = str(uuid.uuid4())
         payloads = {
@@ -47,30 +57,38 @@ class PublicSms(unittest.TestCase):
                 method, template = scenario["operation"].split()
                 path = template.format(device_id=entity_id, sms_id=entity_id)
                 status, body = request(method, path, payloads.get(scenario["operation"]), anonymous=True)
-                self.assertEqual(status, 401, body)
-                self.assertIsInstance(body, dict)
+                observe(self, scenario["id"], scenario["operation"], [401, True],
+                        [status, isinstance(body, dict) and bool(body.get("error"))])
 
     def test_send_read_delete(self):
         payload = {"message": str(uuid.uuid4()), "correspondent_phone_number": "+12025550100"}
         status, created = request("POST", "/sms/send", payload)
-        self.assertEqual(status, 201, created)
-        path = "/sms/" + str(uuid.UUID(created["id"]))
+        if status != 201:
+            observe(self, "external.sms.send.post.success", "POST /sms/send", 201, status)
+        try:
+            sms_id = str(uuid.UUID(created["id"]))
+        except (ValueError, TypeError, KeyError, AttributeError):
+            sms_id = ""
+        observe(self, "external.sms.send.post.success", "POST /sms/send returns a UUID", True, bool(sms_id))
+        path = "/sms/" + sms_id
         self.addCleanup(self.delete_sms, path)
         status, sms = request("GET", path)
-        self.assertEqual(status, 200, sms)
-        for key, value in dict(payload, id=created["id"], direction="outgoing").items():
-            self.assertEqual(sms[key], value)
-        self.assertIsInstance(sms["status"], str)
+        fields = dict(payload, id=created["id"], direction="outgoing")
+        matches = isinstance(sms, dict) and all(sms.get(k) == v for k, v in fields.items())
+        observe(self, "external.sms.sms-id.get.success", "GET /sms/{id} with expected fields",
+                [200, True, True], [status, matches, isinstance(sms, dict) and isinstance(sms.get("status"), str)])
 
     def delete_sms(self, path):
         status, body = request("DELETE", path)
         self.assertEqual(status, 204, body)
 
     def test_missing_message(self):
-        self.assertEqual(request("POST", "/sms/send", {})[0], 400)
+        observe(self, "external.sms.send.post.invalid-input", "POST /sms/send empty body",
+                400, request("POST", "/sms/send", {})[0])
 
     def test_unknown_id(self):
-        self.assertEqual(request("GET", "/sms/" + str(uuid.uuid4()))[0], 404)
+        observe(self, "external.sms.sms-id.get.not-found", "GET /sms/{unknown}",
+                404, request("GET", "/sms/" + str(uuid.uuid4()))[0])
 
 
 if __name__ == "__main__":

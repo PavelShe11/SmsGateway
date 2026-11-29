@@ -73,13 +73,13 @@ class GatewayWsLiveContractTest {
                 client.disconnect()
                 val gate = CompletableDeferred<Unit>()
                 connect(gate)
-                assertEquals("pending", get("/sms/$id").getValue("status").jsonPrimitive.content)
-                assertTrue(tasks.tryReceive().isFailure)
+                val status = get("/sms/$id").getValue("status").jsonPrimitive.content
+                observeLive("agent.ws.new-session", "Check dispatch barrier before readiness after reconnect",
+                    "pending, empty=true", "$status, empty=${tasks.tryReceive().isFailure}")
                 gate.complete(Unit)
                 val task = withTimeout(30000) { tasks.receive() }
-                assertEquals(id, task.smsId)
-                assertEquals(message, task.message)
-                assertEquals("+12025550100", task.correspondentPhoneNumber)
+                observeLive("agent.ws.task", "Decode dispatched SMS after readiness",
+                    "$id $message +12025550100", "${task.smsId} ${task.message} ${task.correspondentPhoneNumber}")
             } finally {
                 try {
                     client.disconnect()

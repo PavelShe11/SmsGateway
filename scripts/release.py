@@ -50,19 +50,37 @@ def backend_range(entry):
     return (f'>={bounds["min"]} <{bounds["maxExclusive"]}' if bounds else "—")
 
 
-def table(data):
+RESULTS = Path("docs/compatibility-results")
+ACTORS = {"SmsAgent": "android", "Panel": "frontend", "External": "external"}
+STATUS = {"compatible": "Совместимо", "incompatible": "Несовместимо", "unverified": "Не проверено"}
+
+
+def published_versions():
+    index = RESULTS / "versions.json"
+    return json.loads(index.read_text()) if index.exists() else {}
+
+
+def table():
+    history = published_versions()
+    backends = sorted(history.get("backend", {}), key=semver, reverse=True)
     rows = ["# Совместимость релизов", "",
-            "Диапазон — заявленная поддержка. Проверенные версии перечислены отдельно.",
-            "Запись в реестре сама по себе не означает, что релиз уже опубликован.", "",
-            "| Компонент | Версия | Backend | Проверено с backend |",
-            "|---|---|---|---|"]
-    for component in COMPONENTS:
-        for version in sorted(data[component], key=semver, reverse=True):
-            entry = data[component][version]
-            tested = ", ".join(f'[{t["backend"]}]({t["evidence"]})'
-                               for t in entry.get("tested", []))
-            rows.append(f"| {component} | {version} | {backend_range(entry)} | "
-                        f"{tested or ('—' if component == 'backend' else 'не проверено')} |")
+            "Статус относится к конкретной паре сборок. Откройте ячейку, чтобы увидеть результаты сценариев."]
+    for actor, component in ACTORS.items():
+        title = {"Panel": "Веб-панель", "External": "Контракт внешней системы"}.get(actor, actor)
+        rows.extend(["", f"## {title}", ""])
+        clients = sorted(history.get(component, {}), key=semver, reverse=True)
+        if not clients or not backends:
+            rows.append("Опубликованных пар пока нет.")
+            continue
+        rows.extend(["| " + " | ".join([title] + ["Backend " + v for v in backends]) + " |",
+                     "|" + "---|" * (len(backends) + 1)])
+        for client in clients:
+            cells = [client]
+            for backend in backends:
+                path = RESULTS / component / client / (backend + ".json")
+                report = json.loads(path.read_text())
+                cells.append(f"[{STATUS[report['status']]}]({path.relative_to(RESULTS.parent)})")
+            rows.append("| " + " | ".join(cells) + " |")
     return "\n".join(rows) + "\n"
 
 
@@ -90,7 +108,7 @@ def main():
     if mode == "check":
         print("Release manifest valid")
     elif mode == "table":
-        print(table(data), end="")
+        print(table(), end="")
     elif mode == "metadata":
         result = metadata(data, os.environ["GITHUB_REF_NAME"])
         Path(".release").mkdir(exist_ok=True)

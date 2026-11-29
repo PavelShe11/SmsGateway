@@ -8,7 +8,7 @@ import subprocess
 import sys
 from urllib.parse import quote
 
-from release import backend_range, load, require, semver, table
+from release import backend_range, load, require, semver
 
 PAYLOAD = Path("dist-release")
 
@@ -156,6 +156,14 @@ def prepare():
         output.write(f"reuse_apk={str(reuse).lower()}\n")
 
 
+def restore_summary():
+    meta = json.loads((PAYLOAD / "release.json").read_text())
+    info = release_info(meta)
+    if any(asset["name"] == "compatibility-summary.json" for asset in info["assets"]):
+        gh("release", "download", meta["tag"], "--pattern", "compatibility-summary.json",
+           "--dir", str(PAYLOAD), "--clobber")
+
+
 def checkpoint_apk():
     meta = json.loads((PAYLOAD / "release.json").read_text())
     require(meta["component"] == "android", "Expected Android payload")
@@ -190,6 +198,70 @@ def rollback():
 
 
 
+def client_materials(actor):
+    catalog = Path("contracts/release-scenarios.json")
+    scenarios = [row for row in json.loads(catalog.read_text()) if row["actor"] == actor]
+    require(scenarios, f"Missing required scenarios for {actor}")
+    canonical = json.dumps(sorted(scenarios, key=lambda row: row["id"]), sort_keys=True,
+                           separators=(",", ":"), ensure_ascii=False).encode()
+    return {"actor": actor, "catalog": str(catalog),
+            "catalog_sha256": hashlib.sha256(canonical).hexdigest()}
+
+
+def compatibility_input(meta):
+    result = {key: meta[key] for key in ("component", "tag", "version", "revision")}
+    result["schema_version"] = 1
+    if meta["component"] != "backend":
+        actor = {"android": "SmsAgent", "frontend": "Panel"}[meta["component"]]
+        result["client"] = client_materials(actor)
+        return result
+
+    image = json.loads((PAYLOAD / "image.json").read_text())
+    require(image["image"] == meta["image"] and
+            re.fullmatch(r"sha256:[0-9a-f]{64}", image["digest"]) and
+            image["pinned"] == image["image"].rsplit(":", 1)[0] + "@" + image["digest"],
+            "Invalid immutable backend image")
+    external = client_materials("External")
+    version = json.loads(Path("contracts/external-version.json").read_text())["version"]
+    semver(version)
+    tracked = subprocess.check_output(["git", "ls-files", "-z", "--",
+                                       "contracts/public", "contracts/webhook"])
+    files = sorted(Path(os.fsdecode(name)) for name in tracked.split(b"\0")
+                   if name and not name.endswith(b".pyc") and b"/__pycache__/" not in name)
+    for folder in ("public", "webhook"):
+        require(any(path.parts[1] == folder for path in files), f"Missing {folder} suite")
+    fingerprints = [(str(path), hashlib.sha256(path.read_bytes()).hexdigest()) for path in files]
+    fingerprints.append(("catalog", external["catalog_sha256"]))
+    fingerprint = hashlib.sha256(json.dumps(fingerprints).encode()).hexdigest()
+    external.update(version=version, revision=meta["revision"], materials_sha256=fingerprint)
+    result.update(image=image["pinned"], postgres_revision=meta["revision"], external=external)
+    return result
+
+
+def prepare_materials():
+    meta = json.loads((PAYLOAD / "release.json").read_text())
+    revision = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    require(meta["revision"] == revision, "Materials commit mismatch")
+    (PAYLOAD / "compatibility-input.json").write_text(
+        json.dumps(compatibility_input(meta), sort_keys=True, indent=2) + "\n")
+
+
+def check_external_version(meta, external):
+    pages = json.loads(gh("api", "--paginate", "--slurp",
+                         f'repos/{meta["repository"]}/releases?per_page=100'))
+    for page in pages:
+        for release in page:
+            if release["draft"] or not release["tag_name"].startswith("backend/v"):
+                continue
+            for asset in release["assets"]:
+                if asset["name"] == "compatibility-input.json":
+                    prior = json.loads(gh("api", asset["url"], "-H",
+                                          "Accept: application/octet-stream"))["external"]
+                    if prior["version"] == external["version"]:
+                        require(prior["materials_sha256"] == external["materials_sha256"],
+                                "External contract materials changed: increment its version")
+
+
 def finish():
     meta = json.loads((PAYLOAD / "release.json").read_text())
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
@@ -198,7 +270,11 @@ def finish():
     require(meta["tag"] == os.environ["GITHUB_REF_NAME"], "Tag mismatch")
     data = load()
     require(meta["entry"] == data[meta["component"]][meta["version"]], "Manifest mismatch")
-    (PAYLOAD / "compatibility.md").write_text(table(data))
+    materials = json.loads((PAYLOAD / "compatibility-input.json").read_text())
+    require(materials == compatibility_input(meta), "Compatibility materials mismatch")
+    if meta["component"] == "backend":
+        check_external_version(meta, materials["external"])
+    require((PAYLOAD / "compatibility-summary.json").is_file(), "Missing release checks summary")
     notes = [f'# {meta["component"]} {meta["version"]}', "",
              meta["entry"]["changes"], "", f'Commit: `{revision}`',
              f'Backend: `{backend_range(meta["entry"])}`', ""]
@@ -212,7 +288,7 @@ def finish():
         require(image["pinned"] == meta["image"].rsplit(":", 1)[0] + "@" + image["digest"],
                 "Pinned image mismatch")
         notes += [f'Image: `{image["image"]}`', f'Pinned: `{image["pinned"]}`', ""]
-    notes += [table(data)]
+    notes += [f'[Совместимость релизов](https://github.com/{meta["repository"]}/blob/HEAD/docs/compatibility.md)']
     body = "\n".join(notes)
     Path(".release").mkdir(exist_ok=True)
     Path(".release/notes.md").write_text(body)
@@ -234,5 +310,5 @@ def finish():
 
 
 if __name__ == "__main__":
-    {"reserve": reserve, "prepare": prepare, "checkpoint-apk": checkpoint_apk,
-     "finish": finish, "rollback": rollback}[sys.argv[1]]()
+    {"restore-summary": restore_summary, "reserve": reserve, "prepare": prepare, "checkpoint-apk": checkpoint_apk,
+     "materials": prepare_materials, "finish": finish, "rollback": rollback}[sys.argv[1]]()

@@ -15,16 +15,24 @@ else
     cat .release/inspect.err >&2
     exit 1
   fi
-  docker buildx build --platform linux/amd64 --target final \
+  if [[ "$COMPONENT" == backend ]]; then
+    skopeo copy --preserve-digests oci-archive:.release/backend.tar "docker://$IMAGE"
+  else
+    docker buildx build --platform linux/amd64 --target final \
     --label "org.opencontainers.image.version=$VERSION" \
     --label "org.opencontainers.image.revision=$REVISION" \
     --label "org.opencontainers.image.source=https://github.com/$REPOSITORY" \
     --tag "$IMAGE" --provenance=false --sbom=false --push "./$COMPONENT"
+  fi
 fi
 
 docker buildx imagetools inspect "$IMAGE" > .release/inspect.txt
 DIGEST=$(awk '$1 == "Digest:" { print $2; exit }' .release/inspect.txt)
 [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+if [[ "$COMPONENT" == backend ]]; then
+  tested=$(skopeo inspect --raw oci-archive:.release/backend.tar | sha256sum | cut -d' ' -f1)
+  [[ "$DIGEST" == "sha256:$tested" ]]
+fi
 PINNED="${IMAGE%:*}@$DIGEST"
 docker pull --platform linux/amd64 "$PINNED"
 docker image inspect "$PINNED" > .release/image-config.json
