@@ -249,7 +249,7 @@ def main():
         changed = set() if args.published else changes(args.component)
         history = releases(os.environ["GITHUB_REPOSITORY"]) if changed or args.published else {}
         result = plan(history, load(), command("git", "rev-parse", "HEAD"), changed,
-                      os.getenv("GITHUB_REF_NAME", ""), args.image, args.published)
+                      os.getenv("RELEASE_ID", ""), args.image, args.published)
     else:
         result = json.loads(args.output.read_text())
         for pair in result["pairs"]:

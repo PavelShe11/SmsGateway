@@ -102,6 +102,59 @@ def metadata(data, tag):
                 version_code="", entry=entry)
 
 
+def changed_releases(published, current):
+    releases = []
+    for component in COMPONENTS:
+        version = max(current[component], key=semver)
+        if semver(version) > published.get(component, (0, 0, 0)):
+            releases.append(dict(component=component, release_id=f"{component}/v{version}"))
+    return releases
+
+
+def latest_published(pages):
+    latest = {}
+    for page in pages:
+        for release in page:
+            if release["draft"]:
+                continue
+            match = re.fullmatch(r"(android|backend|frontend)/v(.+)", release["tag_name"])
+            if match and VERSION.fullmatch(match[2]):
+                component, version = match.groups()
+                latest[component] = max(latest.get(component, (0, 0, 0)), semver(version))
+    return latest
+
+
+def read_published():
+    pages = json.loads(subprocess.check_output([
+        "gh", "api", "--paginate", "--slurp",
+        f'repos/{os.environ["GITHUB_REPOSITORY"]}/releases?per_page=100',
+    ], text=True))
+    return latest_published(pages)
+
+
+def validate_version_changes(previous, current, published):
+    for component in COMPONENTS:
+        old = previous.get(component, {})
+        require(old.keys() <= current[component].keys(),
+                f"Cannot remove versions for {component}")
+        for version in current[component].keys() - old.keys():
+            require(semver(version) > published.get(component, (0, 0, 0)),
+                    f"{component} {version} must be higher than the published version")
+
+
+def check_version_changes(data, published=None):
+    base = os.environ["BASE_SHA"]
+    path = "release/versions.json"
+    exists = base != "0" * 40 and subprocess.check_output(
+        ["git", "ls-tree", base, "--", path], text=True)
+    previous = json.loads(subprocess.check_output(
+        ["git", "show", f"{base}:{path}"], text=True)) if exists else {}
+    if previous != data:
+        require(os.environ["TARGET_BRANCH"] == "master",
+                "Version manifest changes must target master")
+        validate_version_changes(previous, data, read_published() if published is None else published)
+
+
 def main():
     data = load()
     mode = sys.argv[1]
@@ -109,8 +162,17 @@ def main():
         print("Release manifest valid")
     elif mode == "table":
         print(table(), end="")
+    elif mode == "check-versions":
+        check_version_changes(data)
+    elif mode == "changes":
+        published = read_published()
+        check_version_changes(data, published)
+        releases = changed_releases(published, data)
+        with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+            output.write(f"matrix={json.dumps(dict(include=releases))}\n")
+            output.write(f"has_releases={str(bool(releases)).lower()}\n")
     elif mode == "metadata":
-        result = metadata(data, os.environ["GITHUB_REF_NAME"])
+        result = metadata(data, os.environ["RELEASE_ID"])
         Path(".release").mkdir(exist_ok=True)
         Path(".release/meta.json").write_text(json.dumps(result, indent=2) + "\n")
         with open(os.environ["GITHUB_OUTPUT"], "a") as output:
