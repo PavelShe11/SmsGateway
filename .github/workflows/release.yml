@@ -30,15 +30,15 @@ jobs:
         env:
           DOCKERHUB_NAMESPACE: ${{ vars.DOCKERHUB_NAMESPACE }}
         run: python3 scripts/release.py metadata
-  checks:
+  compatibility:
     needs: metadata
     permissions:
       contents: read
-    uses: ./.github/workflows/checks.yml
+    uses: ./.github/workflows/compatibility.yml
     with:
       component: ${{ needs.metadata.outputs.component }}
   android-version:
-    needs: [metadata, checks]
+    needs: [metadata, compatibility]
     if: needs.metadata.outputs.component == 'android'
     runs-on: ubuntu-24.04
     environment: release
@@ -60,10 +60,10 @@ jobs:
           COUNTER_TOKEN: ${{ secrets.PAT_TOKEN }}
         run: python3 scripts/publish-release.py reserve
   build:
-    needs: [metadata, checks, android-version]
+    needs: [metadata, compatibility, android-version]
     if: >-
       !cancelled() && needs.metadata.result == 'success' &&
-      needs.checks.result == 'success' &&
+      needs.compatibility.result == 'success' &&
       (needs.android-version.result == 'success' || needs.android-version.result == 'skipped')
     runs-on: ubuntu-24.04
     environment: release
@@ -207,7 +207,7 @@ jobs:
   reconcile-published:
     needs: github-release
     if: always() && (needs.github-release.result == 'success' || github.event_name == 'workflow_dispatch')
-    uses: ./.github/workflows/checks.yml
+    uses: ./.github/workflows/compatibility.yml
     with:
       component: published
   compatibility-docs:

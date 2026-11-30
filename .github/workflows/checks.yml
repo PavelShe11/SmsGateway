@@ -2,13 +2,6 @@ name: Checks
 on:
   pull_request:
     branches: [dev, master]
-  push:
-    branches: [dev, master]
-  workflow_call:
-    inputs:
-      component:
-        type: string
-        default: all
 permissions:
   contents: read
 jobs:
@@ -30,7 +23,6 @@ jobs:
           python3 scripts/release.py table > /tmp/compatibility.md
           diff -u docs/compatibility.md /tmp/compatibility.md
   android:
-    if: inputs.component == '' || inputs.component == 'all' || inputs.component == 'android'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -51,7 +43,6 @@ jobs:
           ./gradlew --no-daemon :app:testDebugUnitTest
           :app:lintRelease :app:assembleRelease
   backend:
-    if: inputs.component == '' || inputs.component == 'all' || inputs.component == 'backend'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -63,7 +54,6 @@ jobs:
           cache-dependency-path: backend/go.sum
       - run: bash scripts/ci-backend.sh
   frontend:
-    if: inputs.component == '' || inputs.component == 'all' || inputs.component == 'frontend'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -80,165 +70,3 @@ jobs:
           npm test
           npm run build
       - run: docker build --target final -t ci-frontend ./frontend
-  compatibility-plan:
-    runs-on: ubuntu-24.04
-    outputs:
-      matrix: ${{ steps.plan.outputs.matrix }}
-      has_pairs: ${{ steps.plan.outputs.has_pairs }}
-      needs_candidate: ${{ steps.plan.outputs.needs_candidate }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - id: plan
-        env:
-          GH_TOKEN: ${{ github.token }}
-          COMPONENT: ${{ inputs.component }}
-        run: |
-          args=()
-          case "$COMPONENT" in
-            published) args+=(--published) ;;
-            '') ;;
-            *) args+=(--component "$COMPONENT") ;;
-          esac
-          python3 scripts/compatibility.py matrix --output plan.json "${args[@]}"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ${{ inputs.component == 'published' && 'published-plan' || 'compatibility-plan' }}
-          path: plan.json
-          overwrite: true
-  compatibility-backend:
-    needs: compatibility-plan
-    if: needs.compatibility-plan.outputs.needs_candidate == 'true' || inputs.component == 'backend'
-    runs-on: ubuntu-24.04
-    outputs:
-      image: ${{ steps.build.outputs.image }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: docker/setup-buildx-action@v3
-      - id: build
-        env:
-          NAMESPACE: ${{ vars.DOCKERHUB_NAMESPACE }}
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y skopeo
-          version=candidate
-          if [[ "$GITHUB_REF_NAME" == backend/v* ]]; then version=${GITHUB_REF_NAME#backend/v}; fi
-          docker buildx build --platform linux/amd64 --target final --provenance=false --sbom=false \
-            --label "org.opencontainers.image.version=$version" \
-            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-            --output type=oci,dest=backend.tar ./backend
-          digest=$(skopeo inspect --raw oci-archive:backend.tar | sha256sum | cut -d' ' -f1)
-          echo "image=docker.io/${NAMESPACE:-compatibility}/sms-gateway-backend@sha256:$digest" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: compatibility-backend
-          path: backend.tar
-          compression-level: 0
-          overwrite: true
-  compatibility-pair:
-    needs: [compatibility-plan, compatibility-backend]
-    if: ${{ !cancelled() && needs.compatibility-plan.outputs.has_pairs == 'true' }}
-    runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.compatibility-plan.outputs.matrix) }}
-    env:
-      PAIR: ${{ matrix.id }}
-      ACTOR: ${{ matrix.actor }}
-      CANDIDATE_IMAGE: ${{ needs.compatibility-backend.outputs.image }}
-      CONTRACT_OBSERVATIONS: ${{ github.workspace }}/observations.jsonl
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          name: ${{ inputs.component == 'published' && 'published-plan' || 'compatibility-plan' }}
-      - if: env.CANDIDATE_IMAGE != ''
-        run: python3 scripts/compatibility.py pin --plan plan.json --image "$CANDIDATE_IMAGE"
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ matrix.client_sha }}
-          path: client
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ matrix.postgres_revision }}
-          path: postgres
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        if: matrix.backend_candidate
-        with:
-          name: compatibility-backend
-          path: candidate
-      - if: matrix.backend_candidate
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y skopeo
-          digest=$(skopeo inspect --raw oci-archive:candidate/backend.tar | sha256sum | cut -d' ' -f1)
-          [[ "$CANDIDATE_IMAGE" == *"@sha256:$digest" ]]
-          skopeo copy oci-archive:candidate/backend.tar docker-daemon:ci-backend:candidate
-      - uses: actions/setup-java@v4
-        if: matrix.actor == 'SmsAgent'
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: android-actions/setup-android@v3
-        if: matrix.actor == 'SmsAgent'
-        with:
-          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
-      - uses: actions/setup-node@v4
-        if: matrix.actor == 'Panel'
-        with:
-          node-version: '25.9.0'
-      - id: suite
-        env:
-          IMAGE: ${{ matrix.backend_candidate && 'ci-backend:candidate' || matrix.image }}
-        run: bash scripts/run-contract-pair.sh client postgres "$IMAGE" "$ACTOR"
-      - if: ${{ !cancelled() }}
-        env:
-          OUTCOME: ${{ steps.suite.outcome }}
-        run: |
-          reason=""
-          if [[ "$OUTCOME" != success ]]; then reason="Stand or client suite: $OUTCOME (see job log)"; fi
-          python3 scripts/record-contract-pair.py --id "$PAIR" --plan plan.json \
-            --observations "$CONTRACT_OBSERVATIONS" --output reports --reason "$reason"
-      - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}
-        with:
-          name: ${{ inputs.component == 'published' && 'published-pair' || 'compatibility-pair' }}-${{ matrix.id }}
-          path: reports/
-          overwrite: true
-    continue-on-error: true
-  compatibility-summary:
-    needs: [compatibility-plan, compatibility-backend, compatibility-pair]
-    if: ${{ !cancelled() && needs.compatibility-plan.result == 'success' }}
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          name: ${{ inputs.component == 'published' && 'published-plan' || 'compatibility-plan' }}
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: ${{ inputs.component == 'published' && 'published-pair-*' || 'compatibility-pair-*' }}
-          path: reports
-      - env:
-          IMAGE: ${{ needs.compatibility-backend.outputs.image }}
-        run: |
-          if [[ -n "$IMAGE" ]]; then python3 scripts/compatibility.py pin --plan plan.json --image "$IMAGE"; fi
-          python3 scripts/check-contract-results.py summarize --plan plan.json --reports reports --output compatibility-summary.json
-      - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}
-        with:
-          name: ${{ inputs.component == 'published' && 'published-summary' || 'compatibility-summary' }}
-          path: compatibility-summary.json
-          if-no-files-found: error
-          overwrite: true
