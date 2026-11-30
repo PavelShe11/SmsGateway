@@ -5,6 +5,9 @@ on:
       component:
         type: string
         required: true
+      release_id:
+        type: string
+        default: ""
 permissions:
   contents: read
 jobs:
@@ -22,6 +25,7 @@ jobs:
       - id: plan
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ inputs.release_id }}
           COMPONENT: ${{ inputs.component }}
         run: |
           args=()
@@ -33,7 +37,7 @@ jobs:
           python3 scripts/compatibility.py matrix --output plan.json "${args[@]}"
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ inputs.component == 'published' && 'published-plan' || 'compatibility-plan' }}
+          name: ${{ inputs.component == 'published' && 'published-plan' || format('compatibility-plan-{0}', inputs.component) }}
           path: plan.json
           overwrite: true
   compatibility-backend:
@@ -49,12 +53,13 @@ jobs:
       - uses: docker/setup-buildx-action@v3
       - id: build
         env:
+          RELEASE_ID: ${{ inputs.release_id }}
           NAMESPACE: ${{ vars.DOCKERHUB_NAMESPACE }}
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y skopeo
           version=candidate
-          if [[ "$GITHUB_REF_NAME" == backend/v* ]]; then version=${GITHUB_REF_NAME#backend/v}; fi
+          if [[ "$RELEASE_ID" == backend/v* ]]; then version=${RELEASE_ID#backend/v}; fi
           docker buildx build --platform linux/amd64 --target final --provenance=false --sbom=false \
             --label "org.opencontainers.image.version=$version" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
@@ -64,7 +69,7 @@ jobs:
           echo "image=docker.io/${NAMESPACE:-compatibility}/sms-gateway-backend@sha256:$digest" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
-          name: compatibility-backend
+          name: compatibility-backend-${{ inputs.component }}
           path: backend.tar
           compression-level: 0
           overwrite: true
@@ -86,13 +91,13 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: ${{ inputs.component == 'published' && 'published-plan' || 'compatibility-plan' }}
+          name: ${{ inputs.component == 'published' && 'published-plan' || format('compatibility-plan-{0}', inputs.component) }}
       - if: env.CANDIDATE_IMAGE != ''
         run: python3 scripts/compatibility.py pin --plan plan.json --image "$CANDIDATE_IMAGE"
       - uses: actions/download-artifact@v4
         if: matrix.backend_candidate
         with:
-          name: compatibility-backend
+          name: compatibility-backend-${{ inputs.component }}
           path: candidate
       - if: matrix.backend_candidate
         run: |
@@ -138,7 +143,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: ${{ inputs.component == 'published' && 'published-pair' || 'compatibility-pair' }}-${{ matrix.id }}
+          name: ${{ inputs.component == 'published' && 'published-pair' || format('compatibility-pair-{0}', inputs.component) }}-${{ matrix.id }}
           path: reports/
           overwrite: true
     continue-on-error: true
@@ -152,10 +157,10 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: ${{ inputs.component == 'published' && 'published-plan' || 'compatibility-plan' }}
+          name: ${{ inputs.component == 'published' && 'published-plan' || format('compatibility-plan-{0}', inputs.component) }}
       - uses: actions/download-artifact@v4
         with:
-          pattern: ${{ inputs.component == 'published' && 'published-pair-*' || 'compatibility-pair-*' }}
+          pattern: ${{ inputs.component == 'published' && 'published-pair-*' || format('compatibility-pair-{0}-*', inputs.component) }}
           path: reports
       - env:
           IMAGE: ${{ needs.compatibility-backend.outputs.image }}
@@ -165,7 +170,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: ${{ inputs.component == 'published' && 'published-summary' || 'compatibility-summary' }}
+          name: ${{ inputs.component == 'published' && 'published-summary' || format('compatibility-summary-{0}', inputs.component) }}
           path: compatibility-summary.json
           if-no-files-found: error
           overwrite: true

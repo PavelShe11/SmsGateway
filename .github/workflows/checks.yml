@@ -17,9 +17,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           persist-credentials: false
-      - run: |
-          python3 scripts/release.py check
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          TARGET_BRANCH: ${{ github.base_ref }}
+        run: |
+          python3 scripts/release.py check-versions
           python3 scripts/release.py table > /tmp/compatibility.md
           diff -u docs/compatibility.md /tmp/compatibility.md
   android:

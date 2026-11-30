@@ -70,13 +70,22 @@ def current_code():
 
 
 def draft(meta):
+    verify_release_ref(meta)
     info = release_info(meta)
     if info is None:
-        gh("release", "create", meta["tag"], "--verify-tag", "--draft",
+        gh("release", "create", meta["tag"], "--target", meta["revision"], "--draft",
            "--title", f'{meta["component"]} {meta["version"]}',
            "--notes", "Публикация не завершена. Артефакты ещё не готовы.")
         info = release_info(meta)
     return info
+
+
+def verify_release_ref(meta):
+    ref = f'refs/tags/{meta["tag"]}'
+    tags = subprocess.check_output(["git", "tag", "--list", meta["tag"]], text=True)
+    if tags.strip():
+        revision = subprocess.check_output(["git", "rev-parse", f"{ref}^{{commit}}"], text=True)
+        require(revision.strip() == meta["revision"], "Release tag points to another commit")
 
 
 def write_record(meta):
@@ -267,7 +276,8 @@ def finish():
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     require(meta["revision"] == revision, "Payload commit mismatch")
     require(meta["repository"] == os.environ["GITHUB_REPOSITORY"], "Repository mismatch")
-    require(meta["tag"] == os.environ["GITHUB_REF_NAME"], "Tag mismatch")
+    require(meta["tag"] == os.environ["RELEASE_ID"], "Release identifier mismatch")
+    verify_release_ref(meta)
     data = load()
     require(meta["entry"] == data[meta["component"]][meta["version"]], "Manifest mismatch")
     materials = json.loads((PAYLOAD / "compatibility-input.json").read_text())

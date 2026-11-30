@@ -1,0 +1,195 @@
+name: Publish component
+on:
+  workflow_call:
+    inputs:
+      component:
+        type: string
+        required: true
+      release_id:
+        type: string
+        required: true
+jobs:
+  compatibility:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/compatibility.yml
+    with:
+      component: ${{ inputs.component }}
+      release_id: ${{ inputs.release_id }}
+  android-version:
+    needs: [compatibility]
+    if: inputs.component == 'android'
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: write
+    outputs:
+      version_code: ${{ steps.reserve.outputs.version_code }}
+      previous_code: ${{ steps.reserve.outputs.previous_code }}
+      rollback_allowed: ${{ steps.reserve.outputs.rollback_allowed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: python3 scripts/release.py metadata
+        env:
+          RELEASE_ID: ${{ inputs.release_id }}
+      - id: reserve
+        name: Increment VERSION_CODE or reuse existing allocation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COUNTER_TOKEN: ${{ secrets.PAT_TOKEN }}
+        run: python3 scripts/publish-release.py reserve
+  build:
+    needs: [compatibility, android-version]
+    if: >-
+      !cancelled() && needs.compatibility.result == 'success' &&
+      (needs.android-version.result == 'success' || needs.android-version.result == 'skipped')
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DOCKERHUB_NAMESPACE: ${{ vars.DOCKERHUB_NAMESPACE }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: python3 scripts/release.py metadata
+        env:
+          RELEASE_ID: ${{ inputs.release_id }}
+      - name: Prepare draft and restore existing APK
+        id: draft
+        env:
+          ANDROID_VERSION_CODE: ${{ needs.android-version.outputs.version_code }}
+        run: python3 scripts/publish-release.py prepare
+      - uses: actions/setup-java@v4
+        if: inputs.component == 'android'
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        if: inputs.component == 'android'
+        with:
+          cache-disabled: true
+      - uses: android-actions/setup-android@v3
+        if: inputs.component == 'android'
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+      - name: Build signed APK
+        if: inputs.component == 'android' && steps.draft.outputs.reuse_apk != 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PATH: ${{ runner.temp }}/release.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${KEYSTORE_BASE64:?Missing keystore}"
+          trap 'rm -f "$KEYSTORE_PATH"' EXIT
+          umask 077
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          VERSION=$(jq -r .version .release/meta.json)
+          CODE=$(jq -r .version_code .release/meta.json)
+          (cd mobile-kmp && ./gradlew --no-daemon :app:assembleRelease \
+            -PreleaseBuild=true -PversionName="$VERSION" -PversionCode="$CODE")
+          cp mobile-kmp/app/build/outputs/apk/release/app-release.apk dist-release/app.apk
+      - name: Verify APK signature and version
+        if: inputs.component == 'android'
+        env:
+          EXPECTED_CERT: ${{ vars.ANDROID_SIGNING_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          : "${EXPECTED_CERT:?Missing signing certificate fingerprint}"
+          TOOLS="$ANDROID_HOME/build-tools/36.0.0"
+          "$TOOLS/apksigner" verify --verbose --print-certs dist-release/app.apk > .release/signature.txt
+          ACTUAL=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' .release/signature.txt)
+          [[ "${ACTUAL,,}" == "${EXPECTED_CERT,,}" ]]
+          "$TOOLS/aapt" dump badging dist-release/app.apk > .release/badging.txt
+          VERSION=$(jq -r .version .release/meta.json)
+          CODE=$(jq -r .version_code .release/meta.json)
+          grep -F "package: name='io.github.pavelshe11.smsagent'" .release/badging.txt
+          grep -F "versionCode='$CODE'" .release/badging.txt
+          grep -F "versionName='$VERSION'" .release/badging.txt
+          ! grep -q 'application-debuggable' .release/badging.txt
+      - name: Preserve verified APK before any artifact publication
+        if: inputs.component == 'android'
+        run: python3 scripts/publish-release.py checkpoint-apk
+      - uses: docker/setup-buildx-action@v3
+        if: inputs.component != 'android'
+      - uses: docker/login-action@v3
+        if: inputs.component != 'android'
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - uses: actions/download-artifact@v4
+        if: inputs.component == 'backend'
+        with:
+          name: compatibility-backend-backend
+          path: .release
+      - uses: actions/download-artifact@v4
+        with:
+          name: compatibility-summary-${{ inputs.component }}
+          path: dist-release
+      - name: Restore immutable summary on publication retry
+        run: python3 scripts/publish-release.py restore-summary
+      - name: Install OCI archive transport
+        if: inputs.component == 'backend'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y skopeo
+      - name: Publish or reuse immutable image
+        if: inputs.component != 'android'
+        run: bash scripts/publish-image.sh
+      - name: Record versioned compatibility materials
+        run: python3 scripts/publish-release.py materials
+      - name: Store release payload for publication job
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-payload-${{ inputs.component }}
+          path: dist-release/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Remove keystore on any outcome
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
+  github-release:
+    needs: build
+    permissions:
+      contents: write
+      actions: read
+    uses: ./.github/workflows/github-release.yml
+    with:
+      component: ${{ inputs.component }}
+      release_id: ${{ inputs.release_id }}
+  rollback-android-version:
+    needs: [android-version, build, github-release]
+    if: >-
+      always() && inputs.component == 'android' &&
+      needs.android-version.result == 'success' &&
+      needs.android-version.outputs.rollback_allowed == 'true' &&
+      (needs.build.result != 'success' || needs.github-release.result != 'success')
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: python3 scripts/release.py metadata
+        env:
+          RELEASE_ID: ${{ inputs.release_id }}
+      - name: Roll back unused versionCode only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COUNTER_TOKEN: ${{ secrets.PAT_TOKEN }}
+          ALLOCATED_CODE: ${{ needs.android-version.outputs.version_code }}
+          PREVIOUS_CODE: ${{ needs.android-version.outputs.previous_code }}
+        run: python3 scripts/publish-release.py rollback
+

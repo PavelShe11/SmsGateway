@@ -23,25 +23,45 @@ def semver(value):
 
 def load():
     data = json.loads(Path("release/versions.json").read_text())
-    require(set(data) == set(COMPONENTS), "Expected exactly three components")
+    require(isinstance(data, dict), "Expected a JSON object")
+    for component in COMPONENTS:
+        require(component in data, f"Missing required field: {component}")
+    require(set(data) == set(COMPONENTS), "Unexpected component in manifest")
     for component, versions in data.items():
-        require(isinstance(versions, dict) and versions, "Empty component history")
-        for version in sorted(versions, key=semver):
+        require(isinstance(versions, dict) and versions, f"Empty or invalid history: {component}")
+        for version in versions:
+            location = f"{component}/{version}"
+            require(VERSION.fullmatch(version), f"Invalid stable version: {location}")
             entry = versions[version]
+            require(isinstance(entry, dict), f"Expected an object: {location}")
             require(isinstance(entry.get("changes"), str) and entry["changes"].strip(),
-                    f"Missing changes: {component}/{version}")
+                    f"Expected non-empty string: {location}.changes")
             if component == "backend":
                 continue
-            bounds = entry["backend"]
-            low, high = semver(bounds["min"]), semver(bounds["maxExclusive"])
-            require(low < high, "Empty backend range")
-            require(bounds["min"] in data["backend"], "Unknown minimum backend")
-            require(isinstance(entry["tested"], list), "tested must be a list")
-            for tested in entry["tested"]:
-                require(tested["backend"] in data["backend"], "Unknown tested backend")
-                require(low <= semver(tested["backend"]) < high,
-                        "Tested backend outside declared range")
-                require(tested["evidence"].startswith("https://"), "Missing evidence URL")
+            bounds = entry.get("backend")
+            if "backend" in entry:
+                require(isinstance(bounds, dict), f"Expected an object: {location}.backend")
+                for field in ("min", "maxExclusive"):
+                    value = bounds.get(field)
+                    require(isinstance(value, str) and VERSION.fullmatch(value),
+                            f"Expected stable version: {location}.backend.{field}")
+                low, high = semver(bounds["min"]), semver(bounds["maxExclusive"])
+                require(low < high, f"Empty backend range: {location}.backend")
+                require(bounds["min"] in data["backend"], f"Unknown backend version: {location}.backend.min")
+            observations = entry.get("tested", [])
+            require(isinstance(observations, list), f"Expected a list: {location}.tested")
+            for index, tested in enumerate(observations):
+                observation = f"{location}.tested[{index}]"
+                require(isinstance(tested, dict), f"Expected an object: {observation}")
+                version_tested = tested.get("backend")
+                require(isinstance(version_tested, str) and version_tested in data["backend"],
+                        f"Expected a known backend version: {observation}.backend")
+                if bounds is not None:
+                    require(low <= semver(version_tested) < high,
+                            f"Version outside declared range: {observation}.backend")
+                evidence = tested.get("evidence")
+                require(isinstance(evidence, str) and evidence.startswith("https://"),
+                        f"Expected HTTPS URL: {observation}.evidence")
     return data
 
 
@@ -102,6 +122,59 @@ def metadata(data, tag):
                 version_code="", entry=entry)
 
 
+def changed_releases(published, current):
+    releases = []
+    for component in COMPONENTS:
+        version = max(current[component], key=semver)
+        if semver(version) > published.get(component, (0, 0, 0)):
+            releases.append(dict(component=component, release_id=f"{component}/v{version}"))
+    return releases
+
+
+def latest_published(pages):
+    latest = {}
+    for page in pages:
+        for release in page:
+            if release["draft"]:
+                continue
+            match = re.fullmatch(r"(android|backend|frontend)/v(.+)", release["tag_name"])
+            if match and VERSION.fullmatch(match[2]):
+                component, version = match.groups()
+                latest[component] = max(latest.get(component, (0, 0, 0)), semver(version))
+    return latest
+
+
+def read_published():
+    pages = json.loads(subprocess.check_output([
+        "gh", "api", "--paginate", "--slurp",
+        f'repos/{os.environ["GITHUB_REPOSITORY"]}/releases?per_page=100',
+    ], text=True))
+    return latest_published(pages)
+
+
+def validate_version_changes(previous, current, published):
+    for component in COMPONENTS:
+        old = previous.get(component, {})
+        require(old.keys() <= current[component].keys(),
+                f"Cannot remove versions for {component}")
+        for version in current[component].keys() - old.keys():
+            require(semver(version) > published.get(component, (0, 0, 0)),
+                    f"{component} {version} must be higher than the published version")
+
+
+def check_version_changes(data, published=None):
+    base = os.environ["BASE_SHA"]
+    path = "release/versions.json"
+    exists = base != "0" * 40 and subprocess.check_output(
+        ["git", "ls-tree", base, "--", path], text=True)
+    previous = json.loads(subprocess.check_output(
+        ["git", "show", f"{base}:{path}"], text=True)) if exists else {}
+    if previous != data:
+        require(os.environ["TARGET_BRANCH"] == "master",
+                "Version manifest changes must target master")
+        validate_version_changes(previous, data, read_published() if published is None else published)
+
+
 def main():
     data = load()
     mode = sys.argv[1]
@@ -109,8 +182,17 @@ def main():
         print("Release manifest valid")
     elif mode == "table":
         print(table(), end="")
+    elif mode == "check-versions":
+        check_version_changes(data)
+    elif mode == "changes":
+        published = read_published()
+        check_version_changes(data, published)
+        releases = changed_releases(published, data)
+        with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+            output.write(f"matrix={json.dumps(dict(include=releases))}\n")
+            output.write(f"has_releases={str(bool(releases)).lower()}\n")
     elif mode == "metadata":
-        result = metadata(data, os.environ["GITHUB_REF_NAME"])
+        result = metadata(data, os.environ["RELEASE_ID"])
         Path(".release").mkdir(exist_ok=True)
         Path(".release/meta.json").write_text(json.dumps(result, indent=2) + "\n")
         with open(os.environ["GITHUB_OUTPUT"], "a") as output:
@@ -121,4 +203,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (ValueError, OSError, subprocess.CalledProcessError) as error:
+        sys.exit(f"Release error: {error}")
