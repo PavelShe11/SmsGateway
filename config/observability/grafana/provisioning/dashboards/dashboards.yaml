@@ -1,0 +1,13 @@
+apiVersion: 1
+
+providers:
+  - name: sms-gateway
+    folder: SMS Gateway
+    type: file
+    disableDeletion: true
+    # Править в интерфейсе можно, но после перезапуска Grafana файл снова главный:
+    # изменения сохраняются экспортом JSON в тот же файл (см. CLAUDE.md, «Наблюдаемость»).
+    allowUiUpdates: true
+    updateIntervalSeconds: 30
+    options:
+      path: /etc/grafana/dashboards

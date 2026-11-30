@@ -1,0 +1,226 @@
+[
+  {
+    "id": "external.devices.get.unauthorized",
+    "actor": "External",
+    "protocol": "REST",
+    "operation": "GET /devices",
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.devices.device-id.get.unauthorized",
+    "actor": "External",
+    "protocol": "REST",
+    "operation": "GET /devices/{device_id}",
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.devices.device-id.patch.unauthorized",
+    "actor": "External",
+    "protocol": "REST",
+    "operation": "PATCH /devices/{device_id}",
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.devices.device-id.unbind.post.unauthorized",
+    "actor": "External",
+    "protocol": "REST",
+    "operation": "POST /devices/{device_id}/unbind",
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "panel.sms.get.success",
+    "actor": "Panel",
+    "protocol": "REST",
+    "operation": "GET /sms",
+    "expect": "Read response matching internal_infra_inbound_http_handler.listSmsResponse"
+  },
+  {
+    "id": "external.sms.get.unauthorized",
+    "actor": "External",
+    "protocol": "REST",
+    "operation": "GET /sms",
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.sms.counters.get.unauthorized",
+    "actor": "External",
+    "protocol": "REST",
+    "operation": "GET /sms/counters",
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "agent.receive.success",
+    "actor": "SmsAgent",
+    "protocol": "REST",
+    "operation": "POST /sms/receive",
+    "expect": "Acknowledge submitted batch and original event time"
+  },
+  {
+    "id": "agent.receive.storage-unavailable",
+    "actor": "SmsAgent",
+    "protocol": "REST",
+    "operation": "POST /sms/receive",
+    "expect": "Read non-empty error from JSON error field; preserve binding and pending data"
+  },
+  {
+    "id": "external.sms.send.post.success",
+    "actor": "External",
+    "protocol": "REST",
+    "operation": "POST /sms/send",
+    "expect": "Read response matching object"
+  },
+  {
+    "id": "external.sms.send.post.invalid-input",
+    "actor": "External",
+    "protocol": "REST",
+    "operation": "POST /sms/send",
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.sms.send.post.unauthorized",
+    "actor": "External",
+    "protocol": "REST",
+    "operation": "POST /sms/send",
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.sms.sms-id.get.success",
+    "actor": "External",
+    "protocol": "REST",
+    "operation": "GET /sms/{sms_id}",
+    "expect": "Read response matching internal_infra_inbound_http_handler.smsResponse"
+  },
+  {
+    "id": "external.sms.sms-id.get.unauthorized",
+    "actor": "External",
+    "protocol": "REST",
+    "operation": "GET /sms/{sms_id}",
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.sms.sms-id.get.not-found",
+    "actor": "External",
+    "protocol": "REST",
+    "operation": "GET /sms/{sms_id}",
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.sms.sms-id.delete.unauthorized",
+    "actor": "External",
+    "protocol": "REST",
+    "operation": "DELETE /sms/{sms_id}",
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.sms.sms-id.patch.unauthorized",
+    "actor": "External",
+    "protocol": "REST",
+    "operation": "PATCH /sms/{sms_id}",
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.users.me.balancer-strategy.patch.unauthorized",
+    "actor": "External",
+    "protocol": "REST",
+    "operation": "PATCH /users/me/balancer-strategy",
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.users.me.device-defaults.patch.unauthorized",
+    "actor": "External",
+    "protocol": "REST",
+    "operation": "PATCH /users/me/device-defaults",
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.users.me.hold-degrade-to-reassign.patch.unauthorized",
+    "actor": "External",
+    "protocol": "REST",
+    "operation": "PATCH /users/me/hold-degrade-to-reassign",
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.users.me.settings.get.unauthorized",
+    "actor": "External",
+    "protocol": "REST",
+    "operation": "GET /users/me/settings",
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "external.users.me.unbind-strategy.patch.unauthorized",
+    "actor": "External",
+    "protocol": "REST",
+    "operation": "PATCH /users/me/unbind-strategy",
+    "expect": "Read non-empty error from JSON error field"
+  },
+  {
+    "id": "agent.ws.new-session",
+    "actor": "SmsAgent",
+    "protocol": "WS",
+    "operation": "task:send_sms",
+    "expect": "New connection must finish sync and issue ready before delivery."
+  },
+  {
+    "id": "agent.ws.task",
+    "actor": "SmsAgent",
+    "protocol": "WS",
+    "operation": "task:send_sms",
+    "expect": "Agent decodes sms_id, message, correspondent_phone_number, to_sim and optional sim_id for the pending SMS."
+  },
+  {
+    "id": "panel.sse.open.connected",
+    "actor": "Panel",
+    "protocol": "SSE",
+    "operation": "GET /events",
+    "expect": "Content-Type text/event-stream; initial flushed comment opens EventSource."
+  },
+  {
+    "id": "panel.sse.open.anonymous",
+    "actor": "Panel",
+    "protocol": "SSE",
+    "operation": "GET /events",
+    "expect": "Stream does not open."
+  },
+  {
+    "id": "panel.sse.sms",
+    "actor": "Panel",
+    "protocol": "SSE",
+    "operation": "sms",
+    "expect": "Event with JSON data causes panel to reload SMS rows and counters for the same account."
+  },
+  {
+    "id": "panel.sse.resync",
+    "actor": "Panel",
+    "protocol": "SSE",
+    "operation": "GET /events",
+    "expect": "After reconnection panel rereads data and displays the updated row."
+  },
+  {
+    "id": "external.webhook.verify.verified",
+    "actor": "External",
+    "protocol": "WebHook",
+    "operation": "GET subscription URL",
+    "expect": "Ownership verified."
+  },
+  {
+    "id": "external.webhook.verify.missing-token",
+    "actor": "External",
+    "protocol": "WebHook",
+    "operation": "GET subscription URL",
+    "expect": "Ownership verification fails."
+  },
+  {
+    "id": "external.webhook.delivery.signed",
+    "actor": "External",
+    "protocol": "WebHook",
+    "operation": "POST subscription URL",
+    "expect": "Receiver verifies HMAC-SHA256 over timestamp + dot + raw bytes using full subscription secret; headers identify subscription, JSON media type and sender."
+  },
+  {
+    "id": "external.webhook.delivery.lost-response",
+    "actor": "External",
+    "protocol": "WebHook",
+    "operation": "POST subscription URL",
+    "expect": "Retry preserves per-event delivery_id; consumer deduplicates the business effect."
+  }
+]

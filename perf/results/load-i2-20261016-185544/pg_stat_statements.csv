@@ -1,0 +1,130 @@
+calls,total_ms,mean_ms,rows,query
+4697,45923170,9777.13,59250,"-- name: FindAllDevicesByUserID :many
+SELECT d.id, d.user_id, d.battery, d.is_charging, d.is_online, d.last_online_at, d.created_at, d.short_id, d.agent_version, d.android_version, d.android_id, d.onl"
+42703,181904,4.26,12857,"-- name: EnqueueSmsStatusDeliveries :exec
+WITH stale AS (
+    DELETE FROM webhook_deliveries d
+    USING webhooks w
+    WHERE w.id = d.webhook_id
+      AND w.user_id = $2
+      AND d.event = $4
+      "
+162,150819,930.98,324,"SELECT s.status, count(m.id) AS count
+FROM (VALUES ($1), ($2)) AS s(status)
+LEFT JOIN sms m ON m.status = s.status
+GROUP BY s.status"
+1000,114737,114.74,1000,"-- name: FindDeviceByID :one
+SELECT d.id, d.user_id, d.battery, d.is_charging, d.is_online, d.last_online_at, d.created_at, d.short_id, d.agent_version, d.android_version, d.android_id, d.online_conn_"
+6910,99017,14.33,30123,"-- name: CountSmsByStatus :many
+SELECT s.status, COUNT(*) AS count
+FROM sms s
+WHERE s.user_id = $1
+GROUP BY s.status"
+6990,69756,9.98,6990,"-- name: CountSms :one
+SELECT COUNT(*)
+FROM sms s
+WHERE s.user_id = $1
+  AND ($2::text = $9 OR s.message ILIKE $10 || $2 || $11 OR s.correspondent_phone_number ILIKE $12 || $2 || $13)
+  AND ($3::text "
+73982,42645,0.58,73676,"-- name: ClaimSmsForDevice :execrows
+UPDATE sms s
+SET assigned_device_id = $1, assigned_at = NOW(), updated_at = NOW()
+FROM devices d
+JOIN device_settings ds ON ds.device_id = d.id AND ds.user_id = d."
+25246,36954,1.46,25246,"-- name: CreateSms :one
+INSERT INTO sms (user_id, message, correspondent_phone_number, direction, status, requested_device_id, requested_sim_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING id, user_"
+52678,34456,0.65,52678,"-- name: EnqueueDispatchTask :exec
+INSERT INTO dispatch_tasks (user_id, traceparent)
+VALUES ($1, $2)
+ON CONFLICT (user_id) WHERE status = $3
+DO UPDATE SET next_attempt_at = NOW(), traceparent = EXCLUD"
+19977,22069,1.10,18747,"-- name: MarkSmsHanded :execrows
+UPDATE sms SET handed_at = NOW(), updated_at = NOW()
+WHERE id = $1 AND assigned_device_id = $2 AND handed_at IS NULL"
+42703,21571,0.51,42703,"-- name: UpdateSmsDeviceTook :one
+WITH upd AS (
+    UPDATE sms u SET device_took_id = $1, sim_took_id = $2, status = $3, error_message = $4, updated_at = NOW()
+    WHERE u.id = $5
+      AND (u.device_"
+1,10146,10146.24,1290057,"COPY public.sms (id, user_id, message, correspondent_phone_number, direction, requested_device_id, device_took_id, created_at, updated_at, status, requested_sim_id, sim_took_id, error_message, assigne"
+5446,9858,1.81,77314,"-- name: FindPendingSmsForUser :many
+SELECT s.id, s.user_id, s.message, s.correspondent_phone_number, s.status,
+       s.requested_device_id, s.requested_sim_id, s.assigned_device_id, s.handed_at,
+   "
+48494,8607,0.18,48494,"-- name: UpdateDeviceHeartbeat :one
+UPDATE devices
+SET battery         = $2,
+    is_charging     = $3,
+    agent_version   = COALESCE($4, agent_version),
+    android_version = COALESCE($5, android_ver"
+14244,7230,0.51,5462,"-- name: ClaimDispatchTask :one
+UPDATE dispatch_tasks t
+SET status      = $2,
+    attempts    = t.attempts + $3,
+    lease_until = NOW() + $1::interval
+WHERE t.id = (
+    SELECT c.id
+    FROM dispatch"
+32144,6761,0.21,32144,"-- name: UpdateApiKeyLastUsedAt :exec
+UPDATE api_keys SET last_used_at = NOW() WHERE id = $1"
+57652,6742,0.12,57652,"-- name: FindDeviceSessionByTokenHash :one
+SELECT id, device_id, user_id, token_hash, created_at FROM device_sessions WHERE token_hash = $1 LIMIT $2"
+28028,6399,0.23,9849,"-- name: EnqueueWebhookDeliveries :exec
+INSERT INTO webhook_deliveries (webhook_id, event, payload)
+SELECT id, $1::text, $2::jsonb
+FROM webhooks
+WHERE user_id = $3 AND is_active AND $1::text = ANY(eve"
+162,6277,38.75,162,"SELECT
+  count(*) AS pending,
+  COALESCE(EXTRACT($1 FROM NOW() - MIN(occurred_at)), $2) AS oldest_pending_seconds
+FROM webhook_deliveries
+WHERE delivered_at IS NULL AND failed_at IS NULL"
+42780,5789,0.14,42780,"-- name: FindSmsByID :one
+SELECT
+    s.id, s.user_id, s.message, s.correspondent_phone_number, s.direction, s.status, s.error_message,
+    s.requested_device_id, s.assigned_device_id, s.device_took_id"
+57491,5735,0.10,57491,"-- name: FindDeviceByIDRaw :one
+SELECT d.id, d.user_id, d.battery, d.is_charging, d.is_online, d.last_online_at, d.created_at, d.short_id, d.agent_version, d.android_version, d.android_id, d.online_co"
+5462,4838,0.89,83744,"-- name: FindBalancerCandidates :many
+SELECT d.id, d.user_id, d.battery, d.is_charging, d.is_online, d.last_online_at, d.created_at, d.short_id, d.agent_version, d.android_version, d.android_id, d.onl"
+65332,4578,0.07,65332,"-- name: GetDeviceUserID :one
+SELECT user_id FROM devices WHERE id = $1"
+32144,4120,0.13,32144,"-- name: FindApiKeyByKeyHash :one
+SELECT id, user_id, name, key_hash, is_active, created_at, last_used_at FROM api_keys WHERE key_hash = $1 LIMIT $2"
+7026,3928,0.56,140520,"-- name: ListSms :many
+SELECT
+    s.id, s.user_id, s.message, s.correspondent_phone_number, s.direction, s.status, s.error_message,
+    s.requested_device_id, s.assigned_device_id, s.device_took_id, s"
+162,2672,16.49,3564,"SELECT
+		current_database() datname,
+		schemaname,
+		relname,
+		seq_scan,
+		seq_tup_read,
+		idx_scan,
+		idx_tup_fetch,
+		n_tup_ins,
+		n_tup_upd,
+		n_tup_del,
+		n_tup_hot_upd,
+		n_live_tup,
+		n_dead_tu"
+12747,2462,0.19,12747,"-- name: SetDeviceOnline :exec
+UPDATE devices
+SET is_online = $4, online_conn_id = $2, online_instance_id = $3, last_online_at = NOW()
+WHERE id = $1"
+12747,2296,0.18,11541,"-- name: SetDeviceOffline :execrows
+UPDATE devices
+SET is_online = $3, online_conn_id = $4, online_instance_id = $5
+WHERE id = $1 AND online_conn_id = $2"
+15736,2151,0.14,23635,"-- name: FindSmsForDevice :many
+SELECT s.id, s.user_id, s.message, s.correspondent_phone_number, s.status,
+       s.requested_device_id, s.requested_sim_id, s.assigned_device_id, s.handed_at,
+       s"
+1791,1577,0.88,1791,"-- name: CreateIncomingSmsBatch :many
+INSERT INTO sms (user_id, message, correspondent_phone_number, direction, status, device_took_id, sim_took_id)
+SELECT $1::uuid,
+       unnest($2::text[]),
+       "

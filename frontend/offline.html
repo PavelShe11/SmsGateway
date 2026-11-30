@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>%OFFLINE_TITLE%</title>
+    <style>
+        html, body { height: 100%; margin: 0; background: #0C0C0C; }
+        body {
+            display: flex; align-items: center; justify-content: center;
+            font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; color: #666666;
+        }
+        main { display: flex; flex-direction: column; gap: 6px; padding: 24px; }
+        h1 { margin: 0; font-size: 13px; font-weight: 500; color: #DCDCDC; }
+        p { margin: 0; font-size: 12px; }
+        button {
+            margin-top: 12px; align-self: flex-start; height: 30px; padding: 0 13px;
+            border: 1px solid #242424; border-radius: 4px; background: transparent;
+            color: #DCDCDC; font: inherit; font-size: 12px; cursor: pointer;
+        }
+        button:hover { background: #202020; }
+    </style>
+</head>
+<body>
+<main>
+    <h1>%OFFLINE_HEADING%</h1>
+    <p>%OFFLINE_DESCRIPTION%</p>
+    <button onclick="location.reload()">%REFRESH_LABEL%</button>
+</main>
+<script>
+    // Страницу отдал service worker вместо запрошенной. Раз в 5 секунд проверяем, отвечает
+    // ли сервер по этому адресу, и перезагружаемся — тогда запрос пройдёт обычным путём.
+    setInterval(function () {
+        fetch(location.href, { cache: 'no-store' })
+            .then(function (r) { if (r.ok) location.reload() })
+            .catch(function () {})
+    }, 5000)
+</script>
+</body>
+</html>

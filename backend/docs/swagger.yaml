@@ -1,0 +1,1918 @@
+basePath: /api
+definitions:
+  github_com_PavelShe11_SmsGateway_backend_internal_entity.DeviceStatus:
+    enum:
+    - syncing
+    - ready
+    type: string
+    x-enum-varnames:
+    - DeviceStatusSyncing
+    - DeviceStatusReady
+  github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse:
+    properties:
+      error:
+        example: unauthorized
+        type: string
+    type: object
+  internal_infra_inbound_http_handler.apiKeyResponse:
+    properties:
+      created_at:
+        type: integer
+      id:
+        type: string
+      is_active:
+        type: boolean
+      last_used_at:
+        description: Приблизительный Unix timestamp использования; обновляется по
+          обращениям не чаще раза в четыре часа, null если отметка ещё не записана.
+        type: integer
+      name:
+        type: string
+    type: object
+  internal_infra_inbound_http_handler.connectLinkResponse:
+    properties:
+      connect_url:
+        type: string
+      expires_at:
+        type: integer
+      session_id:
+        type: string
+    type: object
+  internal_infra_inbound_http_handler.connectLinkStatusResponse:
+    properties:
+      device_id:
+        type: string
+      status:
+        enum:
+        - pending
+        - bound
+        type: string
+    type: object
+  internal_infra_inbound_http_handler.connectRequest:
+    properties:
+      android_id:
+        type: string
+      name:
+        type: string
+    type: object
+  internal_infra_inbound_http_handler.connectResponse:
+    properties:
+      api_url:
+        type: string
+      device_id:
+        type: string
+      device_token:
+        type: string
+      short_device_id:
+        type: string
+      user_id:
+        type: string
+    type: object
+  internal_infra_inbound_http_handler.createApiKeyRequest:
+    properties:
+      name:
+        type: string
+    required:
+    - name
+    type: object
+  internal_infra_inbound_http_handler.createApiKeyResponse:
+    properties:
+      created_at:
+        type: integer
+      id:
+        type: string
+      key:
+        type: string
+      name:
+        type: string
+    type: object
+  internal_infra_inbound_http_handler.createWebhookRequest:
+    properties:
+      events:
+        items:
+          type: string
+        type: array
+      url:
+        type: string
+    required:
+    - events
+    - url
+    type: object
+  internal_infra_inbound_http_handler.dashboardDevicesResponse:
+    properties:
+      list:
+        description: |-
+          List — первые page_size телефонов в порядке дашборда: больше очередь — выше, при равной
+          очереди онлайн с меньшим зарядом — выше, офлайн — в конце.
+        items:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.deviceResponse'
+        type: array
+      summary:
+        $ref: '#/definitions/internal_infra_inbound_http_handler.deviceStatsResponse'
+    type: object
+  internal_infra_inbound_http_handler.dashboardIncomingResponse:
+    properties:
+      incoming:
+        description: Incoming — сколько входящих SMS получено за период.
+        type: integer
+    type: object
+  internal_infra_inbound_http_handler.dashboardOutgoingResponse:
+    properties:
+      outgoing:
+        allOf:
+        - $ref: '#/definitions/internal_infra_inbound_http_handler.outgoingStatsResponse'
+        description: |-
+          Outgoing: у pending, on_device и sent — сколько SMS в статусе сейчас; у терминальных —
+          сколько вошло в статус за период (из терминального не уходят).
+      outgoing_passed:
+        allOf:
+        - $ref: '#/definitions/internal_infra_inbound_http_handler.passedStatsResponse'
+        description: OutgoingPassed — сколько SMS вошло в нетерминальный статус за
+          период.
+    type: object
+  internal_infra_inbound_http_handler.deviceCountsResponse:
+    properties:
+      active:
+        type: integer
+      all:
+        type: integer
+      inactive:
+        type: integer
+      offline:
+        type: integer
+      online:
+        type: integer
+    type: object
+  internal_infra_inbound_http_handler.deviceDefaultsPayload:
+    properties:
+      balancer_weight:
+        type: integer
+      is_active:
+        type: boolean
+      queue_capacity:
+        type: integer
+    type: object
+  internal_infra_inbound_http_handler.deviceResponse:
+    properties:
+      agent_version:
+        type: string
+      android_id:
+        type: string
+      android_version:
+        type: string
+      backlog:
+        description: Backlog — адресовано этому телефону, но гейт ещё не выдал место
+          (ждёт, пока Queue освободится).
+        type: integer
+      balancer_weight:
+        type: integer
+      battery:
+        type: integer
+      default_sim_id:
+        type: string
+      device_id:
+        type: string
+      is_active:
+        type: boolean
+      is_charging:
+        type: boolean
+      is_online:
+        type: boolean
+      last_online_date:
+        type: integer
+      name:
+        type: string
+      online_instance_id:
+        type: string
+      queue:
+        description: Queue — уже назначено гейтом этому телефону, всегда ≤ QueueCapacity
+          (§2 sms-dispatch-design.md).
+        type: integer
+      queue_capacity:
+        type: integer
+      short_id:
+        type: string
+      sim_list:
+        items:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.simResponse'
+        type: array
+      status:
+        allOf:
+        - $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_entity.DeviceStatus'
+        enum:
+        - syncing
+        - ready
+    type: object
+  internal_infra_inbound_http_handler.deviceStatsResponse:
+    properties:
+      held_backlog:
+        type: integer
+      min_battery:
+        $ref: '#/definitions/internal_infra_inbound_http_handler.minBatteryResponse'
+      online:
+        type: integer
+      total:
+        type: integer
+      total_backlog:
+        type: integer
+      total_queue:
+        type: integer
+      unbind_strategy:
+        description: |-
+          UnbindStrategy — стратегия отвязки аккаунта (reassign, cancel, hold): панель показывает
+          Held при hold или пока held_backlog > 0.
+        type: string
+    type: object
+  internal_infra_inbound_http_handler.devicesPageResponse:
+    properties:
+      counts:
+        $ref: '#/definitions/internal_infra_inbound_http_handler.deviceCountsResponse'
+      list:
+        items:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.deviceResponse'
+        type: array
+      pagination:
+        $ref: '#/definitions/internal_infra_inbound_http_handler.paginationResponse'
+    type: object
+  internal_infra_inbound_http_handler.editDeviceRequest:
+    properties:
+      balancer_weight:
+        description: |-
+          BalancerWeight — настройка сервера для распределения SMS между устройствами (§4
+          docs/sms-dispatch-design.md); до мобильного приложения не доходит.
+        type: integer
+      default_sim_id:
+        type: string
+      is_active:
+        type: boolean
+      name:
+        type: string
+      queue_capacity:
+        type: integer
+    type: object
+  internal_infra_inbound_http_handler.listSmsResponse:
+    properties:
+      pagination:
+        $ref: '#/definitions/internal_infra_inbound_http_handler.paginationResponse'
+      sms_list:
+        items:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.smsResponse'
+        type: array
+    type: object
+  internal_infra_inbound_http_handler.minBatteryResponse:
+    properties:
+      battery:
+        type: integer
+      device_id:
+        type: string
+      name:
+        type: string
+    type: object
+  internal_infra_inbound_http_handler.outgoingStatsResponse:
+    properties:
+      canceled:
+        type: integer
+      delivered:
+        type: integer
+      delivery_error:
+        type: integer
+      on_device:
+        type: integer
+      pending:
+        type: integer
+      send_error:
+        type: integer
+      sent:
+        type: integer
+    type: object
+  internal_infra_inbound_http_handler.paginationResponse:
+    properties:
+      page:
+        type: integer
+      page_size:
+        type: integer
+    type: object
+  internal_infra_inbound_http_handler.passedStatsResponse:
+    properties:
+      on_device:
+        type: integer
+      pending:
+        type: integer
+      sent:
+        type: integer
+    type: object
+  internal_infra_inbound_http_handler.receiveSmsItem:
+    properties:
+      correspondent_phone_number:
+        type: string
+      message:
+        type: string
+      sim:
+        $ref: '#/definitions/internal_infra_inbound_http_handler.simSnapshotRequest'
+      status_at:
+        type: string
+    required:
+    - correspondent_phone_number
+    - message
+    type: object
+  internal_infra_inbound_http_handler.receiveSmsRequest:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.receiveSmsItem'
+        minItems: 1
+        type: array
+    required:
+    - items
+    type: object
+  internal_infra_inbound_http_handler.sendCodeRequest:
+    properties:
+      email:
+        example: user@example.com
+        type: string
+    required:
+    - email
+    type: object
+  internal_infra_inbound_http_handler.sendSmsRequest:
+    properties:
+      correspondent_phone_number:
+        type: string
+      from_phone_number:
+        type: string
+      message:
+        type: string
+      requested_device_id:
+        type: string
+      requested_sim_id:
+        type: string
+    required:
+    - correspondent_phone_number
+    - message
+    type: object
+  internal_infra_inbound_http_handler.simResponse:
+    properties:
+      carrier_id:
+        type: integer
+      id:
+        type: string
+      operator:
+        type: string
+      phone_number:
+        type: string
+      slot:
+        type: integer
+    type: object
+  internal_infra_inbound_http_handler.simSnapshotRequest:
+    properties:
+      carrier_id:
+        type: integer
+      operator:
+        type: string
+      phone_number:
+        type: string
+      slot:
+        type: integer
+    type: object
+  internal_infra_inbound_http_handler.smsCountersResponse:
+    properties:
+      canceled:
+        type: integer
+      delivered:
+        type: integer
+      delivery_error:
+        type: integer
+      on_device:
+        type: integer
+      pending:
+        type: integer
+      received:
+        type: integer
+      send_error:
+        type: integer
+      sent:
+        type: integer
+      total:
+        type: integer
+    type: object
+  internal_infra_inbound_http_handler.smsResponse:
+    properties:
+      assigned_device_id:
+        type: string
+      correspondent_phone_number:
+        type: string
+      created_at:
+        type: string
+      device_took_id:
+        type: string
+      device_took_name:
+        type: string
+      direction:
+        type: string
+      error:
+        type: string
+      id:
+        type: string
+      message:
+        type: string
+      requested_device_id:
+        type: string
+      requested_sim_id:
+        type: string
+      sim_took_id:
+        type: string
+      sim_took_slot:
+        type: integer
+      status:
+        type: string
+      status_at:
+        type: string
+      updated_at:
+        type: string
+    type: object
+  internal_infra_inbound_http_handler.smsStatusItem:
+    properties:
+      error:
+        type: string
+      sim_id:
+        type: string
+      sim_slot:
+        type: integer
+      sms_id:
+        type: string
+      status:
+        type: string
+      status_at:
+        type: string
+    required:
+    - sms_id
+    - status
+    type: object
+  internal_infra_inbound_http_handler.smsStatusResult:
+    properties:
+      result:
+        enum:
+        - applied
+        - conflict
+        - already_handed
+        - rejected
+        type: string
+      sms_id:
+        type: string
+    type: object
+  internal_infra_inbound_http_handler.toggleApiKeyStatusRequest:
+    properties:
+      is_active:
+        type: boolean
+    type: object
+  internal_infra_inbound_http_handler.toggleWebhookStatusRequest:
+    properties:
+      is_active:
+        type: boolean
+    type: object
+  internal_infra_inbound_http_handler.updateBalancerStrategyRequest:
+    properties:
+      strategy:
+        type: string
+    required:
+    - strategy
+    type: object
+  internal_infra_inbound_http_handler.updateHoldDegradeToReassignRequest:
+    properties:
+      enabled:
+        type: boolean
+    type: object
+  internal_infra_inbound_http_handler.updateSmsStatusRequest:
+    properties:
+      error:
+        type: string
+      status:
+        type: string
+    required:
+    - status
+    type: object
+  internal_infra_inbound_http_handler.updateSmsStatusesRequest:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.smsStatusItem'
+        maxItems: 500
+        minItems: 1
+        type: array
+    required:
+    - items
+    type: object
+  internal_infra_inbound_http_handler.updateSmsStatusesResponse:
+    properties:
+      results:
+        description: |-
+          Results — исход по каждому элементу в порядке запроса. Досылать повторно нужно только
+          rejected; conflict и already_handed — то, что у PATCH было 409.
+        items:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.smsStatusResult'
+        type: array
+    type: object
+  internal_infra_inbound_http_handler.updateUnbindStrategyRequest:
+    properties:
+      strategy:
+        type: string
+    required:
+    - strategy
+    type: object
+  internal_infra_inbound_http_handler.updateWebhookEventsRequest:
+    properties:
+      events:
+        items:
+          type: string
+        type: array
+    required:
+    - events
+    type: object
+  internal_infra_inbound_http_handler.userSettingsResponse:
+    properties:
+      balancer_strategy:
+        type: string
+      device_defaults:
+        $ref: '#/definitions/internal_infra_inbound_http_handler.deviceDefaultsPayload'
+      hold_degrade_to_reassign:
+        type: boolean
+      unbind_pending_sms_strategy:
+        type: string
+    type: object
+  internal_infra_inbound_http_handler.verifyCodeRequest:
+    properties:
+      code:
+        example: "123456"
+        type: string
+      email:
+        example: user@example.com
+        type: string
+    required:
+    - code
+    - email
+    type: object
+  internal_infra_inbound_http_handler.webhookCredentialsResponse:
+    properties:
+      secret:
+        type: string
+      token:
+        type: string
+    type: object
+  internal_infra_inbound_http_handler.webhookResponse:
+    properties:
+      created_at:
+        type: integer
+      events:
+        items:
+          type: string
+        type: array
+      id:
+        type: string
+      is_active:
+        type: boolean
+      last_attempt_at:
+        type: integer
+      last_status_code:
+        type: integer
+      url:
+        type: string
+    type: object
+  internal_infra_inbound_http_handler.webhookURLRequest:
+    properties:
+      url:
+        type: string
+    required:
+    - url
+    type: object
+  internal_infra_inbound_http_handler.webhookVerifyResponse:
+    properties:
+      verified:
+        type: boolean
+    type: object
+host: localhost
+info:
+  contact:
+    name: SMS Gateway Support
+  description: Платформа для отправки и получения SMS через Android-смартфоны.
+  title: SMS Gateway API
+  version: 1.0.0
+paths:
+  /api-keys:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/internal_infra_inbound_http_handler.apiKeyResponse'
+            type: array
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      summary: Список API-ключей
+      tags:
+      - api-keys
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Название ключа
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.createApiKeyRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/internal_infra_inbound_http_handler.createApiKeyResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      summary: Создать API-ключ
+      tags:
+      - api-keys
+  /api-keys/{id}:
+    delete:
+      parameters:
+      - description: UUID ключа
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      summary: Удалить API-ключ
+      tags:
+      - api-keys
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: UUID ключа
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Новый статус
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.toggleApiKeyStatusRequest'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      summary: Переключить статус API-ключа
+      tags:
+      - api-keys
+  /auth/logout:
+    post:
+      description: Удаляет сессию из БД и очищает cookie session.
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      summary: Выход
+      tags:
+      - Auth
+  /auth/send-code:
+    post:
+      consumes:
+      - application/json
+      description: Отправляет 6-значный OTP-код на email. Если аккаунт не существует
+        — создаётся автоматически.
+      parameters:
+      - description: Email пользователя
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.sendCodeRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "429":
+          description: OTP ещё не истёк
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      summary: Запрос OTP-кода
+      tags:
+      - Auth
+  /auth/verify-code:
+    post:
+      consumes:
+      - application/json
+      description: Проверяет OTP-код и создаёт сессию. Cookie session устанавливается
+        автоматически.
+      parameters:
+      - description: Email и OTP-код
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.verifyCodeRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Сессия создана, cookie session установлен
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "401":
+          description: Неверный или истёкший код
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      summary: Подтверждение OTP-кода
+      tags:
+      - Auth
+  /connect/{id}:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: UUID ссылки для подключения
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Данные устройства
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.connectRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_infra_inbound_http_handler.connectResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      summary: Подключение устройства по ссылке
+      tags:
+      - connect
+  /dashboard/counters/incoming:
+    get:
+      description: incoming — сколько входящих SMS получено за период.
+      parameters:
+      - description: 'Период: 24h, 7d, 30d, all'
+        in: query
+        name: period
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_infra_inbound_http_handler.dashboardIncomingResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      summary: Счётчик входящих SMS для дашборда панели
+      tags:
+      - dashboard
+  /dashboard/counters/outgoing:
+    get:
+      description: 'outgoing: у pending, on_device и sent — сколько SMS в статусе
+        сейчас, у терминальных статусов — сколько вошло в статус за период. outgoing_passed
+        — сколько вошло за период в pending, on_device и sent.'
+      parameters:
+      - description: 'Период: 24h, 7d, 30d, all'
+        in: query
+        name: period
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_infra_inbound_http_handler.dashboardOutgoingResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      summary: Счётчики исходящих SMS для дашборда панели
+      tags:
+      - dashboard
+  /dashboard/devices:
+    get:
+      description: 'Сводка устройств и первые page_size телефонов: больше очередь
+        — выше, при равной очереди онлайн с меньшим зарядом — выше, офлайн — в конце.
+        page_size=0 — только сводка (статус-бар панели).'
+      parameters:
+      - default: 10
+        description: Сколько телефонов вернуть, 0–100
+        in: query
+        name: page_size
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_infra_inbound_http_handler.dashboardDevicesResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      summary: Устройства для дашборда панели
+      tags:
+      - dashboard
+  /devices:
+    get:
+      description: 'Без page_size — все устройства массивом deviceResponse, как раньше.
+        С page_size — объект: страница (online сверху, внутри новые выше) и counts
+        — счётчики вкладок с тем же поиском.'
+      parameters:
+      - description: Номер страницы с 1, только вместе с page_size
+        in: query
+        name: page
+        type: integer
+      - description: Размер страницы, 1–100
+        in: query
+        name: page_size
+        type: integer
+      - description: 'Вкладка: all, online, offline, active, inactive'
+        in: query
+        name: status
+        type: string
+      - description: Подстрока имени или short id
+        in: query
+        name: search
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: с page_size; без него — массив deviceResponse
+          schema:
+            $ref: '#/definitions/internal_infra_inbound_http_handler.devicesPageResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      - apiKeyAuth: []
+      summary: Список устройств
+      tags:
+      - devices
+  /devices/{device_id}:
+    get:
+      parameters:
+      - description: UUID устройства
+        in: path
+        name: device_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_infra_inbound_http_handler.deviceResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      - apiKeyAuth: []
+      summary: Информация об устройстве
+      tags:
+      - devices
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: UUID устройства
+        in: path
+        name: device_id
+        required: true
+        type: string
+      - description: Настройки
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.editDeviceRequest'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      - apiKeyAuth: []
+      summary: Изменить настройки устройства
+      tags:
+      - devices
+  /devices/{device_id}/reconnect:
+    post:
+      parameters:
+      - description: UUID устройства
+        in: path
+        name: device_id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      summary: Переподключить агент на устройстве
+      tags:
+      - devices
+  /devices/{device_id}/unbind:
+    post:
+      parameters:
+      - description: UUID устройства
+        in: path
+        name: device_id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      - apiKeyAuth: []
+      - deviceToken: []
+      summary: Отвязать устройство
+      tags:
+      - devices
+  /devices/connect-link:
+    post:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_infra_inbound_http_handler.connectLinkResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      summary: Создание ссылки для подключения устройства
+      tags:
+      - devices
+  /devices/connect-link/{session_id}:
+    get:
+      description: 'Диалог привязки сверяется с ним после обрыва SSE: событие `bound:<session_id>`
+        могло не дойти.'
+      parameters:
+      - description: session_id из ответа connect-link
+        in: path
+        name: session_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_infra_inbound_http_handler.connectLinkStatusResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      summary: Статус сессии привязки устройства
+      tags:
+      - devices
+  /events:
+    get:
+      description: 'Держит соединение открытым и присылает уведомления об изменениях:
+        `sms` и `device` приходят без данных (клиент перечитывает REST-эндпоинт),
+        остальные виды событий могут нести небольшую JSON-полезную нагрузку в data.'
+      produces:
+      - text/event-stream
+      responses:
+        "200":
+          description: поток кадров text/event-stream
+          schema:
+            type: string
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      summary: Поток событий панели (SSE)
+      tags:
+      - events
+  /sms:
+    get:
+      description: 'Только страница записей. Общее число и счётчики по статусам —
+        отдельный запрос GET /sms/counters: он читает все SMS пользователя, и пересчитывать
+        его при каждой смене страницы незачем.'
+      parameters:
+      - description: Номер страницы
+        in: query
+        name: page
+        required: true
+        type: integer
+      - description: Размер страницы
+        in: query
+        name: page_size
+        required: true
+        type: integer
+      - description: Поиск по тексту и номеру
+        in: query
+        name: search
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_infra_inbound_http_handler.listSmsResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      - apiKeyAuth: []
+      summary: Список SMS
+      tags:
+      - sms
+  /sms/{sms_id}:
+    delete:
+      parameters:
+      - description: UUID сообщения
+        in: path
+        name: sms_id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      - apiKeyAuth: []
+      summary: Удалить SMS
+      tags:
+      - sms
+    get:
+      parameters:
+      - description: UUID сообщения
+        in: path
+        name: sms_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_infra_inbound_http_handler.smsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      - apiKeyAuth: []
+      summary: Получить SMS по ID
+      tags:
+      - sms
+    patch:
+      consumes:
+      - application/json
+      description: Пользователь отменяет (canceled) pending SMS, пока она не выдана
+        устройству. Устройства шлют статусы пачкой в POST /sms/statuses.
+      parameters:
+      - description: UUID сообщения
+        in: path
+        name: sms_id
+        required: true
+        type: string
+      - description: Новый статус
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.updateSmsStatusRequest'
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      - apiKeyAuth: []
+      summary: Обновить статус SMS
+      tags:
+      - sms
+  /sms/counters:
+    get:
+      description: Считаются по тем же фильтрам, что и список, кроме status, page
+        и page_size. Размер выборки для статуса или группы статусов — сумма их счётчиков.
+      parameters:
+      - description: Поиск по тексту и номеру
+        in: query
+        name: search
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_infra_inbound_http_handler.smsCountersResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      - apiKeyAuth: []
+      summary: Счётчики SMS по статусам
+      tags:
+      - sms
+  /sms/receive:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 'Пакет входящих SMS: { \'
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.receiveSmsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - deviceToken: []
+      summary: Получение входящих SMS от устройства (пакетно)
+      tags:
+      - sms
+  /sms/send:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Устройство-отправитель можно задать явно через requested_device_id/requested_sim_id,
+        либо указать from_phone_number — номер конкретной SIM-карты; from_phone_number
+        взаимоисключающе с requested_device_id и requested_sim_id. Если ничего не указано,
+        устройство выбирается автоматически. Указанные
+        requested_device_id/requested_sim_id/from_phone_number должны быть привязаны
+        к аккаунту отправителя, иначе — 400.
+      parameters:
+      - description: Параметры отправки
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.sendSmsRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      - apiKeyAuth: []
+      summary: Отправить SMS
+      tags:
+      - sms
+  /sms/statuses:
+    post:
+      consumes:
+      - application/json
+      description: 'Устройство досылает накопленные статусы одним запросом. Каждый
+        элемент применяется отдельно, как в PATCH /sms/{sms_id}; в results — исход
+        по каждому: applied — применён, conflict — переход по дереву уже недопустим,
+        already_handed — SMS выдана другому устройству, rejected — не принят, устройство
+        повторит позже.'
+      parameters:
+      - description: Пакет статусов
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.updateSmsStatusesRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_infra_inbound_http_handler.updateSmsStatusesResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - deviceToken: []
+      summary: Обновить статусы SMS пакетом
+      tags:
+      - sms
+  /users/me/balancer-strategy:
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: random|least_loaded|round_robin|weighted_round_robin|smooth_weighted_round_robin
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.updateBalancerStrategyRequest'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      - apiKeyAuth: []
+      summary: Изменить стратегию балансировки SMS между устройствами
+      tags:
+      - users
+  /users/me/device-defaults:
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Слепок настроек нового устройства
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.deviceDefaultsPayload'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      - apiKeyAuth: []
+      summary: Изменить настройки по умолчанию для новых устройств
+      tags:
+      - users
+  /users/me/hold-degrade-to-reassign:
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: enabled
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.updateHoldDegradeToReassignRequest'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      - apiKeyAuth: []
+      summary: 'Тоггл: деградировать ли hold до reassign, если SIM ушла другому аккаунту'
+      tags:
+      - users
+  /users/me/settings:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_infra_inbound_http_handler.userSettingsResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      - apiKeyAuth: []
+      summary: Настройки пользователя
+      tags:
+      - users
+  /users/me/unbind-strategy:
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: reassign|cancel|hold
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.updateUnbindStrategyRequest'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      - apiKeyAuth: []
+      summary: Изменить стратегию для pending SMS при отвязке устройства
+      tags:
+      - users
+  /webhooks:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/internal_infra_inbound_http_handler.webhookResponse'
+            type: array
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      summary: Список вебхуков
+      tags:
+      - webhooks
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: URL и события
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.createWebhookRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/internal_infra_inbound_http_handler.webhookResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "412":
+          description: Precondition Failed
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      summary: Создать вебхук
+      tags:
+      - webhooks
+  /webhooks/{id}:
+    delete:
+      parameters:
+      - description: UUID вебхука
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      summary: Удалить вебхук
+      tags:
+      - webhooks
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: UUID вебхука
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Новый статус
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.toggleWebhookStatusRequest'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      summary: Поставить вебхук на паузу или снять с неё
+      tags:
+      - webhooks
+  /webhooks/{id}/events:
+    put:
+      consumes:
+      - application/json
+      description: Обновляет непустой список событий. URL и статус не меняются; неизвестные
+        поля отклоняются. Уже поставленные доставки сохраняются.
+      parameters:
+      - description: UUID вебхука
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Новый список событий
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.updateWebhookEventsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_infra_inbound_http_handler.webhookResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      summary: Изменить события вебхука
+      tags:
+      - webhooks
+  /webhooks/credentials:
+    post:
+      consumes:
+      - application/json
+      description: 'Ничего не создаёт: оба значения выводятся из пары (пользователь,
+        URL) и одинаковы при каждом запросе.'
+      parameters:
+      - description: URL вебхука
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.webhookURLRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_infra_inbound_http_handler.webhookCredentialsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      summary: Токен верификации и секрет подписи для URL
+      tags:
+      - webhooks
+  /webhooks/verify:
+    post:
+      consumes:
+      - application/json
+      description: 'Делает GET по указанному URL и ищет в ответе токен верификации.
+        Ответ бинарный: причина отказа не раскрывается.'
+      parameters:
+      - description: URL вебхука
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_infra_inbound_http_handler.webhookURLRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_infra_inbound_http_handler.webhookVerifyResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_PavelShe11_SmsGateway_backend_internal_infra_common.ErrorResponse'
+      security:
+      - sessionAuth: []
+      summary: Проверить владение URL
+      tags:
+      - webhooks
+  /ws:
+    get:
+      description: |-
+        Устанавливает постоянное WebSocket-соединение с Android-устройством.
+        После подключения устройство syncing: сначала синхронизация статусов через POST /sms/statuses, затем device:ready. До ready SMS не выдаются.
+
+        **Входящие события (device → server):**
+        - `device:ready` — подтверждённая синхронизация исходящих статусов текущего соединения
+        - `device:heartbeat` — обновление статуса устройства (батарея, SIM-карты)
+
+        **Исходящие события (server → device):**
+        - `server:config` — конфигурация сервера (panel_url, version), отправляется первым при подключении
+        - `server:device_state` — состояние устройства (is_active), отправляется при подключении и при изменении
+        - `task:send_sms` — задача на отправку SMS
+
+        **Формат сообщений:** `{"event":"<name>","data":{...}}`
+      parameters:
+      - description: Токен устройства, полученный при подключении
+        in: header
+        name: X-Device-Token
+        required: true
+        type: string
+      responses:
+        "101":
+          description: Switching Protocols — соединение установлено
+        "401":
+          description: Unauthorized — токен отсутствует или недействителен
+      summary: WebSocket-подключение устройства
+      tags:
+      - WebSocket
+securityDefinitions:
+  apiKeyAuth:
+    in: header
+    name: X-Api-Key
+    type: apiKey
+  deviceToken:
+    description: Токен устройства, выдаётся при привязке через /devices/bind
+    in: header
+    name: X-Device-Token
+    type: apiKey
+  sessionAuth:
+    description: httpOnly cookie, TTL 30 дней (sliding window)
+    in: cookie
+    name: session
+    type: apiKey
+swagger: "2.0"

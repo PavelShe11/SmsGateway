@@ -1,0 +1,109 @@
+services:
+  traefik:
+    image: traefik:v3.6.15
+    security_opt:
+      - no-new-privileges:true
+    env_file:
+      - .env
+    ports:
+      - "80:80"
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.middlewares.dashboard.basicauth.users=${BASIC_AUTH_USER_PASS}"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./config/static/traefik.yml:/etc/traefik/traefik.yml:ro
+      - ./config/dynamic:/dynamic:ro
+      - ./certs:/certs:ro
+    restart: unless-stopped
+    networks:
+      - shared-network
+
+  sms-gateway-service:
+    build:
+      context: ./backend/
+      dockerfile: Dockerfile
+      target: final
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.sms-gateway-api.rule=PathPrefix(`/api/`)"
+      - "traefik.http.routers.sms-gateway-api.entrypoints=web"
+      - "traefik.http.routers.sms-gateway-api.priority=10"
+      - "traefik.http.routers.sms-gateway-api.middlewares=strip-api-prefix@file,api-retry@file"
+      - "traefik.http.services.sms-gateway-api.loadbalancer.serversTransport=api-transport@file"
+      - "traefik.http.services.sms-gateway-api.loadbalancer.server.port=${SERVER_PORT}"
+      - "traefik.http.services.sms-gateway-api.loadbalancer.healthcheck.path=/health"
+      - "traefik.http.services.sms-gateway-api.loadbalancer.healthcheck.interval=2s"
+      - "traefik.http.services.sms-gateway-api.loadbalancer.healthcheck.timeout=1s"
+      - "traefik.http.services.sms-gateway-api.loadbalancer.passivehealthcheck.maxFailedAttempts=3"
+      - "traefik.http.services.sms-gateway-api.loadbalancer.passivehealthcheck.failureWindow=10s"
+      - "traefik.http.services.sms-gateway-api.loadbalancer.strategy=p2c"
+    environment:
+      SERVER_PORT: ${SERVER_PORT}
+      DB_HOST: sms-gateway-db
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_PORT: ${DB_PORT}
+      SMTP_HOST: ${SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT}
+      SMTP_USER: ${SMTP_USER}
+      SMTP_PASS: ${SMTP_PASS}
+      SMTP_FROM: ${SMTP_FROM}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      PANEL_URL: ${PANEL_URL}
+      API_URL: ${API_URL}
+      DEBUG: ${DEBUG:-false}
+      WEBHOOK_SIGNING_KEY: ${WEBHOOK_SIGNING_KEY}
+      WEBHOOK_ALLOW_PRIVATE_NETWORKS: ${WEBHOOK_ALLOW_PRIVATE_NETWORKS:-false}
+      WEBHOOK_POLL_INTERVAL: ${WEBHOOK_POLL_INTERVAL-}
+      WEBHOOK_BATCH_SIZE: ${WEBHOOK_BATCH_SIZE-}
+      WEBHOOK_WORKER_COUNT: ${WEBHOOK_WORKER_COUNT-}
+      DISPATCH_WORKER_COUNT: ${DISPATCH_WORKER_COUNT-}
+      DISPATCH_POLL_INTERVAL: ${DISPATCH_POLL_INTERVAL-}
+      DISPATCH_LEASE_DURATION: ${DISPATCH_LEASE_DURATION-}
+    depends_on:
+      sms-gateway-db:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - shared-network
+
+  sms-gateway-db:
+    build:
+      context: ./backend/postgres
+    environment:
+      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      PGSSLMODE: ${DB_DISABLE:-disable}
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U ${DB_USER}" ]
+      interval: ${HEALTHCHECK_INTERVAL:-1s}
+      timeout: ${HEALTHCHECK_TIMEOUT:-5s}
+      retries: ${HEALTHCHECK_RETRIES:-10}
+    ports:
+      - "5433:5432"
+    restart: unless-stopped
+    volumes:
+      - sms-gateway-db:/var/lib/postgresql/data
+    networks:
+      - shared-network
+
+  sms-gateway-panel:
+    build:
+      context: ./frontend/
+      dockerfile: Dockerfile
+      target: final
+    environment:
+      API_URL: /api
+    restart: unless-stopped
+    networks:
+      - shared-network
+
+volumes:
+  sms-gateway-db:
+
+networks:
+  shared-network:
+    driver: bridge

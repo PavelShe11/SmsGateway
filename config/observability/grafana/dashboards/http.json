@@ -1,0 +1,53 @@
+{
+  "uid": "sms-http",
+  "title": "SMS Gateway — HTTP",
+  "tags": ["sms-gateway"],
+  "schemaVersion": 39,
+  "editable": true,
+  "time": { "from": "now-30m", "to": "now" },
+  "refresh": "10s",
+  "panels": [
+    {
+      "type": "timeseries", "title": "Запросы в секунду по маршрутам",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "sum by (method, route) (rate(sms_gateway_http_request_duration_seconds_count[1m]))", "legendFormat": "{{method}} {{route}}" } ]
+    },
+    {
+      "type": "timeseries", "title": "Коды ответов",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "sum by (code) (rate(sms_gateway_http_request_duration_seconds_count[1m]))", "legendFormat": "{{code}}" } ]
+    },
+    {
+      "type": "timeseries", "title": "p95 по маршрутам",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "histogram_quantile(0.95, sum by (le, method, route) (rate(sms_gateway_http_request_duration_seconds_bucket[5m])))", "legendFormat": "{{method}} {{route}}" } ]
+    },
+    {
+      "type": "timeseries", "title": "p99 по маршрутам",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "histogram_quantile(0.99, sum by (le, method, route) (rate(sms_gateway_http_request_duration_seconds_bucket[5m])))", "legendFormat": "{{method}} {{route}}" } ]
+    },
+    {
+      "type": "timeseries", "title": "429 по маршрутам — срабатывания лимитера",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "sum by (method, route) (rate(sms_gateway_http_request_duration_seconds_count{code=\"429\"}[1m]))", "legendFormat": "{{method}} {{route}}" } ]
+    },
+    {
+      "type": "timeseries", "title": "Запросы в секунду по инстансам",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "sum by (instance) (rate(sms_gateway_http_request_duration_seconds_count[1m]))", "legendFormat": "{{instance}}" } ]
+    }
+  ]
+}

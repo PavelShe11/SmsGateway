@@ -1,0 +1,86 @@
+{
+  "uid": "sms-db",
+  "title": "SMS Gateway — БД",
+  "tags": ["sms-gateway"],
+  "schemaVersion": 39,
+  "editable": true,
+  "time": { "from": "now-30m", "to": "now" },
+  "refresh": "10s",
+  "panels": [
+    {
+      "type": "timeseries", "title": "Соединения с БД и предел",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "sum(pg_stat_activity_count)", "legendFormat": "открыто" },
+        { "refId": "B", "expr": "max(pg_settings_max_connections)", "legendFormat": "max_connections" }
+      ]
+    },
+    {
+      "type": "timeseries", "title": "Пул backend: занято и свободно",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "go_sql_in_use_connections{db_name=\"main\"}", "legendFormat": "занято {{instance}}" },
+        { "refId": "B", "expr": "go_sql_idle_connections{db_name=\"main\"}", "legendFormat": "свободно {{instance}}" }
+      ]
+    },
+    {
+      "type": "timeseries", "title": "Пул backend: ожидания соединения в секунду",
+      "description": "Первый признак исчерпания пула: запрос ждёт, пока освободится соединение.",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "ops" }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "rate(go_sql_wait_count_total{db_name=\"main\"}[1m])", "legendFormat": "{{instance}}" } ]
+    },
+    {
+      "type": "timeseries", "title": "Пул backend: среднее ожидание соединения",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "rate(go_sql_wait_duration_seconds_total{db_name=\"main\"}[1m]) / rate(go_sql_wait_count_total{db_name=\"main\"}[1m])", "legendFormat": "{{instance}}" } ]
+    },
+    {
+      "type": "timeseries", "title": "Коммиты и откаты в секунду",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "ops" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "sum(rate(pg_stat_database_xact_commit[1m]))", "legendFormat": "коммиты" },
+        { "refId": "B", "expr": "sum(rate(pg_stat_database_xact_rollback[1m]))", "legendFormat": "откаты" }
+      ]
+    },
+    {
+      "type": "timeseries", "title": "Локи по режимам",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "sum by (mode) (pg_locks_count)", "legendFormat": "{{mode}}" } ]
+    },
+    {
+      "type": "timeseries", "title": "Мёртвые строки: топ-10 таблиц",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 24 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "topk(10, pg_stat_user_tables_n_dead_tup)", "legendFormat": "{{relname}}" } ]
+    },
+    {
+      "type": "timeseries", "title": "Живые строки: топ-10 таблиц",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 24 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "topk(10, pg_stat_user_tables_n_live_tup)", "legendFormat": "{{relname}}" } ]
+    },
+    {
+      "type": "table", "title": "Топ запросов по суммарному времени (секунд в секунду, окно 5 мин)",
+      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 32 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "instant": true, "format": "table",
+          "expr": "topk(15, rate(pg_stat_statements_seconds_total[5m]) * on (queryid) group_left (query) (0 * max by (queryid, query) (pg_stat_statements_query_id) + 1))" }
+      ]
+    }
+  ]
+}

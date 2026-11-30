@@ -1,0 +1,115 @@
+calls,total_ms,mean_ms,rows,query
+56892,410335,7.21,265857,"-- name: CountSmsByStatus :many
+SELECT s.status, COUNT(*) AS count
+FROM sms s
+WHERE s.user_id = $1
+GROUP BY s.status"
+56892,225455,3.96,56892,"-- name: CountSms :one
+SELECT COUNT(*)
+FROM sms s
+WHERE s.user_id = $1
+  AND ($2::text = $9 OR s.message ILIKE $10 || $2 || $11 OR s.correspondent_phone_number ILIKE $12 || $2 || $13)
+  AND ($3::text "
+161,27025,167.86,322,"SELECT s.status, count(m.id) AS count
+FROM (VALUES ($1), ($2)) AS s(status)
+LEFT JOIN sms m ON m.status = s.status AND m.direction = $3
+GROUP BY s.status"
+65919,24085,0.37,1434335,"-- name: FindBalancerCandidates :many
+SELECT d.id, d.user_id, d.battery, d.is_charging, d.is_online, d.last_online_at, d.created_at, d.short_id, d.agent_version, d.android_version, d.android_id, d.onl"
+96850,13015,0.13,96850,"-- name: UpdateSmsDeviceTook :one
+WITH upd AS (
+    UPDATE sms u SET device_took_id = $1, sim_took_id = $2, status = $3, error_message = $4, updated_at = NOW()
+    WHERE u.id = $5
+      AND (u.device_"
+65919,12769,0.19,32502,"-- name: FindPendingSmsForUser :many
+SELECT s.id, s.user_id, s.message, s.correspondent_phone_number, s.status,
+       s.requested_device_id, s.requested_sim_id, s.assigned_device_id, s.handed_at,
+   "
+202597,11357,0.06,65919,"-- name: ClaimDispatchTask :one
+UPDATE dispatch_tasks t
+SET status      = $2,
+    attempts    = t.attempts + $3,
+    lease_until = NOW() + $1::interval
+WHERE t.id = (
+    SELECT c.id
+    FROM dispatch"
+56892,8970,0.16,1137840,"-- name: ListSms :many
+SELECT
+    s.id, s.user_id, s.message, s.correspondent_phone_number, s.direction, s.status, s.error_message,
+    s.requested_device_id, s.assigned_device_id, s.device_took_id, s"
+32499,8239,0.25,32499,"-- name: CreateSms :one
+INSERT INTO sms (user_id, message, correspondent_phone_number, direction, status, requested_device_id, requested_sim_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING id, user_"
+1,8120,8119.65,1290000,"COPY public.sms (id, user_id, message, correspondent_phone_number, direction, requested_device_id, device_took_id, created_at, updated_at, status, requested_sim_id, sim_took_id, error_message, assigne"
+96850,7391,0.08,35990,"-- name: EnqueueSmsStatusDeliveries :exec
+WITH stale AS (
+    DELETE FROM webhook_deliveries d
+    USING webhooks w
+    WHERE w.id = d.webhook_id
+      AND w.user_id = $2
+      AND d.event = $4
+      "
+65998,6314,0.10,65998,"-- name: EnqueueDispatchTask :exec
+INSERT INTO dispatch_tasks (user_id, traceparent)
+VALUES ($1, $2)
+ON CONFLICT (user_id) WHERE status = $3
+DO UPDATE SET next_attempt_at = NOW(), traceparent = EXCLUD"
+32502,5247,0.16,32501,"-- name: ClaimSmsForDevice :execrows
+UPDATE sms s
+SET assigned_device_id = $1, assigned_at = NOW(), updated_at = NOW()
+FROM devices d
+JOIN device_settings ds ON ds.device_id = d.id AND ds.user_id = d."
+96850,4632,0.05,96850,"-- name: FindSmsByID :one
+SELECT
+    s.id, s.user_id, s.message, s.correspondent_phone_number, s.direction, s.status, s.error_message,
+    s.requested_device_id, s.assigned_device_id, s.device_took_id"
+77153,3898,0.05,77153,"-- name: UpdateDeviceHeartbeat :one
+UPDATE devices
+SET battery         = $2,
+    is_charging     = $3,
+    agent_version   = COALESCE($4, agent_version),
+    android_version = COALESCE($5, android_ver"
+101138,3131,0.03,101138,"-- name: FindDeviceSessionByTokenHash :one
+SELECT id, device_id, user_id, token_hash, created_at FROM device_sessions WHERE token_hash = $1 LIMIT $2"
+6015,2562,0.43,118295,"-- name: FindAllDevicesByUserID :many
+SELECT d.id, d.user_id, d.battery, d.is_charging, d.is_online, d.last_online_at, d.created_at, d.short_id, d.agent_version, d.android_version, d.android_id, d.onl"
+49321,2490,0.05,48328,"-- name: MarkWebhookDeliveryDone :exec
+UPDATE webhook_deliveries
+SET delivered_at = NOW(), last_status_code = $2
+WHERE id = $1"
+101138,2441,0.02,101138,"-- name: FindDeviceByIDRaw :one
+SELECT d.id, d.user_id, d.battery, d.is_charging, d.is_online, d.last_online_at, d.created_at, d.short_id, d.agent_version, d.android_version, d.android_id, d.online_co"
+49321,2323,0.05,49321,"-- name: TouchWebhookLastDelivery :exec
+UPDATE webhooks
+SET last_status_code = $2, last_attempt_at = NOW()
+WHERE id = $1"
+38514,2146,0.06,38514,"-- name: UpdateApiKeyLastUsedAt :exec
+UPDATE api_keys SET last_used_at = NOW() WHERE id = $1"
+116095,1980,0.02,116095,"-- name: GetDeviceUserID :one
+SELECT user_id FROM devices WHERE id = $1"
+32500,1716,0.05,32499,"-- name: MarkSmsHanded :execrows
+UPDATE sms SET handed_at = NOW(), updated_at = NOW()
+WHERE id = $1 AND assigned_device_id = $2 AND handed_at IS NULL"
+4820,1688,0.35,49321,"-- name: ClaimWebhookDeliveries :many
+UPDATE webhook_deliveries d
+SET attempts        = d.attempts + $2,
+    -- Захват = аренда на время доставки. Без сдвига срока строка остаётся видимой
+    -- сосед"
+57892,1536,0.03,57892,"-- name: FindSessionByTokenHash :one
+SELECT id, user_id, token_hash, expires_at, created_at FROM sessions WHERE token_hash = $1 LIMIT $2"
+36787,1410,0.04,13331,"-- name: EnqueueWebhookDeliveries :exec
+INSERT INTO webhook_deliveries (webhook_id, event, payload)
+SELECT id, $1::text, $2::jsonb
+FROM webhooks
+WHERE user_id = $3 AND is_active AND $1::text = ANY(eve"
+38514,1156,0.03,38514,"-- name: FindApiKeyByKeyHash :one
+SELECT id, user_id, name, key_hash, is_active, created_at, last_used_at FROM api_keys WHERE key_hash = $1 LIMIT $2"
+65919,1011,0.02,65919,"-- name: CompleteDispatchTask :exec
+DELETE FROM dispatch_tasks WHERE id = $1"
+77153,882,0.01,0,"-- name: GetSimsByDeviceID :many
+SELECT id, device_id, slot, operator, carrier_id, phone_number FROM sims WHERE device_id = $1 ORDER BY slot"
+33501,722,0.02,32500,"-- name: FindSmsForDevice :many
+SELECT s.id, s.user_id, s.message, s.correspondent_phone_number, s.status,
+       s.requested_device_id, s.requested_sim_id, s.assigned_device_id, s.handed_at,
+       s"

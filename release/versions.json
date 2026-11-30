@@ -1,0 +1,19 @@
+{
+  "backend": {
+    "1.0.0": {"changes": "Первый независимый релиз backend."}
+  },
+  "android": {
+    "1.0.0": {
+      "backend": {"min": "1.0.0", "maxExclusive": "2.0.0"},
+      "tested": [],
+      "changes": "Первый независимый подписанный APK."
+    }
+  },
+  "frontend": {
+    "1.0.0": {
+      "backend": {"min": "1.0.0", "maxExclusive": "2.0.0"},
+      "tested": [],
+      "changes": "Первый независимый релиз панели."
+    }
+  }
+}

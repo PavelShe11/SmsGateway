@@ -1,0 +1,249 @@
+:root {
+  --app-scale: 1.15;
+
+  /* Палитра v9 (docs/design/SMS Gateway Web Admin v9.html, объект AZ) */
+  --bg-base:     #181B1F; /* хром: сайдбар, топбар, статусбар */
+  --bg-page:     #0F1014; /* холст под карточками */
+  --bg-card:     #181B1F; /* панели и карточки */
+  --bg-editor:   #111317; /* вдавленные области внутри панелей */
+  --bg-input:    #111317;
+  --bg-gutter:   #20232A; /* шапки таблиц */
+  --row-hover:   #23262D;
+  --border-sub:  #2C3038;
+  --border-str:  #3D424C;
+  --fg:          #E6E7EB;
+  --fg-muted:    #A0A4AF;
+  --fg-disabled: #5E636E;
+  --accent:      #FF6400;
+  --accent-dim:  #CC5000;
+  --sem-success: #3ECF6A;
+  --sem-warning: #F5B83B;
+  --sem-error:   #F2495C;
+  --sem-info:    #5794F2;
+  --sem-trace:   #B877D9;
+}
+@media (max-width: 820px) {
+  :root { --app-scale: 1; }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body, #app {
+  margin: 0; padding: 0;
+  height: 100%;
+  background: var(--bg-base);
+  font-family: 'Manrope', system-ui, sans-serif;
+  color: var(--fg);
+  -webkit-font-smoothing: antialiased;
+}
+body { overflow: hidden; }
+#app { zoom: var(--app-scale); }
+button, input, select, textarea { font-family: inherit; color: inherit; }
+button { cursor: pointer; }
+input:focus, textarea:focus, select:focus { outline: none; }
+a { color: inherit; text-decoration: none; }
+table { border-collapse: collapse; width: 100%; position: relative; } /* относительно неё встаёт уходящая строка, см. .az-row-leave-active */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #3D424C; border-radius: 4px; border: 2px solid #0F1014; }
+::-webkit-scrollbar-thumb:hover { background: #4C525E; }
+
+/* ── Responsive grid utilities ───────────────────────────────── */
+.az-grid-7    { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
+.az-grid-4    { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.az-grid-3    { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.az-grid-2    { display: grid; grid-template-columns: 1fr 1fr;        gap: 10px; }
+.az-grid-1-2  { display: grid; grid-template-columns: 1fr 2fr;        gap: 16px; }
+.az-grid-2-1  { display: grid; grid-template-columns: 2fr 1fr;        gap: 16px; }
+.az-send-grid { display: grid; grid-template-columns: 240px 1fr 200px 140px auto; gap: 8px; align-items: flex-start; }
+.dashboard-page { container: dashboard / inline-size; }
+.dashboard-summary { grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); align-items: stretch; }
+.dashboard-incoming-summary > header { flex-wrap: wrap; }
+.dashboard-incoming-summary > .kpi-tile { flex: 1; }
+.dashboard-device-summary { container: device-summary / inline-size; }
+.dashboard-device-summary .dashboard-device-tiles { min-width: 0; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.dashboard-device-summary .dashboard-device-tiles.az-grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@container device-summary (max-width: 400px) {
+  .dashboard-device-summary .dashboard-device-tiles, .dashboard-device-summary .dashboard-device-tiles.az-grid-4 { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 1100px) {
+  .az-grid-7    { grid-template-columns: repeat(4, 1fr); }
+  .az-send-grid { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 820px) {
+  .az-grid-7, .az-grid-4 { grid-template-columns: repeat(2, 1fr); }
+  .az-grid-3 { grid-template-columns: repeat(2, 1fr); }
+  .az-grid-1-2, .az-grid-2-1, .az-grid-2 { grid-template-columns: 1fr; }
+  .az-send-grid { grid-template-columns: 1fr; }
+  .hide-mobile { display: none !important; }
+}
+
+/* Use the available page width, including sidebar and application zoom. */
+@container dashboard (max-width: 620px) {
+  .dashboard-summary { grid-template-columns: minmax(0, 1fr); }
+  .dashboard-incoming-summary {
+    flex-direction: row !important;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .dashboard-summary .dashboard-incoming-summary > .kpi-tile {
+    display: block;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    flex: 0 1 auto;
+    text-align: right;
+  }
+  .dashboard-incoming-summary .kpi-label,
+  .dashboard-incoming-summary .kpi-detail { display: none !important; }
+}
+
+/* Seven statuses fill both rows rather than leaving an empty fourth cell. */
+@media (min-width: 821px) and (max-width: 1100px) {
+  .dashboard-outgoing-tiles { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .dashboard-outgoing-tiles > * { grid-column: span 3; }
+  .dashboard-outgoing-tiles > :nth-child(n + 5) { grid-column: span 4; }
+}
+@media (max-width: 820px) {
+  .dashboard-outgoing-tiles > :last-child { grid-column: 1 / -1; }
+}
+
+/* Layout switches */
+@media (max-width: 820px) {
+  .az-sidebar-desktop { display: none !important; }
+  .az-menu-btn        { display: inline-flex !important; }
+  .az-topbar-right    { display: none !important; }
+  .az-filter-row      { flex-wrap: wrap !important; }
+  .az-filter-row > *  { flex: 1 1 auto; }
+  .az-dash-split-desktop { display: none !important; }
+  .az-dash-split-mobile  { display: flex !important; flex-direction: column !important; flex: 1 0 auto; min-height: auto; }
+}
+@media (min-width: 821px) {
+  .az-sidebar-mobile, .az-backdrop-mobile { display: none !important; }
+  .az-dash-split-mobile { display: none !important; }
+  .az-menu-btn { display: none !important; }
+}
+
+/* Horizontal scroll with hidden scrollbar */
+.az-noscroll-x { overflow-x: auto; scrollbar-width: none; -ms-overflow-style: none; }
+.az-noscroll-x::-webkit-scrollbar { display: none; }
+
+/* Back-breadcrumb button */
+.az-back-crumb { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 13px 0 9px; border: 1px solid var(--border-str); background: transparent; border-radius: 6px; color: var(--fg); font-family: 'Manrope', sans-serif; font-size: 13px; font-weight: 700; cursor: pointer; transition: background .12s, color .12s, border-color .12s; flex-shrink: 0; }
+.az-back-crumb:hover { background: var(--row-hover); color: #FFF; border-color: #4C525E; }
+.az-back-crumb:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.az-back-crumb svg { transition: transform .14s; }
+.az-back-crumb:hover svg { transform: translateX(-3px); }
+.az-back-crumb:active { transform: translateY(0.5px); }
+
+/* Statusbar — horizontal scroll on narrow */
+.az-statusbar { overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
+.az-statusbar::-webkit-scrollbar { display: none; }
+
+/* KPI cards row — horizontal scroll-snap on mobile */
+@media (max-width: 820px) {
+  .az-cards-row {
+    display: flex !important; grid-template-columns: none !important;
+    overflow-x: auto; overflow-y: visible; padding: 0 16px 4px; margin: 0 -16px;
+    scroll-snap-type: x mandatory; scroll-padding-left: 16px; scrollbar-width: none;
+  }
+  .az-cards-row::-webkit-scrollbar { display: none; }
+  .az-cards-row > * {
+    flex: 0 0 auto; width: calc(100vw - 56px); max-width: 360px; scroll-snap-align: start;
+  }
+}
+
+/* ── Каркас страниц v9 ───────────────────────────────────────── */
+.az-page { padding: 20px; gap: 16px; box-sizing: border-box; }
+.az-page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 2px; flex-shrink: 0; }
+.az-table-card { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg-card); border: 1px solid var(--border-sub); border-radius: 10px; overflow: hidden; position: relative; }
+
+/* Таблица под useFitRows: высота строки — --row-h, линии — box-shadow (не занимают места).
+   .az-full — страница заполнена: остаток высоты добирает сама таблица, последнюю линию заменяет край панели. */
+.az-fit.az-full { height: 100%; }
+.az-fit th { border-bottom: none !important; box-shadow: inset 0 -1px 0 var(--border-sub); }
+.az-fit tbody tr { height: var(--row-h); }
+.az-fit tbody td { white-space: nowrap; height: auto !important; padding-top: 0 !important; padding-bottom: 0 !important; border-bottom: none !important; box-shadow: inset 0 -1px 0 var(--border-sub); }
+.az-fit.az-full tbody tr:last-child td { box-shadow: none; }
+/* Колонка, которая забирает остаток ширины и режется многоточием: иначе nowrap распирает таблицу. */
+.az-fit td.az-flex { max-width: 0 !important; width: 100%; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 820px) { .az-page { padding: 12px; gap: 12px; } }
+
+.az-link-btn { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--accent); font: 600 12px 'Manrope', system-ui, sans-serif; cursor: pointer; transition: background 120ms, border-color 120ms, color 120ms; }
+.az-link-btn:hover { background: #FF64001A; border-color: #FF640040; color: #FF8533; }
+.az-link-btn:active { background: #FF640029; }
+.az-link-arrow { display: inline-block; transition: transform 160ms cubic-bezier(.2, 0, 0, 1); }
+.az-link-btn:hover .az-link-arrow { transform: translateX(3px); }
+
+@keyframes az-fade { from { opacity: 0 } to { opacity: 1 } }
+@keyframes az-pop { from { opacity: 0; transform: scale(.975) translateY(4px) } to { opacity: 1; transform: none } }
+@keyframes az-tab-in { from { opacity: 0; transform: translateY(5px) } to { opacity: 1; transform: none } }
+
+/* ── Строки таблиц: появление, уход, смена (composables/rowMotion.js) ───────────────
+   Уходящую строку pinRow фиксирует и выводит из потока: соседи смыкаются сами (move), она гаснет на месте. */
+.az-row-enter-active { animation: az-row-in 900ms cubic-bezier(.2, .7, .3, 1) 60ms backwards; }
+.az-row-move { transition: transform 260ms cubic-bezier(.2, .7, .3, 1); }
+/* Ниже .az-row-move: у уходящей строки есть оба класса, и её transition должен перебить сдвиг. */
+.az-row-leave-active { position: absolute; left: 0; width: 100%; display: table; table-layout: fixed; pointer-events: none; transition: opacity 120ms ease-out, transform 120ms ease-out; }
+.dashboard-device-row { transition: background 80ms; }
+.dashboard-device-row.az-row-move { transition: transform 260ms cubic-bezier(.2, .7, .3, 1), background 80ms; }
+.dashboard-device-row.az-row-leave-active { display: flex; box-sizing: border-box; transition: opacity 120ms ease-out, transform 120ms ease-out; }
+/* Влево, не вправо: сдвиг за правый край дал бы контейнеру с overflow-x горизонтальный скролл, а он меняет clientHeight и сбивает useFitRows. */
+.az-row-leave-to { opacity: 0; transform: translateX(-8px); }
+
+/* Плитка дашборда, которая появляется и уходит по данным (Held): проявляется на месте,
+   соседи сдвигаются. Уходящую pinTile (DashboardView) выводит из сетки на прежнем месте. */
+.az-tile-enter-active, .az-tile-leave-active { transition: opacity 200ms ease, transform 200ms ease; }
+.az-tile-enter-from, .az-tile-leave-to { opacity: 0; transform: scale(0.96); }
+.az-tile-move { transition: transform 260ms cubic-bezier(.2, .7, .3, 1); }
+/* Строки под уходящей ждут, пока та погаснет; новые в хвосте — пока сомкнётся щель.
+   Сами уходящие не ждут: move-класс на них тоже есть, и вторая из двух гасла бы на 80мс позже первой. */
+.az-row-leave-active ~ .az-row-move:not(.az-row-leave-active) { transition-delay: 80ms; }
+.az-row-leave-active ~ .az-row-enter-active { animation-delay: 200ms; }
+/* Ширины ячеек закреплены inline (кроме последней), а max-width:0 и width:100% из .az-fit td.az-flex схлопнули бы колонку текста или раздули строку. */
+.az-fit .az-row-leave-active td.az-flex { max-width: none !important; width: auto; }
+/* Без цветового выделения: новая строка выезжает и проявляется, сменившаяся проявляется заново.
+   Смена анимирует ячейки, не <tr>: класс остаётся на строке и после анимации, а TransitionGroup решает,
+   сдвигать ли соседей, по стилю первой строки — анимация на ней длиннее сдвига выключала сдвиг всей таблицы. */
+.az-flash > td { animation: az-flash 500ms ease-out; }
+@keyframes az-row-in {
+  0%   { opacity: 0; transform: translateY(-6px); }
+  30%  { opacity: 1; transform: none; }
+}
+/* Скелетон строк таблицы: серые плашки по ширинам колонок, мерцание — сдвигом градиента. */
+.az-skel { display: inline-block; height: 10px; max-width: 100%; vertical-align: middle; border-radius: 3px;
+  background: linear-gradient(90deg, var(--border-sub) 25%, var(--border-str) 50%, var(--border-sub) 75%) 0 0 / 200% 100%;
+  animation: az-skel 1.2s linear infinite; }
+@keyframes az-skel { to { background-position: -200% 0; } }
+@keyframes az-flash { 0% { opacity: .6; } }
+@media (prefers-reduced-motion: reduce) {
+  .az-row-enter-active, .az-flash > td, .az-skel { animation: none; }
+  .az-row-leave-active, .az-row-move { transition: none; }
+  .dashboard-device-row.az-row-move, .dashboard-device-row.az-row-leave-active { transition: none; }
+}
+
+/* ── Горячие клавиши ─────────────────────────────────────────── */
+.az-rk { opacity: 0; transition: opacity 120ms; }
+.az-reveal .az-rk { opacity: 1; }
+.az-nav-kh { opacity: 0; transition: opacity 120ms; }
+.az-nav:hover .az-nav-kh, .az-nav:focus-visible .az-nav-kh, .az-gpending .az-nav-kh, .az-reveal .az-nav-kh { opacity: 1; }
+.az-gpending .az-nav-kh { color: var(--fg-muted) !important; }
+.az-gpending .az-kh-then { color: var(--accent); font-weight: 700; }
+@media (max-width: 820px), (hover: none) { .az-kh { display: none !important; } }
+
+/* Match the panel width after sidebar resizing and application zoom. */
+.az-content-panel { container: app-panel / inline-size; }
+.device-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 820px) {
+  .device-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container app-panel (max-width: 580px) {
+  .az-topbar { padding-inline: 12px !important; gap: 8px !important; }
+  .az-back-label, .az-crumb-sep, .device-refresh-label,
+  .device-refresh .az-kh { display: none !important; }
+  .az-back-crumb { padding-inline: 8px; }
+}
+@container app-panel (max-width: 400px) {
+  .az-device-short-id { display: none; }
+}

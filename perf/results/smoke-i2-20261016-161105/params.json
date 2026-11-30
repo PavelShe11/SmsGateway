@@ -1,0 +1,44 @@
+{
+  "test": "smoke",
+  "id": "smoke-i2-20261016-161105",
+  "profile": {
+    "smsPerMin": 1000,
+    "addressedShare": 0.2,
+    "delays": {
+      "processing": [
+        0.5,
+        2
+      ],
+      "sent": [
+        1,
+        3
+      ],
+      "delivered": [
+        2,
+        10
+      ]
+    },
+    "sendErrorShare": 0.02,
+    "heartbeatSec": 30,
+    "incomingShare": 0.1,
+    "panelPollSec": 0.5,
+    "bindGapSec": 0.2,
+    "drainSec": 60,
+    "deviceListTtlSec": 60
+  },
+  "accounts": 2,
+  "devices": 10,
+  "bindSec": 40,
+  "holdSec": 220,
+  "stages": [
+    {
+      "name": "plateau",
+      "from": 40,
+      "to": 160
+    }
+  ],
+  "spike": null,
+  "instances": "2",
+  "userRps": "100000",
+  "traceRatio": "0.01"
+}

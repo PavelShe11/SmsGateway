@@ -1,0 +1,139 @@
+# Стек наблюдаемости поверх основного compose: make up-obs / up-obs-multi / down-obs.
+# Наружу — и только на localhost — открыта одна Grafana; остальное живёт внутри shared-network.
+services:
+  prometheus:
+    image: prom/prometheus:v3.15.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      # Приёмник remote write: сюда k6 пишет свои метрики на время нагрузочного прогона.
+      - --web.enable-remote-write-receiver
+    volumes:
+      - ./config/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    restart: unless-stopped
+    networks:
+      - shared-network
+
+  loki:
+    image: grafana/loki:3.7.8
+    command: ["-config.file=/etc/loki/loki.yaml"]
+    volumes:
+      - ./config/observability/loki.yaml:/etc/loki/loki.yaml:ro
+      - loki-data:/loki
+    restart: unless-stopped
+    networks:
+      - shared-network
+
+  # Tempo пишет от uid 10001, а свежий именованный том принадлежит root.
+  tempo-init:
+    image: busybox:1.37
+    user: root
+    command: ["chown", "10001:10001", "/var/tempo"]
+    volumes:
+      - tempo-data:/var/tempo
+
+  tempo:
+    image: grafana/tempo:2.9.5
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes:
+      - ./config/observability/tempo.yaml:/etc/tempo.yaml:ro
+      - tempo-data:/var/tempo
+    depends_on:
+      tempo-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    networks:
+      - shared-network
+
+  grafana:
+    image: grafana/grafana:13.2.4
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?задайте GRAFANA_ADMIN_PASSWORD в .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./config/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./config/observability/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - prometheus
+      - loki
+      - tempo
+    restart: unless-stopped
+    networks:
+      - shared-network
+
+  # Предзагрузка pg_stat_statements: параметр запуска перекрывает postgresql.conf и
+  # действует и на существующий том. pg_cron остаётся в списке — без него не стартует cron.
+  sms-gateway-db:
+    command: ["postgres", "-c", "shared_preload_libraries=pg_cron,pg_stat_statements"]
+
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.20.1
+    command:
+      - --collector.stat_statements
+      # Текст запроса нужен для таблицы «топ запросов»; литералов в нём нет — запросы sqlc параметризованы.
+      - --collector.stat_statements.include_query
+      - --extend.query-path=/etc/postgres-exporter/queries.yaml
+    environment:
+      # URI без учётных данных: пароль со спецсимволами сломал бы разбор URL.
+      DATA_SOURCE_URI: sms-gateway-db:5432/${DB_NAME}?sslmode=disable
+      DATA_SOURCE_USER: ${DB_USER}
+      DATA_SOURCE_PASS: ${DB_PASSWORD}
+    volumes:
+      - ./config/observability/postgres-exporter-queries.yaml:/etc/postgres-exporter/queries.yaml:ro
+    depends_on:
+      sms-gateway-db:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - shared-network
+
+  # CPU/память/сеть контейнеров через Docker API (как `docker stats`). cAdvisor не годится: на Docker Desktop
+  # он не видит cgroup'ы контейнеров, а Docker API работает одинаково на Linux, Mac и Windows.
+  container-stats:
+    image: python:3.13-alpine
+    command: ["python", "-u", "/app/container-stats.py"]
+    volumes:
+      - ./config/observability/container-stats.py:/app/container-stats.py:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    restart: unless-stopped
+    networks:
+      - shared-network
+
+  alloy:
+    image: grafana/alloy:v1.20.1
+    user: root
+    command: ["run", "--storage.path=/var/lib/alloy/data", "/etc/alloy/config.alloy"]
+    volumes:
+      - ./config/observability/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy-data:/var/lib/alloy/data
+    depends_on:
+      - loki
+    restart: unless-stopped
+    networks:
+      - shared-network
+
+  sms-gateway-service:
+    environment:
+      LOG_FORMAT: json
+      # Без release gin пишет в вывод текстовые строки [GIN-debug] рядом с JSON.
+      GIN_MODE: release
+      METRICS_PORT: "9100"
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://tempo:4318
+      # Совпадает с меткой service в Loki — по ней Grafana переходит от спана к логам (задача 9).
+      OTEL_SERVICE_NAME: sms-gateway-service
+      OTEL_TRACES_SAMPLER: parentbased_traceidratio
+      OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLER_ARG:-1.0}
+
+volumes:
+  prometheus-data:
+  loki-data:
+  tempo-data:
+  grafana-data:
+  alloy-data:

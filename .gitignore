@@ -1,0 +1,31 @@
+# IDE
+.idea/
+.vscode
+
+# Environment
+.env
+
+# Go
+backend/bin/
+backend/tmp/
+
+# OS
+.DS_Store
+
+# Local TLS certificates (mkcert)
+certs/
+
+# Git worktrees
+.worktrees/
+
+# Gradle
+.gradle/
+
+# Load testing
+perf/snapshot/
+perf/results/*/
+
+.release/
+dist-release/
+*.jks
+*.keystore

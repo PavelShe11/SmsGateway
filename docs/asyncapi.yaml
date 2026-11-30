@@ -1,0 +1,283 @@
+asyncapi: 3.0.0
+
+info:
+  title: SMS Gateway WebSocket API
+  version: 1.0.0
+  description: |
+    WebSocket-контракт между сервером и Android-устройством.
+
+    Устройство подключается к `/ws` с заголовком `X-Device-Token: <device_token>`
+    (снаружи через Traefik — `/api/ws`). При открытии соединения устройство получает
+    `syncing` и не участвует в назначении и доставке SMS. Config и heartbeat доступны.
+
+    Агент прекращает обработку старой сессии, подтверждает накопленные исходящие
+    статусы через REST `POST /sms/statuses`, затем отправляет `device:ready` в ту же
+    сессию. Ошибка, 429 или неизвестный результат элемента не разрешают ready.
+    Сервер атомарно переводит актуальное соединение в ready и ставит dispatch_tasks.
+    Доставка перечитывает pending SMS из БД; число новых назначений ограничено
+    queue_capacity. Входящие SMS передаются через `POST /sms/receive`.
+
+servers:
+  production:
+    host: localhost:80
+    protocol: ws
+    description: Local development
+    security:
+      - $ref: '#/components/securitySchemes/deviceTokenAuth'
+
+channels:
+  serverConfig:
+    address: server:config
+    description: |
+      Конфигурация сервера для устройства (Сервер → Устройство). Отправляется сразу
+      при установлении соединения.
+    messages:
+      serverConfig:
+        $ref: '#/components/messages/ServerConfig'
+
+  serverDeviceState:
+    address: server:device_state
+    description: |
+      Состояние устройства, которым управляет панель (Сервер → Устройство).
+      Отправляется при подключении и при каждом изменении настроек устройства.
+    messages:
+      serverDeviceState:
+        $ref: '#/components/messages/ServerDeviceState'
+
+  taskSendSms:
+    address: task:send_sms
+    description: Задача на отправку исходящего SMS (Сервер → Устройство)
+    messages:
+      taskSendSms:
+        $ref: '#/components/messages/TaskSendSms'
+
+  commandReconnect:
+    address: command:reconnect
+    description: |
+      Команда разорвать текущее WS-соединение (Сервер → Устройство). Устройство
+      само переустанавливает соединение штатным реконнектом — с обратным отсчётом,
+      как при любом другом обрыве связи, — возможно уже на другом инстансе backend'а
+      за балансировщиком. Перезапуска процесса на телефоне не происходит.
+    messages:
+      commandReconnect:
+        $ref: '#/components/messages/CommandReconnect'
+
+  deviceReady:
+    address: device:ready
+    description: Подтверждение синхронизации исходящих статусов для текущего соединения
+    messages:
+      deviceReady:
+        $ref: '#/components/messages/DeviceReady'
+
+  deviceHeartbeat:
+    address: device:heartbeat
+    description: Статус устройства каждые 30 секунд (Устройство → Сервер)
+    messages:
+      deviceHeartbeat:
+        $ref: '#/components/messages/DeviceHeartbeat'
+
+
+operations:
+  sendConfig:
+    action: send
+    channel:
+      $ref: '#/channels/serverConfig'
+    summary: Сервер отправляет устройству конфигурацию при подключении
+    description: |
+      Отправляется сразу после установления WS-соединения — до появления
+      каких-либо задач, а также повторно при каждом изменении имени устройства
+      через панель/API (`PATCH /devices/{device_id}`).
+
+  sendDeviceState:
+    action: send
+    channel:
+      $ref: '#/channels/serverDeviceState'
+    summary: Сервер отправляет устройству актуальное состояние `is_active`
+    description: |
+      Отправляется при подключении и при каждом изменении настроек устройства
+      через панель/API (`PATCH /devices/{device_id}`).
+
+  sendSmsTask:
+    action: send
+    channel:
+      $ref: '#/channels/taskSendSms'
+    summary: Сервер отправляет устройству задачу на отправку SMS
+    description: |
+      Передаётся только после device:ready. Новые и ранее назначенные pending SMS
+      доставляются единым FIFO-процессом в конкретный conn_id. Передача повторяется
+      в новом соединении только после его REST-синхронизации и ready; повторный
+      сигнал в том же соединении не создаёт новую попытку.
+
+  receiveReady:
+    action: receive
+    channel:
+      $ref: '#/channels/deviceReady'
+    summary: Агент завершил подтверждённую синхронизацию исходящих статусов
+    description: |
+      Конверт {"event":"device:ready","data":{}}. Готовность принадлежит только
+      текущему серверному conn_id и владельцу; повторное событие идемпотентно.
+      Heartbeat не открывает барьер. При offline или смене соединения status
+      сбрасывается в syncing. Старые клиенты без ready SMS не получают.
+
+  receiveHeartbeat:
+    action: receive
+    channel:
+      $ref: '#/channels/deviceHeartbeat'
+    summary: Устройство отправляет статус каждые 30 секунд
+
+  sendReconnectCommand:
+    action: send
+    channel:
+      $ref: '#/channels/commandReconnect'
+    summary: Сервер просит устройство переподключиться
+    description: |
+      Публикуется через `POST /devices/{device_id}/reconnect` (панель) и при
+      маршрутизации между инстансами backend'а — исполняет тот инстанс, который
+      физически держит WS-соединение устройства на момент запроса.
+
+components:
+  securitySchemes:
+    deviceTokenAuth:
+      type: httpApiKey
+      in: header
+      name: X-Device-Token
+      description: |
+        Бессрочный device_token, выданный при привязке через REST `POST /devices/bind`.
+        Инвалидируется только при удалении устройства из панели.
+
+  schemas:
+    SimCard:
+      type: object
+      required: [slot, operator]
+      properties:
+        slot:
+          type: integer
+          description: Номер слота SIM
+        operator:
+          type: string
+          description: Название оператора
+        carrier_id:
+          type: integer
+          nullable: true
+          description: Carrier ID оператора (Android CarrierConfig)
+        phone_number:
+          type: string
+          nullable: true
+          description: Номер телефона SIM-карты, если доступен устройству
+
+  messages:
+    ServerConfig:
+      name: server:config
+      title: Конфигурация сервера
+      summary: Сервер передаёт устройству свою конфигурацию сразу при подключении
+      payload:
+        type: object
+        required: [panel_url, version, user_id, name, queue_capacity]
+        properties:
+          panel_url:
+            type: string
+            description: URL веб-панели (для диплинков/QR в приложении)
+          version:
+            type: string
+            description: Версия backend'а
+          user_id:
+            type: string
+            format: uuid
+            description: ID владельца устройства
+          name:
+            type: string
+            description: |
+              Текущее имя устройства, заданное в веб-панели. Присылается заново при
+              каждом переименовании — приложение показывает его в разделе "Устройство"
+          queue_capacity:
+            type: integer
+            description: Текущая ёмкость очереди устройства
+
+    ServerDeviceState:
+      name: server:device_state
+      title: Состояние устройства
+      summary: |
+        Сервер передаёт устройству актуальное состояние, которым управляет панель
+      payload:
+        type: object
+        required: [is_active]
+        properties:
+          is_active:
+            type: boolean
+            description: Активно ли устройство (выключенное не получает новые задачи)
+
+    TaskSendSms:
+      name: task:send_sms
+      title: Задача на отправку SMS
+      summary: Сервер передаёт устройству SMS для отправки через SmsManager
+      payload:
+        type: object
+        required: [sms_id, message, correspondent_phone_number, to_sim]
+        properties:
+          sms_id:
+            type: string
+            format: uuid
+            description: ID SMS в базе данных
+          message:
+            type: string
+            description: Текст сообщения
+          correspondent_phone_number:
+            type: string
+            description: Номер телефона получателя
+          to_sim:
+            type: integer
+            description: |
+              Слот SIM-карты для отправки:
+              `-2` — дефолтная (устройство выбирает), `0+` — конкретный слот
+          sim_id:
+            type: string
+            description: |
+              ID запрошенной SIM-записи в базе данных (не номер слота). Пустая строка,
+              если конкретная SIM не запрошена.
+
+    CommandReconnect:
+      name: command:reconnect
+      title: Команда переподключиться
+      summary: Сервер просит устройство разорвать сокет и переподключиться самостоятельно
+      payload:
+        type: "null"
+        description: Данных не несёт — конверт `{"event":"command:reconnect","data":null}`
+
+    DeviceReady:
+      name: device:ready
+      title: Готовность устройства
+      summary: Все накопленные исходящие статусы подтверждены через REST
+      payload:
+        type: object
+        additionalProperties: false
+        properties: {}
+
+    DeviceHeartbeat:
+      name: device:heartbeat
+      title: Heartbeat
+      summary: Периодический статус устройства — каждые 30 секунд
+      payload:
+        type: object
+        required: [battery, is_charging, sim_list]
+        properties:
+          battery:
+            type: integer
+            minimum: 0
+            maximum: 100
+            description: Уровень заряда батареи (%)
+          is_charging:
+            type: boolean
+            description: Устройство заряжается
+          sim_list:
+            type: array
+            description: Список активных SIM-карт
+            items:
+              $ref: '#/components/schemas/SimCard'
+          agent_version:
+            type: string
+            nullable: true
+            description: Версия приложения-агента на устройстве
+          android_version:
+            type: string
+            nullable: true
+            description: Версия Android на устройстве

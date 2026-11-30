@@ -1,0 +1,56 @@
+{
+  "uid": "sms-devices",
+  "title": "SMS Gateway — устройства и WebSocket",
+  "tags": ["sms-gateway"],
+  "schemaVersion": 39,
+  "editable": true,
+  "time": { "from": "now-30m", "to": "now" },
+  "refresh": "10s",
+  "panels": [
+    {
+      "type": "timeseries", "title": "WS-соединения по инстансам",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "sms_gateway_ws_connections", "legendFormat": "{{instance}}" } ]
+    },
+    {
+      "type": "timeseries", "title": "Устройства: online и всего",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "max(sms_gateway_devices_online)", "legendFormat": "online" },
+        { "refId": "B", "expr": "max(sms_gateway_devices_total)", "legendFormat": "всего" }
+      ]
+    },
+    {
+      "type": "timeseries", "title": "WS-события от устройств в секунду",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "ops" }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "sum by (event) (rate(sms_gateway_ws_events_total[1m]))", "legendFormat": "{{event}}" } ]
+    },
+    {
+      "type": "timeseries", "title": "Сигналы между инстансами в секунду",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "ops" }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "sum by (kind) (rate(sms_gateway_signals_received_total[1m]))", "legendFormat": "{{kind}}" } ]
+    },
+    {
+      "type": "timeseries", "title": "Переподключения LISTEN-слушателей за 5 мин",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "sum by (instance, channel) (increase(sms_gateway_listener_reconnects_total[5m]))", "legendFormat": "{{channel}} {{instance}}" } ]
+    },
+    {
+      "type": "timeseries", "title": "Неудачные heartbeat инстанса за 5 мин",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "sum by (instance) (increase(sms_gateway_instance_heartbeat_failures_total[5m]))", "legendFormat": "{{instance}}" } ]
+    }
+  ]
+}

@@ -1,0 +1,1155 @@
+ Container smsgateway-k6-run-00e4f788f0fb Creating 
+ Container smsgateway-k6-run-00e4f788f0fb Created 
+
+         /\      Grafana   /‾‾/  
+    /\  /  \     |\  __   /  /   
+   /  \/    \    | |/ /  /   ‾‾\ 
+  /          \   |   (  |  (‾)  |
+ / __________ \  |_|\_\  \_____/ 
+
+     execution: local
+        script: /scripts/main.js
+        output: Prometheus remote write (http://prometheus:9090/api/v1/write)
+
+     scenarios: (100.00%) 3 scenarios, 511 max VUs, 6m10s max duration (incl. graceful stop):
+              * phones: 10 iterations shared among 10 VUs (maxDuration: 5m40s, exec: phone, gracefulStop: 30s)
+              * panel: 1 looping VUs for 2m0s (exec: panel, startTime: 40s, gracefulStop: 30s)
+              * sender: Up to 0.17 iterations/s for 2m0s over 2 stages (maxVUs: 50-500, exec: sender, startTime: 40s, gracefulStop: 30s)
+
+time="2026-10-16T14:34:51Z" level=info msg="params {\"test\":\"smoke\",\"id\":\"smoke-i2-20261016-173433\",\"profile\":{\"smsPerMin\":1000,\"addressedShare\":0.2,\"delays\":{\"processing\":[0.5,2],\"sent\":[1,3],\"delivered\":[2,10]},\"sendErrorShare\":0.02,\"heartbeatSec\":30,\"incomingShare\":0.1,\"panelPollSec\":0.5,\"bindGapSec\":0.2,\"drainSec\":60,\"deviceListTtlSec\":60},\"accounts\":2,\"devices\":10,\"bindSec\":40,\"holdSec\":220,\"stages\":[{\"name\":\"plateau\",\"from\":40,\"to\":160}],\"spike\":null,\"instances\":\"2\",\"userRps\":\"100000\",\"traceRatio\":\"0.01\"}" source=console
+
+running (0m01.0s), 010/061 VUs, 0 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs   0m01.0s/5m40s  00/10 shared iters
+panel  • [   0% ] waiting  39.0s         
+sender • [   0% ] waiting  39.0s         
+
+running (0m02.0s), 010/061 VUs, 0 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs   0m02.0s/5m40s  00/10 shared iters
+panel  • [   0% ] waiting  38.0s         
+sender • [   0% ] waiting  38.0s         
+
+running (0m03.0s), 010/061 VUs, 0 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs   0m03.0s/5m40s  00/10 shared iters
+panel  • [   0% ] waiting  37.0s         
+sender • [   0% ] waiting  37.0s         
+
+running (0m04.0s), 010/061 VUs, 0 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs   0m04.0s/5m40s  00/10 shared iters
+panel  • [   0% ] waiting  36.0s         
+sender • [   0% ] waiting  36.0s         
+
+running (0m05.0s), 010/061 VUs, 0 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs   0m05.0s/5m40s  00/10 shared iters
+panel  • [   0% ] waiting  35.0s         
+sender • [   0% ] waiting  35.0s         
+
+running (0m06.0s), 010/061 VUs, 0 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs   0m06.0s/5m40s  00/10 shared iters
+panel  • [   0% ] waiting  34.0s         
+sender • [   0% ] waiting  34.0s         
+
+running (0m07.0s), 010/061 VUs, 0 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs   0m07.0s/5m40s  00/10 shared iters
+panel  • [   0% ] waiting  33.0s         
+sender • [   0% ] waiting  33.0s         
+
+running (0m08.0s), 010/061 VUs, 0 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs   0m08.0s/5m40s  00/10 shared iters
+panel  • [   0% ] waiting  32.0s         
+sender • [   0% ] waiting  32.0s         
+
+running (0m09.0s), 010/061 VUs, 0 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs   0m09.0s/5m40s  00/10 shared iters
+panel  • [   0% ] waiting  31.0s         
+sender • [   0% ] waiting  31.0s         
+
+running (0m10.0s), 010/061 VUs, 0 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs   0m10.0s/5m40s  00/10 shared iters
+panel  • [   0% ] waiting  30.0s         
+sender • [   0% ] waiting  30.0s         
+
+running (0m11.0s), 010/061 VUs, 0 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs   0m11.0s/5m40s  00/10 shared iters
+panel  • [   0% ] waiting  29.0s         
+sender • [   0% ] waiting  29.0s         
+
+running (0m12.0s), 010/061 VUs, 0 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs   0m12.0s/5m40s  00/10 shared iters
+panel  • [   0% ] waiting  28.0s         
+sender • [   0% ] waiting  28.0s         
+
+running (0m13.0s), 010/061 VUs, 0 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs   0m13.0s/5m40s  00/10 shared iters
+panel  • [   0% ] waiting  27.0s         
+sender • [   0% ] waiting  27.0s         
+
+running (0m14.0s), 010/061 VUs, 0 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs   0m14.0s/5m40s  00/10 shared iters
+panel  • [   0% ] waiting  26.0s         
+sender • [   0% ] waiting  26.0s         
+
+running (0m15.0s), 010/061 VUs, 0 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs   0m15.0s/5m40s  00/10 shared iters
+panel  • [   0% ] waiting  25.0s         
+sender • [   0% ] waiting  25.0s         
+
+running (0m16.0s), 010/061 VUs, 0 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs   0m16.0s/5m40s  00/10 shared iters
+panel  • [   0% ] waiting  24.0s         
+sender • [   0% ] waiting  24.0s         
+
+running (0m17.0s), 010/061 VUs, 0 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs   0m17.0s/5m40s  00/10 shared iters
+panel  • [   0% ] waiting  23.0s         
+sender • [   0% ] waiting  23.0s         
+
+running (0m18.0s), 010/061 VUs, 0 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs   0m18.0s/5m40s  00/10 shared iters
+panel  • [   0% ] waiting  22.0s         
+sender • [   0% ] waiting  22.0s         
+
+running (0m19.0s), 010/061 VUs, 0 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs   0m19.0s/5m40s  00/10 shared iters
+panel  • [   0% ] waiting  21.0s         
+sender • [   0% ] waiting  21.0s         
+
+running (0m20.0s), 010/061 VUs, 0 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs   0m20.0s/5m40s  00/10 shared iters
+panel  • [   0% ] waiting  20.0s         
+sender • [   0% ] waiting  20.0s         
+
+running (0m21.0s), 010/061 VUs, 0 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs   0m21.0s/5m40s  00/10 shared iters
+panel  • [   0% ] waiting  19.0s         
+sender • [   0% ] waiting  19.0s         
+
+running (0m22.0s), 010/061 VUs, 0 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs   0m22.0s/5m40s  00/10 shared iters
+panel  • [   0% ] waiting  18.0s         
+sender • [   0% ] waiting  18.0s         
+
+running (0m23.0s), 010/061 VUs, 0 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs   0m23.0s/5m40s  00/10 shared iters
+panel  • [   0% ] waiting  17.0s         
+sender • [   0% ] waiting  17.0s         
+
+running (0m24.0s), 010/061 VUs, 0 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs   0m24.0s/5m40s  00/10 shared iters
+panel  • [   0% ] waiting  16.0s         
+sender • [   0% ] waiting  16.0s         
+
+running (0m25.0s), 010/061 VUs, 0 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs   0m25.0s/5m40s  00/10 shared iters
+panel  • [   0% ] waiting  15.0s         
+sender • [   0% ] waiting  15.0s         
+
+running (0m26.0s), 010/061 VUs, 0 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs   0m26.0s/5m40s  00/10 shared iters
+panel  • [   0% ] waiting  14.0s         
+sender • [   0% ] waiting  14.0s         
+
+running (0m27.0s), 010/061 VUs, 0 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs   0m27.0s/5m40s  00/10 shared iters
+panel  • [   0% ] waiting  13.0s         
+sender • [   0% ] waiting  13.0s         
+
+running (0m28.0s), 010/061 VUs, 0 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs   0m28.0s/5m40s  00/10 shared iters
+panel  • [   0% ] waiting  12.0s         
+sender • [   0% ] waiting  12.0s         
+
+running (0m29.0s), 010/061 VUs, 0 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs   0m29.0s/5m40s  00/10 shared iters
+panel  • [   0% ] waiting  11.0s         
+sender • [   0% ] waiting  11.0s         
+
+running (0m30.0s), 010/061 VUs, 0 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs   0m30.0s/5m40s  00/10 shared iters
+panel  • [   0% ] waiting  10.0s         
+sender • [   0% ] waiting  10.0s         
+
+running (0m31.0s), 010/061 VUs, 0 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs   0m31.0s/5m40s  00/10 shared iters
+panel  • [   0% ] waiting  09.0s         
+sender • [   0% ] waiting  09.0s         
+
+running (0m32.0s), 010/061 VUs, 0 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs   0m32.0s/5m40s  00/10 shared iters
+panel  • [   0% ] waiting  08.0s         
+sender • [   0% ] waiting  08.0s         
+
+running (0m33.0s), 010/061 VUs, 0 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs   0m33.0s/5m40s  00/10 shared iters
+panel  • [   0% ] waiting  07.0s         
+sender • [   0% ] waiting  07.0s         
+
+running (0m34.0s), 010/061 VUs, 0 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs   0m34.0s/5m40s  00/10 shared iters
+panel  • [   0% ] waiting  06.0s         
+sender • [   0% ] waiting  06.0s         
+
+running (0m35.0s), 010/061 VUs, 0 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs   0m35.0s/5m40s  00/10 shared iters
+panel  • [   0% ] waiting  05.0s         
+sender • [   0% ] waiting  05.0s         
+
+running (0m36.0s), 010/061 VUs, 0 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs   0m36.0s/5m40s  00/10 shared iters
+panel  • [   0% ] waiting  04.0s         
+sender • [   0% ] waiting  04.0s         
+
+running (0m37.0s), 010/061 VUs, 0 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs   0m37.0s/5m40s  00/10 shared iters
+panel  • [   0% ] waiting  03.0s         
+sender • [   0% ] waiting  03.0s         
+
+running (0m38.0s), 010/061 VUs, 0 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs   0m38.0s/5m40s  00/10 shared iters
+panel  • [   0% ] waiting  02.0s         
+sender • [   0% ] waiting  02.0s         
+
+running (0m39.0s), 010/061 VUs, 0 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs   0m39.0s/5m40s  00/10 shared iters
+panel  • [   0% ] waiting  01.0s         
+sender • [   0% ] waiting  01.0s         
+
+running (0m40.0s), 010/061 VUs, 0 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs   0m40.0s/5m40s  00/10 shared iters
+panel  • [   0% ] waiting  00.0s         
+sender • [   0% ] waiting  00.0s         
+
+running (0m41.0s), 011/061 VUs, 1 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       0m41.0s/5m40s  00/10 shared iters
+panel    [   1% ] 1 VUs        0m01.0s/2m0s  
+sender   [   1% ] 000/050 VUs  0m01.0s/2m0s   0.15 iters/s
+
+running (0m42.0s), 011/061 VUs, 3 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       0m42.0s/5m40s  00/10 shared iters
+panel    [   2% ] 1 VUs        0m02.0s/2m0s  
+sender   [   2% ] 000/050 VUs  0m02.0s/2m0s   0.15 iters/s
+
+running (0m43.0s), 011/061 VUs, 5 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       0m43.0s/5m40s  00/10 shared iters
+panel    [   2% ] 1 VUs        0m03.0s/2m0s  
+sender   [   2% ] 000/050 VUs  0m03.0s/2m0s   0.15 iters/s
+
+running (0m44.0s), 011/061 VUs, 7 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       0m44.0s/5m40s  00/10 shared iters
+panel    [   3% ] 1 VUs        0m04.0s/2m0s  
+sender   [   3% ] 000/050 VUs  0m04.0s/2m0s   0.15 iters/s
+
+running (0m45.0s), 011/061 VUs, 9 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       0m45.0s/5m40s  00/10 shared iters
+panel    [   4% ] 1 VUs        0m05.0s/2m0s  
+sender   [   4% ] 000/050 VUs  0m05.0s/2m0s   0.15 iters/s
+
+running (0m46.0s), 011/061 VUs, 11 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       0m46.0s/5m40s  00/10 shared iters
+panel    [   5% ] 1 VUs        0m06.0s/2m0s  
+sender   [   5% ] 000/050 VUs  0m06.0s/2m0s   0.15 iters/s
+
+running (0m47.0s), 011/061 VUs, 14 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       0m47.0s/5m40s  00/10 shared iters
+panel    [   6% ] 1 VUs        0m07.0s/2m0s  
+sender   [   6% ] 000/050 VUs  0m07.0s/2m0s   0.17 iters/s
+
+running (0m48.0s), 011/061 VUs, 16 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       0m48.0s/5m40s  00/10 shared iters
+panel    [   7% ] 1 VUs        0m08.0s/2m0s  
+sender   [   7% ] 000/050 VUs  0m08.0s/2m0s   0.17 iters/s
+
+running (0m49.0s), 011/061 VUs, 18 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       0m49.0s/5m40s  00/10 shared iters
+panel    [   7% ] 1 VUs        0m09.0s/2m0s  
+sender   [   7% ] 000/050 VUs  0m09.0s/2m0s   0.17 iters/s
+
+running (0m50.0s), 011/061 VUs, 20 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       0m50.0s/5m40s  00/10 shared iters
+panel    [   8% ] 1 VUs        0m10.0s/2m0s  
+sender   [   8% ] 000/050 VUs  0m10.0s/2m0s   0.17 iters/s
+
+running (0m51.0s), 011/061 VUs, 22 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       0m51.0s/5m40s  00/10 shared iters
+panel    [   9% ] 1 VUs        0m11.0s/2m0s  
+sender   [   9% ] 000/050 VUs  0m11.0s/2m0s   0.17 iters/s
+
+running (0m52.0s), 011/061 VUs, 24 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       0m52.0s/5m40s  00/10 shared iters
+panel    [  10% ] 1 VUs        0m12.0s/2m0s  
+sender   [  10% ] 000/050 VUs  0m12.0s/2m0s   0.17 iters/s
+
+running (0m53.0s), 011/061 VUs, 27 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       0m53.0s/5m40s  00/10 shared iters
+panel    [  11% ] 1 VUs        0m13.0s/2m0s  
+sender   [  11% ] 000/050 VUs  0m13.0s/2m0s   0.17 iters/s
+
+running (0m54.0s), 011/061 VUs, 29 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       0m54.0s/5m40s  00/10 shared iters
+panel    [  12% ] 1 VUs        0m14.0s/2m0s  
+sender   [  12% ] 000/050 VUs  0m14.0s/2m0s   0.17 iters/s
+
+running (0m55.0s), 011/061 VUs, 31 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       0m55.0s/5m40s  00/10 shared iters
+panel    [  12% ] 1 VUs        0m15.0s/2m0s  
+sender   [  12% ] 000/050 VUs  0m15.0s/2m0s   0.17 iters/s
+
+running (0m56.0s), 011/061 VUs, 33 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       0m56.0s/5m40s  00/10 shared iters
+panel    [  13% ] 1 VUs        0m16.0s/2m0s  
+sender   [  13% ] 000/050 VUs  0m16.0s/2m0s   0.17 iters/s
+
+running (0m57.0s), 011/061 VUs, 34 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       0m57.0s/5m40s  00/10 shared iters
+panel    [  14% ] 1 VUs        0m17.0s/2m0s  
+sender   [  14% ] 000/050 VUs  0m17.0s/2m0s   0.17 iters/s
+
+running (0m58.0s), 011/061 VUs, 36 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       0m58.0s/5m40s  00/10 shared iters
+panel    [  15% ] 1 VUs        0m18.0s/2m0s  
+sender   [  15% ] 000/050 VUs  0m18.0s/2m0s   0.17 iters/s
+
+running (0m59.0s), 012/061 VUs, 38 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       0m59.0s/5m40s  00/10 shared iters
+panel    [  16% ] 1 VUs        0m19.0s/2m0s  
+sender   [  16% ] 001/050 VUs  0m19.0s/2m0s   0.17 iters/s
+
+running (1m00.0s), 011/061 VUs, 41 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m00.0s/5m40s  00/10 shared iters
+panel    [  17% ] 1 VUs        0m20.0s/2m0s  
+sender   [  17% ] 000/050 VUs  0m20.0s/2m0s   0.17 iters/s
+
+running (1m01.0s), 011/061 VUs, 43 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m01.0s/5m40s  00/10 shared iters
+panel    [  17% ] 1 VUs        0m21.0s/2m0s  
+sender   [  17% ] 000/050 VUs  0m21.0s/2m0s   0.17 iters/s
+
+running (1m02.0s), 011/061 VUs, 45 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m02.0s/5m40s  00/10 shared iters
+panel    [  18% ] 1 VUs        0m22.0s/2m0s  
+sender   [  18% ] 000/050 VUs  0m22.0s/2m0s   0.17 iters/s
+
+running (1m03.0s), 011/061 VUs, 47 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m03.0s/5m40s  00/10 shared iters
+panel    [  19% ] 1 VUs        0m23.0s/2m0s  
+sender   [  19% ] 000/050 VUs  0m23.0s/2m0s   0.17 iters/s
+
+running (1m04.0s), 011/061 VUs, 49 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m04.0s/5m40s  00/10 shared iters
+panel    [  20% ] 1 VUs        0m24.0s/2m0s  
+sender   [  20% ] 000/050 VUs  0m24.0s/2m0s   0.17 iters/s
+
+running (1m05.0s), 011/061 VUs, 52 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m05.0s/5m40s  00/10 shared iters
+panel    [  21% ] 1 VUs        0m25.0s/2m0s  
+sender   [  21% ] 000/050 VUs  0m25.0s/2m0s   0.17 iters/s
+
+running (1m06.0s), 011/061 VUs, 54 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m06.0s/5m40s  00/10 shared iters
+panel    [  22% ] 1 VUs        0m26.0s/2m0s  
+sender   [  22% ] 000/050 VUs  0m26.0s/2m0s   0.17 iters/s
+
+running (1m07.0s), 011/061 VUs, 56 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m07.0s/5m40s  00/10 shared iters
+panel    [  22% ] 1 VUs        0m27.0s/2m0s  
+sender   [  22% ] 000/050 VUs  0m27.0s/2m0s   0.17 iters/s
+
+running (1m08.0s), 011/061 VUs, 58 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m08.0s/5m40s  00/10 shared iters
+panel    [  23% ] 1 VUs        0m28.0s/2m0s  
+sender   [  23% ] 000/050 VUs  0m28.0s/2m0s   0.17 iters/s
+
+running (1m09.0s), 011/061 VUs, 60 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m09.0s/5m40s  00/10 shared iters
+panel    [  24% ] 1 VUs        0m29.0s/2m0s  
+sender   [  24% ] 000/050 VUs  0m29.0s/2m0s   0.17 iters/s
+
+running (1m10.0s), 011/061 VUs, 62 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m10.0s/5m40s  00/10 shared iters
+panel    [  25% ] 1 VUs        0m30.0s/2m0s  
+sender   [  25% ] 000/050 VUs  0m30.0s/2m0s   0.17 iters/s
+
+running (1m11.0s), 012/061 VUs, 64 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m11.0s/5m40s  00/10 shared iters
+panel    [  26% ] 1 VUs        0m31.0s/2m0s  
+sender   [  26% ] 001/050 VUs  0m31.0s/2m0s   0.17 iters/s
+
+running (1m12.0s), 011/061 VUs, 67 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m12.0s/5m40s  00/10 shared iters
+panel    [  27% ] 1 VUs        0m32.0s/2m0s  
+sender   [  27% ] 000/050 VUs  0m32.0s/2m0s   0.17 iters/s
+
+running (1m13.0s), 011/061 VUs, 69 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m13.0s/5m40s  00/10 shared iters
+panel    [  27% ] 1 VUs        0m33.0s/2m0s  
+sender   [  27% ] 000/050 VUs  0m33.0s/2m0s   0.17 iters/s
+
+running (1m14.0s), 011/061 VUs, 71 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m14.0s/5m40s  00/10 shared iters
+panel    [  28% ] 1 VUs        0m34.0s/2m0s  
+sender   [  28% ] 000/050 VUs  0m34.0s/2m0s   0.17 iters/s
+
+running (1m15.0s), 011/061 VUs, 73 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m15.0s/5m40s  00/10 shared iters
+panel    [  29% ] 1 VUs        0m35.0s/2m0s  
+sender   [  29% ] 000/050 VUs  0m35.0s/2m0s   0.17 iters/s
+
+running (1m16.0s), 011/061 VUs, 75 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m16.0s/5m40s  00/10 shared iters
+panel    [  30% ] 1 VUs        0m36.0s/2m0s  
+sender   [  30% ] 000/050 VUs  0m36.0s/2m0s   0.17 iters/s
+
+running (1m17.0s), 011/061 VUs, 78 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m17.0s/5m40s  00/10 shared iters
+panel    [  31% ] 1 VUs        0m37.0s/2m0s  
+sender   [  31% ] 000/050 VUs  0m37.0s/2m0s   0.17 iters/s
+
+running (1m18.0s), 011/061 VUs, 80 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m18.0s/5m40s  00/10 shared iters
+panel    [  32% ] 1 VUs        0m38.0s/2m0s  
+sender   [  32% ] 000/050 VUs  0m38.0s/2m0s   0.17 iters/s
+
+running (1m19.0s), 011/061 VUs, 82 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m19.0s/5m40s  00/10 shared iters
+panel    [  32% ] 1 VUs        0m39.0s/2m0s  
+sender   [  32% ] 000/050 VUs  0m39.0s/2m0s   0.17 iters/s
+
+running (1m20.0s), 011/061 VUs, 83 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m20.0s/5m40s  00/10 shared iters
+panel    [  33% ] 1 VUs        0m40.0s/2m0s  
+sender   [  33% ] 000/050 VUs  0m40.0s/2m0s   0.17 iters/s
+
+running (1m21.0s), 011/061 VUs, 85 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m21.0s/5m40s  00/10 shared iters
+panel    [  34% ] 1 VUs        0m41.0s/2m0s  
+sender   [  34% ] 000/050 VUs  0m41.0s/2m0s   0.17 iters/s
+
+running (1m22.0s), 011/061 VUs, 87 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m22.0s/5m40s  00/10 shared iters
+panel    [  35% ] 1 VUs        0m42.0s/2m0s  
+sender   [  35% ] 000/050 VUs  0m42.0s/2m0s   0.17 iters/s
+
+running (1m23.0s), 011/061 VUs, 90 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m23.0s/5m40s  00/10 shared iters
+panel    [  36% ] 1 VUs        0m43.0s/2m0s  
+sender   [  36% ] 000/050 VUs  0m43.0s/2m0s   0.17 iters/s
+
+running (1m24.0s), 011/061 VUs, 92 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m24.0s/5m40s  00/10 shared iters
+panel    [  37% ] 1 VUs        0m44.0s/2m0s  
+sender   [  37% ] 000/050 VUs  0m44.0s/2m0s   0.17 iters/s
+
+running (1m25.0s), 011/061 VUs, 94 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m25.0s/5m40s  00/10 shared iters
+panel    [  37% ] 1 VUs        0m45.0s/2m0s  
+sender   [  37% ] 000/050 VUs  0m45.0s/2m0s   0.17 iters/s
+
+running (1m26.0s), 011/061 VUs, 96 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m26.0s/5m40s  00/10 shared iters
+panel    [  38% ] 1 VUs        0m46.0s/2m0s  
+sender   [  38% ] 000/050 VUs  0m46.0s/2m0s   0.17 iters/s
+
+running (1m27.0s), 011/061 VUs, 98 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m27.0s/5m40s  00/10 shared iters
+panel    [  39% ] 1 VUs        0m47.0s/2m0s  
+sender   [  39% ] 000/050 VUs  0m47.0s/2m0s   0.17 iters/s
+
+running (1m28.0s), 011/061 VUs, 100 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m28.0s/5m40s  00/10 shared iters
+panel    [  40% ] 1 VUs        0m48.0s/2m0s  
+sender   [  40% ] 000/050 VUs  0m48.0s/2m0s   0.17 iters/s
+
+running (1m29.0s), 011/061 VUs, 103 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m29.0s/5m40s  00/10 shared iters
+panel    [  41% ] 1 VUs        0m49.0s/2m0s  
+sender   [  41% ] 000/050 VUs  0m49.0s/2m0s   0.17 iters/s
+
+running (1m30.0s), 011/061 VUs, 105 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m30.0s/5m40s  00/10 shared iters
+panel    [  42% ] 1 VUs        0m50.0s/2m0s  
+sender   [  42% ] 000/050 VUs  0m50.0s/2m0s   0.17 iters/s
+
+running (1m31.0s), 011/061 VUs, 107 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m31.0s/5m40s  00/10 shared iters
+panel    [  42% ] 1 VUs        0m51.0s/2m0s  
+sender   [  42% ] 000/050 VUs  0m51.0s/2m0s   0.17 iters/s
+
+running (1m32.0s), 011/061 VUs, 109 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m32.0s/5m40s  00/10 shared iters
+panel    [  43% ] 1 VUs        0m52.0s/2m0s  
+sender   [  43% ] 000/050 VUs  0m52.0s/2m0s   0.17 iters/s
+
+running (1m33.0s), 011/061 VUs, 111 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m33.0s/5m40s  00/10 shared iters
+panel    [  44% ] 1 VUs        0m53.0s/2m0s  
+sender   [  44% ] 000/050 VUs  0m53.0s/2m0s   0.17 iters/s
+
+running (1m34.0s), 011/061 VUs, 113 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m34.0s/5m40s  00/10 shared iters
+panel    [  45% ] 1 VUs        0m54.0s/2m0s  
+sender   [  45% ] 000/050 VUs  0m54.0s/2m0s   0.17 iters/s
+
+running (1m35.0s), 011/061 VUs, 116 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m35.0s/5m40s  00/10 shared iters
+panel    [  46% ] 1 VUs        0m55.0s/2m0s  
+sender   [  46% ] 000/050 VUs  0m55.0s/2m0s   0.17 iters/s
+
+running (1m36.0s), 011/061 VUs, 118 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m36.0s/5m40s  00/10 shared iters
+panel    [  47% ] 1 VUs        0m56.0s/2m0s  
+sender   [  47% ] 000/050 VUs  0m56.0s/2m0s   0.17 iters/s
+
+running (1m37.0s), 011/061 VUs, 120 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m37.0s/5m40s  00/10 shared iters
+panel    [  47% ] 1 VUs        0m57.0s/2m0s  
+sender   [  47% ] 000/050 VUs  0m57.0s/2m0s   0.17 iters/s
+
+running (1m38.0s), 011/061 VUs, 122 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m38.0s/5m40s  00/10 shared iters
+panel    [  48% ] 1 VUs        0m58.0s/2m0s  
+sender   [  48% ] 000/050 VUs  0m58.0s/2m0s   0.17 iters/s
+
+running (1m39.0s), 011/061 VUs, 124 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m39.0s/5m40s  00/10 shared iters
+panel    [  49% ] 1 VUs        0m59.0s/2m0s  
+sender   [  49% ] 000/050 VUs  0m59.0s/2m0s   0.17 iters/s
+
+running (1m40.0s), 011/061 VUs, 126 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m40.0s/5m40s  00/10 shared iters
+panel    [  50% ] 1 VUs        1m00.0s/2m0s  
+sender   [  50% ] 000/050 VUs  1m00.0s/2m0s   0.17 iters/s
+
+running (1m41.0s), 011/061 VUs, 129 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m41.0s/5m40s  00/10 shared iters
+panel    [  51% ] 1 VUs        1m01.0s/2m0s  
+sender   [  51% ] 000/050 VUs  1m01.0s/2m0s   0.17 iters/s
+
+running (1m42.0s), 011/061 VUs, 131 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m42.0s/5m40s  00/10 shared iters
+panel    [  52% ] 1 VUs        1m02.0s/2m0s  
+sender   [  52% ] 000/050 VUs  1m02.0s/2m0s   0.17 iters/s
+
+running (1m43.0s), 011/061 VUs, 133 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m43.0s/5m40s  00/10 shared iters
+panel    [  52% ] 1 VUs        1m03.0s/2m0s  
+sender   [  52% ] 000/050 VUs  1m03.0s/2m0s   0.17 iters/s
+
+running (1m44.0s), 011/061 VUs, 135 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m44.0s/5m40s  00/10 shared iters
+panel    [  53% ] 1 VUs        1m04.0s/2m0s  
+sender   [  53% ] 000/050 VUs  1m04.0s/2m0s   0.17 iters/s
+
+running (1m45.0s), 011/061 VUs, 136 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m45.0s/5m40s  00/10 shared iters
+panel    [  54% ] 1 VUs        1m05.0s/2m0s  
+sender   [  54% ] 000/050 VUs  1m05.0s/2m0s   0.17 iters/s
+
+running (1m46.0s), 011/061 VUs, 138 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m46.0s/5m40s  00/10 shared iters
+panel    [  55% ] 1 VUs        1m06.0s/2m0s  
+sender   [  55% ] 000/050 VUs  1m06.0s/2m0s   0.17 iters/s
+
+running (1m47.0s), 011/061 VUs, 141 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m47.0s/5m40s  00/10 shared iters
+panel    [  56% ] 1 VUs        1m07.0s/2m0s  
+sender   [  56% ] 000/050 VUs  1m07.0s/2m0s   0.17 iters/s
+
+running (1m48.0s), 011/061 VUs, 143 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m48.0s/5m40s  00/10 shared iters
+panel    [  57% ] 1 VUs        1m08.0s/2m0s  
+sender   [  57% ] 000/050 VUs  1m08.0s/2m0s   0.17 iters/s
+
+running (1m49.0s), 011/061 VUs, 145 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m49.0s/5m40s  00/10 shared iters
+panel    [  57% ] 1 VUs        1m09.0s/2m0s  
+sender   [  57% ] 000/050 VUs  1m09.0s/2m0s   0.17 iters/s
+
+running (1m50.0s), 011/061 VUs, 147 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m50.0s/5m40s  00/10 shared iters
+panel    [  58% ] 1 VUs        1m10.0s/2m0s  
+sender   [  58% ] 000/050 VUs  1m10.0s/2m0s   0.17 iters/s
+
+running (1m51.0s), 011/061 VUs, 149 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m51.0s/5m40s  00/10 shared iters
+panel    [  59% ] 1 VUs        1m11.0s/2m0s  
+sender   [  59% ] 000/050 VUs  1m11.0s/2m0s   0.17 iters/s
+
+running (1m52.0s), 011/061 VUs, 151 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m52.0s/5m40s  00/10 shared iters
+panel    [  60% ] 1 VUs        1m12.0s/2m0s  
+sender   [  60% ] 000/050 VUs  1m12.0s/2m0s   0.17 iters/s
+
+running (1m53.0s), 011/061 VUs, 154 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m53.0s/5m40s  00/10 shared iters
+panel    [  61% ] 1 VUs        1m13.0s/2m0s  
+sender   [  61% ] 000/050 VUs  1m13.0s/2m0s   0.17 iters/s
+
+running (1m54.0s), 011/061 VUs, 156 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m54.0s/5m40s  00/10 shared iters
+panel    [  62% ] 1 VUs        1m14.0s/2m0s  
+sender   [  62% ] 000/050 VUs  1m14.0s/2m0s   0.17 iters/s
+
+running (1m55.0s), 011/061 VUs, 158 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m55.0s/5m40s  00/10 shared iters
+panel    [  62% ] 1 VUs        1m15.0s/2m0s  
+sender   [  62% ] 000/050 VUs  1m15.0s/2m0s   0.17 iters/s
+
+running (1m56.0s), 011/061 VUs, 160 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m56.0s/5m40s  00/10 shared iters
+panel    [  63% ] 1 VUs        1m16.0s/2m0s  
+sender   [  63% ] 000/050 VUs  1m16.0s/2m0s   0.17 iters/s
+
+running (1m57.0s), 011/061 VUs, 162 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m57.0s/5m40s  00/10 shared iters
+panel    [  64% ] 1 VUs        1m17.0s/2m0s  
+sender   [  64% ] 000/050 VUs  1m17.0s/2m0s   0.17 iters/s
+
+running (1m58.0s), 011/061 VUs, 164 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m58.0s/5m40s  00/10 shared iters
+panel    [  65% ] 1 VUs        1m18.0s/2m0s  
+sender   [  65% ] 000/050 VUs  1m18.0s/2m0s   0.17 iters/s
+
+running (1m59.0s), 011/061 VUs, 167 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       1m59.0s/5m40s  00/10 shared iters
+panel    [  66% ] 1 VUs        1m19.0s/2m0s  
+sender   [  66% ] 000/050 VUs  1m19.0s/2m0s   0.17 iters/s
+
+running (2m00.0s), 011/061 VUs, 169 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m00.0s/5m40s  00/10 shared iters
+panel    [  67% ] 1 VUs        1m20.0s/2m0s  
+sender   [  67% ] 000/050 VUs  1m20.0s/2m0s   0.17 iters/s
+
+running (2m01.0s), 011/061 VUs, 171 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m01.0s/5m40s  00/10 shared iters
+panel    [  67% ] 1 VUs        1m21.0s/2m0s  
+sender   [  67% ] 000/050 VUs  1m21.0s/2m0s   0.17 iters/s
+
+running (2m02.0s), 011/061 VUs, 173 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m02.0s/5m40s  00/10 shared iters
+panel    [  68% ] 1 VUs        1m22.0s/2m0s  
+sender   [  68% ] 000/050 VUs  1m22.0s/2m0s   0.17 iters/s
+
+running (2m03.0s), 011/061 VUs, 175 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m03.0s/5m40s  00/10 shared iters
+panel    [  69% ] 1 VUs        1m23.0s/2m0s  
+sender   [  69% ] 000/050 VUs  1m23.0s/2m0s   0.17 iters/s
+
+running (2m04.0s), 011/061 VUs, 177 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m04.0s/5m40s  00/10 shared iters
+panel    [  70% ] 1 VUs        1m24.0s/2m0s  
+sender   [  70% ] 000/050 VUs  1m24.0s/2m0s   0.17 iters/s
+
+running (2m05.0s), 012/061 VUs, 179 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m05.0s/5m40s  00/10 shared iters
+panel    [  71% ] 1 VUs        1m25.0s/2m0s  
+sender   [  71% ] 001/050 VUs  1m25.0s/2m0s   0.17 iters/s
+
+running (2m06.0s), 011/061 VUs, 182 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m06.0s/5m40s  00/10 shared iters
+panel    [  72% ] 1 VUs        1m26.0s/2m0s  
+sender   [  72% ] 000/050 VUs  1m26.0s/2m0s   0.17 iters/s
+
+running (2m07.0s), 011/061 VUs, 184 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m07.0s/5m40s  00/10 shared iters
+panel    [  72% ] 1 VUs        1m27.0s/2m0s  
+sender   [  72% ] 000/050 VUs  1m27.0s/2m0s   0.17 iters/s
+
+running (2m08.0s), 011/061 VUs, 186 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m08.0s/5m40s  00/10 shared iters
+panel    [  73% ] 1 VUs        1m28.0s/2m0s  
+sender   [  73% ] 000/050 VUs  1m28.0s/2m0s   0.17 iters/s
+
+running (2m09.0s), 011/061 VUs, 188 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m09.0s/5m40s  00/10 shared iters
+panel    [  74% ] 1 VUs        1m29.0s/2m0s  
+sender   [  74% ] 000/050 VUs  1m29.0s/2m0s   0.17 iters/s
+
+running (2m10.0s), 011/061 VUs, 190 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m10.0s/5m40s  00/10 shared iters
+panel    [  75% ] 1 VUs        1m30.0s/2m0s  
+sender   [  75% ] 000/050 VUs  1m30.0s/2m0s   0.17 iters/s
+
+running (2m11.0s), 011/061 VUs, 193 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m11.0s/5m40s  00/10 shared iters
+panel    [  76% ] 1 VUs        1m31.0s/2m0s  
+sender   [  76% ] 000/050 VUs  1m31.0s/2m0s   0.17 iters/s
+
+running (2m12.0s), 011/061 VUs, 195 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m12.0s/5m40s  00/10 shared iters
+panel    [  77% ] 1 VUs        1m32.0s/2m0s  
+sender   [  77% ] 000/050 VUs  1m32.0s/2m0s   0.17 iters/s
+
+running (2m13.0s), 011/061 VUs, 196 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m13.0s/5m40s  00/10 shared iters
+panel    [  77% ] 1 VUs        1m33.0s/2m0s  
+sender   [  77% ] 000/050 VUs  1m33.0s/2m0s   0.17 iters/s
+
+running (2m14.0s), 011/061 VUs, 198 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m14.0s/5m40s  00/10 shared iters
+panel    [  78% ] 1 VUs        1m34.0s/2m0s  
+sender   [  78% ] 000/050 VUs  1m34.0s/2m0s   0.17 iters/s
+
+running (2m15.0s), 011/061 VUs, 200 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m15.0s/5m40s  00/10 shared iters
+panel    [  79% ] 1 VUs        1m35.0s/2m0s  
+sender   [  79% ] 000/050 VUs  1m35.0s/2m0s   0.17 iters/s
+
+running (2m16.0s), 011/061 VUs, 202 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m16.0s/5m40s  00/10 shared iters
+panel    [  80% ] 1 VUs        1m36.0s/2m0s  
+sender   [  80% ] 000/050 VUs  1m36.0s/2m0s   0.17 iters/s
+
+running (2m17.0s), 011/061 VUs, 205 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m17.0s/5m40s  00/10 shared iters
+panel    [  81% ] 1 VUs        1m37.0s/2m0s  
+sender   [  81% ] 000/050 VUs  1m37.0s/2m0s   0.17 iters/s
+
+running (2m18.0s), 011/061 VUs, 207 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m18.0s/5m40s  00/10 shared iters
+panel    [  82% ] 1 VUs        1m38.0s/2m0s  
+sender   [  82% ] 000/050 VUs  1m38.0s/2m0s   0.17 iters/s
+
+running (2m19.0s), 011/061 VUs, 209 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m19.0s/5m40s  00/10 shared iters
+panel    [  82% ] 1 VUs        1m39.0s/2m0s  
+sender   [  82% ] 000/050 VUs  1m39.0s/2m0s   0.17 iters/s
+
+running (2m20.0s), 011/061 VUs, 211 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m20.0s/5m40s  00/10 shared iters
+panel    [  83% ] 1 VUs        1m40.0s/2m0s  
+sender   [  83% ] 000/050 VUs  1m40.0s/2m0s   0.17 iters/s
+
+running (2m21.0s), 011/061 VUs, 213 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m21.0s/5m40s  00/10 shared iters
+panel    [  84% ] 1 VUs        1m41.0s/2m0s  
+sender   [  84% ] 000/050 VUs  1m41.0s/2m0s   0.17 iters/s
+
+running (2m22.0s), 011/061 VUs, 215 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m22.0s/5m40s  00/10 shared iters
+panel    [  85% ] 1 VUs        1m42.0s/2m0s  
+sender   [  85% ] 000/050 VUs  1m42.0s/2m0s   0.17 iters/s
+
+running (2m23.0s), 011/061 VUs, 218 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m23.0s/5m40s  00/10 shared iters
+panel    [  86% ] 1 VUs        1m43.0s/2m0s  
+sender   [  86% ] 000/050 VUs  1m43.0s/2m0s   0.17 iters/s
+
+running (2m24.0s), 011/061 VUs, 220 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m24.0s/5m40s  00/10 shared iters
+panel    [  87% ] 1 VUs        1m44.0s/2m0s  
+sender   [  87% ] 000/050 VUs  1m44.0s/2m0s   0.17 iters/s
+
+running (2m25.0s), 011/061 VUs, 222 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m25.0s/5m40s  00/10 shared iters
+panel    [  87% ] 1 VUs        1m45.0s/2m0s  
+sender   [  87% ] 000/050 VUs  1m45.0s/2m0s   0.17 iters/s
+
+running (2m26.0s), 011/061 VUs, 224 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m26.0s/5m40s  00/10 shared iters
+panel    [  88% ] 1 VUs        1m46.0s/2m0s  
+sender   [  88% ] 000/050 VUs  1m46.0s/2m0s   0.17 iters/s
+
+running (2m27.0s), 011/061 VUs, 226 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m27.0s/5m40s  00/10 shared iters
+panel    [  89% ] 1 VUs        1m47.0s/2m0s  
+sender   [  89% ] 000/050 VUs  1m47.0s/2m0s   0.17 iters/s
+
+running (2m28.0s), 011/061 VUs, 228 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m28.0s/5m40s  00/10 shared iters
+panel    [  90% ] 1 VUs        1m48.0s/2m0s  
+sender   [  90% ] 000/050 VUs  1m48.0s/2m0s   0.17 iters/s
+
+running (2m29.0s), 012/061 VUs, 230 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m29.0s/5m40s  00/10 shared iters
+panel    [  91% ] 1 VUs        1m49.0s/2m0s  
+sender   [  91% ] 001/050 VUs  1m49.0s/2m0s   0.17 iters/s
+
+running (2m30.0s), 011/061 VUs, 233 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m30.0s/5m40s  00/10 shared iters
+panel    [  92% ] 1 VUs        1m50.0s/2m0s  
+sender   [  92% ] 000/050 VUs  1m50.0s/2m0s   0.17 iters/s
+
+running (2m31.0s), 011/061 VUs, 235 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m31.0s/5m40s  00/10 shared iters
+panel    [  92% ] 1 VUs        1m51.0s/2m0s  
+sender   [  92% ] 000/050 VUs  1m51.0s/2m0s   0.17 iters/s
+
+running (2m32.0s), 011/061 VUs, 237 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m32.0s/5m40s  00/10 shared iters
+panel    [  93% ] 1 VUs        1m52.0s/2m0s  
+sender   [  93% ] 000/050 VUs  1m52.0s/2m0s   0.17 iters/s
+
+running (2m33.0s), 011/061 VUs, 239 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m33.0s/5m40s  00/10 shared iters
+panel    [  94% ] 1 VUs        1m53.0s/2m0s  
+sender   [  94% ] 000/050 VUs  1m53.0s/2m0s   0.17 iters/s
+
+running (2m34.0s), 011/061 VUs, 241 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m34.0s/5m40s  00/10 shared iters
+panel    [  95% ] 1 VUs        1m54.0s/2m0s  
+sender   [  95% ] 000/050 VUs  1m54.0s/2m0s   0.17 iters/s
+
+running (2m35.0s), 011/061 VUs, 244 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m35.0s/5m40s  00/10 shared iters
+panel    [  96% ] 1 VUs        1m55.0s/2m0s  
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (2m36.0s), 011/061 VUs, 246 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m36.0s/5m40s  00/10 shared iters
+panel    [  97% ] 1 VUs        1m56.0s/2m0s  
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (2m37.0s), 011/061 VUs, 248 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m37.0s/5m40s  00/10 shared iters
+panel    [  97% ] 1 VUs        1m57.0s/2m0s  
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (2m38.0s), 011/061 VUs, 250 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m38.0s/5m40s  00/10 shared iters
+panel    [  98% ] 1 VUs        1m58.0s/2m0s  
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (2m39.0s), 011/061 VUs, 252 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m39.0s/5m40s  00/10 shared iters
+panel    [  99% ] 1 VUs        1m59.0s/2m0s  
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (2m40.0s), 011/061 VUs, 254 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m40.0s/5m40s  00/10 shared iters
+panel    [ 100% ] 1 VUs        2m00.0s/2m0s  
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (2m41.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m41.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (2m42.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m42.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (2m43.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m43.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (2m44.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m44.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (2m45.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m45.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (2m46.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m46.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (2m47.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m47.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (2m48.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m48.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (2m49.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m49.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (2m50.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m50.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (2m51.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m51.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (2m52.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m52.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (2m53.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m53.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (2m54.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m54.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (2m55.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m55.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (2m56.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m56.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (2m57.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m57.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (2m58.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m58.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (2m59.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       2m59.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (3m00.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       3m00.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (3m01.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       3m01.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (3m02.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       3m02.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (3m03.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       3m03.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (3m04.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       3m04.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (3m05.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       3m05.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (3m06.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       3m06.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (3m07.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       3m07.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (3m08.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       3m08.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (3m09.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       3m09.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (3m10.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       3m10.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (3m11.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       3m11.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (3m12.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       3m12.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (3m13.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       3m13.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (3m14.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       3m14.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (3m15.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       3m15.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (3m16.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       3m16.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (3m17.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       3m17.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (3m18.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       3m18.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (3m19.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       3m19.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (3m20.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       3m20.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (3m21.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       3m21.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (3m22.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       3m22.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (3m23.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       3m23.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (3m24.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       3m24.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (3m25.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       3m25.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (3m26.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       3m26.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (3m27.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       3m27.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (3m28.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       3m28.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (3m29.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       3m29.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (3m30.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       3m30.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (3m31.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       3m31.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (3m32.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       3m32.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (3m33.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       3m33.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (3m34.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       3m34.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (3m35.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       3m35.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (3m36.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       3m36.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (3m37.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       3m37.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (3m38.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       3m38.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (3m39.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       3m39.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+
+running (3m40.0s), 010/061 VUs, 255 complete and 0 interrupted iterations
+phones   [   0% ] 10 VUs       3m40.0s/5m40s  00/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s
+     data_received..................: 1.4 MB 6.4 kB/s
+     data_sent......................: 73 kB  332 B/s
+   ✓ handout_conflict...............: 0      0/s
+     http_req_blocked...............: avg=81.48µs  med=16.66µs  p(95)=533.77µs p(99)=1.16ms   max=1.7ms   
+     http_req_connecting............: avg=42.74µs  med=0s       p(95)=340.73µs p(99)=827.96µs max=1.47ms  
+     http_req_duration..............: avg=20.8ms   med=7.87ms   p(95)=52.69ms  p(99)=525.05ms max=622.48ms
+       { expected_response:true }...: avg=20.8ms   med=7.87ms   p(95)=52.69ms  p(99)=525.05ms max=622.48ms
+     ✓ { name:sms_list }............: avg=7.91ms   med=7.64ms   p(95)=10.85ms  p(99)=25.08ms  max=117.03ms
+     ✓ { name:sms_patch }...........: avg=12.13ms  med=9.33ms   p(95)=15.63ms  p(99)=83.1ms   max=123.38ms
+     ✓ { name:sms_send }............: avg=7.74ms   med=7.98ms   p(95)=14.83ms  p(99)=16ms     max=16.29ms 
+   ✓ http_req_failed................: 0.00%  ✓ 0        ✗ 336 
+     http_req_receiving.............: avg=281.73µs med=218.54µs p(95)=519.52µs p(99)=865.19µs max=11.32ms 
+     http_req_sending...............: avg=67.04µs  med=58.89µs  p(95)=152.7µs  p(99)=270.26µs max=414.66µs
+     http_req_tls_handshaking.......: avg=0s       med=0s       p(95)=0s       p(99)=0s       max=0s      
+     http_req_waiting...............: avg=20.45ms  med=7.59ms   p(95)=49.75ms  p(99)=524.9ms  max=622.26ms
+     http_reqs......................: 336    1.527224/s
+     iteration_duration.............: avg=8.76s    med=509.78ms p(95)=606ms    p(99)=3m40s    max=3m40s   
+     iterations.....................: 265    1.204507/s
+     sms_created....................: 19     0.086361/s
+     sms_e2e_ms.....................: avg=144.1ms  med=19ms     p(95)=624ms    p(99)=631.2ms  max=633ms   
+     ✓ { stage:plateau }............: avg=144.1ms  med=19ms     p(95)=624ms    p(99)=631.2ms  max=633ms   
+     sms_final......................: 19     0.086361/s
+     tasks_received.................: 19     0.086361/s
+     vus............................: 10     min=10     max=12
+     vus_max........................: 61     min=61     max=61
+   ✓ ws_connect_failed..............: 0      0/s
+     ws_connecting..................: avg=1.63ms   med=1.65ms   p(95)=2.07ms   p(99)=2.1ms    max=2.11ms  
+   ✓ ws_drops.......................: 0      0/s
+     ws_msgs_received...............: 39     0.177267/s
+     ws_msgs_sent...................: 80     0.363625/s
+     ws_session_duration............: avg=3m38s    med=3m38s    p(95)=3m39s    p(99)=3m39s    max=3m39s   
+     ws_sessions....................: 10     0.045453/s
+running (3m40.0s), 000/061 VUs, 265 complete and 0 interrupted iterations
+phones ✓ [ 100% ] 10 VUs       3m40.0s/5m40s  10/10 shared iters
+panel  ✓ [ 100% ] 1 VUs        2m0s          
+sender ✗ [  95% ] 000/050 VUs  1m54.5s/2m0s   0.17 iters/s

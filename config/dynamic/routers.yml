@@ -1,0 +1,8 @@
+http:
+  routers:
+    sms-gateway-panel:
+      rule: "PathPrefix(`/`)"
+      service: sms-gateway-panel
+      entryPoints:
+        - web
+      priority: 1

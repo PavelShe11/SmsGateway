@@ -1,0 +1,2 @@
+outgoing sms in pending/processing|0
+created by k6 vs found in db|0

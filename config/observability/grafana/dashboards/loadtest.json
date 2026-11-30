@@ -1,0 +1,415 @@
+{
+ "uid": "sms-loadtest",
+ "title": "Нагрузочное тестирование",
+ "tags": [
+  "sms-gateway"
+ ],
+ "schemaVersion": 39,
+ "time": {
+  "from": "now-1h",
+  "to": "now"
+ },
+ "refresh": "10s",
+ "templating": {
+  "list": [
+   {
+    "name": "testid",
+    "label": "Прогон",
+    "type": "query",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "prometheus"
+    },
+    "query": {
+     "query": "label_values(k6_vus, testid)",
+     "refId": "t"
+    },
+    "refresh": 2,
+    "includeAll": true,
+    "allValue": ".*",
+    "multi": false,
+    "current": {
+     "selected": true,
+     "text": "All",
+     "value": "$__all"
+    }
+   }
+  ]
+ },
+ "panels": [
+  {
+   "type": "timeseries",
+   "title": "Сквозная задержка SMS (клиент): создание → задача в сокете",
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 0,
+    "y": 0
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "ms"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "max(k6_sms_e2e_ms_p50{testid=~\"$testid\"})",
+     "legendFormat": "p50"
+    },
+    {
+     "refId": "B",
+     "expr": "max(k6_sms_e2e_ms_p95{testid=~\"$testid\"})",
+     "legendFormat": "p95"
+    },
+    {
+     "refId": "C",
+     "expr": "max(k6_sms_e2e_ms_p99{testid=~\"$testid\"})",
+     "legendFormat": "p99"
+    }
+   ]
+  },
+  {
+   "type": "timeseries",
+   "title": "Темп, SMS/мин: создано, доведено до конца, 429",
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 12,
+    "y": 0
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum(rate(k6_sms_created_total{testid=~\"$testid\"}[1m])) * 60",
+     "legendFormat": "создано"
+    },
+    {
+     "refId": "B",
+     "expr": "sum(rate(k6_sms_final_total{testid=~\"$testid\"}[1m])) * 60",
+     "legendFormat": "доведено до конца"
+    },
+    {
+     "refId": "C",
+     "expr": "sum(rate(k6_sms_rate_limited_total{testid=~\"$testid\"}[1m])) * 60",
+     "legendFormat": "429 при отправке"
+    }
+   ]
+  },
+  {
+   "type": "timeseries",
+   "title": "Время ответа p95 по запросам",
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 0,
+    "y": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "ms"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "max by (name) (k6_http_req_duration_p95{testid=~\"$testid\", name=~\"sms_send|sms_statuses|sms_list|sms_receive\"})",
+     "legendFormat": "{{name}}"
+    }
+   ]
+  },
+  {
+   "type": "timeseries",
+   "title": "Ошибки и обрывы, в секунду",
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 12,
+    "y": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum(rate(k6_http_reqs_total{testid=~\"$testid\", expected_response=\"false\"}[1m]))",
+     "legendFormat": "ошибочные ответы"
+    },
+    {
+     "refId": "B",
+     "expr": "sum(rate(k6_ws_drops_total{testid=~\"$testid\"}[1m]))",
+     "legendFormat": "обрывы WebSocket"
+    },
+    {
+     "refId": "C",
+     "expr": "sum(rate(k6_handout_conflict_total{testid=~\"$testid\"}[1m]))",
+     "legendFormat": "SMS выдана двум устройствам"
+    }
+   ]
+  },
+  {
+   "type": "timeseries",
+   "title": "Очереди: возраст самой старой",
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 0,
+    "y": 16
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "max(sms_gateway_dispatch_tasks_oldest_due_seconds)",
+     "legendFormat": "задача прохода"
+    },
+    {
+     "refId": "B",
+     "expr": "max(sms_gateway_webhook_deliveries_oldest_pending_seconds)",
+     "legendFormat": "вебхук"
+    }
+   ]
+  },
+  {
+   "type": "timeseries",
+   "title": "Исходящие SMS в работе",
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 12,
+    "y": 16
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum by (status) (sms_gateway_sms_active_count)",
+     "legendFormat": "{{status}}"
+    },
+    {
+     "refId": "B",
+     "expr": "sum(sms_gateway_dispatch_tasks_queued)",
+     "legendFormat": "задач в очереди"
+    }
+   ]
+  },
+  {
+   "type": "timeseries",
+   "title": "Соединения с БД и предел",
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 0,
+    "y": 24
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum(pg_stat_activity_count)",
+     "legendFormat": "открыто"
+    },
+    {
+     "refId": "B",
+     "expr": "max(pg_settings_max_connections)",
+     "legendFormat": "max_connections"
+    }
+   ]
+  },
+  {
+   "type": "timeseries",
+   "title": "Коммиты в секунду (TPS БД)",
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 12,
+    "y": 24
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "ops"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum(rate(pg_stat_database_xact_commit[1m]))",
+     "legendFormat": "коммиты"
+    }
+   ]
+  },
+  {
+   "type": "timeseries",
+   "title": "CPU по контейнерам (ядер)",
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 0,
+    "y": 32
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum by (name) (rate(container_cpu_usage_seconds_total{name!=\"\"}[1m]))",
+     "legendFormat": "{{name}}"
+    }
+   ]
+  },
+  {
+   "type": "timeseries",
+   "title": "Устройства online и VU k6",
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 12,
+    "y": 32
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum(sms_gateway_devices_online)",
+     "legendFormat": "online"
+    },
+    {
+     "refId": "B",
+     "expr": "max(k6_vus{testid=~\"$testid\"})",
+     "legendFormat": "VU k6"
+    }
+   ]
+  },
+  {
+   "type": "timeseries",
+   "title": "Вебхуки: события по результату",
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 0,
+    "y": 40
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum by (result) (rate(sms_gateway_webhook_events_total[1m]))",
+     "legendFormat": "{{result}}"
+    }
+   ]
+  },
+  {
+   "type": "timeseries",
+   "title": "Вебхуки: распределение размера пакета",
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 12,
+    "y": 40
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum by (le) (rate(sms_gateway_webhook_batch_size_bucket[1m]))",
+     "legendFormat": "≤ {{le}}"
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,54 @@
+// SDK записывает 100 % спанов; один коллектор принимает оба инстанса.
+otelcol.receiver.otlp "perf" {
+  http {
+    endpoint = "0.0.0.0:4318"
+  }
+  output {
+    traces = [otelcol.processor.tail_sampling.problems.input]
+  }
+}
+
+otelcol.processor.tail_sampling "problems" {
+  // Запас для HTTP WriteTimeout=30s и пакетного экспорта SDK.
+  decision_wait = "60s"
+  num_traces = 100000
+  decision_cache = {
+    sampled_cache_size = 100000,
+  }
+  policy {
+    name = "http-problems"
+    type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [
+        "attributes[\"perf.k6.problem\"] == true",
+        "kind == SPAN_KIND_SERVER and (end_time - start_time > Duration(\"1s\"))",
+        "attributes[\"http.response.status_code\"] >= 500",
+        "attributes[\"http.status_code\"] >= 500",
+      ]
+    }
+  }
+  policy {
+    name = "errors"
+    type = "status_code"
+    status_code {
+      status_codes = ["ERROR"]
+    }
+  }
+  policy {
+    name = "baseline"
+    type = "probabilistic"
+    probabilistic {
+      sampling_percentage = 1
+    }
+  }
+  output {
+    traces = [otelcol.exporter.otlphttp.tempo.input]
+  }
+}
+
+otelcol.exporter.otlphttp "tempo" {
+  client {
+    endpoint = "http://tempo:4318"
+  }
+}

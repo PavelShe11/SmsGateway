@@ -1,0 +1,16 @@
+http:
+  # Транспорт к backend: убитый контейнер не отвечает на SYN, и без короткого dialTimeout (по умолчанию 30 с)
+  # запрос висит до 504. Вместе с api-retry повтор уходит на живой инстанс за секунды.
+  serversTransports:
+    api-transport:
+      forwardingTimeouts:
+        dialTimeout: 2s
+  services:
+    sms-gateway-panel:
+      loadBalancer:
+        servers:
+          - url: "http://sms-gateway-panel:80"
+        healthCheck:
+          path: "/"
+          interval: "10s"
+          timeout: "3s"

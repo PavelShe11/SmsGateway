@@ -1,0 +1,27 @@
+stream_over_http_enabled: true
+
+server:
+  http_listen_port: 3200
+
+distributor:
+  receivers:
+    otlp:
+      protocols:
+        http:
+          endpoint: "0.0.0.0:4318"
+
+storage:
+  trace:
+    backend: local
+    wal:
+      path: /var/tempo/wal
+    local:
+      path: /var/tempo/blocks
+
+# Трейсы на 100 % выборки — самый объёмный сигнал: 4-часовой soak даёт порядка гигабайта.
+compactor:
+  compaction:
+    block_retention: 72h
+
+usage_report:
+  reporting_enabled: false
