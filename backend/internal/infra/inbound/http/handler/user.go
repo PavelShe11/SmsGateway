@@ -71,7 +71,12 @@ type updateHoldDegradeToReassignRequest struct {
 //	@Security	apiKeyAuth
 //	@Router		/users/me/settings [get]
 func (h *UserHandler) GetSettings(c *gin.Context) {
-	userID := c.MustGet("user_id").(uuid.UUID)
+	userIDVal, ok := c.Get("user_id")
+	if !ok {
+		common.RespondUnauthorized(c)
+		return
+	}
+	userID := userIDVal.(uuid.UUID)
 	strategy, err := h.svc.GetUnbindStrategy(c.Request.Context(), userID)
 	if err != nil {
 		logger.Ctx(c.Request.Context(), h.log).Error("get user settings failed", zap.Error(err))
@@ -122,7 +127,12 @@ func (h *UserHandler) GetSettings(c *gin.Context) {
 //	@Security	apiKeyAuth
 //	@Router		/users/me/unbind-strategy [patch]
 func (h *UserHandler) UpdateUnbindStrategy(c *gin.Context) {
-	userID := c.MustGet("user_id").(uuid.UUID)
+	userIDVal, ok := c.Get("user_id")
+	if !ok {
+		common.RespondUnauthorized(c)
+		return
+	}
+	userID := userIDVal.(uuid.UUID)
 	var req updateUnbindStrategyRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		common.RespondInvalidRequest(c, err.Error())
@@ -154,7 +164,12 @@ func (h *UserHandler) UpdateUnbindStrategy(c *gin.Context) {
 //	@Security	apiKeyAuth
 //	@Router		/users/me/balancer-strategy [patch]
 func (h *UserHandler) UpdateBalancerStrategy(c *gin.Context) {
-	userID := c.MustGet("user_id").(uuid.UUID)
+	userIDVal, ok := c.Get("user_id")
+	if !ok {
+		common.RespondUnauthorized(c)
+		return
+	}
+	userID := userIDVal.(uuid.UUID)
 	var req updateBalancerStrategyRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		common.RespondInvalidRequest(c, err.Error())
@@ -186,7 +201,12 @@ func (h *UserHandler) UpdateBalancerStrategy(c *gin.Context) {
 //	@Security	apiKeyAuth
 //	@Router		/users/me/device-defaults [patch]
 func (h *UserHandler) UpdateDeviceDefaults(c *gin.Context) {
-	userID := c.MustGet("user_id").(uuid.UUID)
+	userIDVal, ok := c.Get("user_id")
+	if !ok {
+		common.RespondUnauthorized(c)
+		return
+	}
+	userID := userIDVal.(uuid.UUID)
 	var req deviceDefaultsPayload
 	if err := c.ShouldBindJSON(&req); err != nil {
 		common.RespondInvalidRequest(c, err.Error())
@@ -223,7 +243,12 @@ func (h *UserHandler) UpdateDeviceDefaults(c *gin.Context) {
 //	@Security	apiKeyAuth
 //	@Router		/users/me/hold-degrade-to-reassign [patch]
 func (h *UserHandler) UpdateHoldDegradeToReassign(c *gin.Context) {
-	userID := c.MustGet("user_id").(uuid.UUID)
+	userIDVal, ok := c.Get("user_id")
+	if !ok {
+		common.RespondUnauthorized(c)
+		return
+	}
+	userID := userIDVal.(uuid.UUID)
 	var req updateHoldDegradeToReassignRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		common.RespondInvalidRequest(c, err.Error())
