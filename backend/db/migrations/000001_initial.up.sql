@@ -14,6 +14,7 @@ CREATE TABLE users (
     unbind_pending_sms_strategy text DEFAULT 'reassign'::text NOT NULL,
     balancer_strategy text DEFAULT 'least_loaded'::text NOT NULL,
     hold_degrade_to_reassign boolean DEFAULT true NOT NULL,
+    CONSTRAINT users_unbind_pending_sms_strategy_valid CHECK (unbind_pending_sms_strategy IN ('reassign', 'cancel', 'hold')),
     CONSTRAINT users_balancer_strategy_valid CHECK ((balancer_strategy = ANY (ARRAY['random'::text, 'least_loaded'::text, 'round_robin'::text, 'weighted_round_robin'::text, 'smooth_weighted_round_robin'::text]))),
     CONSTRAINT users_email_key UNIQUE (email),
     CONSTRAINT users_pkey PRIMARY KEY (id)
