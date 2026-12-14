@@ -2,7 +2,6 @@ package repo
 
 import (
 	"database/sql"
-	"fmt"
 	"github.com/PavelShe11/SmsGateway/backend/internal/infra/outbound/postgres"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -116,6 +115,6 @@ func whPast() time.Time { return time.Now().UTC().Add(-time.Hour).Truncate(time.
 func whNeed(t *testing.T, condition bool, format string, args ...any) {
 	t.Helper()
 	if !condition {
-		t.Fatal(fmt.Sprintf(format, args...))
+		t.Fatalf(format, args...)
 	}
 }
