@@ -1,5 +1,13 @@
 # Надстройка для нагрузочных прогонов (perf/run.sh поднимает стенд с этим файлом третьим).
 services:
+  prometheus:
+    volumes:
+      - ./config/observability/prometheus-loadtest.yml:/etc/prometheus/prometheus.yml:ro
+
+  container-stats:
+    volumes:
+      - ./perf/results/host-live:/host-metrics:ro
+
   webhook-stub:
     build: ./perf/webhook-stub
     restart: unless-stopped
@@ -44,7 +52,7 @@ services:
     entrypoint: ["k6"]
     environment:
       K6_PROMETHEUS_RW_SERVER_URL: http://prometheus:9090/api/v1/write
-      K6_PROMETHEUS_RW_PUSH_INTERVAL: 5s
+      K6_PROMETHEUS_RW_PUSH_INTERVAL: 1s
       K6_PROMETHEUS_RW_TREND_STATS: "p(50),p(95),p(99),max"
       K6_PROMETHEUS_RW_STALE_MARKERS: "true"
     volumes:

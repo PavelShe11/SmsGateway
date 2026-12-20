@@ -3,6 +3,8 @@
 Имена и метка name совпадают с cAdvisor, чтобы запросы дашборда не зависели от источника.
 """
 import http.client, json, socket
+import time
+from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -53,7 +55,16 @@ def collect():
 
 class H(BaseHTTPRequestHandler):
     def do_GET(self):
-        body = collect().encode()
+        if self.path == "/host":
+            body = b""
+            try:
+                path = Path("/host-metrics/host.prom")
+                if time.time() - path.stat().st_mtime < 5:
+                    body = path.read_bytes()
+            except FileNotFoundError:
+                pass
+        else:
+            body = collect().encode()
         self.send_response(200)
         self.send_header("Content-Type", "text/plain; version=0.0.4")
         self.end_headers()
