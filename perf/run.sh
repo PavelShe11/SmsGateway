@@ -40,6 +40,9 @@ mkdir -p perf/results/webhook-stub
 COMPOSE="docker compose -f docker-compose.yaml -f docker-compose.observability.yaml -f docker-compose.loadtest.yaml"
 psqlx() { $COMPOSE exec -T sms-gateway-db psql -U "$DB_USER" -d "$DB_NAME" "$@"; }
 
+. perf/monitor.sh
+start_metrics
+
 if [ "$LT_TRACE_MODE" = problems ]; then
   $COMPOSE up -d perf-traces
 fi
@@ -59,8 +62,10 @@ curl -fsS -X POST http://localhost:18080/reset
 } > "$OUT/env.txt"
 
 SINCE=$(date -u +'%Y-%m-%dT%H:%M:%SZ')
-KILL_PID=
-trap 'if [ -n "$KILL_PID" ]; then kill "$KILL_PID" 2>/dev/null || true; fi' EXIT
+if [ -n "$METRICS_PID" ] && ! kill -0 "$METRICS_PID" 2>/dev/null; then
+  cat "$OUT/host.log" >&2
+  exit 1
+fi
 if [ "$TEST" = spike ] || [ "$TEST" = failover ]; then
   (
     until grep -q 'params {' "$OUT/k6.log" 2>/dev/null; do sleep 1; done

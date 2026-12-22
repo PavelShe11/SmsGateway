@@ -1,0 +1,345 @@
+{
+  "uid": "sms-host",
+  "title": "Ресурсы компьютера",
+  "schemaVersion": 39,
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "refresh": "5s",
+  "panels": [
+    {
+      "id": 1,
+      "title": "Загрузка CPU всей ОС и контейнеров, %",
+      "targets": [
+        {
+          "expr": "host_cpu_percent",
+          "legendFormat": "Вся ОС",
+          "refId": "A"
+        },
+        {
+          "expr": "100 * sum(rate(container_cpu_usage_seconds_total[5s])) / scalar(host_cpu_logical_count)",
+          "legendFormat": "Контейнеры относительно CPU хоста",
+          "refId": "B"
+        }
+      ],
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 9
+      }
+    },
+    {
+      "id": 2,
+      "title": "Загрузка логических ядер, %",
+      "targets": [
+        {
+          "expr": "host_core_percent",
+          "legendFormat": "Ядро {{core}}",
+          "refId": "A"
+        }
+      ],
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 9
+      }
+    },
+    {
+      "id": 3,
+      "title": "Память компьютера, ГиБ",
+      "targets": [
+        {
+          "expr": "host_memory_total_bytes / 1073741824",
+          "legendFormat": "Всего",
+          "refId": "A"
+        },
+        {
+          "expr": "host_memory_available_bytes / 1073741824",
+          "legendFormat": "Доступно",
+          "refId": "B"
+        },
+        {
+          "expr": "host_swap_used_bytes / 1073741824",
+          "legendFormat": "Занято в swap",
+          "refId": "C"
+        }
+      ],
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 12,
+        "h": 9
+      }
+    },
+    {
+      "id": 4,
+      "title": "Процессы в выборке",
+      "targets": [
+        {
+          "expr": "host_process_count",
+          "legendFormat": "Всего",
+          "refId": "A"
+        },
+        {
+          "expr": "host_process_partial_count",
+          "legendFormat": "Неполные данные",
+          "refId": "B"
+        }
+      ],
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 9,
+        "w": 12,
+        "h": 9
+      }
+    },
+    {
+      "id": 5,
+      "title": "Процессы по CPU, ядер · топ-10",
+      "targets": [
+        {
+          "expr": "topk(10, rate(host_process_cpu_seconds_total[5s]))",
+          "legendFormat": "{{name}} ({{pid}})",
+          "refId": "A"
+        }
+      ],
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 12,
+        "h": 9
+      }
+    },
+    {
+      "id": 6,
+      "title": "Процессы по RSS, МиБ · топ-10",
+      "targets": [
+        {
+          "expr": "topk(10, host_process_resident_bytes / 1048576)",
+          "legendFormat": "{{name}} ({{pid}})",
+          "refId": "A"
+        }
+      ],
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 18,
+        "w": 12,
+        "h": 9
+      }
+    },
+    {
+      "id": 7,
+      "title": "Частота по данным ОС, ГГц (может быть номинальной)",
+      "targets": [
+        {
+          "expr": "host_reported_frequency_hertz / 1e9",
+          "legendFormat": "Частота",
+          "refId": "A"
+        }
+      ],
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 27,
+        "w": 12,
+        "h": 9
+      }
+    },
+    {
+      "id": 8,
+      "title": "Подкачка, МиБ/с (macOS, Linux)",
+      "targets": [
+        {
+          "expr": "rate(host_swap_in_bytes_total[5s]) / 1048576",
+          "legendFormat": "Чтение",
+          "refId": "A"
+        },
+        {
+          "expr": "rate(host_swap_out_bytes_total[5s]) / 1048576",
+          "legendFormat": "Запись",
+          "refId": "B"
+        }
+      ],
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 27,
+        "w": 12,
+        "h": 9
+      }
+    },
+    {
+      "id": 9,
+      "title": "Частота кластеров или ядер, ГГц",
+      "targets": [
+        {
+          "expr": "host_cpu_frequency_hertz / 1e9",
+          "legendFormat": "{{unit}} · {{source}}",
+          "refId": "A"
+        }
+      ],
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 36,
+        "w": 12,
+        "h": 9
+      }
+    },
+    {
+      "id": 10,
+      "title": "Тепловое состояние macOS · 1 = активное состояние",
+      "targets": [
+        {
+          "expr": "host_thermal_pressure",
+          "legendFormat": "{{level}}",
+          "refId": "A"
+        }
+      ],
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 36,
+        "w": 12,
+        "h": 9
+      }
+    },
+    {
+      "id": 11,
+      "title": "Оценка мощности CPU, Вт · macOS",
+      "targets": [
+        {
+          "expr": "host_cpu_power_watts",
+          "legendFormat": "CPU",
+          "refId": "A"
+        }
+      ],
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 45,
+        "w": 12,
+        "h": 9
+      }
+    },
+    {
+      "id": 12,
+      "title": "Температура зон Linux, °C",
+      "targets": [
+        {
+          "expr": "host_thermal_zone_celsius",
+          "legendFormat": "{{zone}}",
+          "refId": "A"
+        }
+      ],
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 45,
+        "w": 12,
+        "h": 9
+      }
+    },
+    {
+      "id": 13,
+      "title": "События теплового ограничения за минуту · Linux",
+      "targets": [
+        {
+          "expr": "increase(host_cpu_throttle_events_total[1m])",
+          "legendFormat": "{{unit}}",
+          "refId": "A"
+        }
+      ],
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 54,
+        "w": 12,
+        "h": 9
+      }
+    },
+    {
+      "id": 14,
+      "title": "Предел частоты по данным Windows, ГГц",
+      "targets": [
+        {
+          "expr": "host_cpu_limit_hertz / 1e9",
+          "legendFormat": "{{unit}}",
+          "refId": "A"
+        }
+      ],
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 54,
+        "w": 12,
+        "h": 9
+      }
+    }
+  ]
+}

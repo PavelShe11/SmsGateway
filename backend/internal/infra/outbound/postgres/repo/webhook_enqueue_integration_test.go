@@ -63,5 +63,10 @@ func deliveryWebhookIDs(t *testing.T, tx *sql.Tx, userID uuid.UUID) []uuid.UUID 
 		}
 		ids = append(ids, id)
 	}
+
+	if err := rows.Err(); err != nil {
+		t.Fatalf("iterate deliveries: %v", err)
+	}
+
 	return ids
 }
