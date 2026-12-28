@@ -169,7 +169,7 @@ const strategy = ref('least_loaded')       // дефолт совпадает с
 const weightedMode = ref('weighted_round_robin')
 
 // Вес, с которым заводится следующее привязанное устройство, — общий слепок аккаунта
-// (user_device_defaults), редактируется здесь же, рядом с весами уже привязанных
+// (настройки аккаунта), редактируется здесь же, рядом с весами уже привязанных
 // устройств. is_active/queue_capacity в нём тоже есть, но этот экран их не показывает —
 // везёт нетронутыми, потому что PATCH принимает слепок только целиком.
 const deviceDefaults = reactive({ is_active: true, queue_capacity: 30, balancer_weight: 1 })

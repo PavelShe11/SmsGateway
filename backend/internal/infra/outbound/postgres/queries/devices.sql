@@ -126,26 +126,12 @@ VALUES ($1, $2, $3)
 RETURNING *;
 
 -- name: ProvisionDeviceSettings :exec
--- Заводит настройки для пары, если их ещё нет. ON CONFLICT DO NOTHING несёт всю
--- семантику восстановления: строка от прежнего владения этим же аккаунтом уцелела —
--- она и остаётся, ничего не перезатирается; строки нет — берётся слепок аккаунта.
---
--- Одним запросом, а не парой "проверить-и-вставить": две параллельные привязки одного
--- телефона иначе гонятся за право вставить строку, и проигравшая падает на PK.
---
--- LEFT JOIN от users, а не FROM user_device_defaults: слепок необязателен, и без
--- внешнего джойна у пользователя без слепка запрос не вставил бы вообще ничего,
--- оставив устройство без настроек. Значения в COALESCE обязаны совпадать с DEFAULT'ами
--- user_device_defaults — это то же «по умолчанию», просто выраженное для случая, когда
--- строки слепка нет.
+-- При повторной привязке сохраняем индивидуальные настройки этой пары.
 INSERT INTO device_settings (device_id, user_id, name, is_active, queue_capacity, balancer_weight)
-SELECT $1, $2, $3,
-       COALESCE(udd.is_active, true),
-       COALESCE(udd.queue_capacity, 30),
-       COALESCE(udd.balancer_weight, 1)
-FROM users u
-LEFT JOIN user_device_defaults udd ON udd.user_id = u.id
-WHERE u.id = $2
+SELECT $1, $2, $3, device_default_is_active, device_default_queue_capacity,
+       device_default_balancer_weight
+FROM users
+WHERE id = $2
 ON CONFLICT (device_id, user_id) DO NOTHING;
 
 -- name: UpdateDeviceHeartbeat :one

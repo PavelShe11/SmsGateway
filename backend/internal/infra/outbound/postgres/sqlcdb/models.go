@@ -201,19 +201,15 @@ type SmsStatus struct {
 }
 
 type User struct {
-	ID                       uuid.UUID `json:"id"`
-	Email                    string    `json:"email"`
-	CreatedAt                time.Time `json:"created_at"`
-	UnbindPendingSmsStrategy string    `json:"unbind_pending_sms_strategy"`
-	BalancerStrategy         string    `json:"balancer_strategy"`
-	HoldDegradeToReassign    bool      `json:"hold_degrade_to_reassign"`
-}
-
-type UserDeviceDefault struct {
-	UserID         uuid.UUID `json:"user_id"`
-	IsActive       bool      `json:"is_active"`
-	QueueCapacity  int32     `json:"queue_capacity"`
-	BalancerWeight int32     `json:"balancer_weight"`
+	ID                          uuid.UUID `json:"id"`
+	Email                       string    `json:"email"`
+	CreatedAt                   time.Time `json:"created_at"`
+	UnbindPendingSmsStrategy    string    `json:"unbind_pending_sms_strategy"`
+	BalancerStrategy            string    `json:"balancer_strategy"`
+	HoldDegradeToReassign       bool      `json:"hold_degrade_to_reassign"`
+	DeviceDefaultIsActive       bool      `json:"device_default_is_active"`
+	DeviceDefaultQueueCapacity  int32     `json:"device_default_queue_capacity"`
+	DeviceDefaultBalancerWeight int32     `json:"device_default_balancer_weight"`
 }
 
 type Webhook struct {

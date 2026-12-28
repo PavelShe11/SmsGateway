@@ -157,7 +157,7 @@ describe('BalancingScreen — балансировка (API вместо localSt
   })
 
   // Вес по умолчанию для новых устройств переехал сюда со вкладки «Новые устройства» —
-  // но это тот же слепок (user_device_defaults), и читается он из того же ответа.
+  // но это тот же слепок (настройки аккаунта), и читается он из того же ответа.
   it('читает вес по умолчанию для новых устройств из общих настроек', async () => {
     getUserSettings.mockResolvedValueOnce({
       data: { balancer_strategy: 'least_loaded', device_defaults: { is_active: false, queue_capacity: 50, balancer_weight: 7 } },

@@ -94,7 +94,7 @@ func seedOwnedDevice(t *testing.T, db *sql.DB) (userID, deviceID string) {
 	return userID, deviceID
 }
 
-// Любая запись в таблицу панели даёт владельцу ровно одно событие нужного вида и без data.
+// Изменение данных панели даёт владельцу ровно одно событие нужного вида и без data.
 func TestUserEventTriggers_PanelTablesNotifyOwner(t *testing.T) {
 	db := openTestDB(t)
 	l := listenUserEvents(t)
@@ -104,7 +104,9 @@ func TestUserEventTriggers_PanelTablesNotifyOwner(t *testing.T) {
 			VALUES ('%[1]s', 'm', '+70000000000', 'outgoing', 'pending', '%[2]s')`, "sms"},
 		{"devices", `UPDATE devices SET battery = 50 WHERE id = '%[2]s'`, "device"},
 		{"device_settings", `UPDATE device_settings SET queue_capacity = 40 WHERE device_id = '%[2]s' AND user_id = '%[1]s'`, "device"},
-		{"user_device_defaults", `INSERT INTO user_device_defaults (user_id) VALUES ('%[1]s')`, "device"},
+		{"default_active", `UPDATE users SET device_default_is_active = false WHERE id = '%[1]s'`, "device"},
+		{"default_capacity", `UPDATE users SET device_default_queue_capacity = 40 WHERE id = '%[1]s'`, "device"},
+		{"default_weight", `UPDATE users SET device_default_balancer_weight = 2 WHERE id = '%[1]s'`, "device"},
 		{"sims", `INSERT INTO sims (device_id, slot, operator) VALUES ('%[2]s', 0, 'x')`, "device"},
 		{"api_keys", `INSERT INTO api_keys (user_id, name, key_hash)
 			VALUES ('%[1]s', 'k', md5(random()::text) || md5(random()::text))`, "api_key"},

@@ -17,26 +17,18 @@ SELECT balancer_strategy FROM users WHERE id = $1;
 UPDATE users SET balancer_strategy = $2 WHERE id = $1;
 
 -- name: GetUserDeviceDefaults :one
--- LEFT JOIN от users: слепок необязателен, и пользователь без него должен получить
--- дефолты, а не пустой результат. Значения обязаны совпадать с DEFAULT'ами
--- user_device_defaults и с COALESCE в ProvisionDeviceSettings.
-SELECT
-    COALESCE(udd.is_active, true)::boolean AS is_active,
-    COALESCE(udd.queue_capacity, 30)::int  AS queue_capacity,
-    COALESCE(udd.balancer_weight, 1)::int  AS balancer_weight
-FROM users u
-LEFT JOIN user_device_defaults udd ON udd.user_id = u.id
-WHERE u.id = $1;
+SELECT device_default_is_active AS is_active,
+       device_default_queue_capacity AS queue_capacity,
+       device_default_balancer_weight AS balancer_weight
+FROM users
+WHERE id = $1;
 
--- name: UpsertUserDeviceDefaults :exec
--- Upsert, а не UPDATE: строка заводится при первом сохранении, отдельного «создать
--- слепок» в UI нет.
-INSERT INTO user_device_defaults (user_id, is_active, queue_capacity, balancer_weight)
-VALUES ($1, $2, $3, $4)
-ON CONFLICT (user_id) DO UPDATE
-SET is_active = EXCLUDED.is_active,
-    queue_capacity = EXCLUDED.queue_capacity,
-    balancer_weight = EXCLUDED.balancer_weight;
+-- name: UpdateUserDeviceDefaults :execrows
+UPDATE users
+SET device_default_is_active = $2,
+    device_default_queue_capacity = $3,
+    device_default_balancer_weight = $4
+WHERE id = $1;
 
 -- name: GetHoldDegradeToReassign :one
 SELECT hold_degrade_to_reassign FROM users WHERE id = $1;

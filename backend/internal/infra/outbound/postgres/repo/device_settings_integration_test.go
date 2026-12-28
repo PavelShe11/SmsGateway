@@ -128,7 +128,6 @@ func TestProvisionSettings_RestoresPreviousOwnerSettings(t *testing.T) {
 	}
 }
 
-// Слепок аккаунта, а не дефолты СУБД, если строка слепка есть.
 func TestProvisionSettings_UsesAccountDefaults(t *testing.T) {
 	q, tx := newTestTx(t)
 	ctx := context.Background()
@@ -136,10 +135,11 @@ func TestProvisionSettings_UsesAccountDefaults(t *testing.T) {
 
 	userID := insertUser(t, tx)
 	if _, err := tx.Exec(
-		`INSERT INTO user_device_defaults (user_id, is_active, queue_capacity, balancer_weight)
-		 VALUES ($1, false, 100, 9)`, userID,
+		`UPDATE users SET device_default_is_active = false,
+		 device_default_queue_capacity = 100, device_default_balancer_weight = 9
+		 WHERE id = $1`, userID,
 	); err != nil {
-		t.Fatalf("insert defaults: %v", err)
+		t.Fatalf("update defaults: %v", err)
 	}
 
 	var deviceID uuid.UUID

@@ -73,12 +73,19 @@ func (r *UserRepo) GetDeviceDefaults(ctx context.Context, userID uuid.UUID) (ent
 }
 
 func (r *UserRepo) UpdateDeviceDefaults(ctx context.Context, userID uuid.UUID, d entity.DeviceDefaults) error {
-	return postgres.WrapUnavailable(r.q.UpsertUserDeviceDefaults(ctx, sqlcdb.UpsertUserDeviceDefaultsParams{
-		UserID:         userID,
-		IsActive:       d.IsActive,
-		QueueCapacity:  d.QueueCapacity,
-		BalancerWeight: d.BalancerWeight,
-	}))
+	n, err := r.q.UpdateUserDeviceDefaults(ctx, sqlcdb.UpdateUserDeviceDefaultsParams{
+		ID:                          userID,
+		DeviceDefaultIsActive:       d.IsActive,
+		DeviceDefaultQueueCapacity:  d.QueueCapacity,
+		DeviceDefaultBalancerWeight: d.BalancerWeight,
+	})
+	if err != nil {
+		return postgres.WrapUnavailable(err)
+	}
+	if n == 0 {
+		return apperr.ErrNotFound
+	}
+	return nil
 }
 
 func (r *UserRepo) GetHoldDegradeToReassign(ctx context.Context, userID uuid.UUID) (bool, error) {
